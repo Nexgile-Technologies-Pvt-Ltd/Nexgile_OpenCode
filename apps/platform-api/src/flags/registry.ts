@@ -1941,6 +1941,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/comparisons/look.ts (the look) and specs/comparisons/compare.ts (the agent job)',
   },
   {
+    key: 'specs.expert_interviews',
+    description:
+      'Questions to people who know the work (RUL-5): an agent writes at most 15 questions about what nobody wrote down, one person answers them, and the answers become proposed rules. While off, its routes answer 403 feature_disabled, the pages are hidden, an agent at work on questions or answers ends without a result, and an accepted sentence confirms nothing. Questions, answers, suggestions and open points that were made stay. Also off while specs.rule_checks or specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.expertInterviews.list', 'specs.expertInterviews.start', 'specs.expertInterviews.get', 'specs.expertInterviews.write', 'specs.expertInterviews.state', 'specs.expertInterviews.read', 'specs.expertInterviews.pass', 'specs.expertInterviews.place', 'specs.expertQuestions.mine', 'specs.expertQuestions.answer', 'specs.expertQuestions.decide'] },
+    enforcedIn: 'the route gates above, specs/expert-interviews/service.ts (requireInterviews, startExpertInterviews) and its two agent job kinds (questions-kind.ts, answers-kind.ts)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

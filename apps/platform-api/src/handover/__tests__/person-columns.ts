@@ -58,6 +58,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feature_comparisons.created_by',
     'feature_looks.created_by',
     'feature_pair_refusals.refused_by',
+    'expert_interviews.created_by',
+    'expert_questions.who_user_id',
     'feature_place_changes.by_user',
     'feature_place_changes.undone_by',
     'feature_rechecks.created_by',
@@ -311,6 +313,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'restricted_findings.reported_by',
   ],
   'Who an owner in a CODEOWNERS file is: it goes with their membership, and the project then shows the owner without anybody.': ['spec_code_owner_people.user_id'],
+  'Whose words the answers are: nobody else can give them. Whoever asked passes the open questions on, one by one.': ['expert_interviews.expert_user_id'],
   'The second name beside the person who does the step: the plan shows that it is free.': ['cutover_steps.deputy_id'],
   "This module's own: who had it, who was asked and who looks after what has no column for that.": ['handover_things.asked_user_id', 'handover_things.from_user_id', 'handover_things.owner_user_id'],
 }

@@ -1691,6 +1691,49 @@ export const AUDIT_ACTIONS = {
     description: 'An editor took rules back that waited for a person: they wait for nobody.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
   },
+  // RUL-5: questions to somebody who knows the work (ids, codes and counts; never a question, an answer or a name).
+  'specs.expert_interview.started': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'Somebody had an agent write questions for a person who knows the work.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.expert_interview.sent': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1) }),
+    description: 'The questions went to the person, or go on after they were stopped: how many.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 15 },
+  },
+  'specs.expert_interview.stopped': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'Somebody stopped an interview: the person sees its questions no more until it goes on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.expert_interview.answered': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, answer: z.enum(['said', 'unknown']) }),
+    description: 'The person answered a question, or said that they do not know.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'said' },
+  },
+  'specs.expert_interview.passed_on': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1) }),
+    description: 'A question that the person does not know was asked of somebody else.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 1 },
+  },
+  'specs.expert_interview.decided': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, answer: z.enum(['right', 'wrong']) }),
+    description: 'The person read a sentence that an agent made of their answer: it is right, and becomes a proposed rule, or it is not.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'right' },
+  },
+  'specs.expert_interview.done': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'No question waits any more, and the person has read everything.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'specs.new_code.left_out': {
     targetType: 'spec_project_repository',
     details: z.strictObject({ project_id: Uuid, folder_id: Uuid, files: Count }),

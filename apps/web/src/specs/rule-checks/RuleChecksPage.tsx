@@ -5,6 +5,9 @@
  * An answer brings the next rule at once; it is counted, and **Your last answer** shows it, once the server has it. The
  * place in the queue is what the server says is not answered yet, so it is the same on every device and on every day.
  * **Your answers** (`?show=answered`) lists what the person said, each to be changed.
+ *
+ * Questions that wait for them (RUL-5, expert-interviews/) come first; the rules wait until those are answered, or the
+ * person asks for the rules first.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +17,7 @@ import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -23,6 +27,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
+import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMyExpertQuestions } from '../expert-interviews/MyExpertQuestions'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -197,7 +202,16 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const shown = useRef<string | null>(null)
   const place: CheckPlace = { orgSlug: org.slug, projectKey: project.key }
   const mayAnswer = projectAllows(project, 'document.suggest')
+  const asking = useFlag('specs.expert_interviews', org.orgId)
+  const my = useMyExpertQuestions({ client, org, project, on: asking })
+  const mine = my.state.status === 'ready' ? my.state.data : null
+  const [rulesFirst, setRulesFirst] = useState(false)
+  // once somebody was asked here, the last answer is followed by a word of thanks
+  const wasAsked = useRef(false)
+  if (mine && asksNow(mine)) wasAsked.current = true
+  const questionsFirst = asking && !rulesFirst && (mine ? asksNow(mine) || mine.reading : my.state.status === 'loading')
   const [check] = queue.items
+  const aboutQuestions = show === 'waiting' && mine !== null && !rulesFirst && (asksNow(mine) || mine.reading || (wasAsked.current && !check))
 
   useEffect(() => {
     const url = `${window.location.pathname}${show === 'answered' ? '?show=answered' : ''}`
@@ -242,7 +256,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
     </button>
   )
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.ruleChecks.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t(aboutQuestions ? 'specs.expertInterviews.title' : 'specs.ruleChecks.title')}>
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4" data-rule-checks={typeof status === 'string' ? status : 'error'}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div role="group" aria-label={t('specs.ruleChecks.show')} className="flex min-w-0 flex-wrap gap-1">
@@ -252,9 +266,18 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
           {projectAllows(project, 'document.edit') && <ShellLink href={ruleCheckProgressPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-rule-checks-progress-link="">{t('specs.ruleChecks.toProgress')}</ShellLink>}
         </div>
         <p role="status" className="sr-only" data-rule-checks-said="">{saidOf(queue, t)}</p>
+        {show === 'waiting' && asking && my.state.status === 'error' && <QuestionsLoading my={my} />}
+        {show === 'waiting' && asking && mine && (mine.from !== null || wasAsked.current) && (rulesFirst && asksNow(mine) ? (
+          <button type="button" className="w-fit rounded-sm text-start text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => setRulesFirst(false)} data-expert-back="">{t('specs.expertInterviews.goOn', { count: mine.questions.length + mine.statements.length })}</button>
+        ) : (
+          <ExpertQuestions client={client} org={org} project={project} mine={mine} mayAnswer={mayAnswer} onRulesFirst={queue.items.length > 0 ? () => setRulesFirst(true) : null} onMine={my.set} onRefresh={my.refresh} />
+        ))}
+        {show === 'answered' && mine && <MyAnswersToQuestions answered={mine.answered} busy={false} onChange={null} />}
         {show === 'answered' ? (
           <MyAnswers client={client} org={org} project={project} place={place} version={queue.clock} onChange={mayAnswer ? change : null} />
-        ) : status === 'loading' ? (
+        ) : questionsFirst && !mine ? (
+          <QuestionsLoading my={my} />
+        ) : questionsFirst ? null : status === 'loading' ? (
           <SkeletonRows rows={5} label={t('specs.ruleChecks.loading')} />
         ) : status !== 'ready' ? (
           <SpecsProblemNotice problem={checkProblem(status.error)} onRetry={reload} />
@@ -285,7 +308,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                   keep(check.id)
                 } : null}
               />
-            ) : (
+            ) : wasAsked.current && queue.counts.answered === 0 && queue.sending.size === 0 ? null : (
               <NothingWaits counts={queue.counts} sending={queue.sending.size} headingRef={emptyHeading} onAnswers={() => setShow('answered')} />
             )}
             {queue.note && <LastAnswer note={queue.note} place={place} onChange={mayAnswer && queue.note.check.answer ? change : null} />}

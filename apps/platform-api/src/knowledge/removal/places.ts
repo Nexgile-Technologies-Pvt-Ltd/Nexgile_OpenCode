@@ -337,6 +337,16 @@ export const SCANS: readonly Scan[] = [
       from project_requests r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
   },
   {
+    kind: 'expert_interview',
+    tables: ['expert_interviews', 'expert_questions', 'expert_statements'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.interviews')<ScanRow>`
+      select i.id::text as id, i.id::text as object, i.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(
+        (select jsonb_agg(jsonb_build_array(q.question, q.context, q.example, q.options, q.option_chosen, q.answer, q.who_words)) from expert_questions q where q.org_id = i.org_id and q.interview_id = i.id),
+        (select jsonb_agg(s.text) from expert_statements s where s.org_id = i.org_id and s.interview_id = i.id)) as text
+      from expert_interviews i where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
+  },
+  {
     kind: 'urgent_fix',
     tables: ['urgent_fixes'],
     rows: 200,

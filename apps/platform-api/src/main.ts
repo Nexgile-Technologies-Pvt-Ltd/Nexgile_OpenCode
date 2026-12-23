@@ -137,6 +137,8 @@ import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
+import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
+import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
@@ -635,6 +637,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-12: whoever leaves the organisation is nobody's code owner in it any more
     const stopCodeOwners = startCodeOwners()
     deps.lifecycle.onShutdown('specs.code_owners', async () => stopCodeOwners())
+    // RUL-5: the agent asks people who know the work, and reads what they answered
+    const stopExpertInterviews = startExpertInterviews(() => expertInterviewsEnv(deps))
+    deps.lifecycle.onShutdown('specs.expert_interviews', async () => stopExpertInterviews())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })

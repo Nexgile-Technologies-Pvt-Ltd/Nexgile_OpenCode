@@ -440,6 +440,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
+  'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
   'specs.source_questions.reminder': sourceQuestionsEmail,
   'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
@@ -648,6 +650,19 @@ function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' 
     heading: subject,
     paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RUL-5: questions that wait for the recipient, or are answered. Never a question or an answer. */
+function expertInterviewEmail(kind: 'sent' | 'done', data: { projectKey: string; count: number; actorName: string | null }, ctx: RenderContext, page: string): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.expert_interview.someone`)) }
+  const subject: Msg = { key: `${P}.specs.expert_interview.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.expert_interview.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.expert_interview.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/${page}` },
     reason: reason(ctx),
   }
 }

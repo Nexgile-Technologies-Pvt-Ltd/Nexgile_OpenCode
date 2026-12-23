@@ -1097,6 +1097,34 @@ read about it: [docs/specs/second-look.md](../../docs/specs/second-look.md). All
   `writeFindings`. A contradiction with a confirmed rule becomes a proposed open point at once (`points.ts`).
 - Kill switch `specs.second_look`. Tests: `second-look/__tests__/`, `packages/spec-model/src/__tests__/rule-comparison.test.ts`.
 
+**Questions to a person who knows the work (RUL-5, `src/specs/expert-interviews/`, migration `0306_expert_interviews.sql`).** What
+people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-interviews.md). Below `/spec-projects/:projectId`:
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /expert-interviews` | `specs.expertInterviews.list` | `specs.document.edit` |
+| `POST /expert-interviews` | `specs.expertInterviews.start` | `specs.document.edit` |
+| `GET /expert-interviews/:interviewId` | `specs.expertInterviews.get` | `specs.document.edit` |
+| `PUT /expert-interviews/:interviewId/questions` | `specs.expertInterviews.write` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/state` | `specs.expertInterviews.state` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/read` | `specs.expertInterviews.read` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/questions/:questionId/pass` | `specs.expertInterviews.pass` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/statements/:statementId/place` | `specs.expertInterviews.place` | `specs.document.edit` |
+| `GET /expert-questions` | `specs.expertQuestions.mine` | `specs.project.view` |
+| `PUT /expert-questions/:questionId` | `specs.expertQuestions.answer` | `specs.document.suggest`, one's own only |
+| `PUT /expert-questions/statements/:statementId` | `specs.expertQuestions.decide` | `specs.document.suggest`, one's own only |
+
+- **The agent** has two kinds of job, which only this module creates: `expert_questions` (gaps of `gaps.ts`, the knowledge search,
+  the checkout) and `expert_answers` (no files, no tools). `parseExpertAnswers` (`packages/spec-model/src/expert-interview.ts`) keeps a
+  sentence only when it rests on words of the answer and has no number that nobody said. One job works on an interview at a time;
+  an answer that comes meanwhile is read by the next one (`onInterviewJobFinished`).
+- **What becomes of a sentence** (`carry.ts`): a suggestion with the source `statement`, a rule that looks wrong
+  (`rule-checks/code-wrong.ts` `pointAgainstCode`), a confirmation or a source, in the person's name. The suggestion's id is the
+  sentence's, so that a second try makes none. Once it is accepted, `followStatements` confirms the rule.
+- **Events** `specs.expert_interview.*`: ids and counts, never a question or an answer. Kill switch `specs.expert_interviews`. Tests:
+  `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
+  `test/skill-harness/expert-interview.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and

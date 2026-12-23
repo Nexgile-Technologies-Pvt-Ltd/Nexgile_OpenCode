@@ -97,6 +97,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  // RUL-5: one question, from somebody whose account is gone; answers that came to nothing
+  one('specs.expert_interview.sent', { ...SAMPLE_PAYLOADS['specs.expert_interview.sent'], count: 1, actorName: null }, ctx)
+  one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 0, actorName: null }, ctx)
+  one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 1 }, ctx)
   one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)

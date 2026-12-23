@@ -182,6 +182,8 @@ export interface CreateAgentJobInput {
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
+  /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
+  expertInterviewId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */

@@ -349,6 +349,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ruleChecks: 'specs',
   // IMP-7: what looks wrong and somebody relies on.
   oddities: 'specs',
+  // RUL-5: questions to a person who knows the work.
+  expertInterviews: 'specs',
   // RUL-7: what changed in the code since the rules of the features were read.
   whatChanged: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.

@@ -172,6 +172,15 @@
   "email_suppressions": {
     "optional": true
   },
+  "expert_interviews": {
+    "optional": true
+  },
+  "expert_questions": {
+    "optional": true
+  },
+  "expert_statements": {
+    "optional": true
+  },
   "feature_flag_changes": {
     "optional": true
   },

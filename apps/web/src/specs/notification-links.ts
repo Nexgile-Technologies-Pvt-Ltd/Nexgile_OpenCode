@@ -59,7 +59,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -115,6 +115,12 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
+  // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
+  if (item.type === 'specs.expert_interview.done') {
+    const interviewId = payloadString(item, 'interviewId')
+    return interviewId && isDocumentId(interviewId) ? expertInterviewPath(org.slug, key, interviewId.toLowerCase()) : ruleCheckProgressPath(org.slug, key)
+  }
+  if (item.type.startsWith('specs.expert_interview.')) return ruleChecksPath(org.slug, key)
   // TRC-5: questions about sources that wait for the recipient
   if (item.type.startsWith('specs.source_questions.')) return sourceQuestionsPath(org.slug, key, true)
   // RPL-1: a drop that waits for the person who was named

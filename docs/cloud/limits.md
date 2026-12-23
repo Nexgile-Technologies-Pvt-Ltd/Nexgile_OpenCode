@@ -482,6 +482,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.drift.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
 | `specs.drift.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-06 |
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
+| `specs.expertInterviews.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.pass` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId/questions/:questionId/pass) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.place` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId/statements/:statementId/place) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.state` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId/state) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertInterviews.write` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/expert-interviews/:interviewId/questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertQuestions.answer` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/expert-questions/:questionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertQuestions.decide` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/expert-questions/statements/:statementId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
+| `specs.expertQuestions.mine` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/expert-questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-5 |
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.featureRules.confirm` (PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-2 |
@@ -1468,6 +1479,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rules sent at once | request | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_send`) | RUL-3 |
 | Features one send names, and the people each goes to | request | 500; 10 | — | 400 `validation_failed` | RUL-3 |
 | Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
+| Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
+| Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |
+| Questions of an interview with those that were added since | interview | 60 | — | 422 `limit_reached` (`details.limit`: `expert_questions`) for one that is passed on; no further question is asked | RUL-5 |
+| Characters of an answer to an expert's question | answer | 4,000 | — | 400 `validation_failed` | RUL-5 |
+| Interviews | project | 500 | — | 422 `limit_reached` (`details.limit`: `expert_interviews`) | RUL-5 |
+| Interviews of one person that did not end | person and project | 1 | — | 409 `conflict` (`details.reason`: `open_interview`) | RUL-5 |
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
 | Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |

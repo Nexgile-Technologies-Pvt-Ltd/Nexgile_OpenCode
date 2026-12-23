@@ -176,6 +176,9 @@ export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** RUL-5: questions that wait for the recipient (at `…/checks`, as rules do), and an interview whose person answered everything (`…/checks/interviews/:interviewId`). Never a question or an answer. */
+export const ExpertInterviewSentPayload = RuleChecksSentPayload
+export const ExpertInterviewDonePayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), interviewId: Id, count: z.number().int().min(0).max(100_000), actorName: z.string().max(200).nullable() })
 /** REG-4: an assumption nobody confirmed; whose it is. */
 export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
 /**
@@ -788,6 +791,22 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RUL-3',
     payload: RuleChecksReminderPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RUL-5: questions to somebody who knows the work. `sent`: they wait for the recipient; `done`: the person who was asked
+  // answered everything (`count`: what they said is right), for who asked.
+  'specs.expert_interview.sent': {
+    category: 'specs',
+    owner: 'RUL-5',
+    payload: ExpertInterviewSentPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.expert_interview.done': {
+    category: 'specs',
+    owner: 'RUL-5',
+    payload: ExpertInterviewDonePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

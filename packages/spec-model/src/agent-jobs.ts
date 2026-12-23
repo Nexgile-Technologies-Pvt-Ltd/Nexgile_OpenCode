@@ -552,7 +552,7 @@ function writingRulesSection(rules: readonly SpecAgentWritingRule[]): string[] {
 }
 
 /** KB-1.2: what the Specs read tools are for, and the organisation and project they take. */
-function toolsSection(tools: SpecAgentJobTools, openPoints: boolean): string[] {
+export function toolsSection(tools: SpecAgentJobTools, openPoints: boolean): string[] {
   const lines = [
     '## Specs tools',
     '',

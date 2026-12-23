@@ -466,6 +466,27 @@ async function aCheckFor(s: Pick<Scene, 'ruleId'>, who: Person | null): Promise<
   return check.id
 }
 
+const interviewsPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/expert-interviews`
+const expertQuestionsPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/expert-questions`
+/** RUL-5: questions for this person, whatever they may do, with a sentence made of one of their answers. */
+async function anInterviewFor(s: Pick<Scene, 'projectId'>, who: Person | null, as: { state?: 'draft' | 'sent'; confirmed?: boolean } = {}): Promise<{ id: string; waitingId: string; unknownId: string; statementId: string }> {
+  const [id, waitingId, unknownId, saidId, statementId] = Array.from({ length: 5 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string]
+  const { state = 'sent', confirmed = false } = as
+  const now = new Date()
+  await w.t.admin`update expert_interviews set state = 'stopped' where org_id = ${A} and project_id = ${s.projectId}`
+  await w.t.admin`
+    insert into expert_interviews (id, org_id, project_id, expert_user_id, created_by, state, sent_at, created_at, updated_at)
+    values (${id}, ${A}, ${s.projectId}, ${who?.userId ?? null}, ${P.owner.userId}, ${state}, ${state === 'sent' ? now : null}, ${now}, '2026-01-01T00:00:00Z')`
+  for (const [questionId, position, answer] of [[waitingId, 10, null], [unknownId, 20, 'unknown'], [saidId, 30, 'answered']] as const)
+    await w.t.admin`
+      insert into expert_questions (id, org_id, project_id, interview_id, position, kind, question, state, answer, answered_at, read_at)
+      values (${questionId}, ${A}, ${s.projectId}, ${id}, ${position}, 'own', 'How long may it take?', ${answer ?? 'waiting'}, ${answer === 'answered' ? 'Five days' : null}, ${answer ? now : null}, ${answer ? now : null})`
+  await w.t.admin`
+    insert into expert_statements (id, org_id, project_id, interview_id, question_id, position, what, section, text, state, decided_at, problem)
+    values (${statementId}, ${A}, ${s.projectId}, ${id}, ${saidId}, 0, 'new', 'requirements', 'It may take five days.', ${confirmed ? 'confirmed' : 'proposed'}, ${confirmed ? now : null}, ${confirmed ? 'no_feature' : null})`
+  return { id, waitingId, unknownId, statementId }
+}
+
 const addPointAs = (who: Person | null, projectId: string, specId: string) =>
   api(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points`, {
     title: 'Which limit holds?',
@@ -829,6 +850,32 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.ruleChecks.send': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', checksPath(s), { areas: [{ documentId: s.featureId, personIds: [P.owner.userId] }] }) },
   'specs.ruleChecks.passOn': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${checksPath(s)}/pass-on`, { from: P.owner.userId, to: null }) },
   'specs.ruleChecks.answer': { action: 'document.suggest', ok: 200, fresh: { ruleChange: true }, call: async (s, who) => api(who, 'PUT', `${checksPath(s)}/${await aCheckFor(s, who)}/answer`, { answer: 'unknown' }) },
+  // RUL-5: questions to people who know the work (the rest of their cases: expert-interviews/__tests__/expert-interviews.integration.ts)
+  'specs.expertInterviews.list': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', interviewsPath(s)) },
+  'specs.expertInterviews.start': { action: 'document.edit', ok: 409, call: async (s, who) => (await anInterviewFor(s, P.owner), api(who, 'POST', interviewsPath(s), { expertId: P.owner.userId })) },
+  'specs.expertInterviews.get': { action: 'document.edit', ok: 200, call: async (s, who) => api(who, 'GET', `${interviewsPath(s)}/${(await anInterviewFor(s, P.owner)).id}`) },
+  'specs.expertInterviews.write': { action: 'document.edit', ok: 200, call: async (s, who) => api(who, 'PUT', `${interviewsPath(s)}/${(await anInterviewFor(s, P.owner, { state: 'draft' })).id}/questions`, { updatedAt: '2026-01-01T00:00:00.000Z', expertId: P.owner.userId, questions: [{ question: 'Who decides?' }] }) },
+  'specs.expertInterviews.state': { action: 'document.edit', ok: 200, call: async (s, who) => api(who, 'POST', `${interviewsPath(s)}/${(await anInterviewFor(s, P.owner)).id}/state`, { to: 'stopped' }) },
+  'specs.expertInterviews.read': { action: 'document.edit', ok: 200, call: async (s, who) => api(who, 'POST', `${interviewsPath(s)}/${(await anInterviewFor(s, P.owner)).id}/read`) },
+  'specs.expertInterviews.pass': {
+    action: 'document.edit',
+    ok: 200,
+    call: async (s, who) => {
+      const i = await anInterviewFor(s, null)
+      return api(who, 'POST', `${interviewsPath(s)}/${i.id}/questions/${i.unknownId}/pass`, { personId: P.owner.userId })
+    },
+  },
+  'specs.expertInterviews.place': {
+    action: 'document.edit',
+    ok: 200,
+    call: async (s, who) => {
+      const i = await anInterviewFor(s, P.owner, { confirmed: true })
+      return api(who, 'POST', `${interviewsPath(s)}/${i.id}/statements/${i.statementId}/place`, { leave: true })
+    },
+  },
+  'specs.expertQuestions.mine': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', expertQuestionsPath(s)) },
+  'specs.expertQuestions.answer': { action: 'document.suggest', ok: 200, call: async (s, who) => api(who, 'PUT', `${expertQuestionsPath(s)}/${(await anInterviewFor(s, who)).waitingId}`, { answer: 'unknown', who: 'Purchasing' }) },
+  'specs.expertQuestions.decide': { action: 'document.suggest', ok: 200, call: async (s, who) => api(who, 'PUT', `${expertQuestionsPath(s)}/statements/${(await anInterviewFor(s, who)).statementId}`, { answer: 'wrong' }) },
   // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
   'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },

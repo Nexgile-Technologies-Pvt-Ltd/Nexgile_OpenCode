@@ -516,7 +516,16 @@ export const CompareFeaturesJobReport = z.object({
 })
 export type CompareFeaturesJobReport = z.infer<typeof CompareFeaturesJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ClearedReport])
+/** RUL-5's `expert_questions` and `expert_answers`: which interview. The questions and what was made of the answers are with it (`specs.expertInterviews.get`). */
+export const ExpertInterviewJobReport = z.object({
+  kind: z.enum(['expert_questions', 'expert_answers']),
+  interviewId: Id.optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ExpertInterviewJobReport = z.infer<typeof ExpertInterviewJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

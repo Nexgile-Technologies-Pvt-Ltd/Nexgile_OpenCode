@@ -201,6 +201,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
   'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
   'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
+  // RUL-5: questions to people who know the work (the entry holds counts, never a question or an answer)
+  'specs.expert_interview.started': 'specs.project.activity.expertInterviewStarted',
+  'specs.expert_interview.sent': 'specs.project.activity.expertInterviewSent',
+  'specs.expert_interview.stopped': 'specs.project.activity.expertInterviewStopped',
+  'specs.expert_interview.answered': 'specs.project.activity.expertInterviewAnswered',
+  'specs.expert_interview.passed_on': 'specs.project.activity.expertInterviewPassedOn',
+  'specs.expert_interview.decided': 'specs.project.activity.expertInterviewDecided',
+  'specs.expert_interview.done': 'specs.project.activity.expertInterviewDone',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)

@@ -186,6 +186,14 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', count: 3, interviewId: '0198F1B0-0000-7000-8000-000000000001' }
+    expect(link('specs.expert_interview.sent', payload)).toBe('/o/acme-dev/specs/NEX/checks')
+    expect(link('specs.expert_interview.done', payload)).toBe('/o/acme-dev/specs/NEX/checks/interviews/0198f1b0-0000-7000-8000-000000000001')
+    expect(link('specs.expert_interview.done', { ...payload, interviewId: '../x' })).toBe('/o/acme-dev/specs/NEX/checks/progress')
+    expect(link('specs.expert_interview.sent', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test('TRC-5: questions about sources open what waits for the person', () => {
     expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'NEX', count: 2 })).toBe('/o/acme-dev/specs/NEX/questions?mine=1')
     expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'nex/../x', count: 2 })).toBe('/o/acme-dev/specs')

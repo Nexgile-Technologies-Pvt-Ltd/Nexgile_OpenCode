@@ -1292,6 +1292,10 @@ The base tables:
 - `0305_knowledge_connection_access.sql` (SRC-9, [../specs/knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)) adds
   `access_ended_at` to `knowledge_connections`: since when the document system lets the connection in no more. Expand only: null for every row,
   which is what a connection that works has.
+- `0306_expert_interviews.sql` (RUL-5, [../specs/expert-interviews.md](../specs/expert-interviews.md)) adds three tables on the tenant
+  convention for questions to a person who knows the work. `expert_interviews`: the questions for one person, one open in a project
+  (a partial unique index). `expert_questions`: each question with its answer, or who knows it. `expert_statements`: what the agent
+  made of an answer, whether the person confirmed it, and what became of it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

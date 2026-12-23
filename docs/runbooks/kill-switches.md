@@ -684,6 +684,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_owners`, then `set specs.code_owners --enabled true`. The files are read again with
   the next push, the next plan or once a day. Guide: [../specs/code-owners.md](../specs/code-owners.md).
 
+### specs.expert_interviews
+
+- **When**: questions to people who know the work (RUL-5) misbehave: the agent asks what it should not, writes down what nobody
+  said, or people are asked too often.
+- **What stops**: nobody asks, answers or confirms a sentence (403 `feature_disabled`), and the pages do not show it. An agent at
+  work on questions or answers ends without a result, with the reason `feature_disabled`. A sentence whose suggestion is
+  accepted meanwhile confirms no rule. Turning off `specs.rule_checks` stops all this too.
+- **What stays**: the questions and answers, and every suggestion, open point and source that was made. Turning off
+  `specs.agent_drafting` stops the agent only: people answer, and their answers are read later. Turning off
+  `specs.requirement_sources` leaves out the source "Said by", and `specs.rule_evidence` the ID of a new rule.
+- **Command and back on**: `kill specs.expert_interviews`, then `set specs.expert_interviews --enabled true`. People go on where they
+  were. Questions that were being written have to be asked for again; answers that nobody read are read with **Read the
+  answers now**, or with the next answer. Guide: [../specs/expert-interviews.md](../specs/expert-interviews.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread

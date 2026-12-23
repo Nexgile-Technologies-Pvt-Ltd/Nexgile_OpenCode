@@ -430,6 +430,13 @@ audit rows until retention or OPS-07 removes them.
 | `specs.rule_check.answered` | `rule_check` | `project_id`, `document_id`, `answer`, `corrected`, `again` |  | A person who was asked about a rule answered; `corrected`: with what is right, as a suggestion; `again`: they had answered before. |
 | `specs.rule_check.passed_on` | `spec_project` | `project_id`, `rules` |  | Rules that waited for one person wait for another one now: by the person who was asked, or by an editor. |
 | `specs.rule_check.taken_back` | `spec_project` | `project_id`, `rules` |  | An editor took rules back that waited for a person: they wait for nobody. |
+| `specs.expert_interview.started` | `expert_interview` | `project_id` |  | Somebody had an agent write questions for a person who knows the work. |
+| `specs.expert_interview.sent` | `expert_interview` | `project_id`, `questions` |  | The questions went to the person, or go on after they were stopped: how many. |
+| `specs.expert_interview.stopped` | `expert_interview` | `project_id` |  | Somebody stopped an interview: the person sees its questions no more until it goes on. |
+| `specs.expert_interview.answered` | `expert_interview` | `project_id`, `answer` |  | The person answered a question, or said that they do not know. |
+| `specs.expert_interview.passed_on` | `expert_interview` | `project_id`, `questions` |  | A question that the person does not know was asked of somebody else. |
+| `specs.expert_interview.decided` | `expert_interview` | `project_id`, `answer` |  | The person read a sentence that an agent made of their answer: it is right, and becomes a proposed rule, or it is not. |
+| `specs.expert_interview.done` | `expert_interview` | `project_id` |  | No question waits any more, and the person has read everything. |
 | `specs.new_code.left_out` | `spec_project_repository` | `project_id`, `folder_id`, `files` |  | A folder of new code that no document links was left out of the list (RPO-8): its entry and how many files it had. Never the folder or the reason. |
 | `specs.new_code.put_back` | `spec_project_repository` | `project_id`, `folder_id`, `files` |  | A folder of new code that was left out is on the list again (RPO-8): its entry and how many files it has. Never the folder. |
 | `specs.new_code.settings_changed` | `spec_project` | `project_id`, `fields`, `weekly`, `alert_files`, `alert_days` |  | A project's notices about new code without a document were changed (RPO-8): which, whether the weekly summary is sent, and after how many files and days a folder is worth a notice (none when null). |

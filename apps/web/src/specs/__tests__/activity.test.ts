@@ -65,6 +65,19 @@ describe('activityWords', () => {
     ])
   })
 
+  test('RUL-5: questions to people who know the work, without a question, an answer or a name', () => {
+    const words = (verb: string, by: object = {}) => say(entry({ verb: `specs.expert_interview.${verb}`, objectType: 'expert_interview', data: { project_id: 'p', questions: 3 }, ...by }))
+    expect(['started', 'sent', 'stopped', 'answered', 'passed_on', 'decided'].map((v) => words(v))).toEqual([
+      'Alice had the agent write questions to an expert',
+      'Alice sent questions to an expert',
+      'Alice stopped the questions to an expert',
+      'Alice answered a question',
+      'Alice passed a question on to someone else',
+      'Alice read a sentence made from an answer',
+    ])
+    expect(words('done', { actorUserId: null, source: 'system' as const })).toBe('All questions to an expert are answered')
+  })
+
   test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
     const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
     expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([

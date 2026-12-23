@@ -4,6 +4,8 @@
 features to the people who know them, and each of them says of one rule after the other whether it is right (RUL-3). An
 answer confirms the rule, or corrects it with a suggestion in the document.
 
+What nobody has written down cannot be sent for a check. The agent asks a person about it: [expert-interviews.md](expert-interviews.md).
+
 How far a rule can be relied on before anybody was asked: [read, concluded or
 confirmed](rule-evidence.md#read-concluded-or-confirmed).
 
