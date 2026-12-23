@@ -136,8 +136,8 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
-- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab, Azure DevOps or
-  generic Git connection, one row per `git_installations` row of provider `gitlab`, `azure_devops` or `generic`, deleted
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab, Azure DevOps, Bitbucket or
+  generic Git connection, one row per `git_installations` row of provider `gitlab`, `azure_devops`, `bitbucket` or `generic`, deleted
   with the connection ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
   repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
@@ -1321,6 +1321,8 @@ The base tables:
   has, and what its project decided. How a place stands is not stored: it follows from the two. `shared_requirement_places()` runs
   with its owner's rights and counts the places of use for the publishing project, also in projects the reader may not open. Two
   checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
+- `0313_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
+  provider `bitbucket`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

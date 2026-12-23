@@ -19,8 +19,10 @@ import { Id, Timestamp } from './common.ts'
 export const GIT_INSTALL_ERRORS = ['not_owner', 'already_attached', 'state_invalid', 'github_unavailable'] as const
 export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 
-export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops'] as const
+export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops', 'bitbucket'] as const
 export type GitProvider = (typeof GIT_PROVIDERS)[number]
+/** The hosts whose pull requests (or merge requests) the platform reads and opens: not a generic server, which has no API for it. */
+export const PULL_REQUEST_HOSTS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
 /** What a repository connected to a spec project can come from: a Git host, or an imported database export (DBR-1.2), which nobody pushes to. */
 export const SPECS_REPOSITORY_PROVIDERS = [...GIT_PROVIDERS, 'import'] as const
 export type SpecsRepositoryProvider = (typeof SPECS_REPOSITORY_PROVIDERS)[number]
@@ -36,7 +38,7 @@ export type GitCredentialState = (typeof GIT_CREDENTIAL_STATES)[number]
 export const GIT_SIGN_INS = ['token', 'client_secret', 'certificate'] as const
 export type GitSignIn = (typeof GIT_SIGN_INS)[number]
 
-/** A GitLab, generic or Azure DevOps connection's credential, as owners and admins see it (never the credential itself; PLT-06). */
+/** A GitLab, generic, Azure DevOps or Bitbucket connection's credential, as owners and admins see it (never the credential itself; PLT-06). */
 export const GitConnection = z.strictObject({
   baseUrl: z.string().max(2048),
   /** `hostname`, or `hostname:port` when the port is not 443. */

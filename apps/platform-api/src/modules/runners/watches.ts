@@ -184,7 +184,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
   return [...matched].sort()
 }
 
-const WAKE_REASONS = { github: 'github_event', gitlab: 'gitlab_event', azure_devops: 'azure_devops_event' } as const satisfies Record<GitEvent['provider'], string>
+const WAKE_REASONS = { github: 'github_event', gitlab: 'gitlab_event', azure_devops: 'azure_devops_event', bitbucket: 'bitbucket_event' } as const satisfies Record<GitEvent['provider'], string>
 
 export interface RunnerGitHubWakesOptions {
   bus: GitEventBus

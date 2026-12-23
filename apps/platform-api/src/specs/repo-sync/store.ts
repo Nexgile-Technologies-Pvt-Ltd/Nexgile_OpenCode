@@ -346,7 +346,7 @@ export async function openHostExports(db: Db, limit = 500): Promise<OpenHostExpo
       from spec_exports e
       join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
       join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider in ('gitlab', 'azure_devops') and r.removed_at is null
+      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider in ('gitlab', 'azure_devops', 'bitbucket') and r.removed_at is null
       order by e.repository_id, e.pr_number, e.created_at desc
       limit ${limit}`,
     { name: 'specs.repo_sync.follow' },

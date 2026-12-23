@@ -15,7 +15,7 @@
 import type { GitPush } from './push.ts'
 
 export interface GitEvent {
-  provider: 'github' | 'gitlab' | 'azure_devops'
+  provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket'
   orgId: string
   /** Our repository id, or null for installation-level events. */
   repositoryId: string | null

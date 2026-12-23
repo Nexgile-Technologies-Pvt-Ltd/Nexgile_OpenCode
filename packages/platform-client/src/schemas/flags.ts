@@ -28,6 +28,7 @@ export const FLAG_KEYS = [
   'cloud.code_graph',
   'cloud.code_history',
   'cloud.azure_devops',
+  'cloud.bitbucket',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

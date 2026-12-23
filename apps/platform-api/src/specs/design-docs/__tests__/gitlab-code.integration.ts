@@ -4,7 +4,7 @@
  * and the look into other repositories for a GitLab repository, alone and beside a GitHub one.
  *
  * - The same files and documents give the same statuses, counts, folders and search results on both hosts, and on Azure DevOps
- *   (RPO-3.2; what is its own is in `azure-code.integration.ts`).
+ *   (RPO-3.2) and Bitbucket (RPO-4); what is their own is in `azure-code` and `bitbucket-code.integration.ts`.
  * - A mixed project shows both; a path that is missing in the one is found in the other.
  * - A push: one comparison instead of the whole list, the lines of a changed file counted again, a moved file suggested.
  * - The first list of a large repository takes a while: the page says so, and the checks run when it is there.
@@ -21,6 +21,8 @@ import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../../test/helpers/azure-devops.ts'
+import { bitbucketWorld, type BitbucketWorld } from '../../../../test/helpers/bitbucket.ts'
+import { API_HOST, WEB_HOST } from '../../../../test/fakes/fake-bitbucket-cloud.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -61,6 +63,7 @@ const FILES: Record<string, string> = {
 let gh: FakeGitHub
 let gitlab: FakeGitLab
 let az: AzureDevOpsWorld
+let bb: BitbucketWorld
 let w: OrgsWorld
 let app: WorldApp
 let noGitHub: WorldApp
@@ -72,9 +75,9 @@ let stopLinks: () => void
 let sctx: SpecsContext
 let A = ''
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
-const git = { github: '', gitlab: '', azure_devops: '' }
+const git = { github: '', gitlab: '', azure_devops: '', bitbucket: '' }
 /** Their names; Azure DevOps' has its organisation, project and repository. */
-const names = { github: GITHUB, gitlab: GITLAB, azure_devops: '' }
+const names = { github: GITHUB, gitlab: GITLAB, azure_devops: '', bitbucket: '' }
 let token = ''
 const secrets: string[] = []
 const registry = new JobRegistry()
@@ -144,11 +147,13 @@ beforeAll(async () => {
   P.outsider = c.members.B.owner
   az = await azureDevOpsWorld(w, { auditSink: w.deps.auditSink, logger: log.logger })
   az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
+  bb = await bitbucketWorld(w, { auditSink: w.deps.auditSink, logger: log.logger })
+  for (const host of [API_HOST, WEB_HOST]) az.net.route(host, { addresses: ['104.192.142.25'], port: bb.server.port })
   const { gitTokens } = az
-  const azureOn = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
-  await azureOn.start()
-  deps = { ...w.deps, gitTokens, flags: azureOn, logger: log.logger, now: () => w.clock.now }
-  app = w.app({ deps: { gitTokens, flags: azureOn } })
+  const hostsOn = new FlagService({ env: 'test', source: staticFlagSource(new Map(['cloud.azure_devops', 'cloud.bitbucket'].map((f) => [f, { enabled: true, percent: 100 }]))), logger: w.deps.logger })
+  await hostsOn.start()
+  deps = { ...w.deps, gitTokens, flags: hostsOn, logger: log.logger, now: () => w.clock.now }
+  app = w.app({ deps: { gitTokens, flags: hostsOn } })
   noGitHub = w.app({ deps: { gitTokens, git: { ...w.deps.git, app: null } as AppDeps['git'] } })
   const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.gitlab_code', { enabled: false }]])), logger: w.deps.logger })
   await flags.start()
@@ -176,6 +181,9 @@ beforeAll(async () => {
   const azure = await az.connect(app, P.owner, A, { files: FILES })
   git.azure_devops = azure.gitRepositoryId
   names.azure_devops = azure.fullName
+  const bitbucket = await bb.connect(app, P.owner, A, { files: FILES })
+  git.bitbucket = bitbucket.gitRepositoryId
+  names.bitbucket = bitbucket.fullName
 }, 120_000)
 
 afterAll(async () => {
@@ -183,10 +191,11 @@ afterAll(async () => {
   await collab?.close()
   gitlab?.stop()
   await az?.stop()
+  await bb?.stop()
   if (w) {
     const lines = [...log.lines, ...app.logs().map((e) => JSON.stringify(e))].join('\n')
     // no token and no path in a log line
-    for (const word of [...secrets, ...az.secrets, 'src/orders', 'src/billing', 'part-0']) expect(lines.includes(word)).toBe(false)
+    for (const word of [...secrets, ...az.secrets, ...bb.secrets, 'src/orders', 'src/billing', 'part-0']) expect(lines.includes(word)).toBe(false)
     await w.close()
   }
   await gh?.stop()
@@ -199,7 +208,7 @@ beforeEach(async () => {
 })
 
 let n = 0
-type Host = 'github' | 'gitlab' | 'azure_devops'
+type Host = keyof typeof git
 
 /** A private project connected to `repositories` in that order, with the editor and the viewer. */
 async function aProject(repositories: readonly string[]): Promise<{ projectId: string; at: string[] }> {
@@ -268,10 +277,10 @@ The code: #[[folder:src/billing]], #[[file:src/orders.ts]], [a line](../../src/o
 #[[file:docs/ältere notiz.md]] and #[[file:node_modules/left-pad/index.js]].
 `
 
-describe('the same repository on GitHub, GitLab and Azure DevOps', () => {
+describe('the same repository on GitHub, GitLab, Azure DevOps and Bitbucket', () => {
   test('link statuses, coverage, what is not counted, code folders and the path search are the same', async () => {
     const answers = {} as Record<Host, unknown[]>
-    for (const host of ['github', 'gitlab', 'azure_devops'] as const) {
+    for (const host of ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const) {
       const m = await aProject([git[host]])
       const doc = await aDesign(m.projectId, DESIGN)
       expect(await run(LINK_CHECK_JOB)).toEqual([null])
@@ -288,8 +297,8 @@ describe('the same repository on GitHub, GitLab and Azure DevOps', () => {
         const q = new URLSearchParams({ repositoryId: m.at[0]!, reason: g.reason, ...(g.label === null ? {} : { label: g.label }) })
         const res = await app.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/code-coverage/left-out?${q}`)
         expect(res.status).toBe(200)
-        // the one difference: GitLab's list of files does not tell their sizes
-        left.push(CoverageLeftOutFiles.parse(res.body).items.map((i) => ({ path: i.path, sizeKnown: host === 'gitlab' ? i.size === null : i.size !== null })))
+        // the one difference: the lists of GitLab and Bitbucket do not tell the files' sizes
+        left.push(CoverageLeftOutFiles.parse(res.body).items.map((i) => ({ path: i.path, sizeKnown: host === 'gitlab' || host === 'bitbucket' ? i.size === null : i.size !== null })))
       }
       const folders = await app.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/repositories/${m.at[0]}/code-rules`)
       const paths = []
@@ -298,6 +307,7 @@ describe('the same repository on GitHub, GitLab and Azure DevOps', () => {
     }
     expect(answers.gitlab).toEqual(answers.github)
     expect(answers.azure_devops).toEqual(answers.github)
+    expect(answers.bitbucket).toEqual(answers.github)
     expect(answers.gitlab[0]).toMatchObject({ 'src/orders.ts': 'ok', '../../src/orders.ts#L40': 'ok', '../../src/orders.ts#L41-L42': 'missing', 'src/nope.ts': 'missing', 'docs/ältere notiz.md': 'ok' })
     expect(answers.gitlab[1]).toMatchObject({ files: 6, covered: 4, documents: 1, truncated: false, error: null })
   })

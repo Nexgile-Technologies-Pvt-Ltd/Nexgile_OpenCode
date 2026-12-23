@@ -77,7 +77,7 @@ describe('the folders of a repository', () => {
     for (const [reason, key] of [['folder_not_found', 'notFound'], ['never_counted', 'neverCounted'], ['ignore_file', 'ignoreFile']] as const) expect(refused('conflict', { reason }).key).toBe(`specs.codeFolders.error.${key}`)
     expect(refused('conflict', { reason: 'repository_removed' }).key).toBe('specs.codeFolders.unread.repositoryRemoved')
     // a credential that is refused or may not read: another try does not help, so none is offered
-    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable']) expect(refused('conflict', { reason })).toEqual({ key: 'specs.codeFolders.error.accessRefused' })
+    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable', 'bitbucket_access_unavailable']) expect(refused('conflict', { reason })).toEqual({ key: 'specs.codeFolders.error.accessRefused' })
     expect(refused('conflict', { reason: 'missing_scope', scope: 'read_api' })).toEqual({ key: 'specs.codeFolders.error.missingScope' })
     expect(refused('limit_reached', { limit: 'code_folders', max: 100 }, 422)).toEqual({ key: 'specs.codeFolders.error.tooMany', values: { max: 100 } })
     expect(refused('validation_failed', [], 400).key).toBe('specs.codeFolders.error.invalid')

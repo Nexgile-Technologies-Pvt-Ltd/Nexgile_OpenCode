@@ -38,19 +38,21 @@ const HEX = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 /** Parses a smart HTTP ref advertisement of `service`. */
 export function parseAdvertisement(body: Uint8Array, service: SmartHttpService): Advertisement {
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(body)
+  // the lengths count bytes: a branch may be named `feature/Größe`
+  const bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength)
   let at = 0
   const lines: Array<string | null> = []
-  while (at < text.length) {
-    const len = Number.parseInt(text.slice(at, at + 4), 16)
-    if (!/^[0-9a-f]{4}$/i.test(text.slice(at, at + 4)) || Number.isNaN(len)) throw new SmartHttpError('invalid_advertisement', 'not a pkt-line stream')
+  while (at < bytes.length) {
+    const head = bytes.toString('latin1', at, at + 4)
+    const len = Number.parseInt(head, 16)
+    if (!/^[0-9a-f]{4}$/i.test(head)) throw new SmartHttpError('invalid_advertisement', 'not a pkt-line stream')
     if (len === 0) {
       lines.push(null)
       at += 4
       continue
     }
-    if (len < 4 || at + len > text.length) throw new SmartHttpError('invalid_advertisement', 'a pkt-line runs past the end')
-    lines.push(text.slice(at + 4, at + len).replace(/\n$/, ''))
+    if (len < 4 || at + len > bytes.length) throw new SmartHttpError('invalid_advertisement', 'a pkt-line runs past the end')
+    lines.push(bytes.toString('utf8', at + 4, at + len).replace(/\n$/, ''))
     at += len
     if (lines.length > MAX_REFS + 4) throw new SmartHttpError('invalid_advertisement', 'too many refs')
   }

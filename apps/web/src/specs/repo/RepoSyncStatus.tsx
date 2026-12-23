@@ -34,11 +34,18 @@ export function projectArchivePath(orgId: string, projectId: string): string {
 
 const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot, provider: s.provider })
 
+/** From which connection a repository is gone; GitHub's installation when no other is named. */
+const REMOVED_STATUS_KEYS: Readonly<Partial<Record<NonNullable<SpecRepoStatus['provider']>, string>>> = {
+  gitlab: 'specs.repo.status.removedGitLab',
+  azure_devops: 'specs.repo.status.removedAzureDevOps',
+  bitbucket: 'specs.repo.status.removedBitbucket',
+}
+
 function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: string | null) => void) | null }) {
   const { t } = useTranslation()
   switch (item.kind) {
     case 'removed':
-      return <span data-repo-status="removed">{t(item.provider === 'gitlab' ? 'specs.repo.status.removedGitLab' : item.provider === 'azure_devops' ? 'specs.repo.status.removedAzureDevOps' : 'specs.repo.status.removed')}</span>
+      return <span data-repo-status="removed">{t((item.provider && REMOVED_STATUS_KEYS[item.provider]) ?? 'specs.repo.status.removed')}</span>
     case 'neverSynced':
       return <span data-repo-status="neverSynced">{t('specs.repo.status.neverSynced')}</span>
     case 'inSync':

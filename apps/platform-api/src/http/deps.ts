@@ -313,7 +313,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
-    ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules(config.gitHosts.azureDevOpsFakeUrl, AZURE_HOSTS) } : {}),
+    ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules([{ url: config.gitHosts.azureDevOpsFakeUrl, hosts: AZURE_HOSTS }]) } : {}),
   }
   const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
   askReaders = readersAsker({ db: ownDb, connectors: knowledgeConnectors, enabled: (orgId) => flags.isEnabled('specs.knowledge_source_permissions', { orgId }), now, logger })
@@ -367,7 +367,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       log: logger,
       metrics: storageMetrics,
     })
-  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }) })
+  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }) })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {

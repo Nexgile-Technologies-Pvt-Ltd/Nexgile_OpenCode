@@ -6,8 +6,11 @@
  * - GitLab: the same under `/-/`, `#L3-9`, `…/-/merge_requests/12`.
  * - Azure DevOps: `…/commit/<sha>`, `…/pullrequest/12`, and a file in the query: `?path=/src/a.ts&version=GC<sha>` (`GB` with a
  *   branch). A selection there ends at the first column of the line after it.
+ * - Bitbucket Cloud: `…/commits/<sha>`, `…/src/<sha>/<path>#lines-3:9`, `…/pull-requests/12`. Data Center: `…/commits/<sha>`,
+ *   `…/browse/<path>?at=<sha>#3-9`, `…/pull-requests/12`.
  * - An imported database (DBR-1.2): its files in the web app.
  */
+import { BITBUCKET_CLOUD_HOST } from '../../modules/git/bitbucket/place.ts'
 import { importedFileUrl } from '../code-imports/address.ts'
 
 export interface HostedRepository {
@@ -27,6 +30,7 @@ export function commitPage(repo: HostedRepository, commit: string): string | nul
   const page = pageOf(repo)
   if (!page) return null
   if (repo.provider === 'gitlab') return `${page}/-/commit/${commit}`
+  if (repo.provider === 'bitbucket') return `${page}/commits/${commit}`
   return repo.provider === 'github' || repo.provider === 'azure_devops' ? `${page}/commit/${commit}` : null
 }
 
@@ -53,6 +57,8 @@ export function filePage(repo: HostedRepository, file: FileOnHost, max = 4096): 
     const version = file.commit ? `&version=GC${file.commit}` : file.branch ? `&version=GB${encodeURIComponent(file.branch)}` : ''
     const lines = from === null ? '' : `&line=${from}&lineEnd=${(to ?? from) + 1}&lineStartColumn=1&lineEndColumn=1&_a=contents`
     url = `${page}?path=/${encodePath(file.path)}${version}${lines}`
+  } else if (repo.provider === 'bitbucket') {
+    url = bitbucketFile(page, file, from, to)
   } else {
     const gitlab = repo.provider === 'gitlab'
     const lines = from === null ? '' : to === null ? `#L${from}` : `#L${from}-${gitlab ? '' : 'L'}${to}`
@@ -63,16 +69,29 @@ export function filePage(repo: HostedRepository, file: FileOnHost, max = 4096): 
   return url.length <= max ? url : null
 }
 
+/** Of either product, which the address of the repository tells apart. */
+function bitbucketFile(page: string, file: FileOnHost, from: number | null, to: number | null): string {
+  const path = encodePath(file.path)
+  if (new URL(page).hostname.toLowerCase() === BITBUCKET_CLOUD_HOST) {
+    const lines = from === null ? '' : `#lines-${from}${to === null ? '' : `:${to}`}`
+    // a branch may have a `/` in its name: the page then needs the commit, and the branch beside it
+    const at = !file.commit && file.branch?.includes('/') ? `?at=${encodeURIComponent(file.branch)}` : ''
+    return `${page}/src/${at ? 'HEAD' : encodeURIComponent(file.commit ?? file.branch ?? 'HEAD')}/${path}${at}${lines}`
+  }
+  const at = file.commit ?? (file.branch ? `refs/heads/${file.branch}` : null)
+  return `${page}/browse/${path}${at ? `?at=${encodeURIComponent(at)}` : ''}${from === null ? '' : `#${from}${to === null ? '' : `-${to}`}`}`
+}
+
 export function pullRequestPage(repo: HostedRepository, number: number): string | null {
   const page = pageOf(repo)
-  const under = repo.provider === 'github' ? 'pull' : repo.provider === 'gitlab' ? '-/merge_requests' : repo.provider === 'azure_devops' ? 'pullrequest' : null
+  const under = repo.provider === 'github' ? 'pull' : repo.provider === 'gitlab' ? '-/merge_requests' : repo.provider === 'azure_devops' ? 'pullrequest' : repo.provider === 'bitbucket' ? 'pull-requests' : null
   return page && under ? `${page}/${under}/${number}` : null
 }
 
-/** `acme/shop#12`; GitLab and Azure DevOps write `!12`. */
-export const pullRequestName = (repo: { provider: string | null; fullName: string }, number: number): string => `${repo.fullName}${repo.provider === 'github' ? '#' : '!'}${number}`
+/** `acme/shop#12`, as GitHub and Bitbucket write it; GitLab and Azure DevOps write `!12`. */
+export const pullRequestName = (repo: { provider: string | null; fullName: string }, number: number): string => `${repo.fullName}${repo.provider === 'github' || repo.provider === 'bitbucket' ? '#' : '!'}${number}`
 
-const PULL_REQUEST_ADDRESS = /^(https?:\/\/[^\s?#]+?)\/(?:pull|(?:-\/)?merge_requests|pullrequest)\/([1-9]\d{0,8})(?:[/?#].*)?$/i
+const PULL_REQUEST_ADDRESS = /^(https?:\/\/[^\s?#]+?)\/(?:pull|(?:-\/)?merge_requests|pullrequest|pull-requests)\/([1-9]\d{0,8})(?:[/?#].*)?$/i
 
 /** Azure DevOps answers for an organisation under two names, and leaves a project out that is called like its repository. */
 function azureRepositoryPage(url: URL): string | null {

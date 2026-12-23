@@ -56,10 +56,17 @@ export function gitControls(role: OrgRole): GitControls {
   return { canManage: roleAllows(role, 'git.installation.manage') }
 }
 
+/** How much of Bitbucket a connection has. */
+const BITBUCKET_TYPE_KEYS: Readonly<Record<string, string | undefined>> = {
+  project: 'web.settings.git.type.bitbucketProject',
+  repository: 'web.settings.git.type.bitbucketRepository',
+}
+
 /** The words for an installation's account type and host. */
 export function installationTypeKey(inst: Pick<GitInstallation, 'provider' | 'accountType'>): string {
   if (inst.provider === 'gitlab') return 'web.settings.git.type.gitlab'
   if (inst.provider === 'azure_devops') return 'web.settings.git.type.azureDevOps'
+  if (inst.provider === 'bitbucket') return BITBUCKET_TYPE_KEYS[inst.accountType] ?? 'web.settings.git.type.bitbucketWorkspace'
   if (inst.provider === 'generic') return 'web.settings.git.type.generic'
   return inst.accountType.toLowerCase() === 'organization' ? 'web.settings.git.type.githubOrganization' : 'web.settings.git.type.githubUser'
 }
@@ -117,7 +124,7 @@ export function gitProblem(error: unknown): SettingsProblem {
   return found
 }
 
-// ── what a connection can do (GitLab: RPO-2.1, Azure DevOps: RPO-3.3) ───────
+// ── what a connection can do (GitLab: RPO-2.1, Azure DevOps: RPO-3.3, Bitbucket: RPO-4) ───
 
 /** What a connection's row says of one thing Nexgile does: it works, or what it needs. */
 export interface ConnectionFunction {
@@ -125,7 +132,7 @@ export interface ConnectionFunction {
   key: string
   /** `later`: it works without the webhook, but not at once (RPO-2.2). */
   state: 'works' | 'later' | 'scope' | 'webhook' | 'both' | 'token'
-  /** GitLab: the scope a new token must have, for `scope` and `both`. In Azure DevOps these two mean the right to push. */
+  /** GitLab: the scope a new token must have, for `scope` and `both`. Of the other hosts these two mean the right to push. */
   scope?: string
 }
 
@@ -170,4 +177,17 @@ export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webh
     if (hook) return { key, state: 'webhook' }
     return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
   })
+}
+
+/**
+ * RPO-4: the same of a Bitbucket connection. An export pushes a branch and opens a pull request, for which a token has two
+ * permissions; `scopes` is empty when Bitbucket does not tell them, and then the token is taken to have what its place gives.
+ */
+export function bitbucketFunctions(connection: Pick<GitConnection, 'canPush' | 'scopes' | 'credentialState'>): ConnectionFunction[] {
+  const writes = connection.canPush && (connection.scopes.length === 0 || connection.scopes.includes('pullrequest:write'))
+  const state = (works: boolean): ConnectionFunction['state'] => (connection.credentialState !== 'valid' ? 'token' : works ? 'works' : 'scope')
+  return [
+    { key: 'web.settings.git.functions.code', state: state(true) },
+    { key: 'web.settings.git.azure.functions.export', state: state(writes) },
+  ]
 }

@@ -1,4 +1,4 @@
-/** RPO-3.2: the addresses of commits, lines and pull requests on each host (`../host-pages.ts`). */
+/** RPO-3.2 and RPO-4: the addresses of commits, lines and pull requests on each host (`../host-pages.ts`). */
 import { describe, expect, test } from 'bun:test'
 import { commitPage, filePage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
 
@@ -6,32 +6,44 @@ const SHA = 'a'.repeat(40)
 const github = { provider: 'github', htmlUrl: 'https://github.com/acme/shop' }
 const gitlab = { provider: 'gitlab', htmlUrl: 'https://git.example.test/tools/gitlab/acme/web/shop/' }
 const azure = { provider: 'azure_devops', htmlUrl: 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop' }
+const bitbucket = { provider: 'bitbucket', htmlUrl: 'https://bitbucket.org/contoso/web-shop' }
+/** Bitbucket Data Center, below a path of its server. */
+const server = { provider: 'bitbucket', htmlUrl: 'https://git.example.test/bitbucket/projects/SHOP/repos/web-shop' }
 
 describe('the page of a commit, a file and a pull request', () => {
   test('each host has its own', () => {
-    expect([github, gitlab, azure].map((r) => commitPage(r, SHA))).toEqual([
+    expect([github, gitlab, azure, bitbucket, server].map((r) => commitPage(r, SHA))).toEqual([
       `https://github.com/acme/shop/commit/${SHA}`,
       `https://git.example.test/tools/gitlab/acme/web/shop/-/commit/${SHA}`,
       `https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/commit/${SHA}`,
+      `https://bitbucket.org/contoso/web-shop/commits/${SHA}`,
+      `https://git.example.test/bitbucket/projects/SHOP/repos/web-shop/commits/${SHA}`,
     ])
-    expect([github, gitlab, azure].map((r) => pullRequestPage(r, 12))).toEqual([
+    expect([github, gitlab, azure, bitbucket, server].map((r) => pullRequestPage(r, 12))).toEqual([
       'https://github.com/acme/shop/pull/12',
       'https://git.example.test/tools/gitlab/acme/web/shop/-/merge_requests/12',
       'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/12',
+      'https://bitbucket.org/contoso/web-shop/pull-requests/12',
+      'https://git.example.test/bitbucket/projects/SHOP/repos/web-shop/pull-requests/12',
     ])
+    expect(pullRequestName({ provider: 'bitbucket', fullName: 'contoso/web-shop' }, 12)).toBe('contoso/web-shop#12')
     expect([pullRequestName({ provider: 'github', fullName: 'acme/shop' }, 12), pullRequestName({ provider: 'gitlab', fullName: 'acme/web/shop' }, 12), pullRequestName({ provider: 'azure_devops', fullName: 'contoso/Fabrikam Fiber/Web Shop' }, 12)]).toEqual(['acme/shop#12', 'acme/web/shop!12', 'contoso/Fabrikam Fiber/Web Shop!12'])
   })
 
   test('lines, one line, and no line', () => {
     const lines = { path: 'src/a.ts', commit: SHA, from: 3, to: 9 }
-    expect([github, gitlab, azure].map((r) => filePage(r, lines))).toEqual([
+    expect([github, gitlab, azure, bitbucket, server].map((r) => filePage(r, lines))).toEqual([
       `https://github.com/acme/shop/blob/${SHA}/src/a.ts#L3-L9`,
       `https://git.example.test/tools/gitlab/acme/web/shop/-/blob/${SHA}/src/a.ts#L3-9`,
       `${azure.htmlUrl}?path=/src/a.ts&version=GC${SHA}&line=3&lineEnd=10&lineStartColumn=1&lineEndColumn=1&_a=contents`,
+      `${bitbucket.htmlUrl}/src/${SHA}/src/a.ts#lines-3:9`,
+      `${server.htmlUrl}/browse/src/a.ts?at=${SHA}#3-9`,
     ])
     // a last line that is not after the first is one line
     for (const to of [3, 1, null, undefined]) expect(filePage(github, { ...lines, to })).toBe(`https://github.com/acme/shop/blob/${SHA}/src/a.ts#L3`)
     expect(filePage(azure, { ...lines, to: null })).toContain('&line=3&lineEnd=4&')
+    expect([bitbucket, server].map((r) => filePage(r, { ...lines, to: 3 })!.split('#')[1])).toEqual(['lines-3', '3'])
+    expect([bitbucket, server].map((r) => filePage(r, { path: 'src/a.ts', commit: SHA }))).toEqual([`${bitbucket.htmlUrl}/src/${SHA}/src/a.ts`, `${server.htmlUrl}/browse/src/a.ts?at=${SHA}`])
     expect(filePage(azure, { path: 'src/a.ts', commit: SHA })).toBe(`${azure.htmlUrl}?path=/src/a.ts&version=GC${SHA}`)
   })
 
@@ -41,6 +53,9 @@ describe('the page of a commit, a file and a pull request', () => {
     expect(filePage(github, { path: 'a b/#x?.md', commit: null, branch: 'work/a#b', from: 2 })).toBe('https://github.com/acme/shop/blob/work/a%23b/a%20b/%23x%3F.md?plain=1#L2')
     expect(filePage(gitlab, { path: 'README.md', commit: null, from: 2 })).toEndWith('/-/blob/HEAD/README.md?plain=1#L2')
     expect(filePage(github, { path: 'README.md', commit: null })).toEndWith('/blob/HEAD/README.md')
+    const place = { path: 'a b/#x?.ts', commit: null }
+    expect([null, 'main', 'work/ä#b'].map((branch) => filePage(bitbucket, { ...place, branch }))).toEqual(['HEAD/a%20b/%23x%3F.ts', 'main/a%20b/%23x%3F.ts', 'HEAD/a%20b/%23x%3F.ts?at=work%2F%C3%A4%23b'].map((rest) => `${bitbucket.htmlUrl}/src/${rest}`))
+    expect([null, 'work/ä#b'].map((branch) => filePage(server, { ...place, branch }))).toEqual(['', '?at=refs%2Fheads%2Fwork%2F%C3%A4%23b'].map((rest) => `${server.htmlUrl}/browse/a%20b/%23x%3F.ts${rest}`))
   })
 
   test('nothing for a host without known pages, a repository without an address, a wrong one, and an address that is too long', () => {
@@ -56,6 +71,11 @@ describe('the repository and number of an address that a person pasted', () => {
   test('GitHub and GitLab, with what follows the number', () => {
     expect(pullRequestAddressOf(' https://github.com/acme/shop/pull/12/files#diff-1 ')).toEqual({ base: 'https://github.com/acme/shop', number: 12 })
     expect(pullRequestAddressOf('https://git.example.test/acme/web/shop/-/merge_requests/7?tab=notes')).toEqual({ base: 'https://git.example.test/acme/web/shop', number: 7 })
+  })
+
+  test('Bitbucket Cloud and Data Center', () => {
+    expect(pullRequestAddressOf('https://bitbucket.org/contoso/web-shop/pull-requests/12/diff#chg-a')).toEqual({ base: bitbucket.htmlUrl, number: 12 })
+    expect(pullRequestAddressOf('https://git.example.test/bitbucket/projects/SHOP/repos/web-shop/pull-requests/7/overview')).toEqual({ base: server.htmlUrl, number: 7 })
   })
 
   test('Azure DevOps by either name of the organisation, however it is encoded, and a project named like its repository', () => {

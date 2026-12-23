@@ -51,7 +51,7 @@ moved or renumbered, waits with a suggestion until a person accepts it, and is k
 
 ### Checked before it is kept
 
-The server reads the file at the commit from GitHub, GitLab or Azure DevOps, or from an
+The server reads the file at the commit from GitHub, GitLab, Azure DevOps or Bitbucket, or from an
 [imported database](../cloud/database-export.md#import-it), and compares: spaces, tabs and line ends do not count,
 every other sign does. What it keeps are the file's own lines, with credentials masked. Each file is read once a call,
 whatever number of pieces name it.
@@ -257,7 +257,7 @@ It is an [agent job](agent-jobs.md) and takes up to a few minutes:
    completed, and a person who is named in a text by their id there is left out too.
 3. The tickets that these texts name are looked up: `BIL-12` in the project's connected Jira
    ([jira.md](jira.md)), `#45` and `!12` at the repository's host. A confidential GitLab issue is not read, and
-   neither is a work item of Azure Boards (`#45` on Azure DevOps). A key that is found nowhere is shown as it was written.
+   neither is a work item of Azure Boards (`#45` on Azure DevOps). On Bitbucket `#45` is a pull request. A key that is found nowhere is shown as it was written.
 4. The agent reads these texts, and the comments in the changed lines, and answers one of three:
    - **the reason**, in one or two sentences, with the words it is from and a link to them;
    - when the lines were changed, in which commit, and that **nobody wrote why**;

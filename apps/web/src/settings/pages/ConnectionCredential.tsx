@@ -1,30 +1,31 @@
 /**
- * RPO-3.1 (#970): what an Azure DevOps connection signs in with, on its card of the Git settings page, and what the last
- * check found: a credential that ended or was refused, or an organisation that did not answer. The page holds the actions.
+ * What a connection to Azure DevOps (RPO-3.1) or Bitbucket (RPO-4) signs in with, on its card of the Git settings page, and
+ * what the last check found: a credential that ended or was refused, or a host that did not answer. The page holds the
+ * actions.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 import type { GitConnection } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../format'
-import { azureState, METHOD_KEYS } from './azure-devops-model'
+import { connectionState } from './host-connection-model'
 
-export function AzureDevOpsConnection({ connection, now }: { connection: GitConnection; now: number }) {
+/** `kind`: what it signs in with, in words. */
+export function ConnectionCredential({ connection, kind, now }: { connection: GitConnection; kind: string; now: number }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
-  const state = azureState(connection, now)
+  const state = connectionState(connection, now)
   const ends = connection.tokenExpiresAt ? formatDate(connection.tokenExpiresAt, locale) : null
-  const kind = t(METHOD_KEYS[connection.signIn].label)
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.settings.connections.credentialLabel')} data-azure-connection={state}>
-      {state === 'expired' && <Finding tone="error">{t('web.settings.git.azure.expired')}</Finding>}
-      {state === 'refused' && <Finding tone="error">{t('web.settings.git.azure.refused')}{connection.lastError && <> {connection.lastError}</>}</Finding>}
-      {state === 'unreachable' && <Finding tone="warning">{t('web.settings.git.azure.notAnswered')} {connection.lastError}</Finding>}
+    <section className="flex min-w-0 flex-col gap-3" aria-label={t('web.settings.connections.credentialLabel')} data-connection-credential={state}>
+      {state === 'expired' && <Finding tone="error">{t('web.settings.git.credential.expired')}</Finding>}
+      {state === 'refused' && <Finding tone="error">{t('web.settings.git.credential.refused')}{connection.lastError && <> {connection.lastError}</>}</Finding>}
+      {state === 'unreachable' && <Finding tone="warning">{t('web.settings.git.credential.notAnswered')} {connection.lastError}</Finding>}
       {state === 'ends_soon' && <Finding tone="warning">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('web.settings.connections.credentialLabel')}>{ends ? t('web.settings.connections.credentialEnds', { kind, date: ends }) : kind}</Fact>
         <Fact label={t('web.settings.connections.lastCheck')}>{formatShortDateTime(connection.validatedAt, locale)}</Fact>
-        <Fact label={t('web.settings.git.azure.rights')}>{t(connection.canPush ? 'web.settings.git.azure.canPush' : 'web.settings.git.azure.readsOnly')}</Fact>
+        <Fact label={t('web.settings.git.credential.rights')}>{t(connection.canPush ? 'web.settings.git.credential.canPush' : 'web.settings.git.credential.readsOnly')}</Fact>
       </dl>
     </section>
   )

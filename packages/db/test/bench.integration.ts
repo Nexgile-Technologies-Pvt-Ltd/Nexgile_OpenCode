@@ -59,14 +59,15 @@ test('a test database is copied from the template in under 500 ms', async () => 
   for (const ms of times) expect(ms).toBeLessThan(500)
 })
 
-test('migration from zero takes under 5 s', async () => {
+test('migration from zero takes 25 ms a migration on average', async () => {
   const e = await emptyDatabase()
   try {
     const run = await migrateCli(['up'], e.url)
     expect(run.code).toBe(0)
     const applied = /applied 0001_base\.sql in (\d+) ms/.exec(run.stdout)
     console.log(`[bench] migration from zero: ${applied?.[1]} ms in the runner, ${Math.round(run.ms)} ms for the whole command`)
-    expect(run.ms).toBeLessThan(5000)
+    // as in migrate.integration.ts: the list only gets longer
+    expect(run.ms).toBeLessThan(run.stdout.match(/^applied /gm)!.length * 25)
   } finally {
     await e.drop()
   }

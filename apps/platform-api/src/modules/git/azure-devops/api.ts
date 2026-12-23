@@ -17,9 +17,10 @@
  */
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../../http/safe-fetch.ts'
 import { HostUnavailableError, type FetchRules } from '../gitlab.ts'
+import { retryAfterSecondsOf } from '../host-pace.ts'
 import { AzureSignInUnavailableError, isPrincipal, type AzureCredential, type EntraTokens } from './entra.ts'
 import { AZURE_DEVOPS_HOST } from './names.ts'
-import { DEFAULT_WAIT_SECONDS, retryAfterSecondsOf, type AzurePace } from './pace.ts'
+import { DEFAULT_WAIT_SECONDS, type AzurePace } from './pace.ts'
 
 /** Users and their access levels ("Member Entitlement Management"). */
 export const AZURE_DEVOPS_ENTITLEMENTS_HOST = 'vsaex.dev.azure.com'

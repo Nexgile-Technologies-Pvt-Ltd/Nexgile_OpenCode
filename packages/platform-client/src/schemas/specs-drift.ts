@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { PULL_REQUEST_HOSTS } from './git.ts'
 
 export const DRIFT_CHECKS_SETTINGS = ['off', 'linked_prs'] as const
 export const DRIFT_CONCLUSIONS_ON_DIFFERENCE = ['neutral', 'failure'] as const
@@ -83,7 +84,7 @@ export type DriftCounts = z.infer<typeof DriftCounts>
 export const DriftCheck = z.strictObject({
   id: Id,
   /** SYNC-6: `provider` says whether `pullRequest` is a GitHub pull request, a GitLab merge request (`number` is its `iid`) or an Azure DevOps pull request. */
-  repository: z.strictObject({ id: Id, fullName: z.string().max(512), provider: z.enum(['github', 'gitlab', 'azure_devops']).optional() }),
+  repository: z.strictObject({ id: Id, fullName: z.string().max(512), provider: z.enum(PULL_REQUEST_HOSTS).optional() }),
   pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().max(2048) }),
   headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
   status: z.enum(DRIFT_CHECK_STATUSES),

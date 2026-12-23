@@ -14,8 +14,8 @@ import { MICROSOFT_LOGIN_HOST } from '../../../knowledge/connections/kinds.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { assertionOf, readCertificate, signInProblem } from '../../../knowledge/connections/session.ts'
 import type { FetchRules } from '../gitlab.ts'
+import { retryAfterSecondsOf } from '../host-pace.ts'
 import { AZURE_DEVOPS_SCOPE } from './names.ts'
-import { retryAfterSecondsOf } from './pace.ts'
 
 /** Entra takes RSA keys from this size on for an application. */
 export const CERTIFICATE_KEY_BITS_MIN = 2048

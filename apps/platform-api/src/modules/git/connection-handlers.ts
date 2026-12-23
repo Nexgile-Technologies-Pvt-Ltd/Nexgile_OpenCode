@@ -1,5 +1,5 @@
 /**
- * The routes of GitLab, generic and Azure DevOps connections (PLT-06 step 7, RPO-3.1; schemas in `@nexgile/platform-client`'s
+ * The routes of GitLab, generic, Azure DevOps and Bitbucket connections (PLT-06 step 7, RPO-3.1, RPO-4; schemas in `@nexgile/platform-client`'s
  * `git-connections.ts`), for owners and admins (`git.installation.manage`):
  *
  * POST   /api/v1/orgs/:orgId/git/connections                                              git.connections.create
@@ -100,7 +100,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.create', params.orgId, CONNECTION_CREATES_PER_ORG_HOUR)
-        const result = await createConnection(deps.gitTokens, caller, body.provider === 'azure_devops' ? body : {
+        const result = await createConnection(deps.gitTokens, caller, body.provider === 'azure_devops' || body.provider === 'bitbucket' ? body : {
           provider: body.provider,
           baseUrl: body.baseUrl,
           token: body.token,

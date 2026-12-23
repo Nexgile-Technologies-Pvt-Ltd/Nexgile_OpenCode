@@ -926,7 +926,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   through `claimRuleIds`, `claimOrRenumber` (`mcp/tools/rule-ids.ts`) or, for a feature's whole text,
   `settledFeatureText`. The pure part is `packages/spec-model/src/feature-rule-ids.ts`.
 - **Evidence** is a source of TRC-1 with the kind `code`; its lines are in `requirement_source_code`. `checkCodeSources`
-  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub, GitLab and Azure DevOps) within 8 s and
+  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub, GitLab, Azure DevOps and Bitbucket) within 8 s and
   answers the file's own lines or a `problem`; what a silent host leaves is `unchecked`, and the job
   `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
 - **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
@@ -1707,7 +1707,7 @@ all under `/api/v1/orgs/:orgId`):
   `specs.gitlab_code`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
   route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
-  `specs_link_check_gitlab_calls_total{result}`, `specs_link_check_azure_devops_calls_total{result}`, `specs_link_tree_cache_total{result}`,
+  `specs_link_check_gitlab_calls_total{result}`, `specs_link_check_azure_devops_calls_total{result}`, `specs_link_check_bitbucket_calls_total{result}`, `specs_link_tree_cache_total{result}`,
   `specs_links_status_total{status}`; logs `specs.links.checked`, `specs.links.check_failed`, `specs.links.check_waits`,
   `specs.trees.read` and `specs.trees.failed` (ids, counts, commit, the host's status: never paths); alert
   `SpecsLinkChecksFailing`, runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
@@ -1768,7 +1768,7 @@ all under `/api/v1/orgs/:orgId`):
   `specs.submodules.unavailable` and `specs.coverage.submodules_failed` (connection, error, status), never a path.
 - **A document about a release** (RPO-10, `document-release.ts`). `spec_documents.code_release_id` names a release of the project. The link
   check asks the host for the commit of the release's branch, tag or commit (`getReleaseCommit`) and reads its files (`treeAt` in
-  `submodules.ts`): from the whole list on GitHub, from the folders of the links on GitLab and Azure DevOps. These lists are never kept as
+  `submodules.ts`): from the whole list on GitHub, from the folders of the links on GitLab, Azure DevOps and Bitbucket. These lists are never kept as
   the default branch's. The document is in no list about the default branch: the checks after a push to it, the drift checks,
   `list_linked_documents`, the coverage of today. A push to the release's ref, a changed or a deleted release queues a check.
   `release_not_found` and `release_without_code` are answers, not failures: they are not tried again and not counted as errors.
@@ -3530,6 +3530,31 @@ real Git repository behind it (`fake-azure-git.ts`), for a suite with a database
 `test/azure-devops.integration.ts`, `test/azure-webhooks.integration.ts`, `test/azure-pushes.integration.ts`,
 `test/azure-workspaces.integration.ts`, `azure-export.integration.ts`, `azure-code.integration.ts`, `drift-azure.integration.ts`,
 `apps/web/e2e/azure-devops.e2e.ts` and `apps/web/e2e/specs/specs-azure-devops-code.e2e.ts`.
+
+### Bitbucket
+
+`src/modules/git/bitbucket/` (RPO-4, #973; migration `0313_bitbucket.sql`;
+[docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket), for a customer's administrator
+[docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md)): a workspace, a project or a repository of Bitbucket Cloud as a
+connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
+
+- **The place** (`place.ts`): what an address names, for Bitbucket Cloud and for a server of the customer's own (Data Center, which
+  cannot be connected yet). It is kept in `base_url`, `account_login` and `account_type`.
+- **Calls** (`api.ts`, `BitbucketApi`): the REST API through `safeFetch`, with the token as a bearer. The waits that Bitbucket asks
+  for are kept per token for the whole process (`host-pace.ts`, which Azure DevOps uses too). `scopesOf` reads what a token may
+  do from an answer, by the names of access tokens.
+- **The check** (`cloud.ts`, `inspectCloud`): the list of the repositories. What is missing is a 400 whose details name the form's
+  field and one of `BITBUCKET_PROBLEMS`.
+- **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
+  (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
+  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files.
+
+Flag `cloud.bitbucket`, off by default until events, drift checks and workspaces work too. The fake is
+`test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`), for a suite with a database
+`test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`). Tests: `place.test.ts`,
+`cloud.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`, `host-contract.test.ts`,
+`test/bitbucket.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and
+`apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
 ### Demands
 

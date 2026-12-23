@@ -239,6 +239,10 @@ describe('the Drift checks tab', () => {
     expect(row).not.toMatch(/GitHub|GitLab/)
     expect(en(reasonWords('github_unavailable', 'azure_devops')!.key)).toBe('Azure DevOps did not answer: use Retry.')
     expect(reasonWords('hourly_limit', 'azure_devops')).toEqual(reasonWords('hourly_limit'))
+    // RPO-4: Bitbucket's own words, and `#8` as Bitbucket writes it
+    expect(en(reasonWords('github_unavailable', 'bitbucket')!.key)).toBe('Bitbucket did not answer: use Retry.')
+    expect(en(stateWords({ status: 'stale', conclusion: null, repository: { provider: 'bitbucket' } }).key)).toBe('Bitbucket not updated')
+    expect(pullRequestLabel(check({ repository: { ...repository, fullName: 'contoso/web', provider: 'bitbucket' } }))).toMatch(/^contoso\/web#\d+$/)
   })
 
   test('the check a "Details" link names is marked (aria-current) and no other', () => {

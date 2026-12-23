@@ -7,113 +7,47 @@
  *   is missing (the tenant, the application, its place in the organisation, its access level, a project) shows under the
  *   field that it is about.
  * - **Replace the credential**: the same fields without the organisation; the old one works until the new one does.
- *
- * What is typed as a credential lives only in the dialog's state: it is emptied when the dialog saves or closes, and never
- * put in a URL, browser storage, `console` or a crash report.
  */
 import { useTranslation } from 'react-i18next'
-import { ExternalLink } from 'lucide-react'
-import { createIdempotencyKey, type GitInstallation } from '@nexgile/platform-client'
-import { guidePath } from '../../guides/guides'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useCurrentOrg } from '../../shell/OrgRoute'
-import { platform } from '../../shell/platform'
 import { Choice, TextArea, useLine, type FormFieldsProps } from '../components/form-fields'
-import { ProblemNotice } from '../components/ProblemNotice'
-import { SettingsDialog } from '../components/SettingsDialog'
-import { useCheckedForm } from '../components/use-checked-form'
-import { reportSettingsProblem } from '../settings-crash'
-import { azureForm, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureField, type AzureForm, type AzureRefusal } from './azure-devops-model'
+import { azureForm, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureField, type AzureForm } from './azure-devops-model'
+import { ConnectedAlready, HostConnectionDialog, type HostDialogProps } from './HostConnectionDialog'
 import { firstExpiryDay } from './secret-rules'
-
-/** What a create or a new credential answered. */
-export interface AzureConnected {
-  installation: GitInstallation
-  repositories: number
-  warnings: readonly string[]
-}
 
 type Fields = FormFieldsProps<AzureForm, AzureField>
 
-export function AzureDevOpsDialog({ replacing, connected = [], onSaved, onClose }: {
-  /** The connection that gets a new credential; none: a new connection. */
-  replacing?: GitInstallation
-  /** The organisations that are connected already, by name. */
-  connected?: readonly string[]
-  onSaved(result: AzureConnected): void
-  onClose(): void
-}) {
+export function AzureDevOpsDialog({ connected = [], ...props }: HostDialogProps) {
   const { t } = useTranslation()
-  const org = useCurrentOrg()
-  const state = useCheckedForm<AzureForm, AzureField, AzureRefusal>({
-    initial: azureForm(replacing?.connection ?? undefined),
-    check: form => azureProblems(form, new Date()),
-    labels: () => FIELD_LABELS,
-    async send(form) {
-      const answer = replacing
-        ? await platform.call('git.connections.rotate', { params: { orgId: org.orgId, installationId: replacing.id }, body: { signIn: signInOf(form) } })
-        : await platform.call('git.connections.create', { params: { orgId: org.orgId }, body: connectBody(form) }, { idempotencyKey: createIdempotencyKey() })
-      onSaved({ installation: answer.installation, repositories: answer.repositories.length, warnings: answer.warnings })
-    },
-    describe(error, form) {
-      const found = azureRefusal(error, form)
-      if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'git')
-      return found
-    },
-    emptied: withoutSignIn,
-  })
-  const { busy, waiting, form, fields } = state
-  const again = !replacing && connected.some(name => name.toLowerCase() === organisationName(form.organisation)?.toLowerCase())
-  const close = () => {
-    if (busy) return
-    state.clear()
-    onClose()
-  }
-  const label = replacing ? t('web.settings.connections.credentialSave') : t('web.settings.connections.connect')
+  const { replacing } = props
   return (
-    <SettingsDialog
-      name={replacing ? 'azure-devops-credential' : 'azure-devops-connect'}
-      wide="lg"
-      scrollBody
-      title={replacing ? t('web.settings.connections.credentialTitle', { name: replacing.accountLogin }) : t('web.settings.git.azure.connect')}
-      description={
-        <>
-          <p>{t(replacing ? 'web.settings.git.azure.replaceHelp' : 'web.settings.git.azure.connectHelp')}</p>
-          <p>
-            <a href={guidePath('connect-azure-devops')} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-azure-guide="">
-              {t('web.settings.connections.guideOpen')}
-              <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-            </a>
-          </p>
-        </>
-      }
-      busy={busy}
-      onClose={close}
-      onSubmit={() => void state.submit()}
-      actions={
-        <>
-          {/* The press keeps the focus in the field: the message a left field shows would move the button away from the click */}
-          <SecondaryButton onClick={close} onMouseDown={event => event.preventDefault()} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || waiting > 0} data-azure-save="">
-            {busy ? t('web.settings.connections.connecting') : waiting > 0 ? t('web.settings.connections.saveIn', { seconds: waiting }) : label}
-          </PrimaryButton>
-        </>
-      }
+    <HostConnectionDialog<AzureForm, AzureField>
+      {...props}
+      name="azure-devops"
+      title={t('web.settings.git.azure.connect')}
+      help={{ connect: t('web.settings.git.azure.connectHelp'), replace: t('web.settings.git.azure.replaceHelp') }}
+      guide="connect-azure-devops"
+      form={{ initial: azureForm(replacing?.connection ?? undefined), check: form => azureProblems(form, new Date()), labels: () => FIELD_LABELS, describe: azureRefusal, emptied: withoutSignIn }}
+      body={{ create: connectBody, rotate: form => ({ signIn: signInOf(form) }) }}
     >
-      {state.summary}
-      {!replacing && <Organisation {...fields} />}
-      {again && <p role="status" className="text-label-sm text-foreground/70" data-azure-again="">{t('web.settings.git.azure.again', { name: organisationName(form.organisation) })}</p>}
-      <Choice
-        legend={t('web.settings.git.azure.method.legend')}
-        name="method"
-        value={form.method}
-        busy={busy}
-        onPick={method => state.change({ ...withoutSignIn(form), method, ends: '' })}
-        options={SIGN_IN_METHODS.map(value => ({ value, label: t(METHOD_KEYS[value].label), hint: t(METHOD_KEYS[value].hint) }))}
-      />
-      <SignInFields {...fields} />
-      <ProblemNotice problem={state.refusal?.fieldProblems ? null : state.refusal} />
-    </SettingsDialog>
+      {({ form, fields, busy, change }) => {
+        const name = organisationName(form.organisation)
+        return (
+          <>
+            {!replacing && <Organisation {...fields} />}
+            {!replacing && name && connected.some(other => other.toLowerCase() === name.toLowerCase()) && <ConnectedAlready>{t('web.settings.git.azure.again', { name })}</ConnectedAlready>}
+            <Choice
+              legend={t('web.settings.git.azure.method.legend')}
+              name="method"
+              value={form.method}
+              busy={busy}
+              onPick={method => change({ ...withoutSignIn(form), method, ends: '' })}
+              options={SIGN_IN_METHODS.map(value => ({ value, label: t(METHOD_KEYS[value].label), hint: t(METHOD_KEYS[value].hint) }))}
+            />
+            <SignInFields {...fields} />
+          </>
+        )
+      }}
+    </HostConnectionDialog>
   )
 }
 

@@ -133,7 +133,7 @@ describe('link statuses in the editor', () => {
 
   test("RPO-2.1: a GitLab repository's check never says GitHub, and each reason has its own sentence", () => {
     const base = { repositoryId: 'r', checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, paused: false }
-    const said = (error: LinkCheckState['error'], provider?: 'gitlab' | 'azure_devops') => {
+    const said = (error: LinkCheckState['error'], provider?: 'gitlab' | 'azure_devops' | 'bitbucket') => {
       const s = checkSentence({ ...base, error, ...(provider ? { provider } : {}) })
       return t(s.key, { ...s.values, ...(s.hostKey ? { host: t(s.hostKey) } : {}) })
     }
@@ -151,13 +151,16 @@ describe('link statuses in the editor', () => {
     expect(said('host_unavailable', 'azure_devops')).toBe('The last check could not reach Azure DevOps and will be tried again. Links keep their last status.')
     expect(said('access_refused', 'azure_devops')).toStartWith("Azure DevOps refuses the connection's credential")
     expect(said('missing_scope', 'azure_devops')).toContain('the permission Read in Azure DevOps')
+    // RPO-4: and for Bitbucket
+    expect(said('host_unavailable', 'bitbucket')).toBe('The last check could not reach Bitbucket and will be tried again. Links keep their last status.')
+    expect(said('missing_scope', 'bitbucket')).toContain('the scope repository on Bitbucket')
   })
 
   test("RPO-2.1: what the path search says when a GitLab repository cannot be searched", () => {
     const failed = (code: string, details?: unknown) => searchErrorKey(new PlatformApiError({ status: 409, code: code as never, message: 'x', requestId: 'r', details }))
     expect(t(failed('unavailable', { reason: 'reading_files' }))).toContain('is being read for the first time')
     expect(t(failed('conflict', { reason: 'missing_scope', scope: 'read_api' }))).toContain('the scope read_api or api')
-    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable']) expect(t(failed('conflict', { reason }))).toContain('needs a new one')
+    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable', 'bitbucket_access_unavailable']) expect(t(failed('conflict', { reason }))).toContain('needs a new one')
     expect(t(failed('conflict', { reason: 'provider_not_supported' }))).toContain('are not read here')
     expect(t(failed('unavailable', { reason: 'host_unavailable' }))).toBe('The search did not work. Try again.')
   })
