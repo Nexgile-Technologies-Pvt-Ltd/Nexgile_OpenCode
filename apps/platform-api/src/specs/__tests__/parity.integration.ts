@@ -743,6 +743,52 @@ describe('proof', () => {
     expect((await planOf(p)).features).toMatchObject({ kept: 1, proved: 1 })
     expect((await feature(p, 'Payment')).proved).toBe(true)
   })
+
+  test('an old shop with 60 features: for each one what became of it, by whom, and which test proves it (#861)', async () => {
+    const team = { admin: 'admin', editor: 'editor', second: 'editor' } as const
+    const s = { old: await aProject('Old shop of 60', team), new: await aProject('New shop of 45', team) } as Shop
+    const no = (n: number) => String(n).padStart(3, '0')
+    const names60 = Array.from({ length: 60 }, (_, n) => `Step ${no(n + 1)}`)
+    for (const [n, title] of names60.entries()) await aFeature(s.old, title, [`REQ-OS-${no(n + 1)} The system shall take ${n + 1} pieces.`])
+    // 35 as they were, 10 with another number, and 15 are not there
+    const now = new Map<string, string>()
+    for (const [n, title] of names60.slice(0, 45).entries()) now.set(title, await aFeature(s.new, title, [`REQ-NS-${no(n + 1)} The system shall take ${n < 35 ? n + 1 : n + 100} pieces.`]))
+    const p = at(s, await aPlan(s))
+    expect((await planOf(p)).features).toMatchObject({ total: 60, open: 60 })
+    const testCase = await aCase(s.new)
+    const [before, after] = [await aResult(s.new, testCase.id, 'On the old system', 'pass'), await aResult(s.new, testCase.id, 'On the new system', 'pass')]
+
+    const byName = new Map((await items(p)).filter((i) => i.old).map((i) => [i.old!.name, i]))
+    const rules = new Map((await items(p, { level: 'rule' })).filter((i) => i.old).map((i) => [i.old!.ref!, i]))
+    const paired = new Map<string, ParityItem>()
+    for (const [title, id] of now) paired.set(title, await pair(p, byName.get(title)!, [id]))
+    for (let n = 0; n < 35; n++) {
+      if (n % 20 === 0) w.clock.now += 61_000
+      const r = await decided(p, await pair(p, rules.get(`REQ-OS-${no(n + 1)}`)!, [await newRule(s, `REQ-NS-${no(n + 1)}`)]), 'kept')
+      good(await call(P.editor, 'specs.parity.prove', { ...p, itemId: r.id }, { version: r.version, testCaseId: testCase.id, oldExecutionId: before.id, newExecutionId: after.id }))
+    }
+    w.clock.now += 61_000
+    const fresh = async (from: number, to: number) => {
+      const all = new Map((await items(p)).filter((i) => i.old).map((i) => [i.old!.name, i]))
+      return names60.slice(from, to).map((title) => all.get(title)!)
+    }
+    good(await decide(p, await fresh(0, 35), 'kept'))
+    good(await decide(p, await fresh(35, 45), 'changed', { reason: 'Another number' }, P.second))
+    good(await decide(p, await fresh(45, 60), 'dropped', { reason: 'Nobody uses it' }))
+    expect((await planOf(p)).features).toMatchObject({ kept: 35, changed: 10, dropped: 0, open: 15, waiting: 15 })
+    good(await call(P.admin, 'specs.parity.second', p, { items: (await fresh(45, 60)).map(ref), agree: true }))
+
+    const plan = await planOf(p)
+    expect(plan.features).toMatchObject({ total: 60, kept: 35, changed: 10, dropped: 15, open: 0, proved: 35 })
+    const said = await fresh(0, 60)
+    expect(said.map((i) => i.state)).toEqual([...Array(35).fill('kept'), ...Array(10).fill('changed'), ...Array(15).fill('dropped')])
+    for (const [n, i] of said.entries()) {
+      expect([i.old!.name, i.decision?.by?.id]).toEqual([names60[n]!, n >= 35 && n < 45 ? P.second.userId : P.editor.userId])
+      expect(i.decision?.agreedBy?.id ?? null).toBe(n < 45 ? null : P.admin.userId)
+    }
+    const proofs = await items(p, { level: 'rule', show: 'proved' })
+    expect(proofs.map((i) => [i.old!.ref, i.proof.testCase?.key, i.proof.old?.runName, i.proof.new?.runName])).toEqual(names60.slice(0, 35).map((_, n) => [`REQ-OS-${no(n + 1)}`, testCase.key, 'On the old system', 'On the new system']))
+  }, 60_000)
 })
 
 // ---- the export, the tool, the switch, the limits ----
