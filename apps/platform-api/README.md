@@ -1140,6 +1140,36 @@ same moment, one side archived or deleted, a moved clock), `src/specs/work-items
 `test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
 `e2e/specs/specs-project-requests.e2e.ts`.
 
+**A part of a project (SGN-7, `src/specs/areas/`, `src/authz/area-routes.ts`, `src/mcp/area-tools.ts`, migrations
+`0293_project_areas.sql` and `0294_project_area_policies.sql`).** A member of the organisation has a role on chosen features
+with everything under them, and gets 404 for the rest of the project. People read about it in
+[docs/specs/areas.md](../../docs/specs/areas.md); the design is [ADR 0027](../../docs/adr/0027-project-areas.md).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/area-members` | `specs.areas.list` | `specs.members.manage` (the project's Owners and Admins) |
+| `PUT /spec-projects/:projectId/area-members/:userId` `{ role, documentIds }` | `specs.areas.put` | the same |
+| `DELETE /spec-projects/:projectId/area-members/:userId` | `specs.areas.remove` (204) | the same |
+| `GET /spec-projects/:projectId/people/:userId/sees` | `specs.areas.sees` | the same |
+| `GET /spec-projects/:projectId/area-readers` `?documentIds=` | `specs.areas.readers` | `specs.document.edit`: who gains and who loses when features move or a spec changes others |
+
+- **Two locks.** A route admits somebody because of a part only when its id is in `AREA_ROUTES`, a tool only when it is in
+  `AREA_TOOLS`; what they may do there is `AREA_ACTIONS` of `src/specs/authz.ts`. Under that, the restrictive policy
+  `area_limit` hides every row that is not theirs from the transaction, whatever a query forgets.
+- **What belongs to a part** is worked out by `area_documents_of` and the functions beside it, never stored, so moving a
+  feature or tying a spec to another one counts at once.
+- **For whom a transaction reads.** The person of the request; for a job, nobody (it reads everything) or the person it works
+  for (`asReader`: the agent's turn, live events, open documents, notifications).
+- **Refusals.** 422 `not_org_member`; 409 `project_member` (they have a role on the whole project), 409 `project_open`; 400
+  `validation_failed` for a feature that is none of this project's; 422 `limit_reached` (`area_members_per_project`); 403
+  `outside_area` for a change that would put something outside the person's own part.
+- **Audit.** `specs.area_member.changed|removed`: the person, the role and the ids of the features, never a title.
+- **Switch.** `specs.areas`.
+
+Tests: `src/specs/areas/__tests__/` (the rule against a table of what each person sees, every table of the database, the
+agent, live events, notifications) and `test/area-routes.integration.ts` (every route as a supplier); in the web app
+`src/specs/areas/__tests__/` and `e2e/specs/specs-areas.e2e.ts`.
+
 **Guests (SGN-2, `src/specs/guests/`, `src/authz/guest.ts`, migration `0211_guests.sql`).** Somebody outside the
 organisation reads, comments on or approves chosen documents or one spec, and gets 404 for everything else. People read
 about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is

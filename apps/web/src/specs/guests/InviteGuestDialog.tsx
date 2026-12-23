@@ -15,9 +15,11 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { checkInviteEmail } from '../../settings/pages/members-model'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { lastDay, GUEST_ROLE_KEYS } from '../../guest/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { AREAS_FLAG } from '../areas/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { END_FAULT_KEYS, endDays, endFault, guestsProblem, willSee, type GuestsProblem, type InviteWhat } from './model'
@@ -30,7 +32,7 @@ const ROLE_HELP_KEYS: Readonly<Record<GuestRole, string>> = {
 }
 
 /** Where the invitation was started: at a document (`specId` null for one of the project itself), or for the project. */
-export type InviteFrom = { documentId: string; title: string; specId: string | null } | 'project'
+export type InviteFrom = { documentId: string; title: string; specId: string | null; /** SGN-7: a feature is also given with everything under it. */ feature?: boolean } | 'project'
 
 export interface InviteGuestDialogProps {
   orgId: string
@@ -53,6 +55,10 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<GuestRole>('approver')
   const [scope, setScope] = useState<Scope | null>(from === 'project' ? null : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
+  // SGN-7: a feature with everything under it, to read or to comment
+  const areasOn = useFlag(AREAS_FLAG, orgId)
+  const mayBeArea = areasOn && from !== 'project' && from.feature === true
+  const [withArea, setWithArea] = useState(false)
   const [endsOn, setEndsOn] = useState(days.usual)
   const [message, setMessage] = useState('')
   const [touched, setTouched] = useState(false)
@@ -96,7 +102,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       const words = message.trim()
       const answer = await client.call('specs.guests.invite', {
         params: { orgId, projectId },
-        body: { email: email.trim(), role, endsOn, ...('specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(words ? { message: words } : {}) },
+        body: { email: email.trim(), role, endsOn, ...('specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(words ? { message: words } : {}) },
       })
       setResult(answer)
       onInvited()
@@ -186,7 +192,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
         <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.role')}</legend>
         {GUEST_ROLES.map(item => (
           <label key={item} className="flex items-start gap-2 text-label-sm">
-            <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
+            <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (withArea && item === 'approver')} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
             <span className="min-w-0"><span className="font-medium">{t(GUEST_ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(ROLE_HELP_KEYS[item])}</span></span>
           </label>
         ))}
@@ -196,6 +202,26 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
           <ProjectScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
         ) : from.specId !== null ? (
           <DocumentScope orgId={orgId} from={{ documentId: from.documentId, title: from.title, specId: from.specId }} client={client} disabled={busy} onChange={setScope} />
+        ) : mayBeArea ? (
+          <div className="flex flex-col gap-1">
+            <label className="flex items-start gap-2 text-label-sm">
+              <input
+                type="checkbox"
+                checked={withArea}
+                disabled={busy}
+                aria-describedby={`${id}-area-hint`}
+                onChange={(event) => {
+                  setWithArea(event.target.checked)
+                  if (event.target.checked && role === 'approver') setRole('commenter')
+                  setScope({ ids: [from.documentId], what: { kind: event.target.checked ? 'feature' : 'document', title: from.title } })
+                }}
+                className="mt-0.5 shrink-0"
+                data-guest-with-area=""
+              />
+              <span className="min-w-0 font-medium">{t('specs.guests.invite.withArea')}</span>
+            </label>
+            <p id={`${id}-area-hint`} className="ms-6 text-label-sm text-foreground/70">{t('specs.guests.invite.withAreaHint')}</p>
+          </div>
         ) : null}
         {scopeError && <p className="text-label-sm text-destructive">{scopeError}</p>}
       </div>

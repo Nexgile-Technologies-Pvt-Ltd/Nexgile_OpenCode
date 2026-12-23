@@ -1245,6 +1245,15 @@ The base tables:
   `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
   `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
   goes with its project, document or rule. Expand only.
+- `0293_project_areas.sql` and `0294_project_area_policies.sql` (SGN-7, [../specs/areas.md](../specs/areas.md),
+  [ADR 0027](../adr/0027-project-areas.md)) let somebody have a role on a part of a project only. `spec_project_area_members` and
+  `spec_project_area_features` are on the tenant convention and say who, with which role, and which features with everything under
+  them; `org_guest_grants.with_area` gives a guest the same. What belongs to a part is worked out by `area_documents_of` and the
+  functions beside it, never stored. The restrictive policy `area_limit`, on every table that holds something of a project, shows the
+  person of the transaction (`app.user_id`, or `app.reader_id` for a job that reads for somebody) no more than that. A transaction
+  without a person is a job of the platform and sees every row. For somebody without a part it costs one look at an index a
+  statement. A new table of a project gets the policy too: `src/specs/areas/__tests__/tables.integration.ts` fails until then.
+  `hidden_knowledge_files()` and `spec_search_languages` leave out what the person does not see. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

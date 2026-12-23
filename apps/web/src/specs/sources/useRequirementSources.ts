@@ -197,7 +197,7 @@ export interface RequirementSourcesTarget {
   projectId: string | null
   documentId: string
   kind: string
-  /** SGN-2.2: a guest is shown no sources (they name the organisation's own files and feedback): nothing is asked for. */
+  /** SGN-2.2: a guest is shown no sources (they name the organisation's own files and feedback), nor is somebody with a role on a part of the project (SGN-7): nothing is asked for. */
   guest?: boolean
 }
 

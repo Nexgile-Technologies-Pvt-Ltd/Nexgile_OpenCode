@@ -36,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { externalUrlHost, type SpecProjectDetail, type SpecProjectMember, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
+import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -52,6 +52,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
+import { onPartsOnly } from '../permissions'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
@@ -66,6 +67,7 @@ import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { peopleOf } from '../areas/model'
 import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
@@ -671,11 +673,14 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const [members] = usePagedList<ReturnType<typeof peopleOf>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
+    const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    return { items: peopleOf(page), nextCursor: page.nextCursor }
+  })
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
-  const cloudRuns = useCloudRuns(client, org.orgId, itemKey)
+  // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
+  const part = onPartsOnly(project)
+  const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
   // the dialog: open with the workspace to prefer (one just created for it), from the address once
   const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {
     if (typeof window === 'undefined') return null
@@ -779,7 +784,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const activeRun = activeRunOf(cloudRuns.runs)
   const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
   const startedPending = started !== null && (!startedRun || startedRun.status === 'queued' || startedRun.status === 'starting')
-  const buttonState = item ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
+  const buttonState = item && !part ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
   const viewRun = () => {
     setRunDialog(null)
     void cloudRuns.reload()
@@ -806,7 +811,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             </SecondaryButton>
           )}
           {/* IMP-5: this item went live before its spec */}
-          {item && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
+          {item && !part && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
           {buttonState && (
             <RunInCloudButton
               ref={runButton}
@@ -820,7 +825,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           )}
         </div>
       </div>
-      {item && runDialog && (
+      {item && runDialog && !part && (
         <RunInCloudDialog
           client={client}
           orgId={org.orgId}
@@ -874,7 +879,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           item={item}
           events={events.items}
           comments={comments.items}
-          people={members.items.map(m => ({ userId: m.userId, displayName: m.displayName }))}
+          people={members.items}
           me={session?.user.id ?? ''}
           now={Date.now()}
           saving={saving}
@@ -884,10 +889,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             <>
               <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
               <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
-              <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />
+              {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />}
             </>
           }
-          requests={<ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
+          requests={part ? null : <ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
           context={
             <ItemContext
               orgId={org.orgId}
@@ -933,7 +938,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             await client.call('specs.workItems.retryTicket', { params })
             return load()
           })}
-          makeTicket={
+          makeTicket={part ? null : (
             <MakeTicket
               key={item.key}
               orgId={org.orgId}
@@ -944,7 +949,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
                 void eventList.refresh()
               }}
             />
-          }
+          )}
           onComment={body => void run(async () => {
             await client.call('specs.workItems.comment', { params, body: { body } })
             await commentList.refresh()

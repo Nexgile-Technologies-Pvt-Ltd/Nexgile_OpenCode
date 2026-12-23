@@ -58,6 +58,8 @@ export type SpecsLimitName =
   | 'projects_per_programme'
   | 'programme_releases_per_programme'
   | 'members_per_project'
+  // SGN-7: the people with a role on parts of a project (`SPECS_AREA_LIMITS.membersPerProject`)
+  | 'area_members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'
   | 'document_bytes'
@@ -337,6 +339,8 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       values (${tx.orgId}, ${projectId}, ${userId}, ${role}, ${actor.userId}, ${at}, ${at})
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
+    // SGN-7: a role on the whole project takes the place of one on a part of it
+    await tx.named('specs.member.insert')`delete from spec_project_area_members where org_id = ${tx.orgId} and project_id = ${projectId} and user_id = ${userId}`
   } else {
     const rows = await tx.named('specs.member.update')<SpecProjectMemberRow>`
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}

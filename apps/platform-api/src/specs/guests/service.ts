@@ -43,18 +43,20 @@ export async function lockGuests(tx: OrgTx): Promise<void> {
 type Target = { specId: string; documentId: null } | { specId: null; documentId: string }
 
 /** The live spec, or the live documents, of the project (404 for anything else). A knowledge note or a skill is nobody's to invite to. */
-async function requireTargets(tx: OrgTx, projectId: string, input: { specId?: string | undefined; documentIds?: readonly string[] | undefined }): Promise<Target[]> {
+async function requireTargets(tx: OrgTx, projectId: string, input: { specId?: string | undefined; documentIds?: readonly string[] | undefined; withArea?: true | undefined }): Promise<Target[]> {
   if (input.specId) {
     const rows = await tx.named('guests.spec')`select 1 from specs where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${input.specId} and deleted_at is null`
     if (rows.length === 0) throw new ApiError('not_found')
     return [{ specId: input.specId, documentId: null }]
   }
   const ids = input.documentIds ?? []
-  const rows = await tx.named('guests.documents')<{ id: string }>`
-    select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+  const rows = await tx.named('guests.documents')<{ id: string; kind: string }>`
+    select d.id, d.kind from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.deleted_at is null
       and d.kind not in ('knowledge', 'skill') and (d.spec_id is null or s.deleted_at is null)`
   if (rows.length !== ids.length) throw new ApiError('not_found')
+  const others = input.withArea ? ids.flatMap((id, i) => (rows.find((r) => r.id === id)?.kind === 'feature' ? [] : [{ path: `body.documentIds.${i}`, message: 'is not a feature' }])) : []
+  if (others.length > 0) throw new ApiError('validation_failed', undefined, { details: others })
   return ids.map((documentId) => ({ specId: null, documentId }))
 }
 
@@ -66,16 +68,18 @@ async function requireRoom(env: GuestsEnv, tx: OrgTx, target: Target): Promise<v
   if ((row?.n ?? 0) >= GUEST_LIMITS.perTarget) throw limitReached(env.specs, 'guests_per_document', GUEST_LIMITS.perTarget)
 }
 
-async function insertGrant(tx: OrgTx, g: { guestId: string | null; invitationId: string | null; projectId: string; target: Target; role: GuestRole; endsAt: Date; by: string; at: Date }): Promise<void> {
+async function insertGrant(tx: OrgTx, g: { guestId: string | null; invitationId: string | null; projectId: string; target: Target; withArea: boolean; role: GuestRole; endsAt: Date; by: string; at: Date }): Promise<void> {
   await tx.named('guests.grant_insert')`
-    insert into org_guest_grants (id, org_id, guest_id, invitation_id, project_id, spec_id, document_id, role, ends_at, created_by, created_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${g.guestId}, ${g.invitationId}, ${g.projectId}, ${g.target.specId}, ${g.target.documentId}, ${g.role}, ${g.endsAt}, ${g.by}, ${g.at})`
+    insert into org_guest_grants (id, org_id, guest_id, invitation_id, project_id, spec_id, document_id, with_area, role, ends_at, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${g.guestId}, ${g.invitationId}, ${g.projectId}, ${g.target.specId}, ${g.target.documentId}, ${g.withArea}, ${g.role}, ${g.endsAt}, ${g.by}, ${g.at})`
 }
 
 export interface InviteInput {
   email: string
   specId?: string | undefined
   documentIds?: readonly string[] | undefined
+  /** SGN-7: features, each with everything of its area. */
+  withArea?: true | undefined
   role: GuestRole
   endsOn?: string | undefined
   message?: string | undefined
@@ -103,7 +107,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     ...eventActor(actor),
     meta: actor.meta,
   } as const
-  const data = { project_id: projectId, ...(input.specId ? { spec_id: input.specId } : { documents: targets.length }), role: input.role, ends_on: lastDayOf(endsAt) }
+  const data = { project_id: projectId, ...(input.specId ? { spec_id: input.specId } : { documents: targets.length }), ...(input.withArea ? { with_area: true as const } : {}), role: input.role, ends_on: lastDayOf(endsAt) }
 
   const [guest] = await tx.named('guests.of_address')<{ id: string; userId: string }>`
     select g.id, g.user_id as "userId" from org_guests g join users u on u.id = g.user_id
@@ -111,10 +115,10 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   if (guest) {
     for (const target of targets) {
       const changed = await tx.named('guests.grant_again')`
-        update org_guest_grants gr set role = ${input.role}, ends_at = ${endsAt} where gr.org_id = ${tx.orgId} and gr.guest_id = ${guest.id} and gr.ended_at is null and ${onTarget(tx, target)} returning gr.id`
+        update org_guest_grants gr set role = ${input.role}, with_area = ${input.withArea === true}, ends_at = ${endsAt} where gr.org_id = ${tx.orgId} and gr.guest_id = ${guest.id} and gr.ended_at is null and ${onTarget(tx, target)} returning gr.id`
       if (changed.length > 0) continue
       await requireRoom(env, tx, target)
-      await insertGrant(tx, { guestId: guest.id, invitationId: null, projectId, target, role: input.role, endsAt, by: actor.userId, at: now })
+      await insertGrant(tx, { guestId: guest.id, invitationId: null, projectId, target, withArea: input.withArea === true, role: input.role, endsAt, by: actor.userId, at: now })
     }
     await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest', objectId: guest.id, data: { ...data, added: true } })
     await notifyRightsChanged(tx, projectId)
@@ -141,7 +145,7 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   await tx.named('guests.invitation_insert')`
     insert into guest_invitations (id, org_id, project_id, email, token_hash, message, invited_by, created_at, expires_at)
     values (${id}, ${tx.orgId}, ${projectId}, ${email}, ${Buffer.from(hash)}, ${input.message ?? null}, ${actor.userId}, ${now}, ${expiresAt})`
-  for (const target of targets) await insertGrant(tx, { guestId: null, invitationId: id, projectId, target, role: input.role, endsAt, by: actor.userId, at: now })
+  for (const target of targets) await insertGrant(tx, { guestId: null, invitationId: id, projectId, target, withArea: input.withArea === true, role: input.role, endsAt, by: actor.userId, at: now })
   await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest_invitation', objectId: id, data: { ...data, added: false } })
   return { result: 'invited', id, token, expiresAt }
 }
@@ -199,6 +203,7 @@ export async function updateGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   if (!before) throw new ApiError('not_found')
   const endsAt = patch.endsOn ? requireEndDay(patch.endsOn, env.now()) : new Date(before.endsAt)
   const role = patch.role ?? before.role
+  if (role === 'approver' && before.withArea) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.role', message: 'cannot be Approver of a feature with everything of its area' }] })
   if (role === before.role && endsAt.getTime() === new Date(before.endsAt).getTime()) return
   await tx.named('guests.grant_update')`update org_guest_grants set role = ${role}, ends_at = ${endsAt} where org_id = ${tx.orgId} and id = ${id}`
   await recordSpecsEvent(tx, env.specs, {

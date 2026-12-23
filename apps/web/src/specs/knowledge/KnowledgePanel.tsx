@@ -564,6 +564,8 @@ export interface KnowledgePanelProps {
   onShowRemoved?(): void
   /** SRC-6: goes up when other people may read the files of a source: the list is read again. */
   reread?: number
+  /** SGN-7: the person has a role on a part of the project only: no folders and no groups of like files. */
+  part?: boolean
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
@@ -591,7 +593,7 @@ function folderInAddress(): string | null {
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0 }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0, part = false }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -677,6 +679,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   }, [client, orgId, projectId, canManage])
 
   const loadFolders = useCallback(async () => {
+    if (part) return null
     try {
       const answer = projectId === null ? await client.call('specs.knowledge.org.folders.list', { params: { orgId } }) : await client.call('specs.knowledge.project.folders.list', { params: { orgId, projectId } })
       setFolders(orderFolders(answer.folders))
@@ -685,7 +688,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       // the list still works without its folders
       return null
     }
-  }, [client, orgId, projectId])
+  }, [client, orgId, projectId, part])
 
   useEffect(() => {
     void loadFolders()
@@ -757,7 +760,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   filesRef.current = files
   const working = stillWorking(files)
   // REG-2: read again when a file came, went, was read again or stopped counting
-  const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId)
+  const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId, !part)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
   const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
   const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)

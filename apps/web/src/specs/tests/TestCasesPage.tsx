@@ -31,6 +31,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
+import { onPartsOnly } from '../permissions'
 import { testsProblem, type TestsProblem } from './errors'
 import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
@@ -69,6 +70,8 @@ export interface Person {
 }
 
 export interface TestCasesViewProps {
+  /** SGN-7: for somebody with a role on a part of the project there are the test cases only, no runs and no bugs. */
+  part?: boolean
   orgSlug: string
   projectKey: string
   filters: CaseFilters
@@ -321,7 +324,7 @@ export function TestCasesView(props: TestCasesViewProps) {
   return (
     <div className="flex flex-col gap-4" data-tests-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
+        {!props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />}
         {rights.write && (
           <div className="flex flex-wrap gap-2">
             {props.draftShown && <SecondaryButton onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
@@ -542,6 +545,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests">
       <TestCasesView
+        part={onPartsOnly(project)}
         orgSlug={org.slug}
         projectKey={project.key}
         filters={filters}

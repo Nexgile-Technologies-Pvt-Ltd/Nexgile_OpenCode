@@ -27,6 +27,7 @@ if (typeof window !== 'undefined') {
     id: INSERT_TABLE_ACTION_ID,
     labelKey: 'specs.editor.table.insert',
     placement: 'toolbar',
+    part: true,
     visible: insertTableVisible,
     run: ctx => insertTableAtCaret(ctx),
   })

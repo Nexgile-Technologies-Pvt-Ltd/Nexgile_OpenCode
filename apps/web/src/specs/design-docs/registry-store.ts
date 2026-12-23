@@ -65,15 +65,16 @@ export function namesOutside(entries: readonly DesignComponentEntry[] | null, do
 }
 
 /** The project's registry, read when the page opens and after the project's events; null until the first read. */
-export function useDesignRegistry(orgId: string, projectId: string, client: Pick<SpecsClient, 'call'> = platform): readonly DesignComponentEntry[] | null {
+export function useDesignRegistry(orgId: string, projectId: string | null, client: Pick<SpecsClient, 'call'> = platform): readonly DesignComponentEntry[] | null {
   useEffect(() => {
-    void loadRegistry(client, orgId, projectId)
+    if (projectId) void loadRegistry(client, orgId, projectId)
   }, [client, orgId, projectId])
   useProjectEventsOf(
     orgId,
     projectId,
     event => event.documentId !== undefined,
     () => {
+      if (!projectId) return
       void loadRegistry(client, orgId, projectId)
       setTimeout(() => void loadRegistry(client, orgId, projectId), LINKS_REBUILD_MS)
     },
@@ -83,7 +84,7 @@ export function useDesignRegistry(orgId: string, projectId: string, client: Pick
       listeners.add(l)
       return () => listeners.delete(l)
     },
-    () => registryOf(projectId),
+    () => (projectId ? registryOf(projectId) : null),
     () => null,
   )
 }

@@ -40,6 +40,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
+  'specs.area_member.changed': 'specs.project.activity.partChanged',
+  'specs.area_member.removed': 'specs.project.activity.partRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
   // RPL-1: what the new system keeps from the old one
   'specs.parity_plan.created': 'specs.project.activity.parityPlanCreated',
@@ -333,6 +335,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
   if (entry.verb === 'specs.handover.passed_on') {
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
     return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }

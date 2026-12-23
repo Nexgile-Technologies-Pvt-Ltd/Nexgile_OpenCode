@@ -93,24 +93,28 @@ interface AutomationTurnRow {
 /**
  * AUTO-1: the automation run of a turn, when the turn is the one an `agent_prompt` run started in its chat
  * (`automation_message_id`); null for a person's turn. The run's tools, status and chain depth come with it; a run or
- * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing).
+ * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing). With it, whether the person of the chat
+ * has a role on a part of its project only (SGN-7).
  */
-async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationTurnRef | null> {
+async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; areas: boolean }> {
   const rows = await db.withOrg(
     turn.orgId,
-    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow>`
+    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean }>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
-             r.effective_permissions->'agentTools' as tools, r.test
+             r.effective_permissions->'agentTools' as tools, r.test,
+             coalesce(c.automation_message_id = ${turn.messageId}, false) as automated,
+             exists (select 1 from area_projects_of(c.user_id) p where p.project_id = c.project_id) as areas
       from spec_agent_chats c
       left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
       left join automations a on a.org_id = c.org_id and a.id = c.automation_id
-      where c.org_id = ${tx.orgId} and c.id = ${turn.chatId} and c.automation_message_id = ${turn.messageId}`,
+      where c.org_id = ${tx.orgId} and c.id = ${turn.chatId}`,
     { name: 'mcp.agent_turn.automation' },
   )
   const r = rows[0]
-  if (!r) return null
+  const areas = r?.areas === true
+  if (!r?.automated) return { automation: null, areas }
   const live = r.automationId !== null && r.runId !== null && r.name !== null
-  return {
+  const automation: AutomationTurnRef = {
     automationId: r.automationId ?? '',
     name: r.name ?? '',
     runId: r.runId ?? '',
@@ -119,6 +123,7 @@ async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationT
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
     ...(r.test ? { test: true } : {}),
   }
+  return { automation, areas }
 }
 
 export function dbMcpStore(db: Db): McpStore {
@@ -187,10 +192,11 @@ export function dbMcpStore(db: Db): McpStore {
     async agentTurn(accessToken) {
       const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
       if (!turn) return null
-      const automation = await automationOfTurn(db, turn)
-      if (automation) return { ...turn, automation }
+      const { automation, areas } = await detailsOfTurn(db, turn)
+      const bound = { ...turn, ...(areas ? { areas: true as const } : {}) }
+      if (automation) return { ...bound, automation }
       const recovery = await db.withOrg(turn.orgId, (tx) => recoveryTurnOf(tx, turn.messageId), { name: 'mcp.agent_turn.recovery' })
-      return recovery ? { ...turn, recovery } : turn
+      return recovery ? { ...bound, recovery } : bound
     },
     async testTurn(accessToken) {
       const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null

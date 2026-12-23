@@ -73,6 +73,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // SGN-2: a personal space has no guests; a guest's own pages name the organisation that shared something with them
   'specs.guests.blocked.off': 'team',
   'specs.guests.blocked.sso': 'team',
+  // SGN-7: nobody else to give a part of a project
+  'specs.areas.errors.projectOpen': 'team',
+  'specs.areas.open': 'team',
+  'specs.areas.sees.hint': 'team',
   // SGN-9: nobody else to pass things on to
   'specs.handover.stayed.notOrgAdmin': 'team',
   // SGN-8: nobody else to stand in

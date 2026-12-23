@@ -103,6 +103,7 @@ import {
   TEST_CASE_STATUSES,
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
+  SPECS_AREA_ROLES,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
   THEME_CASE_OPEN_STATES,
@@ -1316,6 +1317,18 @@ export const AUDIT_ACTIONS = {
     description: 'An archived spec project was purged with its specs, documents, versions and activity.',
     sample: { specs: 3, documents: 9 },
   },
+  'specs.area_member.changed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: z.enum(SPECS_AREA_ROLES), areas: z.number().int().min(1), added: z.boolean() }),
+    description: 'A person was given a role on parts of a spec project only (SGN-7), or their role or their parts changed. `areas`: how many features they were given.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'editor', areas: 2, added: true },
+  },
+  'specs.area_member.removed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'The role of a person on parts of a spec project was taken away.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'specs.member.added': {
     targetType: 'user',
     details: z.strictObject({ project_id: Uuid, role: SpecRole }),
@@ -1757,6 +1770,8 @@ export const AUDIT_ACTIONS = {
       project_id: Uuid,
       spec_id: Uuid.optional(),
       documents: z.number().int().min(1).max(GUEST_LIMITS.documentsPerInvitation).optional(),
+      /** SGN-7: each a feature with everything of its area. */
+      with_area: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),

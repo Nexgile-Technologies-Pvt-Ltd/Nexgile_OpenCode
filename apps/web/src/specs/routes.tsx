@@ -11,6 +11,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
+import { SpecsPageContext } from './areas/places'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
@@ -117,7 +118,7 @@ export function SpecsArea({ params }: ShellPageProps) {
       <div className="flex min-h-full min-w-0" data-specs-area="">
         <div className="min-w-0 flex-1">
           {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-          <Suspense fallback={null}><SpecsPage route={route} /></Suspense>
+          <SpecsPageContext.Provider value={route.page}><Suspense fallback={null}><SpecsPage route={route} /></Suspense></SpecsPageContext.Provider>
         </div>
         <AgentDrawerHost />
         <DocumentFileDialogHost place={params['*'] ?? ''} />

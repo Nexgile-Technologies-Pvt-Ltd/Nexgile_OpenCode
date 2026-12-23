@@ -78,7 +78,7 @@ const SHORT_LIVED = ['idempotency_keys', 'jobs', 'notifications', 'email_outbox'
 const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
-    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records

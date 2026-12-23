@@ -368,6 +368,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
 | `specs.project.restored` | `spec_project` | `specs` |  | An archived spec project was restored before its purge date, with its specs, members and settings (SPJ-2). |
 | `specs.project.deleted` | `spec_project` | `specs`, `documents` |  | An archived spec project was purged with its specs, documents, versions and activity. |
+| `specs.area_member.changed` | `user` | `project_id`, `role`, `areas`, `added` |  | A person was given a role on parts of a spec project only (SGN-7), or their role or their parts changed. `areas`: how many features they were given. |
+| `specs.area_member.removed` | `user` | `project_id` |  | The role of a person on parts of a spec project was taken away. |
 | `specs.member.added` | `user` | `project_id`, `role` |  | A person was added to a spec project with a role. |
 | `specs.member.role_changed` | `user` | `project_id`, `from`, `to` |  | A spec project member's role changed. |
 | `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
@@ -439,7 +441,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.urgent_fix.reopened` | `urgent_fix` | `project_id`, `from` |  | A closed urgent fix was opened again (IMP-5): it owes its spec as before. |
 | `specs.urgent_fix.exported` | `spec_project` | `quarter`, `rows` |  | The urgent fixes of a quarter were exported as CSV (IMP-5): the quarter and the number of rows, never their content. |
 | `specs.urgent_fix.settings_changed` | `spec_project` | `project_id`, `fields`, `working_days`, `block_at` |  | A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label. |
-| `specs.guest.invited` | varies | `project_id`, `spec_id`, `documents`, `role`, `ends_on`, `added` |  | Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation. |
+| `specs.guest.invited` | varies | `project_id`, `spec_id`, `documents`, `with_area`, `role`, `ends_on`, `added` |  | Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation. |
 | `specs.guest.invitation_resent` | `guest_invitation` | `project_id` |  | An invitation of a guest was sent again with a new link; the old one stopped working (SGN-2). |
 | `specs.guest.invitation_revoked` | `guest_invitation` | `project_id` |  | An invitation of a guest was withdrawn before they accepted it (SGN-2). |
 | `specs.guest.access_changed` | varies | `project_id`, `grant_id`, `from`, `to`, `ends_on` |  | What a guest (or an invited person) may do with a spec or document, or until when, was changed (SGN-2). |

@@ -363,14 +363,23 @@ export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<L
   }
 }
 
-/** A document's stored links, in order; one that names a repository (RPO-1) with it. */
+/**
+ * A document's stored links, in order; one that names a repository (RPO-1) with it. A link to a document outside the part of the
+ * project that the transaction's person sees (SGN-7) is `closed`: which document it is stays unsaid.
+ */
 export async function documentLinks(tx: OrgTx, documentId: string): Promise<DocumentLink[]> {
-  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null }>`
+  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository' | 'closed'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null; closed: boolean }>`
     select id, kind, href, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
-           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
-    from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}
+           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt",
+           target_document_id is not null and not exists (select 1 from spec_documents d where d.org_id = l.org_id and d.id = l.target_document_id) as closed
+    from spec_document_links l where org_id = ${tx.orgId} and document_id = ${documentId}
     order by position limit ${DESIGN_DOC_LIMITS.linksStored}`
-  return rows.map(({ repository, repositoryId, ...r }) => ({ ...r, checkedAt: iso(r.checkedAt), ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }) }))
+  return rows.map(({ repository, repositoryId, closed, ...r }) => ({
+    ...r,
+    checkedAt: iso(r.checkedAt),
+    ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }),
+    ...(closed ? { targetDocumentId: null, targetPath: null, closed: true as const } : {}),
+  }))
 }
 
 type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision'> &

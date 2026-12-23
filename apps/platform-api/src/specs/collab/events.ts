@@ -95,6 +95,8 @@ interface Stream {
   orgId: string
   projectId: string
   userId: string
+  /** SGN-7: whether it was opened as one that a role on a part of the project is enough for. */
+  areas: boolean
   last: bigint
   send(text: string): void
   end(): void
@@ -151,6 +153,7 @@ export class ProjectEventStreams {
       orgId: tx.orgId,
       projectId: input.projectId,
       userId: input.userId,
+      areas: tx.areasOf === input.userId,
       last,
       closed: false,
       reading: null,
@@ -283,7 +286,7 @@ export class ProjectEventStreams {
         }
         return { rows, readable, deletes }
       },
-      { name: 'specs.events.read' },
+      { userId: stream.userId, areas: stream.areas, name: 'specs.events.read' },
     )
     if (stream.closed) return false
     if (!out) {

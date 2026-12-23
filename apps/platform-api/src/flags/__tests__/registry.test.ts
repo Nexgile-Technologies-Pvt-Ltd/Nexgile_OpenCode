@@ -145,6 +145,8 @@ describe('the registry', () => {
       'specs.deputies.set': 'specs.deputies',
       'specs.deputies.change': 'specs.deputies',
       'specs.deputies.end': 'specs.deputies',
+      // SGN-7: giving a part or changing it (taking it away works without the switch)
+      'specs.areas.put': 'specs.areas',
       'specs.programmes.list': 'specs.programmes',
       'specs.programmes.create': 'specs.programmes',
       'specs.programmes.get': 'specs.programmes',

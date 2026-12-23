@@ -42,6 +42,7 @@ import type {
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
+  SPECS_AREA_ROUTES,
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
@@ -111,6 +112,7 @@ import { ruleConfirmationHandlers } from './rule-confirmations.ts'
 import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
+import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
@@ -218,6 +220,7 @@ export function specsHandlers(
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_SHARE_ROUTES &
+    typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
@@ -306,6 +309,7 @@ export function specsHandlers(
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),
     ...programmeHandlers(deps),
+    ...areaHandlers(deps),
     ...programmeReleaseHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),

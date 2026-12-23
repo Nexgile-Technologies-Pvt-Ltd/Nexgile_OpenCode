@@ -843,6 +843,11 @@
  * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 91 gzip (828,493 and
  * 193,883 on Linux before them, with RPO-3.3; 828,776 and 193,974 with them), within the 811 KB minified and 190 KB
  * gzip.
+ *
+ *
+ * SGN-7 (2026-12-23): the schemas and routes of a role on a part of a project (`specs-areas.ts`), its switch and two
+ * error codes adds 3,681 bytes minified and 855 gzip (828,776 and 193,974 on Linux before it; 832,457 and 194,829 with
+ * it). The budget is now 814 KB minified and 191 KB gzip (811 and 190 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -858,7 +863,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 811 * 1024, gzipBytes: 190 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 814 * 1024, gzipBytes: 191 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

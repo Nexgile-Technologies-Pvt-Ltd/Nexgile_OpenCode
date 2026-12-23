@@ -20,7 +20,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { isDbUnavailable } from '@nexgile/db'
+import { asReader, isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -28,6 +28,7 @@ import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
+import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -137,18 +138,23 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
       const beforeHold = opts.beforeHold
+      // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see
+      const reader = {
+        userId: ctx.principal.userId,
+        areas: AREA_TOOLS.has(name) && deps.app.flags.isEnabled('specs.areas', { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId }),
+      }
       registerSpecsTool(
         server,
         name,
         (input, call) => {
-          const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
+          const run = () => asReader(reader, () => handler(deps, input as SpecsMcpToolInput<N>, call))
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : null)
           return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,
-        beforeHold ? (input, call) => beforeHold(deps, input as SpecsMcpToolInput<N>, call) : undefined,
+        beforeHold ? (input, call) => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call)) : undefined,
         opts.timeoutMs,
       )
     },

@@ -6,7 +6,7 @@
 import type { SpecsRole } from '@nexgile/platform-client'
 import type { SettingsTab } from '../paths'
 
-const ADMIN: SettingsTab[] = ['general', 'members', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'programmes', 'tickets', 'figma', 'publishing']
+const ADMIN: SettingsTab[] = ['general', 'members', 'parts', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'programmes', 'tickets', 'figma', 'publishing']
 const READER: SettingsTab[] = ['members', 'drift-checks', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets', 'figma', 'publishing']
 
 export const SETTINGS_TABS_BY_ROLE: Record<SpecsRole, SettingsTab[]> = {

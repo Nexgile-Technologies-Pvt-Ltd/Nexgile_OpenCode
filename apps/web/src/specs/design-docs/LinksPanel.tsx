@@ -118,10 +118,17 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         <ul className="flex flex-col gap-2" aria-label={t('specs.designDocs.links.title')}>
           {list.items.map(link => (
             <li key={link.id} className="flex flex-col gap-0.5" data-link-row={link.status}>
-              <LinkAddress link={link} />
-              <span className="text-label-sm text-foreground/70">
-                {linkStatusText(t, link)}
-              </span>
+              {link.closed ? (
+                // SGN-7: what it points at is outside the reader's part of the project
+                <span className="text-label-sm text-foreground/70" data-link-closed="">{t('specs.areas.closed.document')}</span>
+              ) : (
+                <>
+                  <LinkAddress link={link} />
+                  <span className="text-label-sm text-foreground/70">
+                    {linkStatusText(t, link)}
+                  </span>
+                </>
+              )}
             </li>
           ))}
         </ul>

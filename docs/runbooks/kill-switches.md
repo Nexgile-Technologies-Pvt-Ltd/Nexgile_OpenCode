@@ -1207,6 +1207,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
   rule. Guide: [../specs/programmes.md](../specs/programmes.md).
 
+### specs.areas
+
+- **When**: roles on a part of a project (SGN-7) misbehave: somebody with one sees something of the rest of the project, or lists of
+  Specs are slow for everybody (compare the statements that name `area_open`).
+- **What people see**: people with a part are answered as if they had no role on the project: it is in no list of theirs, its
+  addresses say it does not exist, and the agent and coding tools find nothing of it. A document that one has open closes when its
+  live connection next checks, within about a minute. **Give access to a part** answers 403 `feature_disabled`. **Keeps working**: the list
+  of who has a part, taking one away, "What can this person see?", every role on a whole project, and shared documents.
+  Guests who were given a part keep it: `specs.guests` turns those off.
+- **Command and back on**: `kill specs.areas`, then `set specs.areas --enabled true`. Nobody lost what they were given. The
+  policies of the database stay in force either way. Per organisation with a rule. Guide:
+  [../specs/areas.md](../specs/areas.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or

@@ -165,7 +165,7 @@ export interface CloudRunsState {
 }
 
 /** The item's runs: read when the page opens, every 5 s while one is active or its pull request is on its way (tab visible), and on `reload()`. */
-export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string): CloudRunsState {
+export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string, on = true): CloudRunsState {
   const [runs, setRuns] = useState<CloudRun[]>([])
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -179,6 +179,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   }, [])
 
   const reload = useCallback(async () => {
+    if (!on) return
     try {
       const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: 20 } })
       if (!live.current) return
@@ -191,7 +192,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
       setLoaded(true)
       if (!found.silent) setProblem({ ...found, retryable: true })
     }
-  }, [client, orgId, itemKey])
+  }, [client, orgId, itemKey, on])
 
   useEffect(() => {
     void reload()

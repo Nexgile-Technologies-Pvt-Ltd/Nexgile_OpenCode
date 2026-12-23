@@ -809,6 +809,12 @@
   "spec_phase_reopens": {
     "optional": true
   },
+  "spec_project_area_features": {
+    "optional": true
+  },
+  "spec_project_area_members": {
+    "optional": true
+  },
   "spec_project_copies": {
     "optional": true
   },

@@ -18,6 +18,8 @@ export interface GuestActions {
   onEndGrant(entry: GuestEntry, grant: GuestGrant): void
   onResend(entry: GuestEntry): void
   onRevoke(entry: GuestEntry): void
+  /** SGN-7: **What can this person see?**, where it is offered. */
+  onSees?(entry: GuestEntry): void
 }
 
 export interface GuestListProps extends GuestActions {
@@ -59,7 +61,7 @@ export function GuestIdentity({ entry }: { entry: GuestEntry }) {
   )
 }
 
-function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevoke }: GuestActions & { entry: GuestEntry; busy: boolean }) {
+function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevoke, onSees }: GuestActions & { entry: GuestEntry; busy: boolean }) {
   const { t } = useTranslation()
   const name = guestName(entry)
   const invitation = isInvitation(entry)
@@ -67,6 +69,9 @@ function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevok
     <li className="flex flex-col gap-2 px-3 py-2.5" data-guest-entry={entry.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <GuestIdentity entry={entry} />
+        {onSees && entry.state === 'active' && (
+          <SecondaryButton type="button" className="h-8 px-3 text-label-sm" aria-label={t('specs.areas.sees.of', { name })} onClick={() => onSees(entry)} data-guest-sees={entry.id}>{t('specs.areas.sees.button')}</SecondaryButton>
+        )}
         {invitation && (
           <span className="flex flex-wrap gap-2">
             <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('web.settings.invitations.resendOf', { email: entry.email ?? name })} onClick={() => onResend(entry)} data-guest-resend={entry.id}>{t('web.settings.invitations.resend')}</SecondaryButton>
@@ -103,7 +108,7 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant
       ) : (
         <span className="flex flex-wrap items-center gap-2">
           <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestRole)} className={CONTROL} data-guest-grant-role={grant.role}>
-            {GUEST_ROLES.map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
+            {GUEST_ROLES.filter(role => !grant.withArea || role !== 'approver').map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
           </select>
           <input type="date" min={days.min} max={days.max} value={day ?? grant.endsOn} disabled={busy} aria-label={t('specs.guests.grant.endsOnOf', { name, title })} aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? `${id}-day` : undefined} onChange={event => setDay(event.target.value)} className={`${CONTROL} ${wrong ? 'border-destructive' : ''}`} data-guest-grant-ends={grant.endsOn} />
           {changed && (

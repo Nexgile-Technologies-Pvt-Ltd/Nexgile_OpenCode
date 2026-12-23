@@ -21,10 +21,11 @@ import { mentionPath } from './mentions-model'
 import { useDocumentMentions } from './mentions-store'
 import { namesOutside, useDesignRegistry } from './registry-store'
 
-export function DesignDocsHost({ orgId, projectId, documentId, editor }: { orgId: string; projectId: string; documentId: string; editor: Editor | null }) {
+/** `part` (SGN-7): the names of the project's other documents are not read for somebody with a part of it. */
+export function DesignDocsHost({ orgId, projectId, documentId, editor, part = false }: { orgId: string; projectId: string; documentId: string; editor: Editor | null; part?: boolean }) {
   const view = useDocumentLinks(orgId, projectId, documentId)
   const mentions = useDocumentMentions(orgId, projectId, documentId)
-  const registry = useDesignRegistry(orgId, projectId)
+  const registry = useDesignRegistry(orgId, part ? null : projectId)
   const org = useOptionalCurrentOrg()
   const projectKey = typeof window === 'undefined' ? null : (projectOfPath(window.location.pathname)?.key ?? null)
   const orgSlug = org?.slug ?? null

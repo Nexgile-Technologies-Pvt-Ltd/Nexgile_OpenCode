@@ -1137,6 +1137,17 @@ export const FLAGS = [
     },
   },
   {
+    key: 'specs.areas',
+    description:
+      'Roles on a part of a project (SGN-7): a member of the organisation who sees chosen features with everything under them, and what belongs to those, and nothing else of the project. While off, nobody can be given such a role and the people who have one are answered as if they had none. Who has one can still be read and taken away. A guest who was given a part keeps it: guests have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.areas.put'] },
+    enforcedIn: 'also http/bind-routes.ts (the routes of authz/area-routes.ts admit nobody because of a part), mcp and the agent chat likewise, per person',
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',

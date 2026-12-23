@@ -25,7 +25,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import type { OrgTx } from '@nexgile/db'
+import { asReader, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -49,7 +49,8 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
+import { AREA_ROUTES } from '../authz/area-routes.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
@@ -899,6 +900,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       }
     }
 
+    let handle = async (): Promise<unknown> => handler.handle(ctx, input)
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -910,6 +912,10 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const target: AuthzTarget = resource ? { orgId, resource } : { orgId }
       bindAuthorizer(ctx, deps.authorizer)
       const guests = orgRule.guests ? { guests: route.method === 'GET' ? ('read' as const) : ('write' as const) } : {}
+      // SGN-7: whatever the handler opens on the way reads for the caller too, so a person with a role on a part sees no more
+      const readerId = isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal)
+      const areas = readerId !== null && AREA_ROUTES.has(route.id) && deps.flags.isEnabled('specs.areas', { orgId, userId: readerId })
+      handle = () => (readerId ? asReader({ userId: readerId, areas }, () => handler.handle(ctx, input)) : handler.handle(ctx, input))
       const refuse = async (decision: Denied): Promise<never> => {
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
@@ -934,7 +940,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             await breakGlass(scope)
             return { orgId: scope.orgId, role: scope.role, ...(scope.guest ? { guest: scope.guest } : {}) }
           },
-          { name: `authz.${route.id}`, ...guests },
+          { name: `authz.${route.id}`, ...guests, areas },
         )
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
@@ -955,7 +961,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
-              const out = await handler.handle(ctx, input)
+              const out = await handle()
               const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
@@ -964,7 +970,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               }
               return { res, replayed: false }
             },
-            { name: `route.${route.id}`, ...guests },
+            { name: `route.${route.id}`, ...guests, areas },
           )
         } catch (err) {
           if (started) {
@@ -985,7 +991,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
 
     let out: unknown
     try {
-      out = await handler.handle(ctx, input)
+      out = await handle()
     } catch (err) {
       await release()
       await handlerFailed(err, ctx.org?.orgId)

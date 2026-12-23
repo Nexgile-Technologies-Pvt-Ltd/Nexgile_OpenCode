@@ -161,6 +161,8 @@ export const DocumentLink = z.strictObject({
   /** The default branch commit the status was read at. */
   checkedCommitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   checkedAt: Timestamp.nullable(),
+  /** SGN-7: it leads to a document outside the part of the project that the caller may open; what it is is not said. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 
@@ -717,6 +719,8 @@ export const DocumentMention = z.strictObject({
   status: z.string().max(32).nullable(),
   /** False: the item is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
+  /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentMention = z.infer<typeof DocumentMention>
 

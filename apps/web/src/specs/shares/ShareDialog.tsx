@@ -32,7 +32,7 @@ import { useShareDialogRequest } from './model'
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: unknown }
 
 /** Renders the dialog of this document when its **Share** was pressed. */
-export function ShareDialogHost({ orgId, projectId, specId, documentId, title, client = platform }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; client?: SpecsClient }) {
+export function ShareDialogHost({ orgId, projectId, specId, documentId, title, feature = false, client = platform }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; /** SGN-7: a feature document, which a guest can be given with everything under it. */ feature?: boolean; client?: SpecsClient }) {
   const request = useShareDialogRequest()
   const [openSeq, setOpenSeq] = useState<number | null>(null)
   const seen = useRef(request?.seq ?? 0)
@@ -42,10 +42,10 @@ export function ShareDialogHost({ orgId, projectId, specId, documentId, title, c
     if (request.documentId === documentId) setOpenSeq(request.seq)
   }, [request, documentId])
   if (openSeq === null) return null
-  return <ShareDialog key={openSeq} orgId={orgId} projectId={projectId} specId={specId} documentId={documentId} title={title} client={client} onClose={() => setOpenSeq(null)} />
+  return <ShareDialog key={openSeq} orgId={orgId} projectId={projectId} specId={specId} documentId={documentId} title={title} feature={feature} client={client} onClose={() => setOpenSeq(null)} />
 }
 
-export function ShareDialog({ orgId, projectId, specId, documentId, title, client, onClose }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; client: SpecsClient; onClose(): void }) {
+export function ShareDialog({ orgId, projectId, specId, documentId, title, feature = false, client, onClose }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; feature?: boolean; client: SpecsClient; onClose(): void }) {
   const { t } = useTranslation()
   const guestsOn = useFlag(GUESTS_FLAG, orgId)
   const personal = useOptionalCurrentOrg()?.personal === true
@@ -174,7 +174,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, clien
         <section aria-labelledby={`share-guests-${documentId}`} className="flex flex-col gap-2" data-share-guests="">
           <h3 id={`share-guests-${documentId}`} className="text-label font-medium">{t('specs.guests.outside')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.guests.outsideHint')}</p>
-          <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId }} client={client} />
+          <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId, feature }} client={client} />
         </section>
       )}
       <p className="sr-only" aria-live="polite" data-share-said="">{said}</p>

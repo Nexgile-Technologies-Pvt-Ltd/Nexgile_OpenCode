@@ -92,6 +92,8 @@ export const CHAT_PANEL_ID = 'agent-chat'
 
 export interface AskAgentViewProps {
   state: ChatState
+  /** SGN-7: the person asks about a part of the project, without its code. */
+  part?: boolean
   place: ChatPlace | null
   locale: string
   /** The chat's id waiting for the person to confirm Delete chat. */
@@ -1002,7 +1004,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
             {t('specs.agent.chat.title')}
           </h2>
-          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t('specs.agent.chat.intro')}</p>
+          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
         </div>
       </header>
       {split ? (
@@ -1289,6 +1291,8 @@ function useChatState(store: ChatStore): ChatState {
 
 export interface AskAgentProps {
   store: ChatStore
+  /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
+  part?: boolean
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
   /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */
@@ -1437,7 +1441,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -1521,7 +1525,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       if (caret !== null) el.setSelectionRange(caret, caret)
     }, 0)
   }
-  const offer = useSkillOffer(skills)
+  const offer = useSkillOffer(part ? undefined : skills)
   // a send refused because its skill is gone: the menu reads the list again at once instead of after a minute
   const skillGone = state.problem?.key === 'specs.agent.chat.errors.skillGone'
   const loadSkills = offer?.load
@@ -1560,7 +1564,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
-  const code = useCodeRepositories(readiness ?? null, codeReadKey(state.messages))
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages))
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1581,7 +1585,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       <KeepQuestions key={`keep ${state.chatId}`} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} messages={state.messages} place={place} />
     ) : null
   // RPO-13: the offer under the answer that ended a recovery run, read again when an answer ends
-  const drift = useDriftOffer(pick ?? null, state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
+  const drift = useDriftOffer(part ? null : (pick ?? null), state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
   const driftAnswer = driftCardAnswer(drift.state)
   const answerCard =
     driftAnswer && drift.store && place
@@ -1658,6 +1662,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       )}
       <AskAgentView
         state={state}
+        part={part}
         place={place}
         locale={i18n.language}
         confirmingDelete={confirmingDelete}

@@ -189,6 +189,7 @@ export interface AgentChatEnv {
   flagEnabled: (
     key:
       | 'specs.agent_chat'
+      | 'specs.areas'
       | 'specs.knowledge' | 'specs.knowledge_outline'
       | 'specs.agent_chat_references'
       | 'specs.agent_chat_attachments'

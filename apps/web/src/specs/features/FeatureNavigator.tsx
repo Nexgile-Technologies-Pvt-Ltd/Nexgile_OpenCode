@@ -8,7 +8,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { projectAllows } from '../permissions'
+import { useMoveQuestion } from '../areas/PartReaders'
+import { mayChangeFeatures } from '../permissions'
 import { FeatureTree, FeatureTreeControls } from './FeatureTree'
 import { titleMatches, type FeatureView } from './tree-model'
 import { useFeatureTree } from './useFeatureTree'
@@ -41,6 +42,7 @@ function useWide(): boolean {
 export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentFeatureId = null, currentSpecId = null, children }: FeatureNavigatorProps & { children: ReactNode }) {
   const { t } = useTranslation()
   const { state, move } = useFeatureTree(client, orgId, project.id)
+  const { ask, question } = useMoveQuestion(client, orgId, project)
   const [view, setView] = useState<FeatureView>('tree')
   const [filter, setFilter] = useState('')
   const [open, setOpen] = useState(false)
@@ -56,13 +58,14 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
           filter={filter}
           orgSlug={orgSlug}
           projectKey={project.key}
-          mayMove={projectAllows(project, 'document.edit')}
+          mayMove={mayChangeFeatures(project)}
           label={t('specs.features.navigator.label')}
           now={Date.now()}
           compact
           currentFeatureId={currentFeatureId}
           currentSpecId={currentSpecId}
           onMove={move}
+          askMove={ask}
         />
         {filter.trim() !== '' && !nodes.some((n) => titleMatches(n.title, filter)) && (
           <p className="text-label-sm text-foreground/70" data-features-no-match="">
@@ -91,6 +94,7 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
         </nav>
       )}
       <div className="min-w-0 flex-1">{children}</div>
+      {question}
     </div>
   )
 }

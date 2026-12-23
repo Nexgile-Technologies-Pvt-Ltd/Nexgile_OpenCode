@@ -59,6 +59,7 @@ if (typeof window !== 'undefined') {
     id: INSERT_IMAGE_ACTION_ID,
     labelKey: 'specs.editor.attachments.insertImage',
     placement: 'toolbar',
+    part: true,
     visible: insertImageVisible,
     run: (ctx) => pickImages(ctx),
   })
@@ -66,6 +67,7 @@ if (typeof window !== 'undefined') {
     id: INSERT_EMBED_ACTION_ID,
     labelKey: 'specs.editor.embeds.insert',
     placement: 'toolbar',
+    part: true,
     visible: insertImageVisible,
     run: (ctx) => pickEmbeds(ctx),
   })

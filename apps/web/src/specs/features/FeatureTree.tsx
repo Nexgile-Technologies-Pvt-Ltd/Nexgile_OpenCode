@@ -44,6 +44,8 @@ export interface FeatureTreeProps {
   selectedId?: string | null
   onSelect?(feature: FeatureTreeNode | null): void
   onMove(featureId: string, body: MoveFeatureBody): Promise<MoveOutcome>
+  /** SGN-7: asks the person before a move that changes who sees the feature; false leaves it where it is. */
+  askMove?(feature: FeatureTreeNode, body: MoveFeatureBody): Promise<boolean>
   /** Set by the page's toolbar buttons: a move to make as if by Alt and an arrow. */
   request?: { plan: MovePlan; seq: number } | null
 }
@@ -81,7 +83,7 @@ function rowHref(row: TreeRow, orgSlug: string, projectKey: string): string {
 }
 
 export function FeatureTree(props: FeatureTreeProps) {
-  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, request } = props
+  const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const helpId = useId()
@@ -141,6 +143,12 @@ export function FeatureTree(props: FeatureTreeProps) {
     if (!plan.ok) {
       const text = refusalText(t, plan.reason, titleOf(plan.featureId))
       if (text) say(text, 'refused')
+      return
+    }
+    const moving = nodes.find((n) => n.id === plan.featureId)
+    if (askMove && moving && !(await askMove(moving, plan.body))) {
+      say(t('specs.areas.move.stayed', { title: moving.title }), 'refused')
+      wantFocus.current = focus
       return
     }
     // the moved row keeps the focus (a toolbar button that asked for the move keeps it instead)
