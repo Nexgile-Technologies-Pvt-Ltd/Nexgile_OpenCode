@@ -287,8 +287,8 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const reader = await contextReader(tx, actorOf(ctx).userId, loc.projectId)
-        const { links, total } = await readContext(tx, reader, { id: loc.id, projectId: loc.projectId })
-        return { links: links.map(contextLinkJson), total }
+        const { links, notShared, total } = await readContext(tx, reader, { id: loc.id, projectId: loc.projectId })
+        return { links: links.map(contextLinkJson), notShared, total }
       },
     },
 

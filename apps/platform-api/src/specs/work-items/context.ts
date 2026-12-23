@@ -31,6 +31,7 @@ import {
   WORK_ITEM_LIMITS,
   type AddWorkItemContextBody,
   type KnowledgeLink,
+  type KnowledgeLinkNotShared,
   type WorkItem,
   type WorkItemContextDocument,
   type WorkItemContextKind,
@@ -45,7 +46,8 @@ import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import { knowledgeReadScopes, mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import type { KnowledgeContext } from '../../knowledge/files.ts'
-import { createLink, deleteLink, listLinks } from '../../knowledge/links.ts'
+import { createLink, deleteLink, linksNotShared, listLinks } from '../../knowledge/links.ts'
+import { filesInProject, inScopes, type KnowledgeReadScopes } from '../../knowledge/shared/rule.ts'
 import { restrictedFiles } from '../../knowledge/readers/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { briefSectionIds, registerBriefSection } from './brief.ts'
@@ -66,7 +68,7 @@ export interface ContextReader {
   userId: string
   documents: boolean
   feedback: boolean
-  knowledge: { org: boolean; projectId: string | null }
+  knowledge: KnowledgeReadScopes
 }
 
 const NOBODY = (userId: string): ContextReader => ({ userId, documents: false, feedback: false, knowledge: { org: false, projectId: null } })
@@ -198,16 +200,18 @@ async function knowledgeCreators(tx: OrgTx, ids: readonly string[]): Promise<Map
 /**
  * The item's Context as `reader` may see it, oldest first, and how many links count towards its limit. A restore can
  * take an item past the limit (its links come back with their document or file); every one is listed then, up to
- * `contextLinksListed`, so the newest are not hidden while they count.
+ * `contextLinksListed`, so the newest are not hidden while they count. SRC-8: `notShared` has the links to files that are not
+ * shared with the item's project any more, without the file.
  */
-export async function readContext(tx: OrgTx, reader: ContextReader, item: Pick<WorkItem, 'id' | 'projectId'>): Promise<{ links: ContextLinkView[]; total: number }> {
+export async function readContext(tx: OrgTx, reader: ContextReader, item: Pick<WorkItem, 'id' | 'projectId'>): Promise<{ links: ContextLinkView[]; notShared: KnowledgeLinkNotShared[]; total: number }> {
   const rows = (await contextRows(tx, item.id)).filter((r) => visible(reader, r))
   const headings = await headingsOf(tx, rows.filter((r) => r.kind === 'document' && r.heading).map((r) => r.targetId))
   const knowledge = reader.knowledge.org || reader.knowledge.projectId ? await listLinks(tx, reader.userId, { type: 'work_item', id: item.id, projectId: item.projectId }) : []
+  const notShared = reader.knowledge.projectId ? await linksNotShared(tx, { type: 'work_item', id: item.id, projectId: item.projectId }) : []
   const by = await knowledgeCreators(tx, knowledge.map((l) => l.id))
   const links = [...rows.map((r) => rowJson(r, headings)), ...knowledge.map((l) => ({ ...knowledgeJson(l), createdBy: by.get(l.id) ?? null }))]
   links.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-  return { links: links.slice(0, WORK_ITEM_LIMITS.contextLinksListed), total: await liveContextCount(tx, item.id) }
+  return { links: links.slice(0, WORK_ITEM_LIMITS.contextLinksListed), notShared, total: await liveContextCount(tx, item.id) }
 }
 
 /** The answer without the brief's own field. */
@@ -385,7 +389,15 @@ export async function removeContext(tx: OrgTx, c: WorkItemsContext, k: Pick<Know
     from knowledge_links k join knowledge_files f on f.id = k.file_id and f.org_id = k.org_id
     where k.org_id = ${tx.orgId} and k.id = ${linkId} and k.target_type = 'work_item' and k.target_id = ${row.id} and f.status <> 'deleted'`
   const file = rows[0]
-  if (!file || !(await mayOnKnowledgeFile(tx, actor.userId, file.fileId, 'knowledge.read'))) throw new ApiError('not_found')
+  if (!file || !(await filesInProject(tx, row.projectId, [file.fileId])).has(file.fileId)) {
+    // SRC-8: a link to a file that is not shared with the project any more can go too, by whoever could make one; nothing is said of the file
+    const gone = (await linksNotShared(tx, { type: 'work_item', id: row.id, projectId: row.projectId })).some((l) => l.id === linkId)
+    if (!gone) throw new ApiError('not_found')
+    const removed = await deleteLink(tx, k, actor, linkId, async () => {})
+    await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_unlinked', linkId, kind: 'knowledge_file', targetId: removed.fileId, summary: { kind: 'knowledge_file', restricted: true } }, at)
+    return
+  }
+  if (!(await mayOnKnowledgeFile(tx, actor.userId, file.fileId, 'knowledge.read'))) throw new ApiError('not_found')
   await deleteLink(tx, k, actor, linkId, async () => {})
   await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_unlinked', linkId, kind: 'knowledge_file', targetId: file.fileId, summary: await fileSummaryOf(tx, file.fileId, file.name) }, at)
 }
@@ -477,12 +489,11 @@ async function specTargets(tx: OrgTx, projectId: string, s: TargetSearch): Promi
 async function fileTargets(tx: OrgTx, reader: ContextReader, s: TargetSearch): Promise<WorkItemContextTarget[]> {
   const like = s.q ? likeText(s.q) : null
   const rows = await tx.named('specs.work_items.context_targets_files')<{ id: string; name: string; status: string; projectId: string | null }>`
-    select id, name, status, project_id as "projectId" from knowledge_files
-    where org_id = ${tx.orgId} and status <> 'deleted'
-      and ((${reader.knowledge.org} and project_id is null) or project_id = ${reader.knowledge.projectId}::uuid)
-      and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
-      and (${like}::text is null or name ilike ${like})
-    order by updated_at desc, id desc
+    select f.id, f.name, f.status, f.project_id as "projectId" from knowledge_files f
+    where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${inScopes(tx, reader.knowledge)}
+      and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or f.id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
+      and (${like}::text is null or f.name ilike ${like})
+    order by f.updated_at desc, f.id desc
     limit ${s.ids ? s.ids.length : PAGE}`
   return rows.map((r) => ({ ...base, kind: 'knowledge_file', id: r.id, title: r.name.slice(0, 300), status: r.status, organisation: r.projectId === null }))
 }

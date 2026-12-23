@@ -22,6 +22,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeClosedFiles, KnowledgeFileReaders, KnowledgeReadersRule } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { isShared } from '../shared/rule.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
 /** A person of the source: one with neither an address nor a sign-in name is matched with nobody. */
@@ -187,12 +188,13 @@ async function accessByRule(tx: OrgTx, sourceId: string, rule: KnowledgeReadersR
 
 /**
  * Those of these files that some who see their place may not read, whoever asks. What is kept about one beyond the file
- * (a history, an export, a source's row) has no name of it: people read that who would not find the file.
+ * (a history, an export, a source's row) has no name of it: people read that who would not find the file. A file of a shared
+ * source (SRC-8) is one of them: it may not be there for the same project tomorrow.
  */
 export async function restrictedFiles(tx: OrgTx, fileIds: readonly string[]): Promise<Set<string>> {
   if (fileIds.length === 0) return new Set()
   const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.restricted_files')<{ id: string }>`
-    select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(fileIds)}::uuid[]) and access_state <> 'open'`)
+    select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${uuids(fileIds)}::uuid[]) and (f.access_state <> 'open' or ${isShared(tx)})`)
   return new Set(rows.map((r) => r.id))
 }
 
@@ -256,9 +258,9 @@ async function choosePeople(tx: OrgTx, sourceId: string, people: readonly string
 
 /** Whether some who may see the source's place may not read all of its files. */
 export async function hasRestrictedReaders(tx: OrgTx, sourceId: string): Promise<boolean> {
-  const [source] = await tx.named('knowledge.readers.restricted')<{ kind: string; rule: KnowledgeReadersRule | null }>`
-    select kind, readers_rule as rule from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
-  return source !== undefined && source.kind !== API_SOURCE && ruleOf(source.rule) !== 'everyone'
+  const [source] = await tx.named('knowledge.readers.restricted')<{ kind: string; rule: KnowledgeReadersRule | null; shared: boolean }>`
+    select kind, readers_rule as rule, shared from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
+  return source !== undefined && source.kind !== API_SOURCE && (source.shared || ruleOf(source.rule) !== 'everyone')
 }
 
 /** The people an Admin chose for the source, who are still members of the organisation. */

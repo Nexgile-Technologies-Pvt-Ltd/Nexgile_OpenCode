@@ -13,16 +13,19 @@
  * - Removing needs `knowledge.read` on the file (the route's check) and the write right on the target.
  * - Reading lists only the links to files the reader may read: a link to another file is left out, never shown with
  *   its name. Links to deleted files are gone with their rows (the purge) and left out before that.
+ * - SRC-8: a link to a file of a source that is not shared with the target's project (any more) stays, and is there again when
+ *   it is shared again. Until then it is answered without the file (`notShared`), and cannot be made.
  *
  * Each change writes `specs.knowledge.link_added` or `specs.knowledge.link_removed` (ids only) in its transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_LINKS_PER_TARGET, WORK_ITEM_LIMITS, type KnowledgeLink, type KnowledgeLinkTargetType, type WorkItem } from '@nexgile/platform-client'
+import { KNOWLEDGE_LINKS_PER_TARGET, WORK_ITEM_LIMITS, type KnowledgeLink, type KnowledgeLinkNotShared, type KnowledgeLinkTargetType, type WorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { briefSectionIds, registerBriefSection } from '../specs/work-items/brief.ts'
 import { countOfContext } from '../specs/work-items/context-count.ts'
 import { knowledgeReadScopes, mayOnKnowledgeFile } from './authz.ts'
 import type { KnowledgeActor, KnowledgeContext } from './files.ts'
+import { countsIn, filesInProject, inScopes, linkNotShared } from './shared/rule.ts'
 
 /** SPC-10's brief section id. */
 export const REFERENCE_FILES_SECTION = 'reference-files'
@@ -66,10 +69,20 @@ export async function listLinks(tx: OrgTx, viewerId: string, target: { type: Kno
     select l.id, l.file_id as "fileId", f.name, f.status, f.project_id as "projectId", l.target_type as "targetType", l.target_id as "targetId", l.created_at as "createdAt"
     from knowledge_links l join knowledge_files f on f.id = l.file_id and f.org_id = l.org_id
     where l.org_id = ${tx.orgId} and l.target_type = ${target.type} and l.target_id = ${target.id} and f.status <> 'deleted'
-      and ((${scopes.org} and f.project_id is null) or (f.project_id = ${scopes.projectId}::uuid))
+      and ${inScopes(tx, scopes, target.projectId)}
     order by l.created_at, l.id
     limit ${KNOWLEDGE_LINKS_PER_TARGET}`
   return rows.map(linkJson)
+}
+
+/** SRC-8: the links of a target to files that are not shared with its project (any more), oldest first: when each was made, and nothing of the file. */
+export async function linksNotShared(tx: OrgTx, target: { type: KnowledgeLinkTargetType; id: string; projectId: string }): Promise<KnowledgeLinkNotShared[]> {
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.links.not_shared')<{ id: string; createdAt: Date }>`
+    select l.id, l.created_at as "createdAt" from knowledge_links l join knowledge_files f on f.id = l.file_id and f.org_id = l.org_id
+    where l.org_id = ${tx.orgId} and l.target_type = ${target.type} and l.target_id = ${target.id} and f.status <> 'deleted' and f.project_id is null and not (${countsIn(tx, target.projectId)})
+    order by l.created_at, l.id
+    limit ${KNOWLEDGE_LINKS_PER_TARGET}`)
+  return rows.map((r) => ({ id: r.id, createdAt: r.createdAt.toISOString() }))
 }
 
 /** The files linked to a target (live ones), for agent snippets; permissions are the search's. */
@@ -124,6 +137,9 @@ export async function createLink(
       details: [{ path: 'body.fileId', message: 'is a file of another project' }],
     })
   }
+  if (!(await filesInProject(tx, target.projectId, [fileId])).has(fileId)) {
+    throw new ApiError('validation_failed', "This file is not shared with the target's project.", { details: [{ path: 'body.fileId', message: 'is not shared with this project' }] })
+  }
   // One writer per target at a time, so the count holds.
   await tx.named('knowledge.links.lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge-links:${target.type}:${target.id}`}, 0))`
   const existing = await tx.named('knowledge.links.existing')<{ id: string }>`
@@ -166,12 +182,14 @@ export async function deleteLink(
   actor: KnowledgeActor,
   linkId: string,
   checkTarget: (target: { type: KnowledgeLinkTargetType; id: string }) => Promise<void>,
-): Promise<void> {
-  const row = await readLink(tx, linkId)
+): Promise<{ fileId: string }> {
+  // SRC-8: a link to a file that is not shared with the project any more goes like any other, and says nothing of the file
+  const row = (await readLink(tx, linkId)) ?? ((await linkNotShared(tx, linkId)) ? await tx.readFilesAs('platform', () => readLink(tx, linkId)) : null)
   if (!row) throw new ApiError('not_found')
   await checkTarget({ type: row.targetType, id: row.targetId })
   await tx.named('knowledge.links.delete')`delete from knowledge_links where id = ${linkId} and org_id = ${tx.orgId}`
   await recordLink(tx, ctx, actor, 'specs.knowledge.link_removed', row)
+  return { fileId: row.fileId }
 }
 
 /** Inline code for a file name in Markdown: one line, backticks fenced by a longer run. */

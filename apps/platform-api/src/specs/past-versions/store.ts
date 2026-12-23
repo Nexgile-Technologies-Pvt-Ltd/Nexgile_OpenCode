@@ -22,6 +22,7 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { ApiError } from '../../http/errors.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { ofProject } from '../../knowledge/shared/rule.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
@@ -160,7 +161,7 @@ export async function proofFile(tx: OrgTx, who: { userId: string; projectId: str
   const [row] = await tx.named('specs.past_versions.proof')<
     Omit<ProofFile, 'source'> & { status: string; ours: boolean; note: boolean; sourceId: string | null; sourceKind: string | null; sourceName: string | null; externalId: string | null; sourceUrl: string | null }
   >`
-    select f.id as "fileId", f.status, f.name as "fileName", (f.project_id is null or f.project_id = ${who.projectId}) as ours, f.document_id is not null as note,
+    select f.id as "fileId", f.status, f.name as "fileName", ${ofProject(tx, who.projectId)} as ours, f.document_id is not null as note,
       v.version as "fileVersion", v.sha256, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.source_id as "sourceId", s.kind as "sourceKind", s.name as "sourceName", f.external_id as "externalId", f.source_url as "sourceUrl"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version

@@ -1115,6 +1115,8 @@ export type WorkItemContextLink = z.infer<typeof WorkItemContextLink>
 export const WorkItemContextList = z.strictObject({
   /** Every link the reader may see, oldest first: past `contextLinksPerItem` too, after a restore (`contextLinksListed`). */
   links: z.array(WorkItemContextLink).max(WORK_ITEM_LIMITS.contextLinksListed),
+  /** SRC-8: the links to files of a source that is not shared with the item's project any more, without the file. */
+  notShared: z.array(z.strictObject({ id: Id, createdAt: Timestamp })).max(WORK_ITEM_LIMITS.contextLinksPerItem),
   /** The links of the item, those the reader may not see included (the limit counts them all). */
   total: z.number().int().min(0),
 })
