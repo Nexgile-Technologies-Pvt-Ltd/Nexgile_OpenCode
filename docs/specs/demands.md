@@ -8,6 +8,11 @@ A project can have up to 50 lists, one for each tender, contract or regulation. 
 [knowledge files](knowledge.md) of the project or the organisation: the file must have text that was read, and the person
 who makes the list must be allowed to open it.
 
+The project's page **Demands** (`/o/:orgSlug/specs/:projectKey/demands`) has the lists. An open list has the views
+**Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
+**Declined** and, from the second version on, **Gone from the source**. The address holds the list, the view and the filters, so a
+copied link shows the same to the next person.
+
 ## How demands are found
 
 1. **The source is cut into sections** along its headings: short chapters that stand together are one section, a long one is
@@ -47,13 +52,52 @@ Each demand has one answer of the project:
 | State | What it needs |
 | --- | --- |
 | Open | nothing yet |
-| Met | a reason |
+| Met | a requirement that is linked, or a reason |
 | Partly met | what is missing |
 | Refused | why |
 | Not a demand | nothing |
 
 An answer also has a text for the customer, an owner (a member of the organisation) and a day it is due. Two people who answer the
-same demand at the same time do not overwrite each other: the second one is told that it changed (`stale_revision`).
+same demand at the same time do not overwrite each other: the second one sees what the first one stored, and takes it or
+keeps their own words (`stale_revision`).
+
+**Many at once.** Tick demands, choose the state, the kind, the owner, the day or the reason, and change them in one step. A
+demand the change does not fit is left as it was, and the page says how many: one that needs a reason and has none, one that
+somebody else changed meanwhile, one that is not in the list any more. **Undo** takes the whole change back, except where
+somebody changed a demand since.
+
+## Requirements that answer a demand
+
+A demand is linked to the place that answers it: a requirement or a criterion of a requirements document, a bug report's
+criterion, or a heading of a feature document of the same project. One demand can have up to 20 of them.
+
+- **By a person.** Open the demand, press **Link a requirement** and search by its words, its ID or its spec.
+- **By the agent.** **Let the agent look for requirements** opens a chat with the skill [Demand list](skills.md#demand-list).
+  It proposes links, each with its reason; a proposed link counts for nothing until a person accepts it, one by one or for all
+  ticked demands. A declined one is not proposed again. The agent never says that a demand is met.
+- **In the document.** After each requirement that answers a demand stands a mark with their number. It opens the tab
+  **Demands** of the side panel: the demands by requirement, with their state and a link to each. The tab is there only
+  while the document answers a demand or one is proposed, and never for somebody the document alone was shared with.
+
+A link follows its requirement: when the text above it changes, when it gets another number, and when it is reworded a little.
+When a requirement is deleted, or its document is, a demand that was met or partly met through it is open and says "Open
+again: a requirement was deleted". It comes back as it was when the requirement does (an undo, a restored spec), unless
+somebody answered it in between.
+
+## Export
+
+**Export** on an open list, for everybody who reads the project, at most 10 times a minute:
+
+- **A table (CSV)** with every demand of the list: number, demand, kind, state, answer, reason, requirements, owner, day,
+  section, file and row.
+- **The customer's own Excel file.** A copy of the file the demands were read from, with the answers in the columns a person
+  chooses for each sheet. The page suggests the columns by their headings and what the states are called by the choices the
+  file offers. Only these cells change: formats, formulas, hidden rows and columns, other sheets and the choices stay. A cell
+  with a formula is never written over; a cell with something else in it is, when the demand has an answer, and the page says
+  how many before. A demand that has no row of its own in this version of the file is counted and left out.
+
+No answer can start a formula in either file, whatever it begins with. When the Excel file has formulas, Excel is asked to
+work them out again as it opens. LibreOffice may go on showing a sum it stored itself until Ctrl+Shift+F9.
 
 ## A new version of the source
 
@@ -69,6 +113,8 @@ Once every other section is read, the demands are compared:
 | Only in the new version | A new demand waits |
 | Only in the old version | It waits to be dropped. Declined, it stays in the list |
 
+A declined demand can be taken back in the view **Declined**.
+
 Accept or decline what waits before you start the next version. A version that nobody finished reading gives way to the next.
 
 When the file changed and nobody started a new version, the agent and the page say that the file has another text now
@@ -80,12 +126,12 @@ The rights are those of the project's documents ([roles.md](roles.md)):
 
 | | Viewer | Commenter | Editor | Admin, Owner |
 | --- | --- | --- | --- | --- |
-| Read lists, demands and answers | yes | yes | yes | yes |
-| Make a list, read sections, accept, decline, answer, start a new version |  |  | yes | yes |
+| Read lists, demands, answers and requirements; export | yes | yes | yes | yes |
+| Make a list, read sections, accept, decline, take back, answer, link requirements, start a new version |  |  | yes | yes |
 | Delete a list with its answers |  |  |  | yes |
 
-The text of a section comes from the file, so it needs the right to open that file. A demand itself is part of the project.
-The agent fills a list only for a person who may do it.
+The text of a section comes from the file, so it needs the right to open that file. So does a copy of the Excel file. A demand itself is part of the project.
+The agent fills a list and proposes requirements only for a person who may do it.
 
 ## API
 
@@ -100,16 +146,24 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | `GET …/:listId/sections`, `GET …/sections/:sectionId` | The sections with their places and what was found; one with its text |
 | `POST …/:listId/sections/read` | Take the marked places of up to 200 sections |
 | `GET`, `POST …/:listId/demands`, `PATCH …/demands/:demandId` | The demands by state, kind, chapter, owner or words; add one; answer one |
-| `POST …/:listId/decisions` | Accept or decline up to 200 at once |
+| `POST …/:listId/decisions` | Accept, decline or take back up to 200 at once |
+| `POST …/:listId/changes` | Change up to 200 answers in one step; its answer has what takes it back |
+| `POST …/demands/:demandId/requirements`, `DELETE …/requirements/:linkId` | Link a requirement; take it away |
+| `POST …/:listId/requirements/decisions` | Accept or decline proposed links |
+| `GET …/:listId/export.csv` | Every demand as a table |
+| `GET`, `POST …/:listId/workbook` | The columns of the Excel file an answer can go in; the filled copy |
+| `GET …/spec-projects/:projectId/demand-requirements` | Requirements of the project by their words, to link one |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/demands` | The demands a document answers |
 
 A source that cannot be taken answers 422 `demands_refused` with `details.problem`: `not_found`, `no_text`, `too_long`,
-`changed`, `waiting`, `nothing_new`, `quote_not_found` or `number_not_found`.
+`changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel` or `too_large`.
 
-The agent's tools are `read_demand_section` and `propose_demands` ([mcp.md](mcp.md#read_demand_section)). An answer that runs
+The agent's tools are `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`
+([mcp.md](mcp.md#read_demand_section)). An answer that runs
 the skill Demand list has the higher limits of a [guided workflow](reverse-engineering.md): 15 minutes and 5 USD.
 
 ## Turning it off
 
-The kill switch `specs.demands` stops every change and the agent's tools; lists and answers stay readable
-([kill-switches.md](../runbooks/kill-switches.md#specsdemands)). The audit log records who made, read, accepted and answered
+The kill switch `specs.demands` stops every change and the agent's tools; lists and answers can still be read and exported
+([kill-switches.md](../runbooks/kill-switches.md#specsdemands)). The audit log records who made, read, accepted, answered, linked and exported
 ([audit-log.md](../cloud/audit-log.md)), never the words of a demand or an answer.

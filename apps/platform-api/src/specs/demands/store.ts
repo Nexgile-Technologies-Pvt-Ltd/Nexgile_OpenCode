@@ -4,9 +4,11 @@
  * `answers.ts` (decisions and answers).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { Demand, DemandList, DemandListKind, DemandPage, DemandQuery, DemandSection, DemandState } from '@nexgile/platform-client'
+import { DEMAND_WORKBOOK_MEDIA_TYPE, type Demand, type DemandList, type DemandListKind, type DemandPage, type DemandQuery, type DemandRequirement, type DemandSection, type DemandState } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+
+export const uuids = (ids: Iterable<string>) => `{${[...new Set(ids)].join(',')}}`
 
 export interface ListRow {
   id: string
@@ -49,6 +51,13 @@ export async function newestUnread(tx: OrgTx, projectId: string): Promise<ListRo
   return row ?? null
 }
 
+/** The project's newest list. */
+export async function newestList(tx: OrgTx, projectId: string): Promise<ListRow | null> {
+  const [row] = await tx.named('specs.demands.newest')<ListRow>`
+    select ${LIST_COLUMNS(tx)} from demand_lists l where l.org_id = ${tx.orgId} and l.project_id = ${projectId} order by l.edition_started_at desc, l.id desc limit 1`
+  return row ?? null
+}
+
 /** How far the reading of a list's edition is, and how many demands and changes wait for a person (or for the comparison). */
 export async function demandProgress(tx: OrgTx, list: Pick<ListRow, 'id' | 'edition'>): Promise<{ read: number; total: number; waiting: number }> {
   const [row] = await tx.named('specs.demands.progress')<{ read: number; total: number; waiting: number }>`
@@ -73,7 +82,13 @@ interface DemandTotals extends Record<DemandState, number> {
   renumbered: number
   added: number
   dropped: number
+  linked: number
+  proposed: number
 }
+
+/** Whether a requirement stands with the demand `d` of the list `l` for its project. */
+const hasRequirement = (tx: OrgTx, status: 'proposed' | 'accepted') => tx.fragment`exists (select 1 from demand_requirements r
+  where r.org_id = d.org_id and r.demand_id = d.id and r.project_id = l.project_id and r.status = ${status} and r.anchor_gone_at is null)`
 
 /** The lists of a project (or one of them) as the API answers them, the newest first. File names only for who may open them. */
 export async function listJson(tx: OrgTx, userId: string, projectId: string, listId?: string): Promise<DemandList[]> {
@@ -95,6 +110,9 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
       count(*) filter (where d.status = 'listed' and a.state = 'partly_met')::int as partly_met,
       count(*) filter (where d.status = 'listed' and a.state = 'refused')::int as refused,
       count(*) filter (where d.status = 'listed' and a.state = 'not_a_demand')::int as not_a_demand,
+      count(*) filter (where d.status = 'listed' and ${hasRequirement(tx, 'accepted')})::int as linked,
+      coalesce(sum((select count(*) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id and r.project_id = l.project_id and r.status = 'proposed' and r.anchor_gone_at is null))
+        filter (where d.status in ('found', 'listed')), 0)::int as proposed,
       count(*) filter (where d.pending = 'change' or (d.change = 'changed' and d.change_edition = l.edition))::int as changed,
       count(*) filter (where d.pending = 'number' or (d.change = 'renumbered' and d.change_edition = l.edition))::int as renumbered,
       count(*) filter (where l.edition > 1 and (d.pending = 'add' or (d.change = 'new' and d.change_edition = l.edition)))::int as added,
@@ -102,8 +120,10 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
     from demand_lists l join demands d on d.org_id = l.org_id and d.list_id = l.id
     left join demand_answers a on a.org_id = d.org_id and a.demand_id = d.id and a.project_id = l.project_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} ${only} group by l.id`
-  const files = await tx.named('specs.demands.files')<{ listId: string; fileId: string; version: number }>`
-    select s.list_id as "listId", s.file_id as "fileId", max(s.file_version)::int as version from demand_sections s
+  const files = await tx.named('specs.demands.files')<{ listId: string; fileId: string; version: number; isWorkbook: boolean }>`
+    select s.list_id as "listId", s.file_id as "fileId", max(s.file_version)::int as version,
+      exists (select 1 from knowledge_versions v where v.org_id = ${tx.orgId} and v.file_id = s.file_id and v.version = max(s.file_version) and v.content_type = ${DEMAND_WORKBOOK_MEDIA_TYPE}) as "isWorkbook"
+    from demand_sections s
     join demand_lists l on l.org_id = s.org_id and l.id = s.list_id and l.edition = s.edition
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} ${only} and s.file_id is not null
     group by s.list_id, s.file_id order by min(s.position)`
@@ -122,7 +142,7 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
       editionStartedAt: l.editionStartedAt.toISOString(),
       files: files
         .filter((f) => f.listId === l.id)
-        .map(({ fileId, version }) => ({ fileId, name: readable.get(fileId)?.name ?? null, version, isNewer: (readable.get(fileId)?.currentVersion ?? version) > version })),
+        .map(({ fileId, version, isWorkbook }) => ({ fileId, name: readable.get(fileId)?.name ?? null, version, isNewer: (readable.get(fileId)?.currentVersion ?? version) > version, isWorkbook })),
       sections: { total: s?.total ?? 0, read: s?.read ?? 0 },
       places: s?.places ?? 0,
       found: d?.found ?? 0,
@@ -134,6 +154,8 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
         partly_met: d?.partly_met ?? 0,
         refused: d?.refused ?? 0,
         not_a_demand: d?.not_a_demand ?? 0,
+        linked: d?.linked ?? 0,
+        proposed: d?.proposed ?? 0,
       },
       comparison:
         l.edition === 1
@@ -239,8 +261,47 @@ const DEMANDS = (tx: OrgTx) => tx.fragment`
   left join demands o on o.org_id = d.org_id and o.id = d.replaces
   left join demand_answers a on a.org_id = d.org_id and a.demand_id = d.id and a.project_id = l.project_id`
 
-export function demandJson(d: DemandRow): Demand {
+interface LinkJsonRow extends DemandRequirement {
+  demandId: string
+}
+
+/** The requirements of demands, accepted ones first; a proposed one only while its place is there. */
+async function requirementsFor(tx: OrgTx, demandIds: readonly string[]): Promise<Map<string, DemandRequirement[]>> {
+  const out = new Map<string, DemandRequirement[]>()
+  if (demandIds.length === 0) return out
+  const rows = await tx.named('specs.demands.requirements')<LinkJsonRow>`
+    select r.id, r.demand_id as "demandId", r.document_id as "documentId", t.kind as "documentKind", coalesce(s.title, t.title) as title, s.slug as "specSlug", t.name as "documentName",
+      r.anchor, r.anchor_text as text, r.status, r.reason, r.source, r.anchor_gone_at is not null as "isGone"
+    from demand_requirements r
+    join demands d on d.org_id = r.org_id and d.id = r.demand_id
+    join demand_lists l on l.org_id = d.org_id and l.id = d.list_id and l.project_id = r.project_id
+    join spec_documents t on t.org_id = r.org_id and t.id = r.document_id
+    left join specs s on s.org_id = t.org_id and s.id = t.spec_id
+    where r.org_id = ${tx.orgId} and r.demand_id = any(${uuids(demandIds)}::uuid[]) and (r.status = 'accepted' or (r.status = 'proposed' and r.anchor_gone_at is null))
+    order by r.status, r.created_at, r.id`
+  for (const { demandId, ...r } of rows) out.set(demandId, [...(out.get(demandId) ?? []), r])
+  return out
+}
+
+/** Which demands a requirement answers that is there: a person accepted it, and its place is in its document. */
+export async function acceptedRequirements(tx: OrgTx, projectId: string, demandIds: readonly string[]): Promise<Set<string>> {
+  if (demandIds.length === 0) return new Set()
+  const rows = await tx.named('specs.demands.with_requirement')<{ id: string }>`
+    select distinct demand_id as id from demand_requirements
+    where org_id = ${tx.orgId} and project_id = ${projectId} and demand_id = any(${uuids(demandIds)}::uuid[]) and status = 'accepted' and anchor_gone_at is null`
+  return new Set(rows.map((r) => r.id))
+}
+
+/** Demands as the API answers them, with their requirements. */
+export async function demandsJson(tx: OrgTx, rows: readonly DemandRow[]): Promise<Demand[]> {
+  const requirements = await requirementsFor(tx, rows.map((d) => d.id))
+  return rows.map((d) => demandJson(d, requirements.get(d.id) ?? []))
+}
+
+function demandJson(d: DemandRow, requirements: DemandRequirement[]): Demand {
   const at = d.answeredAt && d.answeredAt > d.updatedAt ? d.answeredAt : d.updatedAt
+  // why it is open again; it is kept while the demand is answered, so that an undo shows it as before
+  const isOpen = (d.state ?? 'open') === 'open'
   return {
     id: d.id,
     listId: d.listId,
@@ -266,8 +327,9 @@ export function demandJson(d: DemandRow): Demand {
     ownerUserId: d.ownerUserId,
     ownerName: d.ownerName === null ? null : d.ownerName.slice(0, 200),
     dueOn: d.dueOn,
-    note: d.note,
-    noteDetail: d.noteDetail,
+    note: isOpen ? d.note : null,
+    noteDetail: isOpen ? d.noteDetail : null,
+    requirements,
     revision: d.revision ?? 0,
     updatedAt: at.toISOString(),
   }
@@ -284,7 +346,7 @@ const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`
 
 /** The conditions of a query on `d` (a demand) and `a` (its answer). */
 function conditions(tx: OrgTx, query: Omit<DemandQuery, 'limit' | 'cursor'>): SqlFragment {
-  const { view, state, kind, change, sectionId, ownerUserId, q } = query
+  const { view, state, kind, change, sectionId, demandId, ownerUserId, requirement, q } = query
   const none = tx.fragment``
   // what waits: found demands and changes, and listed ones that are gone; it stands in the list until somebody decides
   const views = {
@@ -298,7 +360,9 @@ function conditions(tx: OrgTx, query: Omit<DemandQuery, 'limit' | 'cursor'>): Sq
     ${kind ? tx.fragment`and d.kind = ${kind}` : none}
     ${change ? tx.fragment`and d.change = ${change} and d.change_edition = l.edition` : none}
     ${sectionId ? tx.fragment`and d.section_id = ${sectionId}` : none}
+    ${demandId ? tx.fragment`and d.id = ${demandId}` : none}
     ${ownerUserId ? tx.fragment`and a.owner_user_id = ${ownerUserId}` : none}
+    ${requirement === 'none' ? tx.fragment`and not ${hasRequirement(tx, 'accepted')} and not ${hasRequirement(tx, 'proposed')}` : requirement ? tx.fragment`and ${hasRequirement(tx, requirement === 'linked' ? 'accepted' : 'proposed')}` : none}
     ${q ? tx.fragment`and (d.body ilike ${like(q)} or d.number ilike ${like(q)} or a.answer ilike ${like(q)})` : none}`
 }
 
@@ -316,12 +380,17 @@ export async function demandPage(tx: OrgTx, listId: string, { limit, cursor, ...
     left join demand_answers a on a.org_id = d.org_id and a.demand_id = d.id and a.project_id = l.project_id
     where d.org_id = ${tx.orgId} and d.list_id = ${listId} ${where}`
   const items = rows.slice(0, limit)
-  return { items: items.map(demandJson), total: count?.n ?? 0, nextCursor: rows.length > limit ? cursorOf(items.at(-1)!) : null }
+  return { items: await demandsJson(tx, items), total: count?.n ?? 0, nextCursor: rows.length > limit ? cursorOf(items.at(-1)!) : null }
+}
+
+/** Every listed demand of a list, in the order of the source. */
+export async function allDemands(tx: OrgTx, listId: string): Promise<Demand[]> {
+  return demandsJson(tx, await tx.named('specs.demands.all')<DemandRow>`${DEMANDS(tx)} where d.org_id = ${tx.orgId} and d.list_id = ${listId} and d.status = 'listed' order by d.position, d.id`)
 }
 
 /** Demands of a list by id, locked until the end of the transaction. */
 export async function lockDemands(tx: OrgTx, listId: string, ids: readonly string[]): Promise<DemandRow[]> {
-  const wanted = `{${ids.join(',')}}`
+  const wanted = uuids(ids)
   // locked first, then read: a statement that waited for the lock reads the answer beside it as it was before the wait
   await tx.named('specs.demands.lock')`select id from demands where org_id = ${tx.orgId} and list_id = ${listId} and id = any(${wanted}::uuid[]) order by position, id for update`
   return tx.named('specs.demands.locked')<DemandRow>`${DEMANDS(tx)} where d.org_id = ${tx.orgId} and d.list_id = ${listId} and d.id = any(${wanted}::uuid[]) order by d.position, d.id`

@@ -80,8 +80,9 @@
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
  * and the chat's `read_parity_folder` (the next features of the old system with their rules) and `propose_parity` (what
  * stands for them now, which pairs nothing until a person accepts it), chat-only.
- * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read) and `propose_demands` (what it
- * asks for, which waits for a person), chat-only.
+ * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
+ * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
+ * chat-only; what the two write waits for a person.
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
@@ -116,6 +117,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_repository_templates',
   'read_demand_section',
   'list_open_points',
+  'list_demands',
   'read_shared_chats',
   'search_web',
   'read_web_page',
@@ -160,6 +162,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_terms',
   'suggest_quality_targets',
   'propose_demands',
+  'propose_demand_links',
   'propose_parity',
   'set_workflow_state',
   'file_bug',

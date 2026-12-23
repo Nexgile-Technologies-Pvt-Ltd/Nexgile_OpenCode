@@ -2958,12 +2958,15 @@ push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes
 
 ### Demands
 
-`src/specs/demands/` (SCP-1, #1047; migration `0201_demands.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+`src/specs/demands/` (SCP-1, #1047 and #1048; migrations `0201_demands.sql` and `0216_demand_requirements.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
 what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
 `source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
 its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
 `found`, and compares a later version of the source with the list once all of it is read. `lists.ts` has the lists and their
-versions, `answers.ts` what people decide and answer, `store.ts` the reads.
+versions, `answers.ts` what people decide and answer, `store.ts` the reads. `links.ts` has the requirements that answer a
+demand and what follows a document's new text, in the transaction that stores it (`link-rows.ts`). `export.ts` writes the CSV;
+`workbook.ts` finds the columns of the customer's Excel file, and `fill-sheet.ts` replaces single cells in its XML and copies
+every other byte.
 
 | Route | Who | |
 | --- | --- | --- |
@@ -2972,6 +2975,10 @@ versions, `answers.ts` what people decide and answer, `store.ts` the reads.
 | `POST …/demand-lists`, `PATCH …/:listId`, `POST …/:listId/editions` | `specs.document.edit` | Make, rename, read a newer version of the source |
 | `POST …/sections/read`, `POST …/decisions` | `specs.document.edit` | Take the marked places of a section; accept or decline |
 | `POST …/demands`, `PATCH …/demands/:demandId` | `specs.document.edit` | Add one; answer one (`revision`: 409 `stale_revision`) |
+| `POST …/:listId/changes` | `specs.document.edit` | Up to 200 answers in one transaction; `changed` in its answer, sent back with `isUndo`, takes it back |
+| `POST …/demands/:demandId/requirements`, `DELETE …/requirements/:linkId`, `POST …/requirements/decisions` | `specs.document.edit` | Link a requirement, take it away, decide proposed ones |
+| `GET …/:listId/export.csv`, `GET`, `POST …/:listId/workbook` | `specs.document.read` | The exports; 10 a minute a person |
+| `GET …/demand-requirements`, `GET …/documents/:documentId/demands` | `specs.document.read` | Requirements to link; the demands a document answers |
 | `DELETE …/:listId` | `specs.project.manage` | With its answers |
 
 Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and

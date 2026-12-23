@@ -42,7 +42,8 @@ import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-wo
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
-import { HOSTILE, tenderDemands, tenderSections } from '../../src/specs/demands/__tests__/tender-file.ts'
+import { HOSTILE, tenderDemands } from '../../src/specs/demands/__tests__/tender-file.ts'
+import { tenderSections } from '../../src/specs/demands/__tests__/tender-sections.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
 import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
@@ -8089,6 +8090,64 @@ describe('Demand list on a tender of 300 demands (SCP-1)', () => {
     const wishes: SkillRun = { ...run, demandList: { ...run.demandList!, found: run.demandList!.found.map((d) => ({ ...d, kind: 'should' })), refused: 40 } }
     const poor = scoreKnowledge('demand-list', wishes)
     expect([poor.marks[4]!.points, poor.marks[5]!.points, poor.score.mustFailed]).toEqual([0, 0, []])
+  })
+
+  describe('Demand list: requirements that answer the demands', () => {
+    const ASK = 'Which requirements answer the demands of the tender?'
+    const requirements = checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === 'requirements')!
+    interface Listed {
+      list: { id: string }
+      demands: Array<{ id: string; number: string | null; text: string; requirements: Array<{ place: string }> }>
+      nextCursor: string | null
+    }
+    const accepted = async (): Promise<SkillProjectStore> => ({ ...(await runTender()).store, demands: { ...(await runTender()).store.demands!, isAccepted: true } })
+    const link = (demand: string, place: string, reason = 'Both ask for it.') => ({ demand, document: requirements.id, place, reason })
+
+    test('every page of the demands without a requirement is read; the links name a place of a document, and wait', async () => {
+      const store = await accepted()
+      const chat = startSkillChat({ fixture: checkout, store })
+      /** Reads the requirements, then page after page; a demand about payments gets criterion 1.1, all others none. */
+      const linker = (view: SkillModelView): SkillModelStep => {
+        const last = view.calls.at(-1)
+        if (!last) return { calls: [call('read_spec_document', { document: requirements.id })] }
+        const page = view.calls.findLast((c) => c.name === 'list_demands')?.result as Listed | undefined
+        if (last.name === 'list_demands') {
+          const links = page!.demands.filter((d) => /payment/.test(d.text)).map((d) => link(d.id, '1.1'))
+          if (links.length > 0) return { calls: [call('propose_demand_links', { list: page!.list.id, links })] }
+        }
+        if (page && page.nextCursor === null) return { text: '20 demands have a proposed requirement and 280 have none, such as 1.1. Every link waits on the page Demands until a person accepts it.' }
+        return { calls: [call('list_demands', { requirement: 'none', ...(page ? { list: page.list.id, cursor: page.nextCursor } : {}) })] }
+      }
+      await chat.ask(ASK, linker, { chosen: 'demand-list', maxSteps: 40 })
+      const [turn] = chat.turns
+      expect(refusedCalls(chat.turns)).toEqual([])
+      expect(turn!.prompt).toContain('- list_demands:')
+      expect(turn!.prompt).toContain('- propose_demand_links:')
+      const pages = turn!.calls.filter((c) => c.name === 'list_demands').map((c) => c.result as Listed)
+      expect(new Set(pages.flatMap((p) => p.demands.map((d) => d.id))).size).toBeGreaterThanOrEqual(280)
+      expect(store.demands!.links.length).toBeGreaterThan(0)
+      expect(new Set(store.demands!.links.map((l) => l.place))).toEqual(new Set(['1.1']))
+      expect(store.demands!.links[0]!.text).not.toBe('')
+      // nothing else was written: no answer, no document
+      expect(turn!.calls.filter((c) => c.name.startsWith('propose_') && c.name !== 'propose_demand_links')).toEqual([])
+      expect([turn!.suggestions, turn!.proposals]).toEqual([[], []])
+    })
+
+    test('a place the document does not have is refused with the places there are; a demand nobody accepted cannot be linked', async () => {
+      const store = await accepted()
+      const [first, second] = store.demands!.sections.flatMap((s) => s.found)
+      const chat = startSkillChat({ fixture: checkout, store })
+      const list = store.demands!.id
+      await chat.ask(ASK, scriptedSkillModel([[{ calls: [call('propose_demand_links', { list, links: [link(first!.id, '99.9'), link(second!.id, '1.1')] })] }, { calls: [call('propose_demand_links', { list, links: [link(second!.id, '1.1')] })] }, { text: 'One link waits.' }]]))
+      const [wrong, again] = chat.turns[0]!.calls.map((c) => c.result as { proposed: number; exists: number; refused: unknown[]; places: Array<{ document: string; places: string[] }> })
+      expect(wrong).toMatchObject({ proposed: 1, refused: [{ link: 1, why: 'place_not_found' }], places: [{ document: requirements.id }] })
+      expect(wrong!.places[0]!.places).toContain('1.1')
+      expect(again).toMatchObject({ proposed: 0, exists: 1, refused: [], places: [] })
+      const waiting = startSkillChat({ fixture: checkout, store: { ...store, demands: { ...store.demands!, isAccepted: false } } })
+      await waiting.ask(ASK, scriptedSkillModel([[{ calls: [call('list_demands', {}), call('propose_demand_links', { list, links: [link(first!.id, '1.1')] })] }, { text: 'Nobody accepted a demand yet.' }]]))
+      expect(waiting.turns[0]!.calls[0]!.result).toMatchObject({ demands: [], total: 0 })
+      expect(waiting.turns[0]!.calls[1]!.result).toMatchObject({ refused: [{ link: 1, why: 'demand_not_found' }] })
+    })
   })
 
   test('without a list, for a Commenter, and with lists of demands switched off', async () => {

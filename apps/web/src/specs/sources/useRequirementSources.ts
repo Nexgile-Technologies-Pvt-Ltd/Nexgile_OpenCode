@@ -9,8 +9,9 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
-import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
@@ -35,6 +36,15 @@ export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): Pl
   return placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized })
 }
 
+/** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
+export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): void {
+  if (!editor || editor.isDestroyed) return
+  const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
+  if (!place) return
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))).scrollIntoView())
+  editor.view.focus()
+}
+
 /** Opens the Sources tab with the form for a new source, at the place of the caret (or of the start of the selection). */
 export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string): void {
   const placed = placesIn(editor, kind)
@@ -45,16 +55,21 @@ export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: S
   showSpecSidePanel(SOURCES_PANEL_ID)
 }
 
-/** The marks of `groups`: at the end of each place's line. */
-export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+/** The marks of `groups`: at the end of each place's line, with the number there and what `words` says of a group. */
+export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck'>): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))
   return groups.flatMap((group) => {
     const place = at.get(group.anchor)
-    if (!place) return []
-    const count = group.sources.length
+    return place ? [{ anchor: group.anchor, pos: place.to, count: group.sources.length, ...words(group, place.anchor) }] : []
+  })
+}
+
+/** The marks of the sources: how many a place has, and how many of them are to check (RUL-1.2). */
+export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+  return placedMarks(groups, placed, (group, place) => {
     const checks = group.sources.filter(toCheck).length
-    const label = t('specs.sources.mark', { count, place: placeName(place.anchor, t) })
-    return [{ anchor: group.anchor, pos: place.to, count, toCheck: checks, label: checks > 0 ? `${label}. ${t('specs.sources.markToCheck', { count: checks })}` : label }]
+    const label = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
+    return { toCheck: checks, label: checks > 0 ? `${label}. ${t('specs.sources.markToCheck', { count: checks })}` : label }
   })
 }
 

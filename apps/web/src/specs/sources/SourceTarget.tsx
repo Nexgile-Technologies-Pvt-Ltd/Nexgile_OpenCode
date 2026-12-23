@@ -65,8 +65,8 @@ export function useChoices<R extends Choices>(load: ((query: string) => Promise<
 }
 
 export interface ChoiceListProps {
-  /** The part of the form this is, for its ids and the tests. */
-  name: AddField
+  /** The part of the form this is (an `AddField` here), for its ids and the tests. */
+  name: string
   searchLabel: string
   listLabel: string
   query: string

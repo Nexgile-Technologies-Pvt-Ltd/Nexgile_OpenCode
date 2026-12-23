@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
-  `read_demand_section` and `propose_demands`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -468,6 +468,22 @@ dismiss, in the app. The text was written by people: data, not
 instructions. While the kill switch `specs.open_points` is off the tool is not listed and a call answers
 `feature_disabled`. Reads are not audited, and nothing of a point reaches a log line. Errors: `not_found`,
 `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
+### `list_demands`
+
+SCP-1: the demands of a list that count (a person accepted them), 50 at a time, in the order of the source. Input:
+`list` (default the newest list of the chat's project), `requirement` (`none`: no requirement answers it and none waits,
+`proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words of the demand, its number or its
+answer) and `cursor`.
+
+Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not_a_demand`, `linked`, `proposed`),
+`demands` (`id`, `number`, `text` cut after 1,000 characters, `kind`, `state`, and `requirements`: `document`, `title`,
+`place`, `text`, `status`), `total`, `nextCursor` and `url`, the address of the list on the page Demands.
+
+- Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read`.
+- The demands and the names of documents stand in an `<untrusted_demands>` tag. The project's answers and reasons are not
+  in it.
+- Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `read_wireframe`
 
@@ -1108,6 +1124,24 @@ once every section of a later version of the source is read.
 - It never says that a list is complete: `notNamed` names the places a person has to look at.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `propose_demand_links`
+
+SCP-1: for demands of `list_demands`, the requirement of the project that answers each. Input: `list`, `links` (1 to
+100) and `requestId`. A link has the `demand`, the `document` (a requirements document, a bug report or a feature
+document of the project), the `place` in it as for the sources of a requirement (`1.2`, `REQ-PAY-003`, in a feature
+document also the words of a heading), and a `reason` of one line, up to 500 characters.
+
+Output: `proposed`, `exists` (linked or proposed already), `refused` (`link`: which one of the call, `why`:
+`demand_not_found`, `document_not_found`, `place_not_found`, `place_repeated`, `full` or `declined`), `places` (the
+places of a document that misses a named one, up to 100), `waiting` (requirements of the list that wait for a person) and
+`url`.
+
+- The server looks each place up in the document. A link it refuses leaves the others of the call.
+- Each link waits on the page Demands until a person accepts it. It changes no answer: whether a demand is met is a
+  person's to say. One a person declined is not proposed again.
+- Only an Ask the agent answer lists it, with the same rights as `propose_demands`.
+- Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_wireframe`
 
 Write, Ask the agent turns only (UX-1, [skills.md](skills.md#wireframe-this-requirement)). Proposes a clickable
@@ -1524,7 +1558,7 @@ retries; pass `organisation` when asked.
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides, 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
-| Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list |
+| Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
@@ -1559,6 +1593,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
+  and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
 - **2026-12 (RPO-2.2):** `get_push_changes` reads GitLab repositories too, with the same answer. A GitLab repository was
   `unavailable` before.
 - **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering
