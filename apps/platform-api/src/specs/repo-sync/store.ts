@@ -12,6 +12,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   REPO_SYNC_LIMITS,
+  type CodePage,
   type SpecExport,
   type SpecExportFile,
   type SpecExportFinding,
@@ -50,6 +51,8 @@ export interface ConnectedRepository {
   specsRoot: string
   steeringRoot: string
   removed: boolean
+  /** The EBCDIC code page of its mainframe files (CIX-9); null without one, absent where nothing reads its files. */
+  codePage?: CodePage | null
 }
 
 /** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
@@ -63,7 +66,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed
+           (r.removed_at is not null) as removed, c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]
@@ -642,13 +645,14 @@ export interface SpecSummary {
   workItems: { count: number; keys: string[] }
 }
 
-/** The approvals and work items of each spec, for the pull request body (names, never emails; a guest with their mail domain). */
+/** The approvals and work items of each spec, for the pull request body (names, never emails; a guest with their mail domain, a deputy with whom they stood in for). */
 export async function specSummaries(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, SpecSummary>> {
   const out = new Map<string, SpecSummary>(specIds.map((id) => [id, { specId: id, approvals: [], workItems: { count: 0, keys: [] } }]))
   if (specIds.length === 0) return out
   const approvals = await tx.named('specs.repo_sync.approvals')<{ specId: string; phase: string; name: string | null }>`
-    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(u.display_name, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end as name
-    from spec_phase_approvals a left join users u on u.id = a.user_id
+    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(u.display_name, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end
+        || case when a.as_deputy then ' for ' || coalesce(f.display_name, 'someone') else '' end as name
+    from spec_phase_approvals a left join users u on u.id = a.user_id left join users f on f.id = a.for_user_id
     where a.org_id = ${tx.orgId} and a.spec_id = any(${uuidArray(specIds)}::uuid[]) and a.withdrawn_at is null
     order by a.spec_id, a.phase, a.created_at`
   for (const a of approvals) {

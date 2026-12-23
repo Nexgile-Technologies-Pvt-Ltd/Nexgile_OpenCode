@@ -7,19 +7,31 @@
  * - Both tables are read again every 20 seconds while the tab is shown and when the person comes back to it, so an
  *   accepted invitation shows without a reload.
  * - An invitation's link is shown only to the inviter, in the dialog, and copied from there; it is never stored.
+ * - SGN-9 (while `specs.handover` is on): Remove first lists what the person looks after and passes it on with it, and
+ *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
+ *   connections the person was asked to look after.
+ * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
+ *   who cannot do it themselves; everybody's own are in their account.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, LogOut, Mail, MailOpen, SearchX, UserMinus, UserPlus, Users } from 'lucide-react'
-import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole } from '@nexgile/platform-client'
+import { ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
+import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { sessionStore, useSession } from '../../shell/session'
+import { DeputiesBlock, DeputiesCard } from '../../specs/deputies/DeputiesBlock'
+import { DEPUTIES_FLAG } from '../../specs/deputies/model'
+import { HandoverRequestsList, useHandoverRequests } from '../../specs/handover/HandoverRequests'
+import { LeftBehindBlock, useLeftBehind } from '../../specs/handover/LeftBehind'
+import { HANDOVER_FLAG, resultLines } from '../../specs/handover/model'
+import { PassOnDialog } from '../../specs/handover/PassOnDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -31,7 +43,7 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, sortInvitations, type MembersProblem } from './members-model'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
 
 const ROLE_HELP_KEYS: Record<InvitableRole, string> = {
   admin: 'web.settings.members.roleHelp.admin',
@@ -59,6 +71,7 @@ const TABLE_LAYOUT = [
 type Dialog =
   | { kind: 'invite' }
   | { kind: 'remove'; member: Member }
+  | { kind: 'pass-on'; member: Member }
   | { kind: 'leave' }
   | { kind: 'revoke'; invitation: InvitationSummary }
   | { kind: 'link'; email: string; acceptUrl: string }
@@ -70,6 +83,11 @@ export default function MembersPage() {
   const { session } = useSession()
   const userId = session?.user.id ?? ''
   const inviter = canInvite(org.role)
+  const handover = useFlag(HANDOVER_FLAG, org.orgId)
+  const mayPassOn = handover && mayPassOnThings(org.role)
+  const left = useLeftBehind(platform, org.orgId, null, mayPassOn)
+  const requests = useHandoverRequests(platform, org.orgId)
+  const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && mayPassOnThings(org.role)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
@@ -87,6 +105,8 @@ export default function MembersPage() {
 
   usePeriodicRefresh(() => {
     void memberList.refresh()
+    left.refresh()
+    requests.refresh()
     if (inviter) void invitationList.refresh()
   }, MEMBERS_REFRESH_MS)
 
@@ -150,6 +170,12 @@ export default function MembersPage() {
       : t('web.settings.members.removeTitle', { name: displayName(member) })
   }
 
+  function removed(member: Member, result?: PassOnResult) {
+    memberList.update(items => items.filter(m => m.userId !== member.userId))
+    setProblem(null)
+    setNotice([t('web.settings.members.removed', { name: displayName(member) }), ...(result ? resultLines(result).map(line => t(line.key, { count: line.count })) : [])].join(' '))
+  }
+
   const locale = i18n.language || 'en'
   const searchLabel = t(inviter ? 'web.settings.members.search' : 'web.settings.members.searchName')
   const needle = query.trim().toLowerCase()
@@ -211,19 +237,21 @@ export default function MembersPage() {
       className: 'text-right',
       cell: (m) => {
         const controls = memberRowControls(org.role, userId, m)
-        if (controls.canLeave) return (
+        const passOn = handover && mayPassOnThings(org.role, m) && (
+          <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground" onClick={() => setDialog({ kind: 'pass-on', member: m })} aria-label={t('specs.handover.passOnOf', { name: displayName(m) })} data-pass-on="">
+            <Forward className="size-4" aria-hidden="true" /> {t('specs.handover.passOn')}
+          </button>
+        )
+        const act = controls.canLeave ? (
           <SecondaryButton className="gap-1.5" onClick={() => setDialog({ kind: 'leave' })}>
             <LogOut className="size-3.5" aria-hidden="true" /> {t('web.settings.members.leave')}
           </SecondaryButton>
-        )
-        if (controls.canRemove) {
-          return (
-            <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-destructive-tint hover:text-destructive" onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={t('web.settings.members.removeOf', { name: displayName(m) })}>
-              <UserMinus className="size-4" aria-hidden="true" /> {t('web.settings.members.remove')}
-            </button>
-          )
-        }
-        return null
+        ) : controls.canRemove ? (
+          <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-destructive-tint hover:text-destructive" onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={t('web.settings.members.removeOf', { name: displayName(m) })}>
+            <UserMinus className="size-4" aria-hidden="true" /> {t('web.settings.members.remove')}
+          </button>
+        ) : null
+        return passOn || act ? <span className="inline-flex flex-wrap items-center justify-end gap-1">{passOn}{act}</span> : null
       },
     },
   ]
@@ -272,6 +300,27 @@ export default function MembersPage() {
       {askedInvite && <Notice tone="info">{t('web.settings.members.inviteNotAllowed')}</Notice>}
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
+      {requests.items.length > 0 && (
+        <SettingsCard id="settings-handover-requests" icon={Plug} title={t('specs.handover.requests.title')} subtitle={t('specs.handover.requests.description')}>
+          <HandoverRequestsList
+            client={platform}
+            orgId={org.orgId}
+            items={requests.items}
+            onAnswered={(request, accepted) => {
+              requests.refresh()
+              setNotice(t(accepted ? 'specs.handover.requests.accepted' : 'specs.handover.requests.declined', { title: request.title ?? '' }))
+            }}
+          />
+        </SettingsCard>
+      )}
+      <LeftBehindBlock
+        client={platform}
+        orgId={org.orgId}
+        project={null}
+        left={left}
+        mayPassOn={mayPassOn}
+        frame={list => <SettingsCard id="settings-left-behind" icon={UserRoundX} title={t('specs.handover.left.title')} subtitle={t('specs.handover.left.description')}>{list}</SettingsCard>}
+      />
       <SettingsCard
         id="settings-members"
         icon={Users}
@@ -308,6 +357,11 @@ export default function MembersPage() {
           />
         </div>
       </SettingsCard>
+      {deputies && session && (
+        <DeputiesCard id="settings-deputies" title={t('specs.deputies.title')} subtitle={t('specs.deputies.descriptionOthers')}>
+          <DeputiesBlock client={platform} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'org' }} />
+        </DeputiesCard>
+      )}
       {inviter && (
         <SettingsCard
           id="settings-invitations"
@@ -333,7 +387,27 @@ export default function MembersPage() {
       {dialog?.kind === 'invite' && <InviteDialog onClose={closeDialog} onInvited={() => void invitationList.refresh()} />}
       {dialog?.kind === 'link' && <LinkDialog email={dialog.email} acceptUrl={dialog.acceptUrl} onClose={closeDialog} />}
       {dialog?.kind === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={closeDialog} />}
-      {dialog?.kind === 'remove' && (
+      {dialog?.kind === 'pass-on' && (
+        <PassOnDialog client={platform} orgId={org.orgId} project={null} from={dialog.member.userId} name={displayName(dialog.member)} mode="pass" onClose={() => setDialog(null)} onDone={left.refresh} />
+      )}
+      {dialog?.kind === 'remove' && handover && (
+        <PassOnDialog
+          client={platform}
+          orgId={org.orgId}
+          project={null}
+          from={dialog.member.userId}
+          name={displayName(dialog.member)}
+          mode="remove"
+          title={removeTitle(dialog.member)}
+          describe={removeProblem}
+          onClose={() => setDialog(null)}
+          onDone={(result) => {
+            left.refresh()
+            if (result.removed) removed(dialog.member, result)
+          }}
+        />
+      )}
+      {dialog?.kind === 'remove' && !handover && (
         <ConfirmDialog
           name="remove-member"
           danger
@@ -346,9 +420,7 @@ export default function MembersPage() {
           onConfirm={async () => {
             const member = dialog.member
             await platform.call('orgs.members.remove', { params: { orgId: org.orgId, userId: member.userId } })
-            memberList.update(items => items.filter(m => m.userId !== member.userId))
-            setProblem(null)
-            setNotice(t('web.settings.members.removed', { name: displayName(member) }))
+            removed(member)
             setDialog(null)
           }}
         />

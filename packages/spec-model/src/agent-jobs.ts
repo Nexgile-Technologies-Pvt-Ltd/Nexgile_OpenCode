@@ -169,6 +169,8 @@ export interface SpecAgentCodeSnippet {
    * specification and the body of an Oracle package (CIX-4), a .NET page and its code (CIX-2) are kept apart.
    */
   related?: readonly string[];
+  /** The character set of the file, as `Windows-1252`; absent for UTF-8 (CIX-9). The passage is converted. */
+  charset?: string;
 }
 
 /** A design target gets at most this many code snippets, of at most this many characters of text in all (SAG-07). */
@@ -232,6 +234,12 @@ export interface SpecAgentJobPromptInput {
    */
   openPoints?: boolean;
   /**
+   * REG-4: a fact that the text needs and nothing the agent read gives is an assumption, not an invented number: ask for
+   * an `assumptions` block after the document (`parseSpecAgentAssumptions`), with what each one is about, what is
+   * assumed and the places that rest on it. Absent: nothing is said about assumptions, as before.
+   */
+  assumptions?: boolean;
+  /**
    * IMP-3: the rules of the features this spec changes, for a requirements or bugfix document. The agent is asked, after
    * the document, for a `rule-changes` block that says which criterion changes, replaces or removes which of them
    * (`specAgentRuleChanges`); at most `RULE_CHANGES_PROMPT_RULES` are listed. Absent or empty: none are asked for.
@@ -272,6 +280,24 @@ export const SPEC_AGENT_GUESSES_LANGUAGE = 'guesses';
 export interface SpecAgentGuess {
   quote: string;
   text: string;
+}
+
+/** REG-4: the assumptions one Draft or Refine answer may name; each becomes a proposed open point of the project. */
+export const SPEC_AGENT_ASSUMPTIONS_MAX = 10;
+/** REG-4: the places of the document that one assumption may name. */
+export const SPEC_AGENT_ASSUMPTION_PLACES_MAX = 20;
+/** REG-4: the tag of the answer's assumptions block. */
+export const SPEC_AGENT_ASSUMPTIONS_LANGUAGE = 'assumptions';
+
+/** REG-4: what the agent went on with because nothing it read says it, and what of its document rests on that. */
+export interface SpecAgentAssumption {
+  /** The question somebody has to answer. */
+  title: string;
+  assumed: string;
+  howToCheck?: string;
+  ifWrong?: string;
+  /** Places of the document, as TRC-1's block names them: a criterion or requirement ID, or a heading. */
+  places: string[];
 }
 
 /** TRC-1: the tag of the answer's sources block. */
@@ -630,6 +656,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     if (code.some((s) => s.related?.length)) {
       lines.push('Some code is kept in two halves: the specification and the body of an Oracle package, a .NET page and its code file. other-half says in which file and line the half that a passage does not show is.');
     }
+    if (code.some((s) => s.charset)) lines.push('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
   }
   lines.push('');
 
@@ -707,7 +734,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   }
   for (const snippet of code) {
     lines.push(
-      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}>`,
+      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}>`,
       escapeUntrustedData(snippet.text),
       '</untrusted_code>',
       '',
@@ -721,8 +748,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     lines.push('</untrusted_feature_rules>', '');
   }
 
-  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
-  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four'][after.length - 2]} blocks below`;
+  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.openPoints ? [SPEC_AGENT_OPEN_POINTS_LANGUAGE] : []), ...(input.assumptions ? [SPEC_AGENT_ASSUMPTIONS_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
+  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${['two', 'three', 'four', 'five'][after.length - 2]} blocks below`;
   lines.push(
     '## Answer',
     '',
@@ -732,7 +759,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   );
   if (input.namedSources) lines.push('', ...namedSourcesSection(input.target));
   if (input.openPoints) lines.push('', ...openPointsSection(input.tools !== undefined));
-  if (input.guesses) lines.push('', ...guessesSection());
+  if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
+  if (input.guesses) lines.push('', ...guessesSection(input.assumptions === true));
   if (rules.length > 0) lines.push('', ...ruleChangesSection(rules.some((r) => r.concluded)));
   return `${lines.join('\n')}\n`;
 }
@@ -795,12 +823,59 @@ export function specAgentRuleChanges(reply: string, listed: number): DraftedRule
   return parseRuleChanges(lastFencedBlock(reply, (tag) => tag.toLowerCase() === RULE_CHANGES_LANGUAGE), Math.min(listed, RULE_CHANGES_PROMPT_RULES));
 }
 
+/**
+ * REG-4: a missing fact is written as an assumption that somebody can check, never as if it were known. platform-api
+ * proposes each as an open point of the project, and the places that rest on it have it as their source.
+ */
+function assumptionsSection(target: SpecAgentTarget, tools: boolean): string[] {
+  const criteria = target === 'requirements' || target === 'bugfix';
+  return [
+    '## Where nobody could tell you',
+    '',
+    'Your document may need a fact of the business or of the world that nothing you read gives: a number, a limit, a date, a price, a rule, who does something. Never write one as if it were known, and never leave the place out. Write it with the value you go on with, and name it here as an assumption: a person of the team checks it, and what rests on it is changed when it was wrong.',
+    ...(tools ? ['When list_open_points has an assumption for the question already, write what it says, and name it here with the same title.'] : []),
+    `After the markdown block, add one fenced code block tagged \`${SPEC_AGENT_ASSUMPTIONS_LANGUAGE}\` with one JSON object a line, the most important first, at most ${SPEC_AGENT_ASSUMPTIONS_MAX}:`,
+    `{"title": "<the question that somebody has to answer>", "assumed": "<what you go on with, one sentence>", "howToCheck": "<who can tell, or where it is written>", "ifWrong": "<what changes if it does not hold>", "places": [${criteria ? '"<the ID in your document of each criterion that rests on it, such as 1.2>"' : '"<the heading in your document of each section that rests on it>"'}]}`,
+    'One question is one assumption, however many places rest on it. Leave the block out when you assumed nothing.',
+  ];
+}
+
+/**
+ * REG-4: the assumptions of an agent job's answer: the last top-level fenced block tagged `assumptions`, one JSON object
+ * `{ "title", "assumed", "howToCheck", "ifWrong", "places" }` a line (or one JSON array of them). One without a title or
+ * without what is assumed is left out, and so is a second one with the same title; at most
+ * `SPEC_AGENT_ASSUMPTIONS_MAX`. No block, or one never closed: none.
+ */
+export function parseSpecAgentAssumptions(text: string): SpecAgentAssumption[] {
+  const body = lastFencedBlock(text, (info) => info.toLowerCase() === SPEC_AGENT_ASSUMPTIONS_LANGUAGE);
+  if (body === null) return [];
+  const out: SpecAgentAssumption[] = [];
+  const words = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  for (const item of jsonItems(body)) {
+    if (out.length >= SPEC_AGENT_ASSUMPTIONS_MAX) break;
+    if (!item || typeof item !== 'object') continue;
+    const { title, assumed, howToCheck, ifWrong, places } = item as Record<string, unknown>;
+    const question = oneLine(words(title));
+    if (!question || !words(assumed) || out.some((a) => a.title === question)) continue;
+    const named = (Array.isArray(places) ? places : []).flatMap((p) => (words(p) ? [oneLine(words(p))] : []));
+    out.push({
+      title: question,
+      assumed: words(assumed),
+      ...(words(howToCheck) ? { howToCheck: words(howToCheck) } : {}),
+      ...(words(ifWrong) ? { ifWrong: words(ifWrong) } : {}),
+      places: [...new Set(named)].slice(0, SPEC_AGENT_ASSUMPTION_PLACES_MAX),
+    });
+  }
+  return out;
+}
+
 /** GRN-6.2: where the agent had to guess, it says so; each guess becomes a comment on its passage for the team to answer. */
-function guessesSection(): string[] {
+function guessesSection(assumptions: boolean): string[] {
   return [
     '## Where you had to guess',
     '',
     'Where your document states something that nothing you read gave you (a number, a limit, a rule, a name or a behaviour you chose), and you had to guess, say so: a person will confirm or correct it.',
+    ...(assumptions ? ['What you named as an assumption is not a guess: here belong the smaller choices you made yourself, such as a name, an order or how a screen behaves.'] : []),
     `After the markdown block, add one fenced code block tagged \`${SPEC_AGENT_GUESSES_LANGUAGE}\` with one JSON object a line, the most important first, at most ${SPEC_AGENT_GUESSES_MAX}:`,
     '{"quote": "<the words of your document that hold the guess>", "text": "<what you assumed, and what would confirm it>"}',
     `The quote is at most ${SPEC_AGENT_GUESS_QUOTE_MAX_CHARS} characters, copied exactly from one paragraph, list item or heading of your document as it reads, without Markdown marks; the text is at most ${SPEC_AGENT_GUESS_TEXT_MAX_CHARS.toLocaleString('en-US')} characters.`,

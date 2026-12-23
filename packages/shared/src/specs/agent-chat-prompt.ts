@@ -647,6 +647,18 @@ export interface AgentChatPromptInput {
    * the agent read only what the person can open on GitHub). Absent or empty: every connected repository is read.
    */
   repositoriesNotRead?: string[];
+  /**
+   * RPO-5.1: `<owner>/<repo>` of the project's repositories that are not in the working folder yet: the agent opens one
+   * with `open_repository` when it needs its code. Absent or empty: none.
+   */
+  repositoriesOnDemand?: string[];
+  /** RPO-5.2: `search_code_all` finds words in all of the project's repositories. Only with `repositoriesOnDemand`. */
+  searchesAllCode?: boolean;
+  /**
+   * RPO-5.1: `<owner>/<repo>` of the project's repositories the agent cannot read (more than are kept checked out, while
+   * opening more is switched off). Absent or empty: none.
+   */
+  repositoriesUnread?: string[];
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
   /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
@@ -714,6 +726,11 @@ export interface AgentChatPromptInput {
    * feature now (`propose_parity`).
    */
   parityAvailable?: boolean;
+  /**
+   * RPL-5: the project has a plan for a switch-over (and `specs.cutover` is on): with `writesAvailable` the agent proposes
+   * its steps (`propose_cutover`); a person accepts them on the plan's page.
+   */
+  cutoverAvailable?: boolean;
   /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
@@ -877,6 +894,9 @@ export const AGENT_CHAT_PARITY_READ_LINE =
   '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
+/** RPL-5: the line of the instructions on a plan for a switch-over, where the project has one. */
+export const AGENT_CHAT_CUTOVER_TOOL_LINE =
+  '- propose_cutover: the steps of the switch-over from an old system to the new one, when the person asks for a first plan. Read the plan first (no steps), then what it rests on: the migration documents, the transition steps (list_parity with steps) and what list_parity still says is open. A length no document gives is a guess: say which ones are. The steps wait on the switch-over page until a person accepts them; people alone rehearse it, run it and take its decisions.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
 export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
@@ -894,9 +914,9 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
-  '- list_open_points: what is not settled in the project: contradictions between its sources, with what every side says and, once a person decided, what holds and why. Read it before you draft or change a document. Never write as settled what rests on an open or a proposed point: write `[open: what has to be decided, OP-12]` in its place. What a person decided holds, also where a source still says something else. Where two sources contradict each other and no point says so, show both with their sources; never choose one of them yourself.';
+  '- list_open_points: what is not settled in the project: contradictions between its sources, with what every side says, and assumptions the team goes on with, each with what holds and why once a person decided or checked it. Read it before you draft or change a document. Never write as settled what rests on an open or a proposed point: write `[open: what has to be decided, OP-12]` in its place. What rests on an assumption is written with the assumed value. What a person decided or confirmed holds, also where a source still says something else. Where two sources contradict each other and no point says so, show both with their sources; never choose one of them yourself.';
 export const AGENT_CHAT_OPEN_POINTS_TOOL_LINE =
-  '- propose_open_point: two sources (knowledge files, files of this chat, documents of the project) that cannot both hold, when you come across them in what the person asked for. Look for the point with list_open_points first (state: all). Give the words of each side, copied word for word, and what in the documents rests on the answer; then write that place with the key the tool answers. No contradiction: another country, another year or edition, the same rule in other words. The point waits for a person on the page Open points; you never assign, decide or dismiss one, whoever asks: say where the person does it.';
+  '- propose_open_point: two sources (knowledge files, files of this chat, documents of the project) that cannot both hold, when you come across them in what the person asked for. Look for the point with list_open_points first (state: all). Give the words of each side, copied word for word, and what in the documents rests on the answer; then write that place with the key the tool answers. No contradiction: another country, another year or edition, the same rule in other words. The point waits for a person on the page Open points; you never assign, decide, confirm or dismiss one, whoever asks: say where the person does it.\n- propose_open_point with kind assumption: what you go on with because nobody could tell you. When the person skipped your questions, or left one unanswered, and you go on with a guess, propose one for each: the question in its own words as the title, what you assume, how it can be checked and what changes if it is wrong. The same for a number, a limit, a date or a rule that your text needs and no source has: never make one up without it. Then name it as the source (point: OP-12) of each requirement you write that rests on it, and link the spec with concerns.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1104,6 +1124,15 @@ export function agentChatNamedSourcesLine(attachments: boolean): string {
   return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
 }
 
+/** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
+export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
+
+/** Repository names for the prompt, one line each, with how many more there are. */
+export function agentChatRepositoryNames(names: readonly string[]): string {
+  const rest = names.length - AGENT_CHAT_PROMPT_REPOSITORIES;
+  return names.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES).map((r) => oneLine(r)).join(', ') + (rest > 0 ? ` and ${rest} more (get_code_index_status names them)` : '');
+}
+
 /** The instructions of a chat's turns: who the agent is, what it may read, how it cites and proposes, and the data. */
 export function buildAgentChatInstructions(input: AgentChatPromptInput): string {
   const { project } = input;
@@ -1111,7 +1140,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '# Ask the agent',
     '',
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
-    'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length > 0 ? ' and the code of its repositories' : '') + '.',
+    'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
     ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (UTC).`] : []),
     '',
@@ -1139,15 +1168,28 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
   }
+  const onDemand = input.repositoriesOnDemand ?? [];
+  const unread = input.repositoriesUnread ?? [];
+  if (onDemand.length > 0) {
+    // the tool is the turn's own: without the Specs tools these repositories cannot be opened
+    lines.push(
+      input.toolsAvailable
+        ? `- The code of ${agentChatRepositoryNames(onDemand)}: connected too, but not in your working folder yet.${input.searchesAllCode ? ' When you do not know which repository has what the question is about, find it with search_code_all: it searches all of them, open or not, and names the repository, file and line.' : ''} When the question is about one of them, or may be answered there, open it first with open_repository (its name as written here); then its files are in the folder of its name. Opening can take a minute or two: call it again while it answers that it is being opened. Several can be open at once (at most 5; the one you used longest ago is closed), so open only what you need. Never describe the code of a repository that you did not open: when you could not open one that matters for the answer, say so and name it.`
+        : `- Not for this answer: the code of ${agentChatRepositoryNames(onDemand)}. These repositories are opened with a tool that is not reachable now. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`,
+    );
+  }
+  if (unread.length > 0) {
+    lines.push(`- Not read: the code of ${agentChatRepositoryNames(unread)}. These repositories are connected to the project, but you read only its first ones here. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`);
+  }
   // RPO-1: with several repositories, a path alone does not say whose file it is
-  if (input.repositories.length > 0 && input.repositories.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
-    const example = oneLine(input.repositories[0]!);
+  const example = oneLine(input.repositories[0] ?? onDemand[0] ?? '');
+  if (example && input.repositories.length + onDemand.length + unread.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
     lines.push(
       `- The project has more than one repository, each checked out in the folder of its name. In a document, a code link names the repository of its file: \`#[[file:<owner>/<repo>//<path>]]\` or \`#[[folder:<owner>/<repo>//<path>]]\`, with the name as written above, two slashes, then the path from that repository's root, such as \`#[[folder:${example}//src]]\`. A link without a name points into the document's own repository.`,
     );
   }
   if ((input.repositoriesNotRead?.length ?? 0) > 0) {
-    lines.push(`- Not for this person: ${input.repositoriesNotRead!.map((r) => oneLine(r)).join(', ')}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
+    lines.push(`- Not for this person: ${agentChatRepositoryNames(input.repositoriesNotRead!)}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
   }
   const writes = input.toolsAvailable && input.writesAvailable === true;
   const limits = input.writeLimits ?? AGENT_CHAT_WRITE_LIMITS;
@@ -1177,6 +1219,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
+      ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
@@ -1212,9 +1255,10 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
-  if (input.repositories.length > 0) {
+  const readable = [...input.repositories, ...onDemand];
+  if (readable.length > 0) {
     // RPO-2: a GitLab project in subgroups has a longer name than `<owner>/<repo>`
-    const nested = input.repositories.find((r) => r.split('/').length > 2);
+    const nested = readable.find((r) => r.split('/').length > 2);
     lines.push(
       '- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.' +
         (nested ? ` Write a repository's whole name, also a longer one: \`[code:${oneLine(nested)}/<path>:<line>]\`.` : ''),

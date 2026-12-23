@@ -425,6 +425,84 @@ describe('propose_open_point', () => {
     expect(await count()).toBe(before)
   })
 
+  describe('REG-4: an assumption', () => {
+    const assume = (client: Client, args: Record<string, unknown>) => call(client, 'propose_open_point', { kind: 'assumption', ...args })
+
+    test('it waits as proposed with what is assumed, how to check it and what changes; the same question is not asked twice', async () => {
+      await withTurn(c.members.A.editor, async (client) => {
+        const res = await assume(client, { title: 'How long may a buyer return a thing?', assumed: 'For 30 days', howToCheck: 'Ask sales', ifWrong: 'The date check changes', concerns: [{ documentId: spec.documentId, place: '1.1' }] })
+        expect(codeOf(res)).toBeNull()
+        const { result, key, state } = res.structuredContent
+        expect([result, state]).toEqual(['proposed', 'proposed'])
+        expect(textOf(res)).toContain(`(point: ${key})`)
+        const { point } = await read(key)
+        expect(point).toMatchObject({ kind: 'assumption', state: 'proposed', assumed: 'For 30 days', howToCheck: 'Ask sales', ifWrong: 'The date check changes', ownerId: null, sides: [], source: 'agent' })
+        expect(point.links.map((l) => [l.kind, l.anchor ?? null])).toEqual([['place', '1.1']])
+        const again = await assume(client, { title: 'how long may a buyer return a thing', assumed: 'For 60 days' })
+        expect([again.structuredContent.result, again.structuredContent.key]).toEqual(['exists', key])
+        expect(textOf(again)).toContain('asks the same question')
+        expect((await read(key)).point.assumed).toBe('For 30 days')
+        // a person dismissed it: it is not asked again
+        await decide(key, { outcome: 'dismissed', reason: 'Nobody returns things' })
+        const dismissed = await assume(client, { title: 'How long may a buyer return a thing?', assumed: 'For 30 days' })
+        expect([dismissed.structuredContent.result, dismissed.structuredContent.state]).toEqual(['exists', 'dismissed'])
+        expect(textOf(dismissed)).toContain('do not propose it again')
+      })
+    })
+
+    test('it needs what is assumed and has no sides; a contradiction has no words of an assumption', async () => {
+      const before = await count()
+      await withTurn(c.members.A.editor, async (client) => {
+        const title = 'What does a refund cost us?'
+        for (const bad of [{ title }, { title, assumed: ' ' }, { title, assumed: '2 euro', sides: await pair() }, { title, assumed: '長'.repeat(OPEN_POINT_LIMITS.assumptionChars + 1) }, { kind: 'contradiction', title, assumed: '2 euro', sides: await pair() }, { kind: 'guess', title, assumed: '2 euro' }]) {
+          expect([bad, codeOf(await assume(client, bad))]).toEqual([bad, 'invalid_input'])
+        }
+      })
+      expect(await count()).toBe(before)
+    })
+
+    test('list_open_points gives one kind, with what holds once a person said that it was wrong', async () => {
+      await withTurn(c.members.A.editor, async (client) => {
+        const { key } = (await assume(client, { title: 'Who pays the shipping?', assumed: 'The buyer', ifWrong: 'The price changes' })).structuredContent
+        const contradiction = (await propose(client, { sides: await pair() })).structuredContent.key
+        const list = async (args: Record<string, unknown>) => (await call(client, 'list_open_points', { project: 'OPA', ...args })).structuredContent.points as Array<Record<string, unknown> & { key: string; kind: string }>
+        const proposed = await list({ kind: 'assumption', state: 'proposed' })
+        expect(proposed.map((p) => p.key)).toContain(key)
+        expect(proposed.map((p) => p.key)).not.toContain(contradiction)
+        expect(new Set(proposed.map((p) => p.kind))).toEqual(new Set(['assumption']))
+        expect((await list({ kind: 'contradiction', state: 'proposed' })).map((p) => p.key)).not.toContain(key)
+        await decide(key, { outcome: 'accepted' })
+        await decide(key, { outcome: 'wrong', decision: 'We pay it', reason: 'The contract says so' })
+        expect((await list({ kind: 'assumption', state: 'wrong' })).map((p) => p.key)).toEqual([key])
+        const one = await call(client, 'list_open_points', { project: 'OPA', point: key })
+        expect(one.structuredContent.points[0]).toMatchObject({ state: 'wrong', assumed: 'The buyer', ifWrong: 'The price changes', decision: { decision: 'We pay it', reason: 'The contract says so' } })
+        expect(textOf(one)).toContain('We pay it')
+      })
+    })
+
+    test('a suggestion names it as its source; one that is not there or was dismissed is refused by its place in the list', async () => {
+      const { editor } = c.members.A
+      await withTurn(editor, async (client) => {
+        const { key } = (await assume(client, { title: 'How fast is a refund paid?', assumed: 'Within 14 days' })).structuredContent
+        const other = (await assume(client, { title: 'Who is told of a refund?', assumed: 'The buyer' })).structuredContent.key
+        await decide(other, { outcome: 'dismissed', reason: 'Nobody has to be told' })
+        const suggest = (sources: unknown[]) =>
+          call(client, 'suggest_spec_change', { document: spec.documentId, kind: 'replace', quote: { exact: 'WHEN a refund is accepted THE SYSTEM SHALL pay it.' }, text: 'WHEN a refund is accepted THE SYSTEM SHALL pay it within 14 days.', note: 'The time to pay it', sources })
+        // a write waits for the project's writing rules: the answer names the skills to read first
+        const rules = await suggest([{ anchor: '1.1', point: key }])
+        for (const skill of (rules.structuredContent.details?.skills ?? []) as Array<{ name: string }>) expect(codeOf(await call(client, 'read_skill', { project: 'OPA', skill: skill.name }))).toBeNull()
+        const refused = await suggest([{ anchor: '1.1', point: key }, { anchor: '1.1', point: 'OP-999' }, { anchor: '1.1', point: other }])
+        expect(codeOf(refused)).toBe('source_refused')
+        expect((refused.structuredContent.details.sources as Array<{ index: number }>).map((s) => s.index)).toEqual([1, 2])
+        for (const bad of [{ anchor: '1.1', point: key, fileId: files, quote: 'both' }, { anchor: '1.1' }, { anchor: '1.1', point: 'assumption 3' }]) expect(codeOf(await suggest([bad]))).toBe('invalid_input')
+        const taken = await suggest([{ anchor: '1.1', point: key }])
+        expect(codeOf(taken)).toBeNull()
+        const [row] = (await w.t.admin`select rs.kind, rs.anchor, rs.activated_at from requirement_sources rs join open_points p on p.id = rs.ref_id where p.project_id = ${projectId} and p.number = ${Number(key.slice(3))}`) as Array<{ kind: string; anchor: string; activated_at: Date | null }>
+        expect(row).toMatchObject({ kind: 'open_point', anchor: '1.1', activated_at: null })
+      })
+    })
+  })
+
   /** A person who may comment, and nothing more, on the project. */
   let guest: Person | null = null
   async function people(): Promise<{ commenter: Person }> {

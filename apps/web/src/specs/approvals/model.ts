@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { ApprovedContract, RehearsalState, Spec, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type UntilPerson, type WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
@@ -39,6 +39,10 @@ export interface StepView {
   starter: boolean
   pendingSuggestions: number
   openComments: number
+  /** TRC-2: how many sources of the phase changed since somebody looked at them. */
+  changedSources: number
+  /** TRC-7: how many requirements have no source; 0 where the project does not ask for one. */
+  withoutSource: number
   /** REG-3: how many places rest on a draft, on a replaced file, or on one that looks like either. */
   restsOn?: SpecPhaseStatus['restsOn']
   /** DSI-1: the spec's API contracts, on its Design phase. */
@@ -47,6 +51,10 @@ export interface StepView {
   steps: SpecApprovalStepStatus[]
   /** The names of the steps before the person's own that are not done yet, while they wait for their turn. */
   waitsFor: string[]
+  /** SGN-8: whom an approval of the person is for, and until which day they stand in for them. */
+  standsInFor: UntilPerson | null
+  /** SGN-8: who approved for the person while they were away; Withdraw takes that approval back. */
+  approvedForMe: string | null
   /** The people whose approval was for an earlier text, and the person's own: what they approved then. */
   outdatedNames: string[]
   myOutdated: { versionId: string } | null
@@ -62,11 +70,17 @@ export function nameOf(name: string | null | undefined, someone: string): string
 export interface NameWords {
   someone: string
   guest(name: string, domain: string): string
+  /** "Dana for Kim": a deputy, and whom they stood in for. */
+  deputy(name: string, person: string): string
 }
 
-/** Who gave an approval, or was asked for one: a guest with their mail domain, and that they are a guest (SGN-2). */
-export function approverName(person: { displayName: string | null; guest?: { domain: string } }, words: NameWords): string {
+/**
+ * Who gave an approval, or was asked for one: a guest with their mail domain, and that they are a guest (SGN-2); a
+ * deputy with the person they stood in for (SGN-8).
+ */
+export function approverName(person: { displayName: string | null; guest?: { domain: string }; standingInFor?: { displayName: string | null } }, words: NameWords): string {
   const name = nameOf(person.displayName, words.someone)
+  if (person.standingInFor) return words.deputy(name, nameOf(person.standingInFor.displayName, words.someone))
   return person.guest ? words.guest(name, person.guest.domain) : name
 }
 
@@ -108,7 +122,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
     }
     const steps = status.state === 'current' ? (status.steps ?? []) : []
     const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated) : []
-    const mine = userId === undefined ? undefined : outdated.find((a) => a.userId === userId)
+    const mine = userId === undefined ? undefined : outdated.find((a) => (a.standingInFor?.userId ?? a.userId) === userId) ?? outdated.find((a) => a.userId === userId)
     const turn = steps.some((s) => s.mayApprove) || status.approvedByMe ? -Infinity : Math.min(...steps.filter((s) => s.mine && s.state === 'waiting').map((s) => s.order))
     return {
       phase: status.phase,
@@ -126,10 +140,14 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       starter: status.starter === true,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      changedSources: status.changedSources ?? 0,
+      withoutSource: status.withoutSource ?? 0,
       ...(status.restsOn ? { restsOn: status.restsOn } : {}),
       contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
+      standsInFor: status.standsInFor ?? null,
+      approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
     }
@@ -229,7 +247,7 @@ export function completesPhase(step: StepView, stepId?: string): boolean {
   return step.steps.every((s) => (s.id === stepId ? s.count + 1 : s.count) >= s.required)
 }
 
-export type HistoryKind = 'approved' | 'approvedInStep' | 'sentBack' | 'withdrawn' | 'approverRemoved' | 'policyChanged' | 'textChanged' | 'sentBackWithdrawn' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
+export type HistoryKind = 'approved' | 'approvedInStep' | 'sentBack' | 'withdrawn' | 'approverRemoved' | 'policyChanged' | 'textChanged' | 'sentBackWithdrawn' | 'withdrewForThem' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
 
 export interface HistoryEntry {
   id: string
@@ -249,6 +267,9 @@ export interface HistoryEntry {
   contracts?: ApprovedContract[]
   /** SGN-1: the step an approval was given in, or that sent the phase back. */
   step?: string
+  /** SCP-3: the change request, or the urgent fix, a phase was reopened for. */
+  changeRequest?: { number: number; key: string; title: string }
+  urgentFix?: { id: string; text: string }
 }
 
 /** What a withdrawal says: the person's own, or why the system took the approval back. */
@@ -261,12 +282,21 @@ const WITHDRAWN_KINDS: Record<WithdrawReason, HistoryKind> = {
   sent_back: 'sentBackWithdrawn',
 }
 
+/** The reason a person gave. Without one the server keeps the name of what the reopen was for, which the entry links. */
+function reasonGiven(r: SpecPhaseReopen): string | null {
+  const name = r.changeRequest ? `${r.changeRequest.key}: ${r.changeRequest.title}` : r.urgentFix?.text
+  return name !== undefined && r.reason === Array.from(name).slice(0, APPROVAL_LIMITS.reasonChars).join('') ? null : r.reason
+}
+
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
 export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 200): HistoryEntry[] {
   const { someone } = words
   const out: HistoryEntry[] = []
   const names = new Map<string, string>()
-  for (const a of approvals.history.approvals) if (a.userId && a.displayName) names.set(a.userId, approverName(a, words))
+  for (const { standingInFor, ...a } of approvals.history.approvals) {
+    if (a.userId && a.displayName) names.set(a.userId, approverName(a, words))
+    if (standingInFor?.userId && standingInFor.displayName) names.set(standingInFor.userId, standingInFor.displayName)
+  }
   for (const r of approvals.history.reopens) if (r.reopenedBy && r.reopenedByName) names.set(r.reopenedBy, r.reopenedByName)
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
@@ -276,7 +306,9 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? a.withdrawnBy === a.userId ? actor : nameOf(names.get(a.withdrawnBy), someone) : actor
       // a reopen's own entry says who reopened; its withdrawals are listed under it
-      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: [] })
+      // SGN-8: the person took back what their deputy approved for them
+      const forThem = kind === 'withdrawn' && a.standingInFor !== undefined && a.withdrawnBy !== null && a.withdrawnBy !== a.userId
+      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind: forThem ? 'withdrewForThem' : kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: forThem ? [nameOf(a.displayName, someone)] : [] })
     }
   }
   for (const r of approvals.history.reopens) {
@@ -286,14 +318,16 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       at: r.createdAt,
       phase: r.phase,
       file: SPEC_DOC_FILE_NAMES[r.phase],
-      actor: nameOf(r.reopenedByName, someone),
-      text: r.reason,
+      actor: approverName({ displayName: r.reopenedByName, standingInFor: r.standingInFor }, words),
+      text: reasonGiven(r),
       source: r.source,
       also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
+      ...(r.changeRequest ? { changeRequest: r.changeRequest } : {}),
+      ...(r.urgentFix ? { urgentFix: r.urgentFix } : {}),
     })
   }
   for (const s of approvals.history.sendBacks ?? []) {
-    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
+    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest, standingInFor: s.standingInFor }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
   }
   for (const q of approvals.history.reviewRequests) {
     out.push({
@@ -317,6 +351,8 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   stale_revision: 'specs.approvals.errors.staleRevision',
   pending_suggestions: 'specs.approvals.errors.pendingSuggestions',
   open_comments: 'specs.approvals.errors.openComments',
+  open_points: 'specs.approvals.errors.openPoints',
+  changed_sources: 'specs.approvals.errors.changedSources',
   already_approved: 'specs.approvals.errors.alreadyApproved',
   phase_not_approved: 'specs.approvals.errors.phaseNotApproved',
   approvals_missing: 'specs.approvals.errors.approvalsMissing',
@@ -326,6 +362,8 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   // RPL-2: a policy that asks for a rehearsal
   rehearsal_missing: 'specs.migration.errors.rehearsalMissing',
   rehearsal_no_checks: 'specs.migration.errors.policyNoChecks',
+  // SCP-3: a phase of a spec that is in a frozen version
+  change_request_required: 'specs.changes.errors.required',
 }
 
 /** Why a spec that moves data cannot have its last phase approved yet (RPL-2), by `SpecApprovals.rehearsal`. */
@@ -364,6 +402,8 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
     const count = detailNumber(error, 'count')
     if (count !== undefined) problem.values = { count }
+    // REG-4: nothing but assumptions, where the policy waits for those too
+    if (code === 'open_points' && count !== undefined && detailNumber(error, 'assumptions') === count) problem.key = 'specs.approvals.errors.assumptions'
     const current = detailString(error, 'currentPhase')
     if (current && Object.hasOwn(SPEC_DOC_FILE_NAMES, current)) problem.values = { file: SPEC_DOC_FILE_NAMES[current as SpecPhase] }
     const revision = detailNumber(error, 'revision')

@@ -1,6 +1,6 @@
 /** Pieces the pages of open points share (REG-1): the state, the date, the sides beside each other, what a point concerns. */
 import { useTranslation } from 'react-i18next'
-import type { OpenPoint, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
+import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -14,7 +14,7 @@ import { openPointPath, specPath } from '../paths'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/SourceList'
 import { useVersionTimes } from '../versions/parts'
-import { isOverdue, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
 
 export const FIELD = 'min-h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive disabled:opacity-60'
 const LINK = 'min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -28,8 +28,31 @@ export interface Place {
 /** The state in words, never by colour alone. */
 export function PointStateBadge({ state }: { state: OpenPointState }) {
   const { t } = useTranslation()
-  const look = { proposed: 'border border-dashed border-border', open: 'bg-accent-tint text-accent', decided: 'border border-border', dismissed: 'border border-border text-foreground/70' }[state]
+  const look = { proposed: 'border border-dashed border-border', open: 'bg-accent-tint text-accent', decided: 'border border-border', confirmed: 'border border-border', wrong: 'border border-destructive/40 bg-destructive/10', dismissed: 'border border-border text-foreground/70' }[state]
   return <span className={`shrink-0 rounded px-1.5 py-0.5 text-label-sm ${look}`} data-point-state={state}>{t(POINT_STATE_KEYS[state])}</span>
+}
+
+/** REG-4: what kind of point it is, said of an assumption only: the page was there for contradictions first. */
+export function PointKindBadge({ kind }: { kind: OpenPointKind }) {
+  const { t } = useTranslation()
+  return kind === 'assumption' ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-point-kind={kind}>{t(POINT_KIND_KEYS[kind])}</span> : null
+}
+
+/** REG-4: what the team goes on with, how it can be checked, and what changes when it is wrong; in the list only the first. */
+export function AssumptionTexts({ point, short = false }: { point: Pick<OpenPoint, 'assumed' | 'howToCheck' | 'ifWrong'>; short?: boolean }) {
+  const { t } = useTranslation()
+  const shown = ASSUMPTION_FIELDS.filter((f) => (short ? f === 'assumed' && point.assumed : f === 'assumed' || point[f]))
+  if (shown.length === 0) return null
+  return (
+    <dl className="flex min-w-0 flex-col gap-3" data-point-assumption="">
+      {shown.map((field) => (
+        <div key={field} className="flex min-w-0 flex-col gap-0.5">
+          <dt className="text-label-sm font-medium">{t(ASSUMPTION_LABELS[field].label)}</dt>
+          <dd className={`min-w-0 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3 text-label-sm' : 'text-label'}`} dir="auto" data-point-assumption-field={field}>{point[field] ?? <span className="text-foreground/70">{t('specs.openPoints.assumption.notSaid')}</span>}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 export function DueText({ point, now }: { point: Pick<OpenPoint, 'state' | 'dueOn'>; now: number }) {

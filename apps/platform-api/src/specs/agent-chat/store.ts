@@ -22,7 +22,7 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { RepositoryNotRead } from '@nexgile/platform-client'
+import { AgentChatCodeRead, RepositoryNotRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -82,6 +82,8 @@ export interface AgentChatMessageRow {
   modelFallback: boolean
   /** BRN-4: the project's repositories the answer did not read for the person (empty: it read every one). */
   repositoriesNotRead: RepositoryNotRead[]
+  /** RPO-5.1: what the answer read of the code (null: the project opens no repository on demand; code-read.ts). */
+  codeRead: AgentChatCodeRead | null
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
   /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
@@ -109,8 +111,9 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead'> & {
   repositoriesNotRead: unknown
+  codeRead: unknown
   skills: unknown
   context: unknown
   refs: unknown
@@ -127,9 +130,10 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, attachments, repositoriesNotRead, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
   repositoriesNotRead: storedNotRead(repositoriesNotRead),
+  codeRead: codeReadOf(codeRead),
   citations: Array.isArray(r.citations) ? (r.citations as AgentChatCitation[]) : [],
   proposals: Array.isArray(r.proposals) ? (r.proposals as AgentChatProposal[]) : [],
   maxCostUsd: num(r.maxCostUsd),
@@ -150,7 +154,7 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, ...r }: RawMessage)
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
-    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead",
+    questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead",
     coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
@@ -179,6 +183,12 @@ const chatColumns = (tx: OrgTx) =>
     c.model_connection as "modelConnection", c.model_id as "modelId",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
               and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
+
+/** RPO-5.1: what `code_read` holds, or null when it holds none (a project without repositories to open, an answer from before). */
+export function codeReadOf(raw: unknown): AgentChatCodeRead | null {
+  const parsed = AgentChatCodeRead.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
 
 /** BRN-4: what `repositories_not_read` holds, the entries that are well formed (empty for none). */
 export function storedNotRead(raw: unknown): RepositoryNotRead[] {
@@ -421,6 +431,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     model: m.model,
     ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
     ...(m.role === 'agent' && m.repositoriesNotRead.length > 0 ? { repositoriesNotRead: m.repositoriesNotRead } : {}),
+    ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),

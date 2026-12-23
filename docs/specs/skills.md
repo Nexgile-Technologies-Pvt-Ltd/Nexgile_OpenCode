@@ -157,9 +157,9 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason) |
-| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
-| What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), and version 15 (RPO-5.2, #976: areas by repository, and the links between repositories) |
+| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
+| What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
 | Compare old specs | BRN-7 (#718) | Yes, version 1 |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
@@ -381,7 +381,9 @@ reads it from the project's list. **Review with agent** in the document's toolba
    that starts with the label; a finding that needs a decision gets the comment alone, with the question. It never
    writes a second comment to correct one;
 4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
-   with one line per comment (label, criterion, link) and the findings that were already open.
+   with one line per comment (label, criterion, link) and the findings that were already open. In a project that wants a
+   source for every requirement (TRC-7, [sources.md](sources.md#requirements-without-a-source)) it also names the requirements
+   without one, in one line and never as a finding.
 
 - **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
   threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage
@@ -428,7 +430,8 @@ Press its chip above the question box on a requirements or feature document (bel
    and the need in a few words: what customers asked for (with how many), why the document does not settle it, what
    would (a requirement, or a line under Out of scope; it does not write the requirement), and the citation: `Research:`
    with the passage quoted word for word and the file's name and section. With nothing missing, the summary says
-   `Missing: 0` and is the only comment;
+   `Missing: 0` and is the only comment. In a project that wants a source for every requirement (TRC-7,
+   [sources.md](sources.md#requirements-without-a-source)) the summary's last line names those without one;
 5. ends with the counts, each comment and its link, the needs left to other features, and the research it read.
 
 - **At the top.** The Comments tab lists the threads on passages first, then those on the whole document in the order
@@ -1251,19 +1254,21 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    created, proposed or missing, and the missing ones are proposed again), or starts one; checks the code index
    (`get_code_index_status`) and stops, writing nothing, when no repository is connected or one is not indexed;
 2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
-3. reads the code coverage (`get_code_coverage`) and shows the scope (areas, what is covered, what is left out, the
-   estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
+3. reads the code coverage (`get_code_coverage`), asks the code graph (`nxgraph_callers`) which programs write an area's
+   tables (DBR-4, version 14) and shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
    cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
 4. suggests in the product, tech and structure documents, reads the pages of each feature together with its services
    and takes a condition in a page (who sees a button, from which amount more is asked for) as a rule (CIX-3, version
-   9), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
+   9), asks the code graph what else reads and writes each of its tables, in whatever folder it stands (version 14), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
    `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet (scope Service, an
    [`integration` block](design-documents.md#integrations)) for each outside system the code calls, with a link to the
    line that calls it (DSI-3, version 7); every rule of a feature document begins with an id and names the lines that
    decide it in `evidence` (RUL-1.3, version 11), or, when no line says it, is called concluded in `states` with the
    reason (RUL-2, version 13) and listed in the answer under **Rules without evidence**
-   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed));
+   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)); in a project with several repositories it opens
+   each before it reads it, and proposes one overview of the links between them
+   ([Many repositories](reverse-engineering.md#many-repositories), RPO-5.2, version 15);
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note

@@ -445,7 +445,15 @@ export const ReadPastVersionsReport = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 })
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, ClearedReport])
+/** REG-4's `point_changes` report (an assumption that was wrong): counts only here. What it changed is on the point's page (`specs.openPoints.restsOnIt`). */
+export const PointChangesJobReport = z.object({
+  kind: z.literal('point_changes'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type PointChangesJobReport = z.infer<typeof PointChangesJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, PointChangesJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

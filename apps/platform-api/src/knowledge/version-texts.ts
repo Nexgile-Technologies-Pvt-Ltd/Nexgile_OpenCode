@@ -9,15 +9,17 @@
  * requirement names it for the first time, or another file counts instead of it.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeContentType } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPARE_MAX_CHARS, type KnowledgeComparison, type KnowledgeContentType } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QuotePassage } from '@nexgile/spec-model'
 import type { AuditSink } from '../audit/sink.ts'
+import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventSource } from '../specs/activity.ts'
 import { sourceChangesOn } from '../specs/source-changes/switch.ts'
+import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
 import type { VersionRef } from './page-store.ts'
-import { chunksToPassages } from './text.ts'
+import { chunksToMarkdown, chunksToPassages, knowledgeFileText } from './text.ts'
 
 /** Before the text of `next` takes its place, or that version turns out to have none: the text of an earlier version is kept. */
 export async function keepText(tx: OrgTx, next: VersionRef): Promise<void> {
@@ -49,12 +51,31 @@ export async function forgetTexts(tx: OrgTx, fileId: string): Promise<void> {
   await replacedDue(tx, fileId)
 }
 
-/** The passages of a version that a later one replaced (secrets redacted, as `knowledgeFilePassages`); null when its text is not kept. */
-export async function versionPassages(tx: OrgTx, at: VersionRef): Promise<QuotePassage[] | null> {
+async function keptChunks(tx: OrgTx, at: VersionRef): Promise<Array<{ headingPath: string[]; text: string }> | null> {
   const [row] = await tx.named('knowledge.version_texts.read')<{ passages: Array<{ h: string[]; t: string }> }>`
     select passages from knowledge_version_texts where org_id = ${tx.orgId} and file_id = ${at.fileId} and version = ${at.version}`
-  if (!row) return null
-  return chunksToPassages(row.passages.map((p) => ({ headingPath: p.h, text: unbreakTags(p.t) }))).map((p) => ({ headingPath: p.headingPath, text: redactSecretsInText(p.text) }))
+  return row ? row.passages.map((p) => ({ headingPath: p.h, text: unbreakTags(p.t) })) : null
+}
+
+/** The passages of a version that a later one replaced (secrets redacted, as `knowledgeFilePassages`); null when its text is not kept. */
+export async function versionPassages(tx: OrgTx, at: VersionRef): Promise<QuotePassage[] | null> {
+  const chunks = await keptChunks(tx, at)
+  return chunks && chunksToPassages(chunks).map((p) => ({ headingPath: p.headingPath, text: redactSecretsInText(p.text) }))
+}
+
+/** Where the text of a version differs from a later one's, or from the text of today, as they are searched. 404 without the file. */
+export async function compareVersions(tx: OrgTx, fileId: string, from: number, to?: number): Promise<KnowledgeComparison> {
+  const now = await knowledgeFileText(tx, fileId)
+  if (!now) throw new ApiError('not_found')
+  const read = async (version: number) => {
+    const chunks = version === now.version ? null : await keptChunks(tx, { fileId, version })
+    const markdown = version === now.version ? now.markdown : chunks && redactSecretsInText(chunksToMarkdown(chunks))
+    if (!markdown) throw new ApiError('conflict', `The text of version ${version} is not kept, so there is nothing to compare.`, { details: { reason: 'text_not_kept', version } })
+    return { file: { id: fileId, name: now.name, version, cut: markdown.length > KNOWLEDGE_COMPARE_MAX_CHARS }, text: markdown.slice(0, KNOWLEDGE_COMPARE_MAX_CHARS) }
+  }
+  const [older, newer] = [await read(from), await read(to ?? now.version)]
+  const { hunks, stats } = compareMarkdown(older.text, newer.text, 'steering')
+  return { from: older.file, to: newer.file, agreement: null, hunks, stats }
 }
 
 const ids = (values: readonly string[]) => `{${values.join()}}`

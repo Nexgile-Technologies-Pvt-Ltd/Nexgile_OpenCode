@@ -20,7 +20,7 @@ const CALL_MS = 60_000
 export const LOST_MS = 10 * 60_000
 const KEPT_MS = 24 * 3_600_000
 /** Items that are noted at once. */
-const NOTED = 200
+export const MAKING_AT_ONCE = 200
 /** Clocks differ. */
 const EARLIER_MS = 5 * 60_000
 
@@ -52,7 +52,7 @@ export async function startMaking(tx: OrgTx, trackerId: string, itemId: string, 
   if (before) {
     const until = new Date(Date.parse(before.at) + LOST_MS)
     if (before.ticket !== undefined || until > now) return { until }
-  } else if (Object.keys(making).length >= NOTED) return 'too_many'
+  } else if (Object.keys(making).length >= MAKING_AT_ONCE) return 'too_many'
   await store(tx, trackerId, { ...making, [itemId]: { at: now.toISOString(), title: titleDigest(title) } })
   return null
 }

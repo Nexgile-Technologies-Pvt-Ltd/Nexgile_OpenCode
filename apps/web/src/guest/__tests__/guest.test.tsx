@@ -14,7 +14,7 @@ import { GuestSigning } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
 import { guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
-import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath, guestSlugOfPath, isGuestDocumentId } from '../paths'
+import { GUEST_INVITE_PATH, guestChangePath, guestDocumentPath, guestHomePath, guestSlugOfPath, isGuestDocumentId } from '../paths'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-23T10:00:00.000Z'
@@ -31,18 +31,19 @@ const detail = (signing: Partial<Signing> | null = {}): GuestDocumentDetail =>
     projectId: id(80),
     lock: 'none',
     allowed: ['document.read', 'document.comment'],
-    signing: signing && { phase: 'requirements', state: 'turn', revision: 4, contracts: [], steps: [], waitingFor: [], maySendBack: false, mayWithdraw: false, approvals: [], count: 0, required: 1, blockedBy: { comments: 0, suggestions: 0 }, ...signing },
+    signing: signing && { phase: 'requirements', state: 'turn', revision: 4, contracts: [], steps: [], waitingFor: [], maySendBack: false, mayWithdraw: false, approvals: [], count: 0, required: 1, blockedBy: { comments: 0, suggestions: 0, openPoints: 0 }, ...signing },
   })
 const panel = (signing: Partial<Signing> | null = {}) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={detail(signing)} onChanged={() => undefined} onReload={() => undefined} />)
 
 describe('addresses', () => {
   test('outside /o/…, and each is a route of the shell', () => {
     expect([guestHomePath('acme'), guestDocumentPath('acme', id(3)), guestDocumentPath('acme', id(3), 'th 1')]).toEqual(['/shared/acme', `/shared/acme/${id(3)}`, `/shared/acme/${id(3)}?thread=th%201`])
-    expect([GUEST_INVITE_PATH, guestHomePath('acme'), guestDocumentPath('acme', id(3))].map(shellRouteOf)).toEqual(['guestInvite', 'guestHome', 'guestDocument'])
+    expect(guestChangePath('acme', id(4))).toBe(`/shared/acme/changes/${id(4)}`)
+    expect([GUEST_INVITE_PATH, guestHomePath('acme'), guestDocumentPath('acme', id(3)), guestChangePath('acme', id(4))].map(shellRouteOf)).toEqual(['guestInvite', 'guestHome', 'guestDocument', 'guestChangeRequest'])
   })
 
   test('the organisation of a guest page; none for any other page or a broken address', () => {
-    expect(['/shared/acme', '/shared/acme/', `/shared/acme/${id(3)}`, '/shared/a%20b', '/shared/%E0%A4%A', '/o/acme/specs', '/shared', '/shared/a/b/c'].map(guestSlugOfPath)).toEqual(['acme', 'acme', 'acme', 'a b', null, null, null, null])
+    expect(['/shared/acme', '/shared/acme/', `/shared/acme/${id(3)}`, `/shared/acme/changes/${id(4)}`, '/shared/a%20b', '/shared/%E0%A4%A', '/o/acme/specs', '/shared', '/shared/a/b/c'].map(guestSlugOfPath)).toEqual(['acme', 'acme', 'acme', 'acme', 'a b', null, null, null, null])
     expect([id(3), id(3).toUpperCase(), 'settings', `${id(3)}x`, '../../etc'].map(isGuestDocumentId)).toEqual([true, true, false, false, false])
   })
 })
@@ -169,13 +170,18 @@ describe('the approval panel', () => {
       { id: id(21), name: 'Lena Lead', guestDomain: null, stepName: null, mine: false, outdated: true, at: AT },
       { id: id(22), name: null, guestDomain: null, stepName: null, mine: false, outdated: false, at: AT },
     ]
-    const text = textOf(panel({ approvals, count: 2, required: 3, blockedBy: { comments: 2, suggestions: 1 } }))
+    const text = textOf(panel({ approvals, count: 2, required: 3, blockedBy: { comments: 2, suggestions: 1, openPoints: 0 } }))
     expect(text).toContain('Gina Customer (Guest, client.test) , Customer')
     expect(text).toContain(en('web.guest.signing.outdated'))
     expect(text).toContain('Someone')
     expect(text).toContain(en('web.guest.signing.count', { done: 2, required: 3 }))
     expect(text).toContain(en('web.guest.signing.blockedByComments', { count: 2 }))
-    expect([blockedKey({ comments: 0, suggestions: 1 }), blockedKey({ comments: 0, suggestions: 0 })]).toEqual(['web.guest.signing.blockedBySuggestions', null])
+    expect([blockedKey({ comments: 0, suggestions: 1, openPoints: 2 }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0 })]).toEqual(['web.guest.signing.blockedBySuggestions', null])
+    // REG-1.3: a guest is told how many questions are open, not which
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 3 } }))).toContain('3 questions about this spec are still open. They have to be settled before anybody can approve.')
+    // TRC-2: and how many sources changed, not which
+    expect(blockedKey({ comments: 0, suggestions: 0, openPoints: 0, sources: 2 })).toBe('web.guest.signing.blockedBySources')
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed. Somebody has to check them before anybody can approve.')
     // one approval is enough: no count to read
     expect(textOf(panel({ approvals, count: 0, required: 1 }))).not.toContain(en('web.guest.signing.count', { done: 0, required: 1 }))
   })
@@ -217,4 +223,7 @@ test("a guest's notification leads to the document on their own page, a comment'
   expect(link('specs.comment.mention', { documentId: id(3), threadId: id(5) })).toBe(`/shared/acme/${id(3)}?thread=${id(5)}`)
   expect(link('specs.comment.mention', { documentId: id(3), threadId: '../x' })).toBe(`/shared/acme/${id(3)}`)
   for (const payload of [null, {}, { documentId: 'javascript:alert(1)' }, { documentId: 7 }]) expect(link('specs.review.requested', payload)).toBe('/shared/acme')
+  // SCP-3: a change request they are to decide
+  expect(link('specs.change_request.waiting', { requestId: id(4), documentId: id(3), projectKey: 'NEX' })).toBe(`/shared/acme/changes/${id(4)}`)
+  expect(link('specs.change_request.waiting', { requestId: '../x', documentId: id(3) })).toBe('/shared/acme')
 })

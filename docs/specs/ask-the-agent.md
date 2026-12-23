@@ -173,6 +173,26 @@ the question box's **Model**, beside **Ask**:
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
+### Projects with more than five repositories
+
+RPO-5. The agent keeps five of the project's repositories open and reads them at once. It opens another one when your
+question needs its code, which takes as long as copying and indexing it: seconds for a small repository, some minutes for a
+large one. Repositories can be up to 200 in a project.
+
+- **Before you ask**, the line above the question box says what the agent reads: "Code the agent reads: 5 ready, 6 opened
+  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read.
+- **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
+  the Git host, 45%."
+- **When you do not know which repository has it**, ask all the same: the agent searches the code of all of them, also those that
+  are not open, and opens the one that has it. The answer says "Searched the code of all 12 repositories." The first such question
+  in a project takes longer, because each repository is read once; the answer says how many are still missing.
+- **Under the answer** you read what was opened for it, what could not be opened and why, what was still being opened
+  when the answer ended (ask again a few minutes later), and how many repositories were not opened. When the answer would
+  need code that was not read, the agent says so and does not guess.
+
+A project admin chooses the five under **Settings**, **Repositories** (**Keep open**, **Open when needed**).
+[Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand) has the rules and the limits.
+
 ### Whose access the agent reads with
 
 BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
@@ -491,7 +511,7 @@ token and its session allow, whatever the text says:
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |
 | `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete`, `propose_test_cases` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; test cases are always made as Draft; at most 30 an answer |
-| `propose_open_point` | A point on the project's page **Open points**, proposed | Two sources that cannot both hold: a person accepts, decides or dismisses it ([open-points.md](open-points.md#from-the-agent)); the agent names it in what it writes and chooses no side |
+| `propose_open_point` | A point on the project's page **Open points**, proposed | Two sources that cannot both hold, or what the agent goes on with because nobody could tell it (an assumption): a person accepts, decides, confirms or dismisses it ([open-points.md](open-points.md#from-the-agent)); the agent names it in what it writes and chooses no side |
 
 - The tools that decide are not the agent's: `update_work_item_status`, `link_pull_request` and `submit_feedback` are
   not in its token's list (HND-01's allow-list for `nexgile-specs-agent`) and are refused if called. No tool accepts
@@ -533,6 +553,9 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
   they are about, or in its answer ([Chats an automation started](#chats-an-automation-started)).
 - Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
   before, and cards asked earlier can still be answered or skipped.
+- Questions of a card that was sent back without an answer to them are not lost: below the chat, **Keep as assumptions**
+  adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
+  for people who may comment.
 
 ## Plan first
 
@@ -660,6 +683,7 @@ The rules:
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
+| Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings

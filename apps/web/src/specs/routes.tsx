@@ -31,6 +31,12 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import CheckProgressPage from './rule-checks/CheckProgressPage'
+import RuleChecksPage from './rule-checks/RuleChecksPage'
+import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
+import ChangeRequestPage from './change-requests/ChangeRequestPage'
+import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
+import RequirementsWithoutSourcePage from './without-source/RequirementsWithoutSourcePage'
 import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
@@ -45,6 +51,7 @@ import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
 import DesignComponentPage from './design-docs/DesignComponentPage'
+import CodeUsesPage from './code-uses/CodeUsesPage'
 import DatabaseImportPage from './database/DatabaseImportPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
@@ -70,6 +77,7 @@ import WorkItemsPage from './views/WorkItemsPage'
 
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
+const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -149,6 +157,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'databaseImport':
       return <DatabaseImportPage key={`${route.key}/database/${route.importId}`} projectKey={route.key} importId={route.importId} />
+    case 'codeUses':
+      return <CodeUsesPage key={`${route.key}/uses`} projectKey={route.key} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
@@ -183,12 +193,22 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
+    case 'ruleChecks':
+      return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
+    case 'ruleCheckProgress':
+      return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
+    case 'sourcesToCheck':
+      return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
+    case 'requirementsWithoutSource':
+      return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
+    case 'cutover':
+      return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':
@@ -197,6 +217,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
     case 'releaseCompare':
       return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'changes':
+      return <ChangeRequestsPage key={`${route.key}/changes`} projectKey={route.key} />
+    case 'change':
+      return <ChangeRequestPage key={`${route.key}/changes/${route.number ?? 'new'}`} projectKey={route.key} number={route.number} />
     case 'projectRequests':
       return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
     case 'projectRequest':

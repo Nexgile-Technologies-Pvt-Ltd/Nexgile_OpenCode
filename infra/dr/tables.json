@@ -59,6 +59,12 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "change_request_decisions": {
+    "optional": true
+  },
+  "change_requests": {
+    "optional": true
+  },
   "code_import_comparisons": {
     "optional": true
   },
@@ -72,6 +78,18 @@
     "optional": true
   },
   "code_imports": {
+    "optional": true
+  },
+  "cutover_entries": {
+    "optional": true
+  },
+  "cutover_plans": {
+    "optional": true
+  },
+  "cutover_runs": {
+    "optional": true
+  },
+  "cutover_steps": {
     "optional": true
   },
   "data_exports": {
@@ -353,6 +371,12 @@
   "project_requests": {
     "optional": true
   },
+  "person_deputies": {
+    "optional": true
+  },
+  "handover_things": {
+    "optional": true
+  },
   "guest_invitations": {
     "optional": true
   },
@@ -426,6 +450,12 @@
   "restricted_findings": {
     "optional": true
   },
+  "rule_check_answers": {
+    "optional": true
+  },
+  "rule_checks": {
+    "optional": true
+  },
   "runner_capacity": {
     "optional": false
   },
@@ -497,6 +527,9 @@
   "spec_design_components": {
     "optional": true
   },
+  "spec_design_files": {
+    "optional": true
+  },
   "spec_doc_clients": {
     "optional": true
   },
@@ -543,6 +576,9 @@
     "optional": true
   },
   "spec_migration_rehearsals": {
+    "optional": true
+  },
+  "spec_overlaps": {
     "optional": true
   },
   "spec_past_versions": {
@@ -715,6 +751,9 @@
     "optional": true
   },
   "tracker_sync": {
+    "optional": true
+  },
+  "uncovered_code": {
     "optional": true
   },
   "tracker_writers": {

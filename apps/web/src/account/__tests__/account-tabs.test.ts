@@ -8,12 +8,14 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
 import { ACCOUNT_TABS, accountTabOf, accountTabPath, hasRoute, visibleAccountTabs, type AccountTab } from '../AccountLayout'
+import { DEPUTIES_PAGE } from '../../specs/deputies/model'
 
 describe('ACCOUNT_TABS', () => {
-  test("profile, notifications, api-tokens, HND-06's connected-apps, BRN-4's git-accounts and OPS-07's privacy, each with its label key and page", () => {
+  test("profile, notifications, SGN-8's deputies, api-tokens, HND-06's connected-apps, BRN-4's git-accounts and OPS-07's privacy, each with its label key and page", () => {
     expect(ACCOUNT_TABS.map(tab => [tab.id, tab.labelKey])).toEqual([
       ['profile', 'web.account.tabs.profile'],
       ['notifications', 'web.account.tabs.notifications'],
+      ['deputies', 'web.account.tabs.deputies'],
       ['api-tokens', 'web.account.tabs.apiTokens'],
       ['connected-apps', 'web.account.tabs.connectedApps'],
       ['git-accounts', 'web.account.tabs.gitAccounts'],
@@ -38,7 +40,7 @@ describe('ACCOUNT_TABS', () => {
     const withoutPlt14 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.apiTokens.')))
     expect(hasRoute('me.apiTokens.list', withoutPlt14)).toBe(false)
     const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'api-tokens' ? { ...tab, available: () => hasRoute('me.apiTokens.list', withoutPlt14) } : tab))
-    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'connected-apps', 'git-accounts', 'privacy'])
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'deputies', 'connected-apps', 'git-accounts', 'privacy'])
     expect(accountTabOf('api-tokens', tabs)).toBeNull()
   })
 
@@ -48,8 +50,16 @@ describe('ACCOUNT_TABS', () => {
     expect(accountTabPath('connected-apps')).toBe('/account/connected-apps')
     const withoutHnd06 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.oauthGrants.')))
     const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'connected-apps' ? { ...tab, available: () => hasRoute('me.oauthGrants.list', withoutHnd06) } : tab))
-    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'api-tokens', 'git-accounts', 'privacy'])
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'deputies', 'api-tokens', 'git-accounts', 'privacy'])
     expect(accountTabOf('connected-apps', tabs)).toBeNull()
+  })
+
+  test("the Deputies tab follows SGN-8's route ids (/account/deputies)", () => {
+    expect(accountTabOf('deputies')?.id).toBe('deputies')
+    expect(accountTabPath('deputies')).toBe(DEPUTIES_PAGE)
+    const without = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('specs.deputies.')))
+    const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'deputies' ? { ...tab, available: () => hasRoute('specs.deputies.list', without) } : tab))
+    expect(accountTabOf('deputies', tabs)).toBeNull()
   })
 
   // Vite serves src/ as its root and answers an address without an extension with the module of that name, so a file

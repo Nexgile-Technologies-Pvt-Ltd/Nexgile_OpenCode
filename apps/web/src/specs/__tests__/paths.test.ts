@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -28,6 +28,11 @@ describe('matchSpecsRoute', () => {
     ['NEX/requests/00000000-0000-4000-8000-00000000ABCD', { page: 'projectRequest', key: 'NEX', requestId: '00000000-0000-4000-8000-00000000abcd' }],
     ['NEX/requests/NEX-R1', { page: 'notFound' }],
     ['NEX/requests/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],
+    // TRC-2: the sources to check of the project's documents
+    ['NEX/sources-to-check', { page: 'sourcesToCheck', key: 'NEX' }],
+    ['NEX/sources-to-check/1', { page: 'notFound' }],
+    ['NEX/requirements-without-source', { page: 'requirementsWithoutSource', key: 'NEX' }],
+    ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],
@@ -102,6 +107,11 @@ describe('matchSpecsRoute', () => {
     ['quality-questions', { page: 'qualityQuestions' }],
     // RPL-1.2: the parity plans; the plan, the filters and the open feature are in the query
     ['NEX/parity', { page: 'parity', key: 'NEX' }],
+    // RPL-5: the plans for a switch-over; the plan and the run are in the query
+    ['NEX/switch-over', { page: 'cutover', key: 'NEX' }],
+    // RUL-3: the reader's rules to check, and how far those that were sent are
+    ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
+    ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],
     // SCP-1: the lists of demands; which one is in the query
     ['NEX/demands', { page: 'demands', key: 'NEX' }],
     // SCP-4: the releases, a frozen one, a document of it and its comparison
@@ -120,7 +130,8 @@ describe('matchSpecsRoute', () => {
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
     'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
-    'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity',
+    'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over',
+    'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
@@ -208,6 +219,7 @@ describe('paths', () => {
     expect(testBugsPath('acme-dev', 'NEX', '?status=unresolved')).toBe('/o/acme-dev/specs/NEX/tests/bugs?status=unresolved')
     expect(testBugPath('acme-dev', 'NEX', 3)).toBe('/o/acme-dev/specs/NEX/tests/bugs/3')
     expect(parityPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/parity')
+    expect(cutoverPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/switch-over')
     expect(releasesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/releases')
     expect(releasePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1')
     expect(releasePath('acme-dev', 'NEX', 'r1', 'items', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/releases/r1?view=items&item=NEX-7')

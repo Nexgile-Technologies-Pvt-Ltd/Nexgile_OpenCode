@@ -7841,6 +7841,9 @@
                           "downloadable": {
                             "type": "boolean"
                           },
+                          "comparable": {
+                            "type": "boolean"
+                          },
                           "personalData": {
                             "anyOf": [
                               {
@@ -7923,6 +7926,7 @@
                           "uploadedBy",
                           "uploadedAt",
                           "downloadable",
+                          "comparable",
                           "personalData"
                         ],
                         "additionalProperties": false
@@ -22351,6 +22355,39 @@
                             ],
                             "additionalProperties": false
                           },
+                          "standingInFor": {
+                            "type": "object",
+                            "properties": {
+                              "userId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "displayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "userId",
+                              "displayName"
+                            ],
+                            "additionalProperties": false
+                          },
                           "approvedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -23472,6 +23509,39 @@
                             },
                             "required": [
                               "domain"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "standingInFor": {
+                            "type": "object",
+                            "properties": {
+                              "userId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "displayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "userId",
+                              "displayName"
                             ],
                             "additionalProperties": false
                           },

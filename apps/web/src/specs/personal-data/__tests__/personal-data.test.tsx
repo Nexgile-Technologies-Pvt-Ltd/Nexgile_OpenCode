@@ -181,7 +181,7 @@ describe("a file's row", () => {
   })
 
   test('an earlier version nobody decided about can be deleted, the current one is decided in the dialog', () => {
-    const version = (n: number, state: 'held' | 'listed' | 'kept' | null) => ({ version: n, contentType: 'text/csv' as const, sizeBytes: 10, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-22T10:00:00.000Z', downloadable: state !== 'held', personalData: state ? { state, found, deleteAt: null } : null })
+    const version = (n: number, state: 'held' | 'listed' | 'kept' | null) => ({ version: n, contentType: 'text/csv' as const, sizeBytes: 10, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-22T10:00:00.000Z', downloadable: state !== 'held', comparable: false, personalData: state ? { state, found, deleteAt: null } : null })
     const versions = [version(2, 'listed'), version(1, 'listed')]
     const html = row({ expanded: true, versions })
     expect(html.match(/data-knowledge-version-delete="\d+"/g)).toEqual(['data-knowledge-version-delete="1"'])

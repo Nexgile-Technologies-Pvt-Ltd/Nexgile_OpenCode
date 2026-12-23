@@ -25,7 +25,7 @@ import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath, parityPath } from '../paths'
+import { cutoverPath, featurePath, parityPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -172,6 +172,9 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const parityOn = useFlag('specs.parity', org.orgId)
+  const cutoverOn = useFlag('specs.cutover', org.orgId)
+  // RUL-3: one's own rules to check, and how far those that were sent are
+  const checksOn = useFlag('specs.rule_checks', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -202,10 +205,18 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     if (now !== selected) setSelected(now)
   }, [nodes, selected])
 
+  const links = [
+    ...(parityOn ? [{ id: 'parity', href: parityPath(org.slug, project.key), label: t('specs.parity.link') }] : []),
+    ...(cutoverOn ? [{ id: 'cutover', href: cutoverPath(org.slug, project.key), label: t('specs.cutover.link') }] : []),
+    ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
+    ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
+  ]
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
-      {parityOn && (
-        <p className="text-label-sm"><ShellLink href={parityPath(org.slug, project.key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-parity-link="">{t('specs.parity.link')}</ShellLink></p>
+      {links.length > 0 && (
+        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+          {links.map((l) => <ShellLink key={l.id} href={l.href} className="text-foreground/70 underline underline-offset-2 hover:text-accent" {...{ [`data-${l.id}-link`]: '' }}>{l.label}</ShellLink>)}
+        </p>
       )}
       <FeatureList
         orgSlug={org.slug}

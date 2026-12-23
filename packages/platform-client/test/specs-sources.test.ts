@@ -1,12 +1,12 @@
 /** TRC-1: the routes and bodies of the sources of a requirement: what a body accepts and refuses before the server sees it. */
 import { describe, expect, test } from 'bun:test'
-import { CreateRequirementSourceBody, ERROR_CODES, ListRequirementSourcesQuery, REQUIREMENT_SOURCE_LIMITS, REQUIREMENT_SOURCE_PROBLEMS, RequirementSource, ROUTES, SPECS_SOURCES_ROUTES } from '@nexgile/platform-client'
+import { ConfirmRequirementSourceBody, CreateRequirementSourceBody, ERROR_CODES, ListRequirementSourcesQuery, REQUIREMENT_SOURCE_LIMITS, REQUIREMENT_SOURCE_PROBLEMS, RequirementSource, ROUTES, SPECS_SOURCES_ROUTES } from '@nexgile/platform-client'
 
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('the routes of requirement sources', () => {
-  test('six organisation routes of a session; create answers 201 and takes an Idempotency-Key, remove answers 204', () => {
-    expect(Object.keys(SPECS_SOURCES_ROUTES)).toEqual(['specs.sources.list', 'specs.sources.create', 'specs.sources.remove', 'specs.sources.confirm', 'specs.sources.codeFiles', 'specs.sources.version'])
+  test('eight organisation routes of a session; create answers 201 and takes an Idempotency-Key, remove answers 204', () => {
+    expect(Object.keys(SPECS_SOURCES_ROUTES)).toEqual(['specs.sources.list', 'specs.sources.create', 'specs.sources.remove', 'specs.sources.confirm', 'specs.sources.toCheck', 'specs.sources.without', 'specs.sources.codeFiles', 'specs.sources.version'])
     for (const r of Object.values(SPECS_SOURCES_ROUTES)) {
       expect(ROUTES[r.id]).toBe(r as never)
       expect({ id: r.id, auth: r.auth, scope: r.scope, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, auth: 'session', scope: 'org', org: true })
@@ -81,12 +81,22 @@ describe('a new source', () => {
     const hidden = {
       id: ID, documentId: ID, anchor: '1.2', anchorText: 'Words of the document.', anchorGone: false, state: 'active', kind: 'knowledge', createdAt: '2026-12-22T10:00:00.000Z', readable: false,
       suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null, documentState: null,
-      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null,
+      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null, change: null, confirmed: null,
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)
     expect(RequirementSource.safeParse({ ...hidden, fileName: 'Refund policy.md' }).success).toBe(false)
     const code = { repository: 'octo-org/shop', repositoryId: null, path: 'src/refund.ts', lineFrom: 4, lineTo: 4, commit: null, routine: null, part: null, text: null, state: 'unchecked', checkedAt: null, url: null, changedAt: null, commitGone: false, now: null }
     expect(RequirementSource.parse({ ...hidden, kind: 'code', readable: true, code }).code).toEqual(code as never)
     expect(RequirementSource.safeParse({ ...hidden, kind: 'code', readable: true, code: { ...code, state: 'lost' } }).success).toBe(false)
+    // TRC-2: that its file changed is said, without a word of either version
+    const change = { state: 'changed', changedAt: '2026-12-23T10:00:00.000Z', readBetter: false, was: null, now: null }
+    expect(RequirementSource.parse({ ...hidden, change }).change).toEqual(change as never)
+    expect(RequirementSource.safeParse({ ...hidden, change: { ...change, state: 'same' } }).success).toBe(false)
+  })
+  test('"Still right" says which change was looked at, with a note of at most 500 characters', () => {
+    const changedAt = '2026-12-23T10:00:00.000Z'
+    const ok = (body: unknown) => ConfirmRequirementSourceBody.safeParse(body).success
+    expect([ok({ changedAt }), ok({ changedAt, note: 'Only the wording changed.' }), ok({ changedAt, note: 'x'.repeat(500) })]).toEqual([true, true, true])
+    expect([ok({}), ok({ changedAt: 'today' }), ok({ changedAt, note: 'x'.repeat(501) }), ok({ changedAt, by: ID })]).toEqual([false, false, false, false])
   })
 })

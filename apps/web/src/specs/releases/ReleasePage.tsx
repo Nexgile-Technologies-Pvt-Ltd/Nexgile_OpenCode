@@ -308,7 +308,7 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
                     {given.map((a, i) => (
                       <span key={i} className="text-foreground/70 wrap-anywhere">
                         {a.step && <>{a.step}: </>}
-                        {t('specs.releases.view.approvedBy', { name: approverName({ displayName: a.name, guest: a.guest }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(a.approvedAt) })}
+                        {t('specs.releases.view.approvedBy', { name: approverName({ displayName: a.name, guest: a.guest, standingInFor: a.standingInFor }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(a.approvedAt) })}
                       </span>
                     ))}
                   </li>

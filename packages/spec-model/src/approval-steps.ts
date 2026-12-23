@@ -7,6 +7,7 @@
  * - Steps with the same `order` run side by side; a step opens when every step with a lower order has its approvals.
  * - An approval counts in the one step it was given for. `outdated` approvals (of an earlier text) do not count.
  * - One person counts in one step of a phase, unless the policy allows more (`allowSamePerson`).
+ * - An approval a deputy gave for somebody (SGN-8, `forUserId`) is one approval and takes the turn of both.
  */
 
 /** The id of the one step a rule without steps has (also the step of every approval given before SGN-1). */
@@ -61,10 +62,15 @@ export interface GivenApproval {
   id: string
   /** null when the person deleted their account: the approval still counts. */
   userId: string | null
+  /** SGN-8: the person `userId` stood in for as they gave it. */
+  forUserId?: string | null
   stepId: string
   /** Given for an earlier text: it does not count until it is given again. */
   outdated?: boolean
 }
+
+/** Whether an approval takes the turn of a person: they gave it, or their deputy gave it for them. */
+export const isApprovalOf = (a: Pick<GivenApproval, 'userId' | 'forUserId'>, userId: string): boolean => a.userId === userId || a.forUserId === userId
 
 /** `open`: its people may approve now; `waiting`: an earlier step is not done. */
 export type ApprovalStepState = 'done' | 'open' | 'waiting'
@@ -109,11 +115,46 @@ export function openStepNames(progress: ApprovalProgress): string[] {
   return progress.steps.filter((s) => s.state === 'open').map((s) => s.step.name ?? '').filter(Boolean)
 }
 
+/** Somebody who may approve in steps. */
+export interface ApprovingPerson {
+  userId: string
+  mayApprove(step: ApprovalStepRule): boolean
+}
+
+/** Where an approval counts, and for whom it is: null for the person who gives it, else whom they stand in for. */
+export interface ApprovalTurn {
+  step: ApprovalStepRule
+  forUserId: string | null
+}
+
 /**
- * The step an approval of `userId` would count in: the one asked for, else the first open step the person may approve
- * (`mayApprove`), preferring one that still leaves every other place fillable (`leavesRoom`). A person counts in one
- * step only unless `allowSamePerson`; an outdated approval of theirs is given again in its own step.
+ * Where an approval of `who` would count: in the step asked for, else the first open step they may approve in,
+ * preferring one that still leaves every other place fillable (`leavesRoom`). A person counts in one step only unless
+ * `allowSamePerson`; an outdated approval of theirs is given again in its own step. SGN-8: in a step that is not theirs
+ * they approve for the first of `standsInFor` whose step it is and whose turn is not taken. Their own turn is taken
+ * with it, so nobody gives two approvals where one person may give one.
  */
+export function turnToApprove(
+  progress: ApprovalProgress,
+  approvals: readonly GivenApproval[],
+  who: ApprovingPerson & { standsInFor?: readonly ApprovingPerson[] | undefined },
+  opts: { allowSamePerson?: boolean | undefined; stepId?: string | undefined; leavesRoom?: ((step: ApprovalStepRule, forUserId: string | null) => boolean) | undefined } = {},
+): ApprovalTurn | null {
+  const counted = approvals.filter((a) => !a.outdated)
+  const free = (userId: string, step: ApprovalStepRule) => !counted.some((a) => isApprovalOf(a, userId) && (!opts.allowSamePerson || a.stepId === step.id))
+  const turnIn = (step: ApprovalStepRule): ApprovalTurn | null => {
+    if (!free(who.userId, step)) return null
+    if (who.mayApprove(step)) return { step, forUserId: null }
+    const person = who.standsInFor?.find((p) => p.mayApprove(step) && free(p.userId, step))
+    return person ? { step, forUserId: person.userId } : null
+  }
+  const open = progress.steps.filter((s) => s.state === 'open' && (opts.stepId === undefined || s.step.id === opts.stepId)).flatMap((s) => turnIn(s.step) ?? [])
+  if (open.length <= 1) return open[0] ?? null
+  const again = new Set(approvals.filter((a) => a.outdated && isApprovalOf(a, who.userId)).map((a) => a.stepId))
+  return open.find((t) => again.has(t.step.id)) ?? open.find((t) => opts.leavesRoom?.(t.step, t.forUserId) ?? true) ?? open[0]!
+}
+
+/** The step of `turnToApprove` for somebody who stands in for nobody. */
 export function stepToApprove(
   progress: ApprovalProgress,
   approvals: readonly GivenApproval[],
@@ -121,16 +162,7 @@ export function stepToApprove(
   mayApprove: (step: ApprovalStepRule) => boolean,
   opts: { allowSamePerson?: boolean | undefined; stepId?: string | undefined; leavesRoom?: ((step: ApprovalStepRule) => boolean) | undefined } = {},
 ): ApprovalStepRule | null {
-  const mine = approvals.filter((a) => a.userId === userId)
-  const counted = new Set(mine.filter((a) => !a.outdated).map((a) => a.stepId))
-  if (counted.size > 0 && !opts.allowSamePerson) return null
-  const again = new Set(mine.filter((a) => a.outdated).map((a) => a.stepId))
-  const open = progress.steps
-    .filter((s) => s.state === 'open' && !counted.has(s.step.id) && mayApprove(s.step))
-    .map((s) => s.step)
-    .filter((s) => opts.stepId === undefined || s.id === opts.stepId)
-  if (open.length <= 1) return open[0] ?? null
-  return open.find((s) => again.has(s.id)) ?? open.find((s) => opts.leavesRoom?.(s) ?? true) ?? open[0]!
+  return turnToApprove(progress, approvals, { userId, mayApprove }, opts)?.step ?? null
 }
 
 /** A step that has fewer people than the approvals it needs. */
@@ -156,10 +188,10 @@ export function shortSteps(
   const short = (s: ApprovalStepRule): ShortStep => ({ stepId: s.id, name: s.name, people: people.get(s.id)!.length, required: s.required })
   const places = (s: ApprovalStepRule) => Math.max(0, s.required - given.filter((a) => a.stepId === s.id).length)
   if (opts.allowSamePerson) {
-    return steps.filter((s) => people.get(s.id)!.filter((id) => !given.some((a) => a.stepId === s.id && a.userId === id)).length < places(s)).map(short)
+    return steps.filter((s) => people.get(s.id)!.filter((id) => !given.some((a) => a.stepId === s.id && isApprovalOf(a, id))).length < places(s)).map(short)
   }
   // one place per missing approval, matched to people by augmenting paths (at most 50 places)
-  const used = new Set(given.map((a) => a.userId))
+  const used = new Set(given.flatMap((a) => [a.userId, a.forUserId]))
   const holder = new Map<string, number>()
   const slots: ApprovalStepRule[] = steps.flatMap((s) => Array.from({ length: places(s) }, () => s))
   const seat = (slot: number, seen: Set<string>): boolean => {
@@ -190,13 +222,15 @@ export interface Refit {
 /**
  * Open approvals (oldest first) under a changed rule: an approval stays in its step while the step exists and its
  * person may still approve there; else it moves to the first open step its person may approve; else it is dropped. A
- * rule without steps keeps one approval of every person who may approve.
+ * rule without steps keeps one approval of every person who may approve. `mayApprove` is asked with whom the approval
+ * was given for (SGN-8).
  */
-export function refitApprovals(steps: readonly ApprovalStepRule[], approvals: readonly GivenApproval[], mayApprove: (userId: string, step: ApprovalStepRule) => boolean, opts: { allowSamePerson?: boolean | undefined } = {}): Refit {
+export function refitApprovals(steps: readonly ApprovalStepRule[], approvals: readonly GivenApproval[], mayApprove: (userId: string, step: ApprovalStepRule, forUserId: string | null) => boolean, opts: { allowSamePerson?: boolean | undefined } = {}): Refit {
   const kept = new Map<string, string>()
   const taken: GivenApproval[] = []
   const free = (a: GivenApproval, step: ApprovalStepRule) =>
-    a.userId === null || !taken.some((t) => t.userId === a.userId && (t.stepId === step.id || !opts.allowSamePerson))
+    [a.userId, a.forUserId].every((id) => !id || !taken.some((t) => isApprovalOf(t, id) && (t.stepId === step.id || !opts.allowSamePerson)))
+  const may = (a: GivenApproval, step: ApprovalStepRule) => a.userId !== null && mayApprove(a.userId, step, a.forUserId ?? null)
   const keep = (a: GivenApproval, step: ApprovalStepRule) => {
     kept.set(a.id, step.id)
     taken.push({ ...a, stepId: step.id })
@@ -204,7 +238,7 @@ export function refitApprovals(steps: readonly ApprovalStepRule[], approvals: re
   const rest: GivenApproval[] = []
   for (const a of approvals) {
     const own = steps.find((s) => s.id === a.stepId)
-    if (own && free(a, own) && (a.userId === null || mayApprove(a.userId, own))) keep(a, own)
+    if (own && free(a, own) && (a.userId === null || may(a, own))) keep(a, own)
     else rest.push(a)
   }
   const single = steps.length === 1 && steps[0]!.id === DEFAULT_STEP_ID
@@ -215,7 +249,7 @@ export function refitApprovals(steps: readonly ApprovalStepRule[], approvals: re
     const next: GivenApproval[] = []
     for (const a of left) {
       const progress = approvalProgress(steps, taken)
-      const to = progress.steps.find((s) => (single || s.state === 'open') && a.userId !== null && free(a, s.step) && mayApprove(a.userId, s.step))
+      const to = progress.steps.find((s) => (single || s.state === 'open') && free(a, s.step) && may(a, s.step))
       if (to) {
         keep(a, to.step)
         moved = true

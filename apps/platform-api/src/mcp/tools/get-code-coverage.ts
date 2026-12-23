@@ -12,16 +12,21 @@
  *
  * RUL-2: and how far the rules of its feature documents can be relied on (`rules`), once somebody said anything of them:
  * a run's report takes its numbers from here, so that they are those of the documents and of the project's home.
+ * RPO-8: `newCode`, the folders that pushes added and no document links, as the Design page lists them (not those a
+ * person left out, nor those of a repository the caller may not read), for the automation Document new code.
  *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
-import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { coveredPercent, type CodeCoverage, type CodeCoverageError, type NewCode, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { markedRules } from '../../specs/feature-rules.ts'
+import { NEW_CODE_FLAG } from '../../specs/new-code/store.ts'
+import { newCodeView } from '../../specs/new-code/view.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
@@ -101,6 +106,35 @@ export function lastChangesText(changes: readonly LastChange[]): string {
   return ['Last changes (at each default branch head):', ...changes.map((c) => `- ${codeSpan(c.path)}: ${said(c)}.`)].join('\n')
 }
 
+type NewCodeOut = NonNullable<SpecsMcpToolOutput<'get_code_coverage'>['newCode']>
+
+/**
+ * RPO-8: the Design page's list as this tool answers it, of the connections in `readable` only; undefined while there is
+ * none (no document links code, or it is off). Pure.
+ */
+export function newCodeOut(view: NewCode, readable: ReadonlySet<string>): NewCodeOut | undefined {
+  if (view.state !== 'ready') return undefined
+  const folders = view.folders.filter((f) => readable.has(f.repositoryId))
+  const shown = folders.slice(0, SPECS_MCP_LIMITS.newCodeFolders)
+  return {
+    folders: shown.map((f) => ({ repository: f.repository, folder: f.folder, files: f.files, names: f.names.slice(0, SPECS_MCP_LIMITS.newCodeNames), commit: f.firstCommit, since: f.firstSeenAt })),
+    more: folders.length - shown.length + (folders.length === view.folders.length ? view.more : 0),
+  }
+}
+
+/** RPO-8: the folders of new code, one a line; the files at a repository's root by name. */
+export function newCodeText(newCode: NewCodeOut): string {
+  if (newCode.folders.length === 0) return 'New code without a document: none.'
+  const named = (f: NewCodeOut['folders'][number]) => `${f.names.map(codeSpan).join(', ')}${f.files > f.names.length ? ', and more' : ''}`
+  const line = (f: NewCodeOut['folders'][number]) =>
+    `- ${f.folder === '' ? `the root of ${f.repository} (${named(f)})` : `${codeSpan(f.folder)} in ${f.repository}`}: ${files(f.files)}, since ${f.since.slice(0, 10)} (commit ${f.commit.slice(0, 7)}).`
+  return [
+    'New code without a document (folders that came with a push and that no document links), the longest waiting first:',
+    ...newCode.folders.map(line),
+    ...(newCode.more > 0 ? [`- And ${newCode.more} more.`] : []),
+  ].join('\n')
+}
+
 export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -110,11 +144,16 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const skip = new Set(scope?.notRead.map((n) => n.id.toLowerCase()) ?? [])
   const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id, { skip })
   const lastChanges = input.lastChanged ? await projectLastChanges(coverageEnv(deps.app), found.org.id, found.hit.id, input.lastChanged, { skip }) : null
+  // RPO-8: the list of the Design page; the switch is the organisation's and the person's
+  const on = !coverage.paused && deps.app.flags.isEnabled(NEW_CODE_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
+  const readable = new Set(coverage.repositories.map((r) => r.repositoryId))
+  const newCode = on ? newCodeOut(await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => newCodeView(tx, found.hit.id, true)), readable) : undefined
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
   const rules = deps.app.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
     ? await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => markedRules(tx, found.hit.id, new Date(deps.app.now())))
     : null
-  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}) }
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}), ...(newCode ? { newCode } : {}) }
   const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
-  return { result, text: coverageText(found.hit.key, coverage, url) + (rules ? `\n${rulesText(rules)}` : '') + (lastChanges ? `\n${lastChangesText(lastChanges)}` : '') + notRead }
+  const more = [...(rules ? [rulesText(rules)] : []), ...(lastChanges ? [lastChangesText(lastChanges)] : []), ...(newCode ? [newCodeText(newCode)] : [])]
+  return { result, text: [coverageText(found.hit.key, coverage, url), ...more].join('\n') + notRead }
 })

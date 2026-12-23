@@ -6,7 +6,7 @@
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -55,6 +55,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // RPL-3: the steps in which the old and the new system run side by side
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
+  'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
+  'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
+  'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
@@ -62,14 +66,21 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
+  // RPO-5.1: whether the agent keeps a repository open or opens it when a question needs it
+  'specs.repository.reading_changed': 'specs.project.activity.repositoryReadingChanged',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
+  'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
   'specs.spec.restored': 'specs.project.activity.specRestored',
   'specs.document.changed': 'specs.project.activity.documentChanged',
+  // IMP-6: other open specs that change the same (the entry names no other spec)
+  'specs.overlap.found': 'specs.project.activity.overlapFound',
+  'specs.overlap.agreed': 'specs.project.activity.overlapAgreed',
+  'specs.overlap.agreement_withdrawn': 'specs.project.activity.overlapAgreementWithdrawn',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -132,6 +143,11 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.open_point.commented': 'specs.project.activity.openPointCommented',
   'specs.open_point.linked': 'specs.project.activity.openPointLinked',
   'specs.open_point.unlinked': 'specs.project.activity.openPointUnlinked',
+  // RUL-3: rules sent to people to check (the entry holds counts, never a rule)
+  'specs.rule_check.sent': 'specs.project.activity.ruleChecksSent',
+  'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
+  'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
+  'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
@@ -161,7 +177,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
   'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  // SGN-9: what somebody looked after, passed on in one step
+  'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
+  // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
+  'specs.source.changed': 'specs.project.activity.sourceChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
+  'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
+  'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
+  'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
@@ -169,6 +192,17 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.urgent_fix.reopened': 'specs.project.activity.urgentFixReopened',
   'specs.urgent_fix.settings_changed': 'specs.project.activity.urgentFixSettingsChanged',
   'specs.urgent_fix.exported': 'specs.project.activity.urgentFixesExported',
+  // SCP-3: change requests, by their key
+  'specs.change_request.created': 'specs.project.activity.changeCreated',
+  'specs.change_request.updated': 'specs.project.activity.changeUpdated',
+  'specs.change_request.deleted': 'specs.project.activity.changeDeleted',
+  'specs.change_request.sent': 'specs.project.activity.changeSent',
+  'specs.change_request.taken_back': 'specs.project.activity.changeTakenBack',
+  'specs.change_request.approval_given': 'specs.project.activity.changeApprovalGiven',
+  'specs.change_request.decided': 'specs.project.activity.changeDecided',
+  'specs.change_request.done': 'specs.project.activity.changeDone',
+  'specs.change_request.exported': 'specs.project.activity.changesExported',
+  'specs.change_request.settings_changed': 'specs.project.activity.changeSettingsChanged',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -196,7 +230,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
@@ -211,11 +245,18 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // REG-1: a point by its key, never its title
   const aboutPoint = entry.verb.startsWith('specs.open_point.')
   if (aboutPoint && typeof entry.data.point === 'string' && OPEN_POINT_KEY_PATTERN.test(entry.data.point)) values.point = entry.data.point
+  // SCP-3: a change request by its key, never its title; an accepted one that is done may have nobody who did it
+  const request = entry.verb.startsWith('specs.change_request.') && entry.objectType === 'change_request'
+  if (request && typeof entry.data.request === 'string' && CHANGE_REQUEST_KEY_PATTERN.test(entry.data.request)) values.request = entry.data.request
   const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
+  if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  if (entry.verb === 'specs.handover.passed_on') {
+    const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
+    return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
+  }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }

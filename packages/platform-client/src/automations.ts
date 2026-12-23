@@ -353,12 +353,16 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_test_case',
   'get_code_coverage',
   'get_code_index_status',
+  'open_repository',
+  'search_code_all',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',
   'list_backlinks',
 ] as const
-export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+/** RPO-8: writes that make something at once instead of suggesting it: a person approves each call (Confirm), or none is made (Deny, the default). */
+export const AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES = ['propose_document'] as const satisfies ReadonlyArray<(typeof AGENT_PROMPT_WRITE_TOOL_NAMES)[number]>
 
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')

@@ -1,0 +1,150 @@
+/**
+ * TRC-2: the list of sources to check: what the counts say, who may do what with an entry (the server's `allowed`), the
+ * words before and now, a file the reader cannot open, the note of "Still right", and what a finished action says when
+ * somebody else was first.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement, type FormEvent } from 'react'
+import { SourcesToCheck, type SourceToCheck } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import type { SettingsDialogProps } from '../../../settings/components/SettingsDialog'
+import { CHANGED, code, DOCUMENT, FILE, hidden, source } from '../../sources/__tests__/fixtures'
+import { actionsOf, confirmedWords, countWords, placeOfItem, without } from '../model'
+import { CheckSection, SourceRow, StillRightDialog, type CheckList } from '../SourcesToCheckPage'
+
+const noop = () => undefined
+const AT = { orgSlug: 'acme-dev', projectKey: 'NEX' }
+const CHANGE = {
+  state: 'changed' as const,
+  changedAt: '2026-12-20T10:00:00.000Z',
+  readBetter: false,
+  was: 'A refund is paid within 14 days.',
+  now: { fileId: FILE, fileName: 'Refund policy.pdf', version: 4, headingPath: ['Refunds', 'Periods'], passage: 'A refund is paid within 7 days.', quote: 'A refund is paid within 7 days.' },
+}
+const ofFile = (over: Partial<typeof CHANGE> = {}) => source({ change: { ...CHANGE, ...over } })
+
+function entry(over: Partial<SourceToCheck> = {}, document: Partial<SourceToCheck['document']> = {}): SourceToCheck {
+  return {
+    source: ofFile(),
+    openers: [],
+    allowed: ['confirm', 'suggest', 'reopen', 'remove'],
+    ...over,
+    document: { id: DOCUMENT, kind: 'requirements', name: null, title: 'requirements.md', specId: '00000000-0000-4000-8000-000000000c01', specSlug: 'refunds', specTitle: 'Refunds', approved: true, phase: 'requirements', ownerName: 'Ana Editor', ...document },
+  }
+}
+const listOf = (items: SourceToCheck[], over: Partial<SourcesToCheck> = {}): SourcesToCheck =>
+  // the fixtures are what the API answers
+  SourcesToCheck.parse({ items, counts: { all: items.length, approved: items.filter((i) => i.document.approved).length, hidden: items.filter((i) => !i.source.readable).length }, nextCursor: null, ...over })
+const row = (item: SourceToCheck, agent = true, busy = false) => render(createElement(SourceRow, { item, at: AT, agent, busy, onAction: noop }))
+const section = (list: CheckList) => render(createElement(CheckSection, { list, at: AT, agent: true, busy: false, onAction: noop, onMore: noop, onRetry: noop }))
+const ready = (list: SourcesToCheck): CheckList => ({ status: 'ready', list, loadingMore: false, moreError: null })
+const buttons = (markup: string) => [...markup.matchAll(/data-check-action="(\w+)"/g)].map((m) => m[1])
+
+describe('the counts', () => {
+  const said = (counts: SourcesToCheck['counts']) => countWords(counts).map((w) => en(w.key, w.values)).join(' ')
+  test('all of them, those in approved documents and those the reader cannot open; nothing is said of none', () => {
+    expect(said({ all: 12, approved: 3, hidden: 1 })).toBe('12 sources changed. 3 are in approved documents. 1 is in a file you cannot open.')
+    expect(said({ all: 1, approved: 0, hidden: 0 })).toBe('1 source changed.')
+  })
+  test('an entry that leaves the list leaves the counts it was in', () => {
+    const [approved, draft, secret] = [entry(), entry({ source: ofFile() }, { approved: false }), entry({ source: hidden({ change: { ...CHANGE, was: null, now: null } }), allowed: [] })]
+    const list = listOf([approved, draft, secret], { counts: { all: 40, approved: 20, hidden: 5 } })
+    expect(without(list, draft.source.id).counts).toEqual({ all: 39, approved: 20, hidden: 5 })
+    expect(without(list, secret.source.id)).toMatchObject({ counts: { all: 39, approved: 19, hidden: 4 }, items: [approved, draft] })
+    expect(without(list, 'another')).toBe(list)
+  })
+})
+
+describe('an entry', () => {
+  test('a passage of a file: the document and the place with a link, its state, both passages with the words that differ, the file, who owns it', () => {
+    const markup = row(entry())
+    const said = textOf(markup)
+    for (const part of ['Refunds: requirements.md, Criterion 1.1', 'Approved', 'Refund policy.pdf', 'The source changed (Dec 20, 2026).', 'As it was · Version 3', 'As it is now · Version 4 · Refunds › Periods', 'Owner: Ana Editor']) expect(said).toContain(part)
+    expect(markup).toContain('href="/o/acme-dev/specs/NEX/s/refunds/requirements?place=1.1"')
+    expect(markup).toMatch(/<del[^>]*>14<\/del>/)
+    expect(markup).toMatch(/<ins[^>]*>7<\/ins>/)
+    expect(markup).toContain('data-check-approved="true"')
+    expect(textOf(row(entry({}, { approved: false })))).toContain('Draft')
+    // text is shown as text, whatever a file says
+    expect(row(entry({ source: ofFile({ now: { ...CHANGE.now, passage: '<img src=x onerror=alert(1)>' } }) }))).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+  test('the actions the server allows, each naming the place; the agent only where the switches let it', () => {
+    const markup = row(entry())
+    expect(buttons(markup)).toEqual(['confirm', 'suggest', 'reopen'])
+    expect(markup).toContain('aria-label="Still right: Refunds: requirements.md, Criterion 1.1"')
+    expect(markup).toContain('aria-label="Ask the agent for a change: Refunds: requirements.md, Criterion 1.1"')
+    expect(buttons(row(entry(), false))).toEqual(['confirm', 'reopen'])
+    expect(buttons(row(entry({ allowed: ['suggest'] })))).toEqual(['suggest'])
+    expect(buttons(row(entry({ allowed: [] })))).toEqual([])
+    expect(row(entry(), true, true).match(/<button[^>]*disabled=""/g)).toHaveLength(3)
+  })
+  test('a passage that is gone can be taken away, and says so; there is nothing to say yes to', () => {
+    const gone = entry({ source: source({ change: { ...CHANGE, state: 'gone', now: null } }), allowed: ['suggest', 'reopen', 'remove'] })
+    expect(actionsOf(gone, true)).toEqual(['suggest', 'reopen', 'remove'])
+    const said = textOf(row(gone))
+    expect(said).toContain('this passage is no longer in the file')
+    expect(said).toContain('A refund is paid within 14 days.')
+    expect(said).not.toContain('As it is now')
+  })
+  test('a file that was only read better says so', () => {
+    expect(textOf(row(entry({ source: ofFile({ readBetter: true }) })))).toContain('The file is the same. Only its text is read better now (Dec 20, 2026).')
+  })
+  test('lines of code that a push changed: the lines, and no second button for "Still right"', () => {
+    const markup = row(entry({ source: code({ ...CHANGED }) }))
+    expect(textOf(markup)).toContain('src/billing/refund.ts:41-43')
+    expect(textOf(markup)).toContain('As it is now')
+    expect(markup).not.toContain('data-source-still-right')
+    expect(buttons(markup)).toEqual(['confirm', 'suggest', 'reopen'])
+  })
+  test('a file the reader cannot open: that it changed and when, who can open it, and not a word of it', () => {
+    const secret = hidden({ change: { ...CHANGE, was: null, now: null } })
+    const markup = row(entry({ source: secret, openers: ['Olivia Owner', 'Adam Admin'], allowed: [] }))
+    const said = textOf(markup)
+    expect(said).toContain('A source changed that you cannot open. These people can open it: Olivia Owner, Adam Admin.')
+    expect(said).toContain('Changed on Dec 20, 2026')
+    for (const part of ['Refund policy', 'data-source-passage', 'data-check-action', 'within 7 days']) expect(markup).not.toContain(part)
+    expect(textOf(row(entry({ source: secret, openers: ['Olivia Owner'], allowed: [] })))).toContain('Olivia Owner can open it.')
+    expect(textOf(row(entry({ source: secret, allowed: [] })))).toContain('Ask somebody who looks after the project the file belongs to.')
+  })
+  test('a document that is not a spec\'s is named by its title, with its own page', () => {
+    const where = placeOfItem(entry({}, { kind: 'steering', name: 'tech', title: 'tech.md', specId: null, specSlug: null, specTitle: null, phase: null }), AT, en)
+    expect(where).toMatchObject({ document: 'tech.md', place: 'Criterion 1.1' })
+    expect(where.href).toMatch(/^\/o\/acme-dev\/specs\/NEX\/.*place=1\.1$/)
+  })
+})
+
+describe('the list', () => {
+  test('the entries in the order of the answer, the counts above, more on request; none, loading and a fault in words', () => {
+    const two = listOf([entry(), entry({}, { approved: false })], { nextCursor: 'more' })
+    const markup = section(ready(two))
+    expect([...markup.matchAll(/data-check-source="([^"]+)"/g)].map((m) => m[1])).toEqual(two.items.map((i) => i.source.id))
+    expect(markup).toContain('data-check-counts="2/1/0"')
+    expect(markup).toContain('data-check-more')
+    expect(section(ready(listOf([entry()])))).not.toContain('data-check-more')
+    expect(textOf(section(ready(listOf([]))))).toContain('Nothing to check.')
+    expect(section({ status: 'loading' })).toContain(en('specs.sourcesToCheck.loading'))
+    expect(section({ status: 'error', error: { status: 403, code: 'feature_disabled' } })).toContain('role="alert"')
+  })
+})
+
+describe('"Still right"', () => {
+  const Frame = ({ title, description, children, actions, onSubmit }: SettingsDialogProps) => createElement('form', { onSubmit: onSubmit as unknown as (e: FormEvent) => void }, title, description, children, actions)
+  test('names the place, says what happens and has room for a note', () => {
+    const markup = render(createElement(StillRightDialog, { title: 'Refunds: requirements.md, Criterion 1.1', busy: false, problem: { key: 'specs.sources.errors.changedAgain' }, onClose: noop, onConfirm: noop, Frame: Frame as never }))
+    const said = textOf(markup)
+    for (const part of ['Is this still right?', 'Refunds: requirements.md, Criterion 1.1', 'The text stays as it is.', 'Note (optional)', '0 of 500 characters.', 'This source changed again. Look at it once more.']) expect(said).toContain(part)
+    expect(markup).toMatch(/<label for="([^"]+)-note"/)
+    expect(markup).toContain('data-check-confirm')
+  })
+  test('what it came to: done by this person, or by somebody who was faster', () => {
+    const me = '00000000-0000-4000-8000-0000000000b1'
+    const words = (confirmed: Parameters<typeof confirmedWords>[0]['confirmed']) => {
+      const w = confirmedWords({ confirmed }, me, 'Criterion 1.1')
+      return en(w.key, w.values)
+    }
+    const at = '2026-12-20T11:00:00.000Z'
+    expect(words({ at, by: me, byName: 'Ana Editor', note: null })).toBe('Criterion 1.1 is still right, and rests on what the source says now.')
+    expect(words({ at, by: '00000000-0000-4000-8000-0000000000b2', byName: 'Ben Admin', note: null })).toBe('Ben Admin was faster and said already that Criterion 1.1 is still right.')
+    expect(words({ at, by: null, byName: null, note: null })).toBe('Somebody was faster and said already that Criterion 1.1 is still right.')
+  })
+})

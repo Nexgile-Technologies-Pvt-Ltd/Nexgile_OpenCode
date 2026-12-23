@@ -24,7 +24,7 @@ import { KnowledgePreviewRow } from './KnowledgePreviewRow'
 import { KnowledgeSourceRow, type NotCopiedState } from './KnowledgeSourceRow'
 import type { KnowledgeScope } from './model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
-import { connectedSources, everyWords, isPreview, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
+import { connectedSources, everyWords, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
 
 export interface KnowledgeSourcesProps {
   scope: KnowledgeScope
@@ -49,7 +49,7 @@ interface RowState {
   notCopied?: NotCopiedState | null
 }
 
-type OpenDialog = { kind: 'choose'; review?: string } | { kind: 'remove'; source: ConnectedSource }
+type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove'; source: ConnectedSource }
 
 export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, orgSlug = '', client, only }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
@@ -76,8 +76,9 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const show = useCallback(
     (next: ConnectedSource[]) => {
       const said = next.flatMap((source) => {
-        const before = seen.current.find((s) => s.id === source.id)
-        return before && openRun(before) && !openRun(source) ? [t('specs.knowledge.sources.announce.ended', { source: source.name, status: t(phaseWords(phaseOf(source, Date.now())).key) })] : []
+        const news = newsOf(seen.current.find((s) => s.id === source.id), source)
+        if (news === 'counted') return [t('specs.knowledge.sources.announce.counted', { source: source.name })]
+        return news === 'ended' ? [t('specs.knowledge.sources.announce.ended', { source: source.name, status: t(phaseWords(phaseOf(source, Date.now())).key) })] : []
       })
       if (said.length > 0) setAnnouncement(said.join(' '))
       seen.current = next
@@ -301,6 +302,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 locale={locale}
                 canManage={canManage}
                 canDecide={canDecide}
+                canConnect={canConnect}
                 busy={row.busy ?? false}
                 problem={row.problem ?? null}
                 confirming={row.confirming ?? false}
@@ -315,6 +317,8 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 onReadNotCopied={() => readNotCopied(source)}
                 onRetry={() => void retry(source)}
                 onRemove={() => setDialog({ kind: 'remove', source })}
+                onChange={() => setDialog({ kind: 'choose', change: source })}
+                onReview={() => setDialog({ kind: 'choose', review: source.id })}
               />
             )
           })}
@@ -327,11 +331,17 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           orgSlug={orgSlug}
           client={client}
           {...(dialog.review ? { review: dialog.review } : {})}
+          {...(dialog.change ? { change: dialog.change } : {})}
           onChanged={() => void refresh()}
-          onStarted={(source) => {
+          onStarted={(source, first) => {
             setDialog(null)
-            setAnnouncement(t('specs.knowledge.choose.started', { source: source.name }))
+            setAnnouncement(t(first ? 'specs.knowledge.choose.started' : 'specs.knowledge.choose.startedChange', { source: source.name }))
             focusNext.current = { started: source.id }
+            void refresh()
+          }}
+          onKept={(name) => {
+            setDialog(null)
+            setAnnouncement(t('specs.knowledge.choose.kept', { source: name }))
             void refresh()
           }}
           onClose={() => setDialog(null)}

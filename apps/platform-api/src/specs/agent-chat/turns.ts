@@ -35,7 +35,7 @@
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, type RepositoryNotRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -68,6 +68,7 @@ import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -81,6 +82,7 @@ import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -114,7 +116,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.demands' | 'specs.open_points' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.demands' | 'specs.open_points' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -321,6 +323,9 @@ type Prepared =
       ownerUserId: string | null
       repositoryIds: string[]
       workspaceRepositoryIds: string[]
+      /** RPO-5.1: the repositories the agent opens on demand, and those its workspace has as such now. */
+      readingIds: string[]
+      workspaceReadingIds: string[]
       /** BRN-4: the agent workspace of the repositories the person may read (null: the project's own). */
       accessKey: string | null
       notRead: RepositoryNotRead[]
@@ -374,7 +379,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
-      const facts = narrowFacts(await projectRunnerFacts(tx, project.id), scope)
+      const facts = narrowFacts(await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId)), scope)
       // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
       const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
       const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
@@ -495,6 +500,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         documents: docs.others,
         repositories: facts.repositoryNames,
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
+        // RPO-5.1: opened with a tool of the turn, so without the tools they cannot be read
+        ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
+        ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
+        ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
         knowledgeAvailable: knowledge,
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
@@ -505,6 +514,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
         // RPL-1: the same with a parity plan
         ...(tools && deps.toolFlag('specs.parity', { orgId: turn.orgId, userId: turn.userId }) && (await readPlans(tx, project.id)).length > 0 ? { parityAvailable: true } : {}),
+        // RPL-5: the same with a plan for a switch-over
+        ...(tools && deps.toolFlag('specs.cutover', { orgId: turn.orgId, userId: turn.userId }) && (await readCutoverPlans(tx, project.id)).length > 0 ? { cutoverAvailable: true } : {}),
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {
@@ -567,7 +578,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
-        ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
+        ...(facts.repositoryNames.length + facts.readingNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
         // AGT-7: the chat's model while it is offered; ACC-5: otherwise Nexgile's own model when the project is on it
         ...(turnModel.llmConnection && turnModel.model
           ? { llmConnection: turnModel.llmConnection, model: turnModel.model }
@@ -585,6 +596,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        readingIds: facts.readingIds,
+        workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
         notRead: facts.notRead,
         chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
@@ -709,14 +722,14 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (p.accessKey) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
-        workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+        workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds, accessKey: p.accessKey })).id
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`))
       }
     } else if (!workspaceId) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
-        const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds })
+        const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
         workspaceId = ws.id
         await env.db.withOrg(
           turn.orgId,
@@ -732,10 +745,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     // BRN-4: the answer names its runner (a stop, a steer and the web tools reach it) and what it did not read (its note)
     const ranOn = workspaceId
     const notRead = p.notRead.length > 0 ? JSON.stringify(p.notRead) : null
+    // RPO-5.1: and how much of the code it can open on demand
+    const codeRead = p.readingIds.length > 0 ? JSON.stringify({ main: p.repositoryIds.length, onDemand: p.readingIds.length, opened: [] } satisfies AgentChatCodeRead) : null
     await env.db.withOrg(
       turn.orgId,
       (tx) => tx.named('specs.agent_chat.turn_workspace')`
-        update spec_agent_chat_messages set workspace_id = ${ranOn}, repositories_not_read = ${notRead}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`,
+        update spec_agent_chat_messages set workspace_id = ${ranOn}, repositories_not_read = ${notRead}::text::jsonb, code_read = ${codeRead}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`,
       { name: 'specs.agent_chat.turn_workspace' },
     )
     if (p.notRead.length > 0) {

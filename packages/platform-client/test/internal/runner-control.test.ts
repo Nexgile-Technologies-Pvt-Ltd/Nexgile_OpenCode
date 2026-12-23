@@ -100,6 +100,13 @@ describe('workspace and refresh', () => {
     expect(WorkspaceInfo.safeParse({ ...workspace, repositoriesVersion: '' }).success).toBe(false)
   })
 
+  test("a repository's code page is one of the setting's, or absent (CIX-9)", () => {
+    const [repository] = workspace.repositories
+    const parse = (codePage: unknown) => WorkspaceInfo.safeParse({ ...workspace, repositories: [{ ...repository, codePage }] })
+    expect(parse('ibm1141').data?.repositories[0]).toEqual({ ...repository!, codePage: 'ibm1141' })
+    for (const bad of ['IBM-1141', 'ibm930', 'windows-1252', '', null, 1141]) expect([bad, parse(bad).success]).toEqual([bad, false])
+  })
+
   test('refresh takes {} only and answers a new session token', () => {
     expect(RunnerRefreshRequest.safeParse({}).success).toBe(true)
     expect(RunnerRefreshRequest.safeParse({ token: SESSION }).success).toBe(false)

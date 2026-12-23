@@ -65,6 +65,8 @@ describe('the registry', () => {
       'specs.knowledge.org.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
+      'specs.knowledge.versions.compare': 'specs.source_changes',
+      'specs.sources.without': 'specs.source_coverage',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
@@ -89,9 +91,17 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      // IMP-6: open specs that change the same
+      'specs.overlaps.list': 'specs.overlaps',
+      'specs.overlaps.agree': 'specs.overlaps',
+      'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
-      'specs.sources.confirm': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',
+      // RPO-8: new code without a document (the list answers the state `off`)
+      'specs.newCode.leaveOut': 'specs.new_code',
+      'specs.newCode.putBack': 'specs.new_code',
+      'specs.newCode.link': 'specs.new_code',
+      'specs.newCode.settings': 'specs.new_code',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',
@@ -113,6 +123,11 @@ describe('the registry', () => {
       'specs.projectRequests.accept': 'specs.project_requests',
       'specs.projectRequests.refuse': 'specs.project_requests',
       'specs.projectRequests.move': 'specs.project_requests',
+      // SGN-8: somebody who stands in, reading who does too
+      'specs.deputies.list': 'specs.deputies',
+      'specs.deputies.set': 'specs.deputies',
+      'specs.deputies.change': 'specs.deputies',
+      'specs.deputies.end': 'specs.deputies',
       // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
       'specs.guests.invite': 'specs.guests',
       'specs.guests.resend': 'specs.guests',
@@ -121,6 +136,9 @@ describe('the registry', () => {
       'guest.documents.approve': 'specs.guests',
       'guest.documents.withdrawApproval': 'specs.guests',
       'guest.documents.sendBack': 'specs.guests',
+      'guest.changeRequests.list': 'specs.guests',
+      'guest.changeRequests.get': 'specs.guests',
+      'guest.changeRequests.decide': ['specs.guests', 'specs.change_requests'],
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -140,8 +158,10 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
-      // SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
+      // SRC-3, SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.findPlace': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.recount': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
@@ -269,6 +289,16 @@ describe('the registry', () => {
       'specs.parity.second': 'specs.parity',
       'specs.parity.proposals': 'specs.parity',
       'specs.parity.undo': 'specs.parity',
+      'specs.cutover.create': 'specs.cutover',
+      'specs.cutover.update': 'specs.cutover',
+      'specs.cutover.delete': 'specs.cutover',
+      'specs.cutover.addStep': 'specs.cutover',
+      'specs.cutover.updateStep': 'specs.cutover',
+      'specs.cutover.deleteStep': 'specs.cutover',
+      'specs.cutover.acceptProposal': 'specs.cutover',
+      'specs.cutover.dropProposal': 'specs.cutover',
+      'specs.cutover.startRun': 'specs.cutover',
+      'specs.cutover.act': 'specs.cutover',
       'specs.transition.addStep': 'specs.transition',
       'specs.transition.updateStep': 'specs.transition',
       'specs.transition.deleteStep': 'specs.transition',
@@ -297,6 +327,13 @@ describe('the registry', () => {
       'specs.demandLinks.delete': 'specs.demands',
       'specs.demandLinks.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
+      'specs.ruleChecks.progress': 'specs.rule_checks',
+      'specs.ruleChecks.send': 'specs.rule_checks',
+      'specs.ruleChecks.areas': 'specs.rule_checks',
+      'specs.ruleChecks.rules': 'specs.rule_checks',
+      'specs.ruleChecks.passOn': 'specs.rule_checks',
+      'specs.ruleChecks.mine': 'specs.rule_checks',
+      'specs.ruleChecks.answer': 'specs.rule_checks',
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',
@@ -306,6 +343,16 @@ describe('the registry', () => {
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
+      // SCP-3: writing and deciding change requests (reading and exporting them is not behind it)
+      'specs.changeRequests.create': 'specs.change_requests',
+      'specs.changeRequests.update': 'specs.change_requests',
+      'specs.changeRequests.delete': 'specs.change_requests',
+      'specs.changeRequests.send': 'specs.change_requests',
+      'specs.changeRequests.takeBack': 'specs.change_requests',
+      'specs.changeRequests.decide': 'specs.change_requests',
+      'specs.changeRequests.finish': 'specs.change_requests',
+      'specs.changeRequests.copy': 'specs.change_requests',
+      'specs.changeRequests.settings': 'specs.change_requests',
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
@@ -316,6 +363,7 @@ describe('the registry', () => {
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       'specs.codeAreas.set': 'specs.code_areas',
+      'specs.codePage.set': 'specs.code_files',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
@@ -342,6 +390,10 @@ describe('the registry', () => {
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    // SGN-9: passing on, its lists too
+    for (const id of ['handover.org.people', 'handover.org.things', 'handover.org.passOn', 'handover.project.people', 'handover.project.things', 'handover.project.passOn', 'handover.requests.list', 'handover.requests.answer']) {
+      expect(routes.get(id)).toEqual(['specs.handover'])
+    }
     // SAG-03: publishing and installing library skills are behind the Skills Library's kill switch (browsing, review,
     // deprecation and uninstalling are not; the lists answer revision `disabled` instead)
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
@@ -350,11 +402,23 @@ describe('the registry', () => {
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
+      'guest.changeRequests.decide',
+      'guest.changeRequests.get',
+      'guest.changeRequests.list',
       'guest.documents.approve',
       'guest.documents.get',
       'guest.documents.list',
       'guest.documents.sendBack',
       'guest.documents.withdrawApproval',
+      // SGN-9: passing on
+      'handover.org.passOn',
+      'handover.org.people',
+      'handover.org.things',
+      'handover.project.passOn',
+      'handover.project.people',
+      'handover.project.things',
+      'handover.requests.answer',
+      'handover.requests.list',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

@@ -13,6 +13,7 @@ import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexg
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
+import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-core/handlers/rpc/code-reading'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -75,6 +76,8 @@ export interface RunnerHandlerOptions {
   codeIndex?: CodebaseIndexes | null
   /** DBR-4: what uses a piece of code or data, from the same repositories' code graphs, for the same service. */
   codeUses?: CodeUsesSource | null
+  /** RPO-5.1: the repositories a Specs agent opens on demand; without them every opening is `unknown_repository`. */
+  codeReading?: CodeReading | null
   /**
    * AGT-8: a Specs agent workspace's web reader (`web-reader.ts`), for platform-api's `specs-agent` service; without
    * one (any other workspace, or no gateway) every `specs:agentWebOpen` answers `failed` / `no_browser`.
@@ -143,6 +146,8 @@ export function registerRunnerHandlers(
   registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
   // DBR-4: codeGraph:uses (the same service)
   registerCodeGraphHandlers(guarded, options.codeUses ?? null)
+  // RPO-5.1: codeReading:open and status (platform-api's specs-agent service only)
+  registerCodeReadingHandlers(guarded, options.codeReading ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools
   registerSpecAgentWebHandlers(guarded, options.webReader ?? null)
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for

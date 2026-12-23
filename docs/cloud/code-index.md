@@ -15,7 +15,7 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   Git ignores, binaries, lock files, and without the copied libraries and generated files someone committed
   ([its own code](#which-files-are-the-repositorys-own-code)). How many files of a repository are
   in it depends on the workspace's memory, 20,000 at least ([large repositories](#large-repositories)). The rules of one path (the folders always skipped, the
-  text formats, 512 KB) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
+  text formats, the [size limit](#large-files)) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
   `…/codebase-index/repository-rules`; Specs' code coverage (BRN-2,
   [design-documents.md](../specs/design-documents.md#code-coverage)) and the drift checks' list of files without a
   document use the same two, so they speak of the same files. The formats are one table, `FILE_TYPES` (`file-types.ts`): each with its extensions and names, its language, its
@@ -46,9 +46,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | `unknown_type` | a type not in the table, counted by extension (`.xyz`); a `.vm` file that is no template of Velocity |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
-| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose first bytes are not text |
+| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | over 512 KB |
+| `too_large` | source code, a database's files and page templates over 4 MB; every other file over 512 KB ([large files](#large-files)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
@@ -61,6 +61,54 @@ numbers, extensions and folder names leave the runner, never a file's path. `lef
 counts has reported.
 
 The index is kept in `<config folder>/code-index` on the workspace volume (RUN-04). It is deleted with the workspace.
+
+### Large files
+
+Large systems have files of 10,000 lines and more. A file of source code, of a database or of page templates is read up to
+4 MB (`SOURCE_FILE_MAX_BYTES`), every other file (data, settings, documents, builds) up to 512 KB
+(`INDEXED_FILE_MAX_BYTES`): an export of 3 MB of JSON would only make the search worse (CIX-9). The group of a type in
+`FILE_TYPES` decides, and the code coverage uses the same limits.
+
+- **A hit is a routine, not the file.** A file is cut at its routines, and a routine of more than 80 lines into windows
+  of 60 lines that overlap, each with its own lines.
+- **They do not hold the index up.** The files over 512 KB are read last, one at a time, so a search of the others does not
+  wait for them. After each 200 KB of such a file the runner takes a turn for everything else it does.
+- **Links to a line** of such a file are checked like those of every other
+  ([design documents](../specs/design-documents.md#checking-code-links)).
+
+Measured on 2026-12-22 on one CPU with ten made-up files of 4 MB each (`very-large-files-memory.ts`): Java 1.8 s, PL/SQL
+3.3 s and Visual Basic 13.7 s, whose reader joins lines and tracks its blocks. The memory held afterwards grew by 24 MB,
+22 MB and 19 MB. A test holds it under 100 MB.
+
+### Character sets
+
+`decodeSource` (`packages/shared/src/codebase-index/charset.ts`, CIX-9) works out the character set of a file from its bytes. The first of
+these that holds decides:
+
+1. **A byte order mark** of UTF-8 or UTF-16.
+2. **Zero bytes**: UTF-16 without a mark, as older tools of Microsoft write it, when they stand where Latin letters have
+   them and the text makes sense. Any other file with a zero byte in its first 8 KB is `binary`.
+3. **Valid UTF-8**, which nearly no text in another set is.
+4. **The repository's code page**, where the project named one and the file reads as a text with it (below). A file that
+   looks like EBCDIC without a page is `binary`.
+5. **A guess**: UTF-8 with a few broken bytes; Shift JIS, when the bytes are its pairs and make Japanese text; else
+   Windows-1252, or ISO 8859-1 for a byte that Windows-1252 does not have. With too many control characters the file is
+   `binary`.
+
+A hit says when its file is not in UTF-8, so that whoever changes the file keeps its character set. The runner's
+answer has it as `charset` (such as `Windows-1252`), `#codebase` as a sentence above the passage, and an agent job as an
+attribute of the passage. The index changes no file.
+
+**Mainframe files.** Source copied from a mainframe without conversion is in EBCDIC, which has a code page for each
+country, and its bytes do not say which. So it is never guessed: a project names the page of a repository under **Mainframe
+files** ([repository.md](../specs/repository.md#mainframe-files)), and the runner hears it with its list of repositories
+(`codePage`), as it does the folder choices. The nineteen pages of `CODE_PAGES` are those of Europe and America, each with its
+twin that has the euro sign. A file without line ends is cut into the 80 columns of a mainframe's records. A workspace a person opened takes the page when all projects of the repository that named one
+named the same. Files in UTF-8 and with a byte order mark are read as before, so a repository may have both. `#codebase` in a
+session reads the session's folder with the same page.
+
+**The switch.** While `specs.code_files` is off, every file over 512 KB is left out and every file is read as UTF-8, as before.
+The page a project named is kept. A runner hears the switch with its heartbeat and goes through its indexes again.
 
 ### Packages, triggers and tables
 
@@ -300,6 +348,89 @@ folder, such as "300 .xyz (unknown type)": the six largest, then **Show more rea
 workspace's owner and to organisation owners and admins while the workspace runs; a stopped workspace's dialog says to
 start it first, and says that the lines are the last status the workspace reported.
 
+## Repositories opened on demand
+
+A project may have up to 200 repositories (RPO-5). Its agent workspace checks out and indexes five of them, the
+**main** ones, and keeps them open: a question about them is answered at once. The others cost no disk and no time until a
+chat needs one. The agent then opens it, with the tool `open_repository`
+([mcp.md](../specs/mcp.md#open_repository)): the workspace's runner clones it, indexes it, and the agent reads it in its working folder like
+the main ones.
+
+- **Which five.** The first five connected; an imported database only when there are fewer others. A project admin may choose otherwise in the project's settings under
+  **Repositories**, once the project has more than five: **Keep open** puts a repository before the ones nobody chose for,
+  and **Open when needed** gives its place to the next one. Five others chosen to be kept open already refuse a sixth
+  (`409`, `five_kept_open`). `PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId`
+  `{ agentReads: "kept_open" | "when_needed" }` does the same, and is audited as `specs.repository.reading_changed`.
+- **Opening** takes as long as the clone (`--filter=blob:none`) and the index. Two clones run at once in a workspace; a
+  third waits. The chat shows each step under the answer ("Opening acme/billing: copying it from the Git host, 45%.").
+  One call of the tool waits 20 seconds and then says how far it is; the agent calls again.
+- **Sharing.** The clone and the index are the workspace's. A second chat that opens the same repository uses them, also while the
+  first one's clone still runs. A repository opened again within a minute is not fetched again; later, opening it
+  takes a fetch and the changed files.
+- **Room.** A chat has at most five open: the next one closes the one it used longest ago. A workspace has at most 20 open over
+  all its chats, and their clones take at most 30% of its volume and never more than 10 GB
+  (`NEXGILE_READING_CACHE_BYTES`). Past that the clones nobody reads go, the one used longest ago first. Nothing is opened
+  while less than 2 GB of disk is free, and a clone that would fill the disk is stopped; the answer says so.
+- **Pushes** do not refresh a repository that is opened on demand: it is brought to its default branch's newest commit
+  each time it is opened.
+- **Before a question** the chat panel says which repositories are ready, which are opened when needed and which
+  failed. It reads `GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories` (every project role, 60 a minute per
+  person). While the workspace runs its runner is asked; otherwise the answer is the last state kept, with `cached: true`. The
+  workspace is never started for it.
+- **Whose access.** When the organisation limits its agents to what the person can open on the Git host (BRN-4), a
+  repository the person may not read cannot be opened either; the list says why.
+- **Who opens.** A chat's answer and an automation's run. An agent job (a draft, a check) reads the main ones; a
+  check of a spec that belongs to another repository opens that one first. The test agent opens none.
+
+A repository's state is one of: `ready`, `indexing`, `not_indexed` (a main one before the workspace first ran),
+`on_demand`, `kept` (the clone of last time is still there), `opening` (`waiting`, `cloning` with per cent, or `indexing`),
+`open`, `failed` with a code, or `not_read` with the reason.
+
+| `error` | The person reads |
+|---|---|
+| `not_connected` | it is no longer connected |
+| `invalid_repository` | its address is not one the agent can copy from |
+| `auth_failed` | the Git host refused access |
+| `clone_timeout` | copying it took too long |
+| `platform_unavailable` | access to the Git host could not be prepared |
+| `git_error` | Git could not copy it |
+| `low_disk` | the agent's disk has less than 2 GB free |
+| `too_large` | it is larger than the space for opened repositories |
+| `cache_full` | the space for opened repositories is in use |
+
+A failed one is tried again by the next question that needs it.
+
+### Searching all repositories
+
+RPO-5.2. The agent finds a word in any of the project's repositories, open or not, with the tool `search_code_all`
+([mcp.md](../specs/mcp.md#search_code_all)). A hit names the repository, the file and the line, and says whether the repository is
+open; the agent then opens it to read the code.
+
+- **The index stays.** A repository's index is kept on the workspace's disk when the repository is closed, and also when its clone is
+  removed. An index is far smaller than its repository: 36.5 MB for the 12,435 files of this one, whose files take 207 MB
+  and a full clone 365 MB more; 36.3 MB for 8,000 made-up files of 222 MB and a clone of 148 MB. It is as old as the repository's
+  last opening; each hit says of which commit it is.
+- **Without loading it.** A repository that is not open is searched in its kept index from the disk, 50 MB of index a second: 0.7 s for
+  either of the two above. The results are the same as the loaded index gives. A repository whose clone is gone answers with the
+  place and the names it defines, without the lines.
+- **Never opened yet.** Such a repository has no index. The first search reads it: cloned and indexed, one at a time, only while no
+  chat waits for an opening, and its clone is the first to be removed again. A search waits 12 seconds for these and says which are
+  left. One that fails is not tried again by a search for ten minutes.
+- **Room.** The indexes of repositories that are not open take at most 10% of the volume and never more than 2 GB; past that the
+  one used longest ago goes. A repository that is disconnected loses its index at once.
+- **What a search does not find**: words that are in every text, digits and signs alone, and the files that an index has no room for
+  (the answer names repositories that are indexed in part).
+- **Whose access.** Repositories the person may not read (BRN-4) are not searched for them.
+- **Under the answer** the person reads how many repositories were searched, and which were not.
+
+Kill switch: `specs.search_all_code` ([kill-switches.md](../runbooks/kill-switches.md#specssearch_all_code)).
+
+### Switching it off
+
+Kill switch: `specs.open_repository` ([kill-switches.md](../runbooks/kill-switches.md#specsopen_repository)). While it is
+off the agent reads the main ones only, and says of the others that it did not read them. The runner's side is in
+[apps/cloud-runner/README.md](../../apps/cloud-runner/README.md#repositories-opened-on-demand).
+
 ## Who sees code
 
 Search hits leave the runner only for the same organisation's features:
@@ -332,6 +463,10 @@ still building, the runner does not answer or the switch below is off, a job goe
 | Snippets in an agent prompt | 5 hits, 6,000 characters |
 | Changed files applied one by one | 1,000 (more: every file is read again) |
 | Status reads | 60 a minute per person |
+| Repositories a project connects | 200 |
+| Repositories the agent keeps open | 5 |
+| Repositories opened on demand | 5 a chat, 20 a workspace, 20 an answer; two clones at once |
+| Disk of the repositories opened on demand | 30% of the volume, at most 10 GB; none is opened below 2 GB of free disk |
 | Rebuilds | 6 an hour per person |
 
 ## Operations

@@ -818,6 +818,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // codeGraph (1): What uses a piece of code or data (DBR-4), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
+  // codeReading (3): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
+  'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },
+  'codeReading:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api\'s specs-agent service (runner only).' },
+  'codeReading:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.2: finds words in the kept index of every one of the project\'s repositories, open or not, from platform-api\'s specs-agent service (runner only).' },
+
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:writeTextFile': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

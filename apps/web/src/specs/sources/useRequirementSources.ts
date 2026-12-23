@@ -3,7 +3,8 @@
  * when it opens and kept up to date (`store.ts`), each is followed to where its place is in the text as people type
  * (400 ms after the last change, anyone's), and each place with a source gets its mark (`source-marks.ts`).
  *
- * The text is read only while the document has a source or the form for a new one is open. A press of a mark opens the
+ * The text is read only while the document has a source, the form for a new one is open, or the project wants a source for
+ * every requirement (TRC-7: the tab says how many have one). A press of a mark opens the
  * Sources tab at its place.
  */
 import { useEffect, useRef } from 'react'
@@ -17,8 +18,10 @@ import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
+import { keepInSight, revealRange } from '../editor/reveal'
 import { badgeOf } from '../knowledge/state-model'
-import { doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
+import { useSourceRequired } from './coverage'
+import { ASSUMPTION_KEYS, assumptionOf, doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -38,19 +41,38 @@ export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): Pl
 }
 
 /** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
-export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): void {
-  if (!editor || editor.isDestroyed) return
+export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): boolean {
+  if (!editor || editor.isDestroyed) return false
   const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
-  if (!place) return
-  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))).scrollIntoView())
-  editor.view.focus()
+  if (!place) return false
+  const { $from } = TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))
+  // the caret at its start; for somebody who only reads, and has no caret, its words
+  revealRange(editor, { from: $from.pos, to: editor.view.editable ? $from.pos : $from.end() })
+  return true
 }
 
-/** Opens the Sources tab with the form for a new source, at the place of the caret (or of the start of the selection). */
-export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string): void {
+/**
+ * The same for a link, which may be faster than the text: now, or as soon as there is a text, and still there once the rest
+ * of the page stands. `done` hears whether the text has the place. The function returned stops the waiting for a text.
+ */
+export function goToPlaceSoon(editor: SourcesEditor | null, kind: string, anchor: string, done: (found: boolean) => void): () => void {
+  const look = () => {
+    if (!editor || editor.isDestroyed || placesIn(editor, kind).length === 0) return
+    editor.off('update', look)
+    const found = goToPlace(editor, kind, anchor)
+    if (found) keepInSight(editor)
+    done(found)
+  }
+  editor?.on('update', look)
+  look()
+  return () => void editor?.off('update', look)
+}
+
+/** Opens the Sources tab with the form for a new source, at `anchor` or at the place of the caret (or of the start of the selection). */
+export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string, anchor?: string): void {
   const placed = placesIn(editor, kind)
   store.setText(placed.map((p) => p.anchor))
-  const at = anchorAt(placed, editor.state.selection.from)
+  const at = anchor === undefined ? anchorAt(placed, editor.state.selection.from) : (placed.find((p) => p.anchor.id === anchor)?.anchor ?? null)
   // the document's title is where the caret is before anybody put it somewhere: the person chooses then
   store.startAdding(at && at !== placed[0]?.anchor ? at.id : null)
   showSpecSidePanel(SOURCES_PANEL_ID)
@@ -65,7 +87,7 @@ export function placedMarks<G extends { anchor: string; sources: readonly unknow
   })
 }
 
-/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3). */
+/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3) or an assumption (REG-4). */
 export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
   // why the agent concluded a rule (RUL-2) is no source: a place with nothing else has no mark
   const sourced = groups.map((g) => ({ ...g, sources: g.sources.filter(isSource) })).filter((g) => g.sources.length > 0)
@@ -74,8 +96,10 @@ export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedA
     const doubt = doubtOf(group.sources)
     const counted = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
     const named = checks > 0 ? `${counted}. ${t('specs.sources.markToCheck', { count: checks })}` : counted
-    const label = doubt ? t('specs.sources.markDoubt', { mark: named, state: t(badgeOf(doubt).key) }) : named
-    return { toCheck: checks, label, ...(doubt ? { doubtful: true as const } : {}) }
+    const assumed = group.sources.map(assumptionOf)
+    const states = [...(doubt ? [badgeOf(doubt).key] : []), ...(['wrong', 'open'] as const).flatMap((s) => (assumed.includes(s) ? [ASSUMPTION_KEYS[s]] : []))]
+    const label = states.reduce((mark, key) => t('specs.sources.markDoubt', { mark, state: t(key) }), named)
+    return { toCheck: checks, label, ...(states.length > 0 ? { doubtful: true as const } : {}) }
   })
 }
 
@@ -83,6 +107,8 @@ export interface FollowSourcesDeps {
   t: Translate
   report: (error: unknown) => void
   open: (anchor: string) => void
+  /** The text is read also while the document has no source. */
+  always?: boolean
   debounceMs?: number
 }
 
@@ -108,7 +134,7 @@ export function followSources(editor: SourcesEditor, store: SourcesStore, kind: 
     timer = null
     if (stopped || editor.isDestroyed) return
     const { active, adding } = store.snapshot()
-    if (active.length === 0 && !adding) {
+    if (active.length === 0 && !adding && !deps.always) {
       show([])
       return
     }
@@ -171,6 +197,7 @@ export function useRequirementSources(editor: Editor | null, target: Requirement
   translate.current = t
   const { orgId, projectId, documentId, kind, guest = false } = target
   const on = useFlag('specs.requirement_sources', guest ? null : orgId) && !guest && SOURCED_KINDS.has(kind)
+  const always = useSourceRequired(orgId, on && kind === 'requirements' ? projectId : null)
   useEffect(() => {
     if (!on) return
     const store = sourcesStoreFor(client, orgId, documentId)
@@ -187,6 +214,7 @@ export function useRequirementSources(editor: Editor | null, target: Requirement
         store.show(anchor)
         showSpecSidePanel(SOURCES_PANEL_ID)
       },
+      always,
     })
-  }, [client, documentId, editor, kind, on, orgId])
+  }, [always, client, documentId, editor, kind, on, orgId])
 }

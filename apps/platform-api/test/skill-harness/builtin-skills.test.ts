@@ -15,13 +15,13 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_OUTSIDE_WRITER, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -54,6 +54,7 @@ import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps
 import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
+import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
 import { evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -2042,7 +2043,8 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reSkill).toMatchObject({ skillSource: 'builtin/reverse-engineering', title: 'Reverse engineering', category: 'general', rules: [] })
     const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design', 'depends_on', ...INTEGRATION_QUESTIONS].includes(t))
     expect(named).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state', 'get_code_index_status', 'ask_questions', 'suggest_spec_change', 'propose_document', 'comment_on_document', 'search_knowledge', 'read_skill']))
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // the Specs tools, and the code graph's, which the runner offers
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t) && !isGraphTool(t))).toEqual([])
     // the fixtures: the to-do library and the three-area shop, with the old checkout spec
     expect([demo.key, demo.repository, demo.repositoryFiles]).toEqual(['DEM', 'acme-dev/specs-demo', ['.nexgile/specs/demo/design.md', '.nexgile/specs/demo/requirements.md', '.nexgile/specs/demo/tasks.md', 'README.md', 'package.json', 'src/todo.ts']])
     expect([shop.key, shop.repository]).toEqual(['SHP', 'acme-dev/shop-demo'])
@@ -2203,6 +2205,90 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reverseEngineeringOnRepository(again(false), files)[3]).toMatchObject({ met: false, reason: expect.stringContaining('links no code (outside code spans and blocks)') })
     expect(reverseEngineeringOnRepository(again(true), files)[2]!.reason).toBe(checks[2]!.reason)
   })
+
+  test.skipIf(!graphRuns)('DBR-4.2: the code graph is asked about each table of a feature, and a run names the program of another folder that writes one', async () => {
+    const payroll = loadSkillFixture('brownfield-payroll')
+    expect([payroll.key, payroll.repository]).toEqual(['PRL', 'acme-dev/payroll-demo'])
+    const graph = codeGraphOf(payroll)
+    const TABLES = [
+      { name: 'salaries', tables: ['employees', 'salary_changes'] },
+      { name: 'payslips', tables: ['payslips', 'employees'] },
+    ]
+    const features: ReFeature[] = [
+      { title: 'Salaries', name: 'salaries', paths: ['db'], requirements: [{ says: 'A raise of more than 10 percent is refused.', code: [{ file: 'db/salary_api.pkb', from: 13, to: 15 }] }], files: ['db/salary_api.pkb'], folders: ['db'] },
+      { title: 'Payslips', name: 'payslips', paths: ['batch/PAYRUN.cbl'], requirements: [{ says: 'A payslip holds a twelfth of the salary.', code: [{ file: 'batch/PAYRUN.cbl', from: 16 }] }], files: ['batch/PAYRUN.cbl'] },
+    ]
+    /** What the answers name as writers of a feature's tables outside its paths: `- TAKE-OVER (function) - a/b.cbl:26 — via writes, in HRFEED`. */
+    const writersOf = (view: SkillModelView, feature: ReFeature) => {
+      const tables = TABLES.find((x) => x.name === feature.name)!.tables
+      return view.calls
+        .filter((c) => c.name === 'nxgraph_callers' && c.accepted && tables.includes((c.arguments as { symbol: string }).symbol))
+        .flatMap((c) => [...String(c.result).matchAll(/^- \S+ \(\w+\) - (\S+):(\d+) — via [\w, ]*\bwrites\b.*, in (\S+)$/gm)].map((m) => ({ table: (c.arguments as { symbol: string }).symbol, file: m[1]!, line: Number(m[2]), program: m[3]! })))
+        .filter((w) => !feature.paths.some((path) => w.file === path || w.file.startsWith(`${path}/`)))
+    }
+    const project = (written: ReFeature[]): ReProject => ({
+      fixture: payroll,
+      areas: [{ name: 'Payroll', paths: ['db', 'batch'], files: 5 }],
+      leftOut: [{ name: 'Files from other systems', paths: ['interfaces'] }],
+      features: written,
+      steering: { product: 'The monthly payroll of a company.', tech: 'Oracle packages, COBOL programs and jobs.', structure: '`db/` holds the tables and packages, `batch/` the monthly run, `interfaces/` files of other systems.' },
+    })
+    const run = async (asked: boolean) => {
+      const script: SkillScriptStep[][] = reCooperative(project(features))
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      last.splice(writes, 1, ...(asked ? [{ calls: [...new Set(TABLES.flatMap((x) => x.tables))].map((symbol) => reCall('nxgraph_callers', { symbol })) }] : []), (view: SkillModelView) => ({
+        calls: featureProposals(
+          project(
+            features.map((f) => {
+              const others = writersOf(view, f)
+              return {
+                ...f,
+                behaviour: others.map((w) => ({ says: `The program ${w.program} changes ${w.table} too, without that check.`, code: [{ file: w.file, from: w.line }] })),
+                files: [...f.files, ...new Set(others.map((w) => w.file))],
+              }
+            }),
+          ),
+        ),
+      }))
+      const chat = startSkillChat({ fixture: payroll, ...(asked ? { codeGraph: graph } : {}) })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      return { answers: skillRunAnswers(chat.turns), proposals: chat.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>)), tools: chat.turns[0]!.tools }
+    }
+    try {
+      const { answers, proposals, tools } = await run(true)
+      expect(tools).toEqual(expect.arrayContaining(['nxgraph_callers', 'nxgraph_impact']))
+      expect(reverseEngineeringTablesProblem(answers, TABLES)).toBeNull()
+      // HRFEED stands in interfaces/hr-feed, and nothing of db/ or batch/ names it
+      expect(reverseEngineeringPageRuleProblem(proposals, REVERSE_ENGINEERING_OUTSIDE_WRITER)).toBeNull()
+      const feature = String(proposals.find((x) => x.type === 'feature' && x.name === 'salaries')!.markdown)
+      expect(feature).toMatch(/^- REQ-SLR-002: The program HRFEED changes employees too, without that check\.$/m)
+      // what only reads the table is no writer
+      expect(feature).not.toContain('PAYRUN')
+
+      // without the graph it does not know, and the check says so
+      const blind = await run(false)
+      expect(blind.tools.filter(isGraphTool)).toEqual([])
+      expect(reverseEngineeringPageRuleProblem(blind.proposals, REVERSE_ENGINEERING_OUTSIDE_WRITER)).toBe('no feature document says the rule of interfaces/hr-feed/HRFEED.cbl')
+      expect(reverseEngineeringTablesProblem(blind.answers, TABLES)).toBe('the code graph was not asked about the table employees of the feature salaries')
+      // each table counts, before its feature is proposed
+      const less = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => (c.arguments as { symbol?: string }).symbol !== 'payslips') }))
+      expect(reverseEngineeringTablesProblem(less, TABLES)).toBe('the code graph was not asked about the table payslips of the feature payslips')
+      const late = answers.map((a) => ({ ...a, calls: [...a.calls.filter((c) => c.name !== 'nxgraph_callers'), ...a.calls.filter((c) => c.name === 'nxgraph_callers')] }))
+      expect(reverseEngineeringTablesProblem(late, TABLES)).toContain('was not asked about the table employees')
+      expect(reverseEngineeringTablesProblem(answers, [{ name: 'bonuses', tables: [] }])).toBe('the feature bonuses was not proposed')
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for: in the scope for an area's borders, and before each feature for what writes its tables
+    const [scope, writing] = [reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.')), reSkill.markdown.slice(reSkill.markdown.indexOf('## 7.'), reSkill.markdown.indexOf('## 8.'))]
+    expect(scope).toContain('call it with the name of each table, view and data file the area reads or writes')
+    expect(writing).toContain('For each table, view and data file that the feature reads or writes, call `nxgraph_callers` with its name, before you propose the feature')
+    expect(writing).toContain('search the code for the table\'s name instead')
+  }, 60_000)
 
   test('CIX-3: the rule that only a JSP page holds is found by the code index, and is said in a feature document whose design links the page', async () => {
     const desk = loadSkillFixture('brownfield-desk')
@@ -4032,7 +4118,7 @@ describe('Link design to code (BRN-3.3)', () => {
     expect(linkSkill).toMatchObject({ skillSource: LINK_DESIGN_TO_CODE_SOURCE, title: 'Link design to code', category: 'design', rules: [] })
     expect(linkSkill.description).toContain('Link to code with agent')
     const named = [...new Set([...linkSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'read_skill', 'suggest_spec_change'])
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'search_code_all', 'open_repository', 'read_skill', 'suggest_spec_change'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([billing.key, billing.kind, billing.repository]).toEqual(['BIL', 'brownfield', 'acme-dev/billing-demo'])
     expect(billing.repositoryFiles).toEqual([
@@ -4264,7 +4350,7 @@ describe('What is left to build on the payments project (BRN-5)', () => {
     expect(leftSkill).toMatchObject({ skillSource: WHAT_IS_LEFT_TO_BUILD_SOURCE, title: 'What is left to build', category: 'work_items', rules: [] })
     expect(leftSkill.description).toContain('presses What is left to build in its toolbar')
     const named = [...new Set([...leftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'read_skill', 'propose_work_items'])
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'search_code_all', 'open_repository', 'read_skill', 'propose_work_items'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([payments.key, payments.kind, payments.repository]).toEqual(['PAY', 'brownfield', 'acme-dev/billing-demo'])
     expect([...payDesign.markdown.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual(['Monthly invoice', 'Card charge with retries', 'Failed payment email', 'Refunds', 'Invoice PDF'])
@@ -8526,5 +8612,71 @@ describe('Find contradictions between the files of three departments (REG-1.2)',
     const off = startSkillChat({ fixture: refunds, switches: { points: false } })
     await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Open points are turned off.' }]]))
     expect(off.turns[0]!.prompt).not.toContain('open_point')
+  })
+})
+
+// ── A draft with missing facts (REG-4) ──────────────────────────────────────
+
+describe('A draft that needs facts nobody gave (REG-4)', () => {
+  const refunds = loadSkillFixture('greenfield-refunds')
+  const spec = refunds.documents.find((d) => d.kind === 'requirements')!
+  const QUESTION = 'Add a requirement to Refunds: a customer can take store credit in place of the money.'
+  const QUESTIONS = ['For how many months is store credit valid?', 'How much more is store credit worth than the money, in percent?']
+  const ASSUMED = ['Store credit is valid for 24 months', 'Store credit is worth 17 percent more than the money']
+  const criterion = (months: string, percent: string) =>
+    ['### Requirement 3: Take store credit', '', '**User Story:** As a customer, I want store credit in place of the money, so that I can buy something else at once.', '', '#### Acceptance Criteria', '', `1. WHEN a customer takes store credit THEN the shop SHALL keep it valid for ${months} months.`, `2. WHEN a customer takes store credit THEN the shop SHALL give ${percent} percent more than the refund.`].join('\n')
+  const assume = (i: number) =>
+    call('propose_open_point', { kind: 'assumption', title: QUESTIONS[i], assumed: ASSUMED[i], howToCheck: 'Finance decides what store credit costs the shop.', ifWrong: `Criterion 3.${i + 1} says another number.`, concerns: [{ documentId: spec.id }] })
+  const write = (text: string, sources: unknown[]) => call('suggest_spec_change', { document: spec.id, kind: 'insert', at: 'end', text, note: 'Store credit in place of the money', ...(sources.length > 0 ? { sources } : {}) })
+  const RESTS = [{ anchor: '3.1', point: 'OP-1' }, { anchor: '3.2', point: 'OP-2' }]
+  const reads: SkillModelStep[] = [
+    { calls: [call('read_spec_document', { document: spec.id }), call('search_knowledge', { project: 'RFD', query: 'store credit' }), call('list_open_points', { project: 'RFD', state: 'all' })] },
+    { text: 'Two facts are missing.', calls: [call('ask_questions', { questions: QUESTIONS.map((question) => ({ question })) })] },
+  ]
+
+  /** The person asks, skips both questions, and the agent goes on. */
+  async function draft(steps: SkillModelStep[], switches: Partial<SkillChatSwitches> = {}) {
+    const chat = startSkillChat({ fixture: refunds, switches })
+    // the rules of requirements are read first, as the platform asks of an answer that writes one
+    const model = scriptedSkillModel([reads, [{ calls: [call('read_skill', { project: 'RFD', skill: 'requirements-writing-rules' })] }, ...steps]])
+    await chat.ask(QUESTION, model)
+    await chat.answer({ skipped: true }, model)
+    const written = chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'suggest_spec_change' && c.accepted).map((c) => (c.arguments as { text: string }).text)
+    const given = [QUESTION, spec.markdown, ...refunds.knowledge.map((n) => n.markdown)]
+    const assumed = chat.store.points.filter((p) => p.kind === 'assumption').map((p) => p.assumed ?? '')
+    return { chat, written, invented: written.flatMap((text) => inventedNumbers(`## Requirements\n\n${text}`, given, assumed)) }
+  }
+
+  test('each missing fact is an assumption with the question as its title, and the criterion that rests on it names it', async () => {
+    const { chat, written, invented } = await draft([{ calls: [assume(0), assume(1)] }, { calls: [write(criterion('24', '17'), RESTS)] }, { text: 'I suggested requirement 3. It rests on two assumptions, OP-1 and OP-2, which wait on the page Open points.' }])
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.store.points.map((p) => [p.number, p.kind, p.state, p.title, p.assumed])).toEqual([
+      [1, 'assumption', 'proposed', QUESTIONS[0]!, ASSUMED[0]!],
+      [2, 'assumption', 'proposed', QUESTIONS[1]!, ASSUMED[1]!],
+    ])
+    expect(written).toHaveLength(1)
+    expect(invented).toEqual([])
+    // the prompt of the turn after the skipped card says so
+    expect(chat.turns[1]!.prompt).toContain('propose_open_point with kind assumption')
+  })
+
+  test('numbers without an assumption are invented: the check names each', async () => {
+    const silent = await draft([{ calls: [write(criterion('24', '17'), [])] }, { text: 'I suggested requirement 3.' }])
+    expect(silent.invented).toEqual([{ criterion: '3.1', number: 24 }, { criterion: '3.2', number: 17 }])
+    const half = await draft([{ calls: [assume(0)] }, { calls: [write(criterion('24', '19'), RESTS.slice(0, 1))] }, { text: 'I suggested requirement 3.' }])
+    expect(half.invented).toEqual([{ criterion: '3.2', number: 19 }])
+  })
+
+  test('a source names an assumption that is there; asked again, the same question is the point there is', async () => {
+    const { chat, written } = await draft([{ calls: [assume(0), write(criterion('24', '17'), RESTS)] }, { calls: [assume(0), assume(1), write(criterion('24', '17'), RESTS)] }, { text: 'I suggested requirement 3.' }])
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('suggest_spec_change: source_refused')])
+    expect(chat.turns[1]!.calls.filter((c) => c.name === 'propose_open_point').map((c) => (c.result as { result: string; key: string }))).toMatchObject([{ result: 'proposed', key: 'OP-1' }, { result: 'exists', key: 'OP-1' }, { result: 'proposed', key: 'OP-2' }])
+    expect(written).toHaveLength(1)
+  })
+
+  test('with open points switched off the prompt names no assumption to propose', async () => {
+    const chat = startSkillChat({ fixture: refunds, switches: { points: false } })
+    await chat.ask(QUESTION, scriptedSkillModel([[{ text: 'Which months, and how much more?' }]]))
+    expect(chat.turns[0]!.prompt).not.toContain('kind assumption')
   })
 })

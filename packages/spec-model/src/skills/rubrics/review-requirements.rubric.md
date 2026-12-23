@@ -1,6 +1,6 @@
 ---
 skill: builtin/review-requirements
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -14,6 +14,9 @@ none it says "Nothing that blocks building" and leaves no comment (GRN-4, #680).
 open thread on the same passage already makes (`sameFinding`, `packages/spec-model/src/skills/review.ts`): it answers
 with that thread (`existing: true`). The checks named below are `RUBRIC_CHECKS['builtin/review-requirements']` in
 `packages/spec-model/src/skills/rubric-checks.ts`; the four findings are its `REVIEW_REQUIREMENTS_FINDINGS`.
+
+Version 2 (TRC-7) also names the requirements without a source, in a project that asks for one for every requirement. The fixture's
+project does not, so nothing here is scored for it.
 
 ## Scenario
 

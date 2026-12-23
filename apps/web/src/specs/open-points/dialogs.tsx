@@ -1,6 +1,6 @@
 /**
  * The dialogs of one open point (REG-1): **Decide** (a side, or a third answer, always with the reason), **Dismiss**,
- * **Open again**, and the title with its note. Each sends the version its reader saw: when someone was faster, the
+ * **Open again**, the title with its note, and for an assumption (REG-4) **Confirm** and **It was wrong**. Each sends the version its reader saw: when someone was faster, the
  * dialog says so, keeps what was typed, and the page behind it shows the point as it is now.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -10,14 +10,14 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { pointProblem, sideName, type PointProblem } from './model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, pointProblem, sideName, type AssumptionField, type PointProblem } from './model'
 import { FIELD } from './parts'
 
 const L = OPEN_POINT_LIMITS
 
 /** `DecideOpenPointBody` without the version, which `onSend` adds. */
 export type Outcome = DecideOpenPointBody extends infer B ? (B extends { updatedAt: string } ? Omit<B, 'updatedAt'> : never) : never
-export type TextChange = Pick<UpdateOpenPointBody, 'title' | 'note'>
+export type TextChange = Pick<UpdateOpenPointBody, 'title' | 'note' | 'assumed' | 'howToCheck' | 'ifWrong'>
 
 interface DialogProps<B> {
   point: OpenPoint
@@ -178,6 +178,47 @@ export function DecideDialog({ point, onClose, onSend, onDone }: DialogProps<Out
   )
 }
 
+/**
+ * REG-4: an assumption was checked. **Confirm**: what holds may stay as it was assumed, or be said in better words.
+ * **It was wrong**: what holds instead. Both say how it is known.
+ */
+export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: DialogProps<Outcome> & { outcome: 'confirmed' | 'wrong' }) {
+  const { t } = useTranslation()
+  const { busy, problem, send } = useSend({ onSend, onDone })
+  const wrong = outcome === 'wrong'
+  const [decision, setDecision] = useState(wrong ? '' : startOf(point.assumed))
+  const [reason, setReason] = useState('')
+  const [tried, setTried] = useState(false)
+  const faults = {
+    decision: decision.trim() === '' ? t(wrong ? 'specs.openPoints.wrong.decisionMissing' : 'specs.openPoints.decide.decisionMissing') : tooLong(decision, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
+    reason: reason.trim() === '' ? t('specs.openPoints.checked.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
+  }
+  return (
+    <Shell
+      name={wrong ? 'wrong-assumption' : 'confirm-assumption'}
+      title={t(wrong ? 'specs.openPoints.wrong.title' : 'specs.openPoints.confirm.title', { key: point.key })}
+      intro={t(wrong ? 'specs.openPoints.wrong.intro' : 'specs.openPoints.confirm.intro')}
+      submit={t(wrong ? 'specs.openPoints.wrong.submit' : 'specs.openPoints.confirm.submit')}
+      busy={busy}
+      problem={problem}
+      onClose={onClose}
+      onSubmit={() => {
+        setTried(true)
+        if (!faults.decision && !faults.reason) void send({ outcome, decision: decision.trim(), reason: reason.trim() })
+      }}
+    >
+      {wrong && point.assumed && (
+        <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
+          <span className="font-medium">{t('specs.openPoints.assumption.assumed')}</span>
+          <span className="whitespace-pre-wrap wrap-anywhere" dir="auto">{point.assumed}</span>
+        </div>
+      )}
+      <TextArea name="decision" label={t(wrong ? 'specs.openPoints.wrong.decision' : 'specs.openPoints.decide.decision')} hint={t(wrong ? 'specs.openPoints.wrong.decisionHint' : 'specs.openPoints.confirm.decisionHint')} value={decision} fault={tried ? faults.decision : null} busy={busy} autoFocus={wrong} onChange={setDecision} />
+      <TextArea name="reason" label={t('specs.openPoints.checked.reason')} hint={t('specs.openPoints.checked.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} autoFocus={!wrong} onChange={setReason} />
+    </Shell>
+  )
+}
+
 /** **Dismiss** (a proposal needs no reason) and **Open again**. */
 export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: DialogProps<Outcome> & { outcome: 'dismissed' | 'reopened' }) {
   const { t } = useTranslation()
@@ -214,7 +255,10 @@ export function EditDialog({ point, onClose, onSend, onDone }: DialogProps<TextC
   const { busy, problem, send } = useSend({ onSend, onDone })
   const [title, setTitle] = useState(point.title)
   const [note, setNote] = useState(point.note ?? '')
+  const assumption = point.kind === 'assumption'
+  const [texts, setTexts] = useState<Record<AssumptionField, string>>({ assumed: point.assumed ?? '', howToCheck: point.howToCheck ?? '', ifWrong: point.ifWrong ?? '' })
   const [tried, setTried] = useState(false)
+  const textFault = (field: AssumptionField) => (assumption && tooLong(texts[field], L.assumptionChars) ? t('specs.sources.add.tooLong', { max: L.assumptionChars }) : null)
   const faults = {
     title: title.trim() === '' ? t('specs.openPoints.add.titleMissing') : tooLong(title, L.titleChars) ? t('specs.sources.add.tooLong', { max: L.titleChars }) : null,
     note: tooLong(note, L.noteChars) ? t('specs.sources.add.tooLong', { max: L.noteChars }) : null,
@@ -230,7 +274,8 @@ export function EditDialog({ point, onClose, onSend, onDone }: DialogProps<TextC
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (!faults.title && !faults.note) void send({ title: title.trim().replace(/\s+/g, ' '), note: note.trim() || null })
+        if (faults.title || faults.note || ASSUMPTION_FIELDS.some(textFault)) return
+        void send({ title: title.trim().replace(/\s+/g, ' '), note: note.trim() || null, ...(assumption ? Object.fromEntries(ASSUMPTION_FIELDS.map((f) => [f, texts[f].trim() || null])) : {}) })
       }}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -238,6 +283,7 @@ export function EditDialog({ point, onClose, onSend, onDone }: DialogProps<TextC
         <input id={id} dir="auto" autoFocus autoComplete="off" value={title} disabled={busy} aria-invalid={tried && faults.title ? true : undefined} aria-describedby={tried && faults.title ? `${id}-fault` : undefined} onChange={(e) => setTitle(e.target.value)} className={FIELD} data-point-title="" />
         {tried && faults.title && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{faults.title}</p>}
       </div>
+      {assumption && ASSUMPTION_FIELDS.map((field) => <TextArea key={field} name={field} rows={2} label={t(ASSUMPTION_LABELS[field].label)} hint={t(ASSUMPTION_LABELS[field].hint)} value={texts[field]} fault={tried ? textFault(field) : null} busy={busy} onChange={(text) => setTexts((now) => ({ ...now, [field]: text }))} />)}
       <TextArea name="note" label={t('specs.openPoints.add.note')} hint={t('specs.openPoints.add.noteHint')} value={note} fault={tried ? faults.note : null} busy={busy} onChange={setNote} />
     </Shell>
   )

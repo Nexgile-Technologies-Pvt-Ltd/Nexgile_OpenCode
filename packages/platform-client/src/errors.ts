@@ -156,6 +156,8 @@ export const ERROR_CODES = {
   demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
   // REG-1: open points.
   /** A point about the same passages is there already (`details.number` and `details.state`). */
+  change_request_required: { status: 409, i18nKey: 'specs.changes.errors.required' },
+  change_request_incomplete: { status: 422, i18nKey: 'specs.changes.errors.incomplete' },
   open_point_exists: { status: 409, i18nKey: 'specs.openPoints.errors.exists' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
@@ -263,6 +265,10 @@ export const ERROR_CODES = {
   pending_suggestions: { status: 409, i18nKey: 'specs.approvals.errors.pendingSuggestions' },
   /** The policy blocks approval while the document has open comment threads (`details.count`). */
   open_comments: { status: 409, i18nKey: 'specs.approvals.errors.openComments' },
+  /** REG-1.3: the policy blocks approval while open points concern the spec (`details.count`). */
+  open_points: { status: 409, i18nKey: 'specs.approvals.errors.openPoints' },
+  /** The policy blocks approval while sources of the document changed and nobody looked at them (`details.count`). */
+  changed_sources: { status: 409, i18nKey: 'specs.approvals.errors.changedSources' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */
@@ -285,6 +291,7 @@ export const ERROR_CODES = {
   /** SCP-8: whether the value came true is said for a case with `yes` whose theme shipped. */
   case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
+  deputy_role_missing: { status: 422, i18nKey: 'specs.deputies.errors.roleMissing' },
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */

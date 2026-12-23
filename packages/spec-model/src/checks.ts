@@ -18,6 +18,8 @@
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
  * - SCP-5: the quality targets of a requirements or product document without a proof (`SPEC_QUALITY_NO_PROOF`, a hint):
  *   neither a named measurement nor, in a spec, an active test case (`tested`, when the caller knows them);
+ * - TRC-7: the requirements without a source (`SPEC_NO_SOURCE`, `source-coverage.ts`), when the caller passes the places
+ *   that have one (`sourced`), which it does where the project wants a source for every requirement;
  * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
  *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
@@ -47,6 +49,8 @@ import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } fro
 import { qualityTargetsOf } from './quality-targets.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
+import { noSourceMessage, requirementPlacesOf, SPEC_NO_SOURCE, withoutSource } from './source-coverage.ts';
+import { writtenAnchorId } from './source-anchors.ts';
 import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
@@ -63,9 +67,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'frontMatter' | 'secret' | 'contract';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'frontMatter', 'secret', 'contract'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -92,6 +96,8 @@ export interface SpecCheckFinding {
   replacement?: string;
   /** SCP-5: the topic of the catalogue of quality targets that puts a number to the vague word it is about. */
   qualityTopic?: QualityTopic;
+  /** TRC-7: the place a source is missing at (`3`, `REQ-CHK-003`, `3~2`), where **Add source** puts one. */
+  anchor?: string;
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -117,6 +123,11 @@ export interface SpecChecksOptions {
    * never do). Without it (nobody knows yet, or quality targets are turned off) no target is said to have no proof.
    */
   tested?: readonly string[];
+  /**
+   * TRC-7: the places of the requirements document that have a source, where the project wants one for every requirement;
+   * an empty list says that none has. Without it (the project does not ask, or nobody knows yet) nothing is said.
+   */
+  sourced?: readonly string[];
 }
 
 export interface SpecFrontMatterCheck {
@@ -416,6 +427,23 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         messageKey: file === 'product' ? 'specs.quality.checks.noMeasurement' : 'specs.quality.checks.noProof',
         values: { id: target.criterionId, name: target.name },
         criterionId: target.criterionId,
+      });
+    }
+  }
+
+  // TRC-7: requirements that nobody named a source for, where the project asks for one
+  if (requirements !== undefined && options.sourced) {
+    for (const { id, line } of withoutSource(requirementPlacesOf(requirements), new Set(options.sourced))) {
+      findings.push({
+        code: SPEC_NO_SOURCE,
+        source: 'sources',
+        severity: 'warning',
+        file: 'requirements',
+        line,
+        message: noSourceMessage(id),
+        messageKey: 'specs.sources.without.finding',
+        values: { id: writtenAnchorId(id).id },
+        anchor: id,
       });
     }
   }

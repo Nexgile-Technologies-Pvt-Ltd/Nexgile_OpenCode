@@ -13,6 +13,7 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 | A spec's page: **Download as Word or PDF** beside **Download spec** | The spec's requirements or bugfix, design and tasks documents |
 | The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter |
 | A [parity plan](parity.md#export): **Download as Word or PDF** beside **Export CSV** | The plan's numbers, what is open, and every feature and rule with its decision |
+| A [plan for a switch-over](switch-over.md), or a run of it: **Download as Word or PDF** on its page | The window, how to reach people, and each step with its time, who does it, how to check it and how to undo it; for a run also what happened and the log |
 
 Everyone who may read the documents can make a file, also of a document that is only shared with them (without the
 approvals of its spec). Knowledge notes have no such file, and an
@@ -27,7 +28,7 @@ accepted text and nothing else.
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
 | **Sources** | A table at the end: where each requirement comes from, with the quoted words | The same |
 
-A parity plan has none of these choices: its file is the whole list.
+A parity plan and a switch-over have none of these choices: the file is the whole list.
 
 Resolved comments stay out. Without **Open suggestions** the text is as if none existed.
 

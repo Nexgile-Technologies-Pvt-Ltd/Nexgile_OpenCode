@@ -105,6 +105,11 @@ export interface RunnerConfig {
   gitHelpersDir: string
   /** RUN-03: clone and fetch timeout (`NEXGILE_GIT_CLONE_TIMEOUT_MS`, default 10 minutes). */
   cloneTimeoutMs: number
+  /**
+   * RPO-5.1: the most the repositories opened on demand may use on the volume (`NEXGILE_READING_CACHE_BYTES`); null:
+   * the share of the volume that github/reading.ts works out.
+   */
+  readingCacheBytes: number | null
   /** RUN-06: how the agent's browser reaches the web (README, "The agent's browser"). */
   browser: RunnerBrowserConfig
   /**
@@ -341,6 +346,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const defaultHelpers = existsSync(join(IMAGE_GIT_HELPERS_DIR, 'git-credential-nexgile')) ? IMAGE_GIT_HELPERS_DIR : join(REPO_ROOT, 'infra', 'runner', 'bin')
   const gitHelpersDir = path('NEXGILE_GIT_HELPERS_DIR', defaultHelpers) ?? defaultHelpers
   const cloneTimeoutMs = int('NEXGILE_GIT_CLONE_TIMEOUT_MS', 600_000, 1_000, 3_600_000)
+  const readingCacheBytes = get('NEXGILE_READING_CACHE_BYTES') === undefined ? null : int('NEXGILE_READING_CACHE_BYTES', 0, 1_048_576, 1_099_511_627_776)
 
   // RUN-06: the browser's network mode. `public` needs the D12 approval, a gateway and its browse secret.
   const browseModeRaw = get('NEXGILE_EGRESS_BROWSE_MODE') ?? 'allowlist'
@@ -424,6 +430,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
     gitHelpersDir,
     cloneTimeoutMs,
+    readingCacheBytes,
     browser: { mode: browseMode!, gateway, browsePort, ...(specsWeb ? { specsWeb: true } : {}) },
     timeZone,
     warnings,

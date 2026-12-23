@@ -10,6 +10,7 @@
  * Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
+import { CodePageSchema } from '../schemas/code-index.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -65,6 +66,8 @@ export const RunnerRepository = z.object({
    */
   codeAreas: z.array(z.string().min(1).max(1_000)).max(50).optional(),
   openAreas: z.array(z.string().min(1).max(1_000)).max(100).optional(),
+  /** CIX-9: the EBCDIC code page of the repository's mainframe files. Absent without one, and from platforms before it. */
+  codePage: CodePageSchema.optional(),
 })
 export type RunnerRepository = z.infer<typeof RunnerRepository>
 
@@ -75,6 +78,11 @@ export const WorkspaceInfo = z.object({
   name: z.string().min(1).max(200),
   kind: z.string().min(1).max(40),
   repositories: z.array(RunnerRepository).max(100),
+  /**
+   * RPO-5.1: the project's other repositories, which a Specs agent's runner clones when a chat or a job opens one.
+   * Absent without any, and from platforms before it; a runner before it does not read them.
+   */
+  readingRepositories: z.array(RunnerRepository).max(200).optional(),
   repositoriesVersion: z.string().min(1).max(64),
 })
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
@@ -170,7 +178,8 @@ export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
- * the workspace's repositories (by `RunnerRepository.id`); absent means all of them.
+ * the workspace's repositories (by `RunnerRepository.id`); absent means all of `repositories`, never one that is opened
+ * on demand (RPO-5.1).
  */
 export const GitCredentialsRequest = z.strictObject({
   repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),

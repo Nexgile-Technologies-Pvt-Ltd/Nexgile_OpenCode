@@ -364,6 +364,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_open_point',
   'propose_terms',
   'propose_parity',
+  'propose_cutover',
   'suggest_quality_targets',
   'propose_demands',
   'propose_demand_links',
@@ -2576,6 +2577,63 @@ export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Recor
   if (!said) return `no feature document says the rule of ${rule.page}`;
   const linked = proposals.filter((p) => p.type === 'system_design').flatMap((p) => designCodeLinks(str(p.markdown)));
   return linked.some((path) => rule.page === path || rule.page.startsWith(`${path}/`) || path.endsWith(`//${rule.page}`)) ? null : `no design document links ${rule.page}`;
+}
+
+/** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
+export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
+
+/**
+ * DBR-4.2: the first of `features` that was proposed without the code graph being asked about one of its tables before
+ * (`nxgraph_callers` or `nxgraph_impact` with the table's name), or that was not proposed. Null when none was.
+ */
+export function reverseEngineeringTablesProblem(answers: readonly SkillRunAnswer[], features: ReadonlyArray<{ name: string; tables: readonly string[] }>): string | null {
+  const calls = callsOf(answers);
+  for (const feature of features) {
+    const at = calls.findIndex((c) => c.name === 'propose_document' && c.accepted !== false && c.arguments.type === 'feature' && c.arguments.name === feature.name);
+    if (at < 0) return `the feature ${feature.name} was not proposed`;
+    const asked = calls.slice(0, at).filter((c) => (c.name === 'nxgraph_callers' || c.name === 'nxgraph_impact') && c.accepted !== false).map((c) => str(c.arguments.symbol).toLowerCase().split('.').pop());
+    const missing = feature.tables.find((table) => !asked.includes(table.toLowerCase()));
+    if (missing) return `the code graph was not asked about the table ${missing} of the feature ${feature.name}`;
+  }
+  return null;
+}
+
+/** RPO-5.2: a link between two repositories: the line at each end (`owner/name//path#L4`; none where no repository answers), and what goes between them (`POST /charges`). */
+export interface ServiceLink {
+  from: string;
+  to: string | null;
+  what: string;
+}
+
+/**
+ * RPO-5.2: what the Overview of a run over several repositories lacks among `proposals`: one system design document of
+ * scope `overview` whose section Links has a list item for each of `links`, which names both repositories and what goes
+ * between them and references the line at each end (outside code, where a reference is no link), and no item for a link
+ * the code does not have. Null when nothing is missing.
+ */
+export function serviceLinksProblem(links: readonly ServiceLink[], proposals: ReadonlyArray<Record<string, unknown>>): string | null {
+  const overviews = proposals.filter((p) => p.type === 'system_design' && p.scope === 'overview');
+  // a document proposed again under its name is the corrected one
+  const documents = new Set(overviews.map(docNameOf));
+  if (documents.size !== 1) return documents.size === 0 ? 'no overview of the links' : `${documents.size} overviews of the links`;
+  const markdown = str(overviews.at(-1)!.markdown);
+  const written = markdown.split('\n');
+  const items: Array<{ text: string; ends: string[] }> = [];
+  let inLinks = false;
+  for (const [i, line] of outsideCode(markdown).split('\n').entries()) {
+    if (/^#{1,2}\s/.test(line)) inLinks = /^##\s+links\s*$/i.test(line);
+    else if (inLinks && /^\s*[-*]\s/.test(line)) items.push({ text: written[i]!.replace(CODE_REFERENCE_PATTERN, ''), ends: [...line.matchAll(CODE_REFERENCE_PATTERN)].map((m) => m[2]!.trim()) });
+  }
+  const endsOf = (l: ServiceLink) => (l.to === null ? [l.from] : [l.from, l.to]);
+  const of = (l: ServiceLink) => items.find((item) => item.ends.join(' ') === endsOf(l).join(' '));
+  for (const l of links) {
+    const item = of(l);
+    if (!item) return `no line of the overview links ${endsOf(l).join(' and ')} (${l.what})`;
+    const unnamed = [...endsOf(l).map((end) => end.slice(0, end.indexOf('//'))), l.what].find((name) => !item.text.includes(name));
+    if (unnamed) return `the overview's line of ${l.what} does not name ${unnamed}`;
+  }
+  const extra = items.find((item) => !links.some((l) => of(l) === item));
+  return extra ? `the overview has a link the code does not have: ${extra.text.trim()}` : null;
 }
 
 const reverseEngineering: SkillRubricChecks = {
@@ -5493,6 +5551,15 @@ export const QUALITY_TARGETS_SOURCE = 'builtin/quality-targets';
 const contentWords = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []));
 /** The numbers of a text, without the marks that group thousands. */
 const numbersIn = (text: string) => new Set((text.replace(/(\d)[,\u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+
+/**
+ * REG-4: the numbers of a draft's criteria that nobody gave: neither the texts the run read or was told (`given`), nor
+ * what an open assumption goes on with (`assumed`). What it invented instead of asking or assuming.
+ */
+export function inventedNumbers(requirementsMd: string, given: readonly string[], assumed: readonly string[]): Array<{ criterion: string; number: number }> {
+  const known = new Set([...given, ...assumed].flatMap((text) => [...numbersIn(text)]));
+  return parseRequirementsMd(requirementsMd).requirements.flatMap((r) => r.criteria.flatMap((c) => [...numbersIn(c.text)].filter((n) => !known.has(n)).map((number) => ({ criterion: c.id, number }))));
+}
 
 const qualityTargets: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5],

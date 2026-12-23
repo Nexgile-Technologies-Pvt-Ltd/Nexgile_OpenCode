@@ -137,6 +137,8 @@ interface HarnessOptions {
   probe?: McpProbe
   pollMs?: number
   readCommit?: (folder: string) => Promise<string | null>
+  /** RPO-5.1: the repositories opened on demand. */
+  codeReading?: HandlerDeps['codeReading']
 }
 
 function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOptions = {}) {
@@ -161,6 +163,7 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOp
       logger: { info: log, warn: log, error: log, debug: log },
       imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
     },
+    ...(options.codeReading ? { codeReading: options.codeReading } : {}),
   } as HandlerDeps
   const probe: McpProbe = async (mcp, timeoutMs) => {
     probes.push(mcp)
@@ -266,11 +269,11 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-three write tools by name (GRN-1.1:
+    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-four write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
-    // IMP-10's report_security_finding
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(30)
+    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-5: propose_cutover; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // IMP-10's report_security_finding and RPO-5.1's open_repository
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(32)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
@@ -644,6 +647,23 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
     expect(existsSync(sourceDir(id.chatId))).toBe(false)
     expect(await storedToken(id.chatId)).toBeNull()
+  })
+
+  it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
+    const id = ids()
+    const released: string[] = []
+    const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) }, {
+      codeReading: {
+        openAt: async () => null,
+        openOf: session => (session === `chat:${id.chatId}` ? [{ repository: 'acme/ninth', commit: 'a'.repeat(40) }, { repository: 'acme/unread', commit: null }] : []),
+        release: session => { released.push(session) },
+      },
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect((await h.ended(id.messageId)).commits).toEqual({ 'acme/ninth': 'a'.repeat(40) })
+    expect(released).toEqual([])
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(released).toEqual([`chat:${id.chatId}`])
   })
 
   posixIt('reports the commit each repository was at, read from real Git checkouts', async () => {

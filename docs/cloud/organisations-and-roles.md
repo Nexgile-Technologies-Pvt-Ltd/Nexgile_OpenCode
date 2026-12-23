@@ -50,7 +50,12 @@ Rules that depend on the person acted on are checked by the handlers after `auth
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
   (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one
-  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`.
+  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`;
+- whoever may remove a member also sees and passes on what that member looks after (SGN-9,
+  [../specs/handover.md](../specs/handover.md)); what an owner looks after, only another owner passes on (403 `forbidden`,
+  `owner_protected`);
+- owners and admins set a deputy for a member who is away (SGN-8, [../specs/deputies.md](../specs/deputies.md)). The deputy
+  gets no role by it: they approve where their own role lets them.
 
 ## How `authorize()` decides
 

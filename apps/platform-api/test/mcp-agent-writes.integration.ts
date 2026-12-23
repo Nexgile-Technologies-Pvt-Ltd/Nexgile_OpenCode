@@ -246,7 +246,7 @@ describe('the tools of a turn', () => {
         [...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'list_demands', 'propose_contract', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'search_web', 'suggest_quality_targets'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'list_demands', 'propose_contract', 'propose_cutover', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_open_point', 'propose_parity', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'search_web', 'suggest_quality_targets'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })
@@ -267,8 +267,8 @@ describe('the tools of a turn', () => {
     const before = await written()
     const c = await connect(grant.accessToken)
     try {
-      // the read tools but the turn's own Questions card (GRN-2)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
+      // the read tools but the turn's own: the Questions card (GRN-2) and opening a repository (RPO-5.1)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && t !== 'open_repository' && t !== 'search_code_all').sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')

@@ -4,21 +4,23 @@
  * organisation's Git connections (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
- * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5) and
- * those that are indexed first in a large one (`CodeAreas.tsx`, RPO-6).
- * An imported database (DBR-1.2) is a repository of the project too, but it is not in this list: it has its own section,
- * `database/DatabaseImports.tsx`.
+ * projects. With more than five repositories the list says which five the agent keeps open and which it opens when a
+ * question needs one (RPO-5.1), and a project admin chooses. Below the list: the folders of the connected repositories
+ * that are not counted (`CodeFolders.tsx`, CIX-5), those that are indexed first in a large one (`CodeAreas.tsx`,
+ * RPO-6), and the code page of mainframe files (`CodePages.tsx`, CIX-9). An imported database (DBR-1.2) is a repository
+ * of the project too, but it is not in this list: it has its own section, `database/DatabaseImports.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
  * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SpecRepositoryRoot, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, SpecRepositoryRoot, type AgentReads, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
 import { FolderGit2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { DatabaseImports } from '../database/DatabaseImports'
 import { hostedRepositories } from '../database/model'
@@ -29,6 +31,7 @@ import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
+import { CodePagesSetting } from './CodePages'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -92,6 +95,9 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [round, setRound] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
+  const [changing, setChanging] = useState<string | null>(null)
+  const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
+  const opensOthers = useFlag('specs.open_repository', org.orgId)
 
   useEffect(() => {
     let cancelled = false
@@ -105,6 +111,25 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     }
   }, [client, org.orgId, project.id, round])
 
+  // RPO-5.1: said and chosen once the project has more repositories than the agent keeps open, or somebody chose
+  const choosesReads = connected.items.length > AGENT_WORKSPACE_REPOSITORIES || connected.items.some(r => r.agentReadsChosen)
+
+  async function changeReads(repository: SpecProjectRepository, agentReads: AgentReads) {
+    if (changing !== null) return
+    setChanging(repository.id)
+    setChangeProblem(null)
+    setNotice(null)
+    try {
+      await client.call('specs.repositories.update', { params: { orgId: org.orgId, projectId: project.id, repositoryId: repository.id }, body: { agentReads } })
+      setNotice(t(agentReads === 'kept_open' ? 'specs.project.repositories.nowKeptOpen' : 'specs.project.repositories.nowWhenNeeded', { name: repository.fullName }))
+    } catch (error) {
+      setChangeProblem(specsProblem(error))
+    }
+    // another repository may have taken the place, or given it up; after a refusal, what the list is now
+    await connectedList.refresh()
+    setChanging(null)
+  }
+
   const columns: SettingsColumn<SpecProjectRepository>[] = [
     {
       key: 'name',
@@ -113,6 +138,11 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          {choosesReads && !r.removed && (
+            <span className="text-foreground/70" data-agent-reads={r.agentReads}>
+              {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}
+            </span>
+          )}
         </div>
       ),
     },
@@ -131,9 +161,21 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       header: <span className="sr-only">{t('specs.project.repositories.columnActions')}</span>,
       className: 'text-right',
       cell: r => (
-        <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
-          {t('specs.project.repositories.disconnect')}
-        </SecondaryButton>
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {choosesReads && !r.removed && (
+            <SecondaryButton
+              aria-disabled={changing !== null}
+              onClick={() => void changeReads(r, r.agentReads === 'kept_open' ? 'when_needed' : 'kept_open')}
+              aria-label={t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeededOf' : 'specs.project.repositories.keepOpenOf', { name: r.fullName })}
+              data-agent-reads-change=""
+            >
+              {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.openWhenNeeded' : 'specs.project.repositories.keepOpen')}
+            </SecondaryButton>
+          )}
+          <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
+            {t('specs.project.repositories.disconnect')}
+          </SecondaryButton>
+        </div>
       ),
     },
   ]
@@ -146,6 +188,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
+      {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}</p>}
+      <SpecsProblemNotice problem={changeProblem} />
       {connected.status === 'ready' && hosted.length === 0 && (
         <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
@@ -174,6 +218,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       )}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {connected.status === 'ready' && hosted.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={hosted} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (

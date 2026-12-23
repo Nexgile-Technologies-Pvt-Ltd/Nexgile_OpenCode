@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: seven lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: eight lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -17,7 +17,9 @@
  *     and have not expired, for the people who may decide them (`mayDecide`): the run's run-as person, and the
  *     project's Admins and Owners. A call leaves the list once it is approved, rejected, expired or closed with its run;
  *   - `urgentFixes` (IMP-5, people with `workItem.write`, while `specs.urgent_fixes` is on): open urgent fixes whose
- *     spec was owed before today (UTC), the longest overdue first.
+ *     spec was owed before today (UTC), the longest overdue first;
+ *   - `ruleChecks` (RUL-3, people with `document.suggest`, while `specs.rule_checks` is on): one entry for the rules
+ *     that wait for the person's word, with how many.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -40,13 +42,15 @@
  *
  * - `rules` (RUL-2, while `specs.rule_certainty` is on): how many rules the project's features have, and how many of
  *   them were read in the code, concluded or confirmed; null while nobody said any of this.
+ * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
+ *   of them have a source (source-coverage.ts); null while there is no requirement.
  *
  * But for the rows of a feature's rules, which are read up to its text when they are behind it, nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
@@ -62,13 +66,17 @@ import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf } from './approval-policy.ts'
-import { roleMayApprovePhase } from './approvals.ts'
-import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
+import { deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
+import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
+import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
+import { ruleChecksOn } from './rule-checks/service.ts'
+import { queueOf } from './rule-checks/store.ts'
+import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 
@@ -107,8 +115,23 @@ interface ApprovalRow {
   workflow: unknown
 }
 
-/** Open review requests naming the person, newest per spec and phase, that they may and did not yet approve. */
-export async function approvalsFor(tx: OrgTx, projectId: string, userId: string, role: SpecsRole): Promise<ProjectHome['needsAttention']['approvals']> {
+/**
+ * Open review requests naming the person, newest per spec and phase, that they may and did not yet approve; and those of
+ * the people they stand in for (SGN-8).
+ */
+export async function approvalsFor(tx: OrgTx, project: SpecsProjectRef, userId: string, role: SpecsRole, deputies: DeputiesAt = null): Promise<ProjectHome['needsAttention']['approvals']> {
+  const open = await requestsTo(tx, project.id, userId, userId, (policy, phase) => roleMayApprovePhase(policy, phase, userId, role))
+  for (const p of await standsInFor(tx, userId, project.id, deputies)) {
+    const person = { userId: p.userId, role: await effectiveRole(tx, p, project) }
+    const theirs = await requestsTo(tx, project.id, p.userId, userId, (policy, phase) => deputyMayApprovePhase(policy, phase, person, role))
+    open.push(...theirs.filter((r) => !open.some((o) => o.specId === r.specId && o.phase === r.phase)).map((r) => ({ ...r, standsInFor: { userId: p.userId, displayName: p.displayName } })))
+  }
+  open.sort((a, b) => (a.requestedAt === b.requestedAt ? 0 : a.requestedAt < b.requestedAt ? 1 : -1))
+  return { count: open.length, items: open.slice(0, ITEMS) }
+}
+
+/** The open requests to `userId` that `approverId`, the same person or their deputy, can answer with an approval. */
+async function requestsTo(tx: OrgTx, projectId: string, userId: string, approverId: string, mayApprove: (policy: ApprovalPolicy, phase: ApprovalRow['phase']) => boolean): Promise<ProjectHomeApproval[]> {
   const rows = await tx.named('specs.home.approvals')<ApprovalRow>`
     select * from (
       select distinct on (r.spec_id, r.phase)
@@ -121,27 +144,25 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
       where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.closed_at is null and ${userId}::uuid = any(r.requested_of)
         and not exists (
           select 1 from spec_phase_approvals a
-          where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.user_id = ${userId}::uuid and a.withdrawn_at is null)
+          where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.withdrawn_at is null
+            and (a.user_id in (${userId}::uuid, ${approverId}::uuid) or a.for_user_id in (${userId}::uuid, ${approverId}::uuid)))
       order by r.spec_id, r.phase, r.created_at desc
     ) newest
     order by "requestedAt" desc, "requestId" desc`
   const open = rows.filter((r) => {
     const workflow = parseWorkflowState(r.workflow)
-    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprovePhase(policyOf(r.approvalPolicy, r.approvalSteps), r.phase, userId, role)
+    return workflow !== null && currentPhase(workflow) === r.phase && mayApprove(policyOf(r.approvalPolicy, r.approvalSteps), r.phase)
   })
-  return {
-    count: open.length,
-    items: open.slice(0, ITEMS).map((r) => ({
-      requestId: r.requestId,
-      specId: r.specId,
-      specSlug: r.specSlug,
-      specName: r.specName,
-      phase: r.phase,
-      documentId: r.documentId,
-      requestedAt: iso(r.requestedAt),
-      requestedByName: r.requestedByName,
-    })),
-  }
+  return open.map((r) => ({
+    requestId: r.requestId,
+    specId: r.specId,
+    specSlug: r.specSlug,
+    specName: r.specName,
+    phase: r.phase,
+    documentId: r.documentId,
+    requestedAt: iso(r.requestedAt),
+    requestedByName: r.requestedByName,
+  }))
 }
 
 type SuggestionsRow = Omit<ProjectHome['needsAttention']['suggestions']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
@@ -246,6 +267,12 @@ export async function urgentFixesFor(tx: OrgTx, projectId: string, today: string
     order by f.due_on, f.recorded_at, f.id
     limit ${ITEMS}`
   return listOf(rows)
+}
+
+/** RUL-3: the rules that wait for the person, as one entry: they are answered one after the other on one page. */
+export async function ruleChecksFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['ruleChecks']> {
+  const queue = await queueOf(tx, projectId, userId)
+  return queue ? { count: 1, items: [{ waiting: queue.waiting, sentAt: iso(queue.sentAt), sentByName: queue.sentByName }] } : EMPTY
 }
 
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
@@ -466,18 +493,20 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         const allowed = new Set(actions)
         return {
           needsAttention: {
-            approvals: await approvalsFor(tx, project.id, actor.userId, role),
+            approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
             suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
             comments: await commentsFor(tx, project.id, actor.userId),
             statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
             blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
             automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
             urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
+            ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
           areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
           rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
+          sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
         }
       },
     },

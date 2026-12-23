@@ -116,7 +116,8 @@ of the plan, and everyone who sees the plan reads them.
 ## Old and new side by side
 
 While both systems run, **Transition steps** beside the plan's list say where people use each feature and which system owns
-each kind of record, step by step: [transition.md](transition.md).
+each kind of record, step by step: [transition.md](transition.md). **Plan the switch-over** beside them opens the plan for the
+hours in which the new system takes over: [switch-over.md](switch-over.md).
 
 ## Export
 

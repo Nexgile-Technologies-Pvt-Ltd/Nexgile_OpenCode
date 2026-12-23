@@ -18,6 +18,8 @@
  * - SCP-5: a quality target needs a proof: a test case or a named measurement. The criteria with an Active test case are
  *   read when a document of the spec has a target (`quality/tested.ts`), again after a test case changed, and go with
  *   each run; until they are known, nothing is said about any target.
+ * - TRC-7: where the project wants a source for every requirement, the places that have one go with each run
+ *   (`sources/coverage.ts`); a source that is added or taken away starts another one.
  * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
  *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
  */
@@ -41,6 +43,7 @@ import { projectTerms } from '../terms/project-terms'
 import { qualityTargetsOn } from '../quality/open-state'
 import { hasQualityTarget, testedCriteria } from '../quality/tested'
 import { COUNT_CHANGING_VERBS } from '../tests/useCriterionTests'
+import { followCoverage } from '../sources/coverage'
 import { onProjectEvent } from '../versions/store'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
@@ -277,9 +280,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     for (const other of others.values()) if (other.kind !== target.kind) files.push({ kind: other.kind, markdown: other.markdown })
     if (checksStore.get(target.documentId).status !== 'ready') checksStore.update(target.documentId, { status: 'running' })
     const started = now()
+    const sourced = coverage?.sourced()
     let result
     try {
-      result = await client.run(files, { ...options, ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(sourced ? { sourced } : {}), ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -307,6 +311,8 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     })
     loadServer()
   }
+
+  const coverage = api ? followCoverage(api, target, () => schedule()) : null
 
   const schedule = () => {
     if (stopped) return
@@ -388,6 +394,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     if (timer !== null) clearTimeout(timer)
     editor.off('update', onUpdate)
     stopEvents?.()
+    coverage?.stop()
     detach()
     if (editor.isDestroyed || !checkDecorationsKey.getState(editor.state)) return
     if (ownPlugin) editor.unregisterPlugin(checkDecorationsKey)

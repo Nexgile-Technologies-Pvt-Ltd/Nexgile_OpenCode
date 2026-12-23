@@ -115,7 +115,7 @@ describe('the shipped rubrics', () => {
 
   it("Review requirements' rubric as written (GRN-4.1): 10 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 1, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 2, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
     expect(RUBRIC_CHECKS['builtin/review-requirements']!.judged).toEqual([8, 9]);
@@ -127,7 +127,7 @@ describe('the shipped rubrics', () => {
 
   it("Are the requirements done?'s rubric as written (GRN-8): 10 criteria, 20 points, 15 to pass, two Musts, three criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-done.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 1, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 2, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
     expect(RUBRIC_CHECKS['builtin/requirements-done']!.judged).toEqual([7, 8, 9]);
@@ -149,7 +149,7 @@ describe('the shipped rubrics', () => {
 
   it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 2, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 3, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(RUBRIC_CHECKS['builtin/link-design-to-code']!.judged).toEqual([8]);
@@ -160,7 +160,7 @@ describe('the shipped rubrics', () => {
 
   it("What is left to build's rubric as written (BRN-5): 10 criteria, 20 points, 15 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'what-is-left-to-build.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 2, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 3, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([3, 4, 9]);
     expect(RUBRIC_CHECKS['builtin/what-is-left-to-build']!.judged).toEqual([10]);

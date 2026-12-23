@@ -34,7 +34,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { moveFeature } from '../feature-tree.ts'
-import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
@@ -58,9 +58,9 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
 /**
  * TRC-1: a source of a proposed document as the answer keeps it: its place in the proposed text, and what the agent
  * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
- * read that file. It is checked again as the person when they press Create.
+ * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  */
-export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
 
 interface ProposalPlace {
   anchor: string
@@ -401,7 +401,7 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
 export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
   const named = proposal.sources ?? []
   if (named.length === 0) return { sources: [], left: 0 }
-  const files = named.flatMap((s) => ('code' in s || 'concluded' in s ? [] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
   const { checked } = await checkNamedSources(tx, { userId }, projectId, files)
   const connected = named.some((s) => 'code' in s) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0

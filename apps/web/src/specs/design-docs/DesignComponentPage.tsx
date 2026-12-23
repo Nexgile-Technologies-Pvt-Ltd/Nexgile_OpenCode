@@ -4,14 +4,17 @@
  * more is a warning, as on the cards), each with what it says, a link to its document, what it depends on (links where
  * the project defines the name) and the components that use it, and "Mentioned in": the documents whose `#Name` links
  * name it. A name no live document defines says so, and still lists its mentions (a link written before the block was
- * removed). Read again on the project's events, as the registry is rebuilt after each revision.
+ * removed). **In the code** says what uses code of that name (DBR-4), not on the sheet of an outside system, which the
+ * repositories do not hold. Read again on the project's events, as the registry is rebuilt after each revision.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentDefinition, DesignComponentDetail, DesignComponentEntry, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { UsesPanel } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -198,6 +201,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   )
   const definitions = state.status === 'ready' ? state.detail.definitions : []
   const registry = useDesignRegistry(org.orgId, project.id, client)
+  const usesOn = useFlag('cloud.code_graph', org.orgId)
   const defined = useMemo(() => new Set((registry ?? []).map(e => designBlockNameKey(e.name))), [registry])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
@@ -222,6 +226,12 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
           </ul>
         )}
       </section>
+      {usesOn && definitions.some(d => d.kind !== 'integration') && (
+        <section aria-labelledby="component-uses" className="flex min-w-0 flex-col gap-2" data-component-uses="">
+          <h2 id="component-uses" className="text-label-lg font-semibold">{t('specs.codeUses.inTheCode')}</h2>
+          <UsesPanel place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} client={client} name={name} repository={null} heading="h3" />
+        </section>
+      )}
       <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="component" itemRef={name} client={client} />
     </ProjectFrame>
   )

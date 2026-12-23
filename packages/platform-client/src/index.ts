@@ -41,10 +41,13 @@
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - the open points of a project: contradictions with their owner, date and decision (`SPECS_OPEN_POINT_ROUTES`,
  *   `OPEN_POINT_LIMITS`, REG-1);
+ * - the change requests of a project: what changes after a frozen version, its effect, its cost and the decision
+ *   (`SPECS_CHANGE_REQUEST_ROUTES`, `CHANGE_REQUEST_LIMITS`, SCP-3);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
  * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
+ * - the plan for the switch-over, its rehearsals and its run (`SPECS_CUTOVER_ROUTES`, `CUTOVER_LIMITS`, RPL-5);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -78,6 +81,8 @@ export * from './schemas/knowledge-states.ts'
 export * from './schemas/git-identities.ts'
 export * from './schemas/handoff.ts'
 export * from './schemas/guests.ts'
+export * from './schemas/handover.ts'
+export * from './schemas/specs-deputies.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'
@@ -110,6 +115,7 @@ export * from './repository-name-rule.ts'
 export * from './schemas/specs-repository-templates.ts'
 export * from './schemas/specs-parity.ts'
 export * from './schemas/specs-transition.ts'
+export * from './schemas/specs-cutover.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-quality.ts'
 export * from './schemas/specs-demands.ts'
@@ -118,11 +124,14 @@ export * from './schemas/specs-features.ts'
 export * from './schemas/specs-contracts.ts'
 export * from './schemas/specs-feature-rules.ts'
 export * from './schemas/specs-rule-ids.ts'
+export * from './schemas/specs-rule-checks.ts'
 export * from './schemas/specs-urgent-fixes.ts'
 export * from './schemas/project-request-codes.ts'
 export * from './schemas/specs-project-requests.ts'
+export * from './schemas/specs-overlaps.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-agent-chat.ts'
+export * from './schemas/specs-code-repositories.ts'
 export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-feedback.ts'
@@ -153,7 +162,11 @@ export * from './skills-library.ts'
 export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
+export * from './schemas/specs-figma.ts'
+export * from './schemas/specs-open-point-kinds.ts'
+export * from './schemas/specs-new-code.ts'
 export * from './schemas/specs-open-points.ts'
+export * from './schemas/specs-change-requests.ts'
 export * from './schemas/specs-migration.ts'
 export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'

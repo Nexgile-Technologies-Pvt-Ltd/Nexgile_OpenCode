@@ -1,7 +1,7 @@
 /**
  * A project's open points, `/o/:orgSlug/specs/:projectKey/open-points` (REG-1): what is not settled, the next due date
- * first, with both sides beside each other. The state is chosen above the list (with how many each has); the owner and
- * the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
+ * first, with both sides of a contradiction beside each other, and what the team goes on with of an assumption (REG-4).
+ * The state is chosen above the list (with how many each has); the kind, the owner and the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
  *
  * Every role reads the list. Commenters and above add a point; everything else happens on the point's own page. The list
  * is read again when someone changes a point.
@@ -27,8 +27,8 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { openPointPath } from '../paths'
 import { AddPointDialog } from './AddPointDialog'
 import { askAboutPoints, FIND_CONTRADICTIONS, usePointsAgent } from './agent'
-import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, type PointFilters } from './model'
-import { DueText, FIELD, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
+import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, type PointFilters } from './model'
+import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
 export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
 
@@ -43,10 +43,11 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
           <span className="font-mono text-label-sm">{point.key}</span>
           <span className="min-w-0 font-semibold wrap-anywhere" {...nameProps(point.title, 300)} />
         </ShellLink>
+        <PointKindBadge kind={point.kind} />
         <PointStateBadge state={point.state} />
       </div>
-      <SideCards point={point} at={at} short />
-      {point.decision?.decision && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-decision="">{t('specs.openPoints.list.decision', { text: point.decision.decision })}</p>}
+      {point.kind === 'assumption' ? <AssumptionTexts point={point} short /> : <SideCards point={point} at={at} short />}
+      {point.decision?.decision && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-decision="">{t(point.state === 'decided' ? 'specs.openPoints.list.decision' : 'specs.openPoints.list.holds', { text: point.decision.decision })}</p>}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm text-foreground/70">
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
         <DueText point={point} now={now} />
@@ -72,7 +73,7 @@ export function PointFiltersBar({ filters, counts, members, specs, me, onFilters
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-end lg:justify-between" data-point-filters="">
       <div role="group" aria-label={t('specs.openPoints.filter.state')} className="flex min-w-0 flex-wrap gap-1">
-        {POINT_STATE_FILTERS.map((state) => (
+        {statesOf(filters.kind).map((state) => (
           <button
             key={state}
             type="button"
@@ -85,11 +86,14 @@ export function PointFiltersBar({ filters, counts, members, specs, me, onFilters
           </button>
         ))}
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:w-md lg:shrink-0">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:w-xl lg:shrink-0 lg:grid-cols-3">
         {OPEN_POINT_KINDS.length > 1 && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
-            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters({ ...filters, kind: (e.target.value || null) as OpenPointKind | null })} className={FIELD} data-point-filter-kind="">
+            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => {
+              const kind = (e.target.value || null) as OpenPointKind | null
+              onFilters({ ...filters, kind, state: statesOf(kind).includes(filters.state) ? filters.state : 'open' })
+            }} className={FIELD} data-point-filter-kind="">
               <option value="">{t('specs.openPoints.filter.anyKind')}</option>
               {OPEN_POINT_KINDS.map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
             </select>
@@ -231,6 +235,7 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
           me={me}
           rights={rights}
           specId={filters.spec}
+          kind={filters.kind}
           onClose={() => setAdding(false)}
           onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))}
         />

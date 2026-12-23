@@ -43,6 +43,16 @@ describe('activityWords', () => {
     expect(words('specs.open_point.created', { point: '<b>' })).not.toContain('<b>')
   })
 
+  test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
+    const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
+    expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([
+      'Alice sent rules to people to check',
+      'Alice checked a rule',
+      'Alice passed rules to check on to someone else',
+      'Alice took back rules that waited to be checked',
+    ])
+  })
+
   test('each verb SPC-01 records', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")
@@ -56,6 +66,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')
     expect(say(entry({ verb: 'specs.repository.code_areas_changed', objectType: 'spec_project_repository', data: { folders: 3 } }))).toBe("Alice changed which of a repository's folders are indexed first")
     expect(say(entry({ verb: 'specs.repository.code_rules_changed', objectType: 'spec_project_repository', data: { choice: 'count' } }))).toBe("Alice changed which of a repository's folders count")
+    expect(say(entry({ verb: 'specs.repository.code_page_changed', objectType: 'spec_project_repository', data: { codePage: 'ibm1141' } }))).toBe("Alice changed the code page of a repository's mainframe files")
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
     expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
@@ -84,6 +95,33 @@ describe('activityWords', () => {
     expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
   })
 
+  test('change requests (SCP-3), by their key and never by a title', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.change_request.${verb}`, objectType: 'change_request', objectId: 'r', data: { project_id: 'p', request: 'CR-4' }, ...over }))
+    expect(['created', 'updated', 'deleted', 'sent', 'taken_back', 'approval_given', 'decided', 'done'].map(v => about(v))).toEqual([
+      'Alice wrote the change request CR-4',
+      'Alice changed the change request CR-4',
+      'Alice deleted the draft of the change request CR-4',
+      'Alice sent the change request CR-4 for decision',
+      'Alice took back the change request CR-4',
+      'Alice accepted the change request CR-4, which waits for others',
+      'Alice decided the change request CR-4',
+      'Alice finished the change request CR-4',
+    ])
+    const ofProject = { objectType: 'spec_project', objectId: 'p', data: { project_id: 'p' } } as const
+    expect([about('exported', ofProject), about('settings_changed', ofProject)]).toEqual(['Alice exported the change requests', 'Alice changed the settings of change requests'])
+    // an entry without a usable key names nothing
+    expect(about('sent', { data: { project_id: 'p', request: 'Pay later' } })).not.toContain('Pay later')
+  })
+
+  test('new code without a document (RPO-8), without the folder', () => {
+    const about = (verb: string) => say(entry({ verb: `specs.new_code.${verb}`, objectType: 'project', objectId: 'p', data: { project_id: 'p' } }))
+    expect(['left_out', 'put_back', 'settings_changed'].map(about)).toEqual([
+      'Alice left a folder of new code out of the list',
+      'Alice put a folder of new code back on the list',
+      'Alice changed the notices about new code',
+    ])
+  })
+
   test('requests between projects (SGN-5), without a name of the other side', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.project_request.${verb}`, objectType: 'project_request', objectId: 'r', data: { project_id: 'p' }, ...over }))
     expect(['sent', 'edited', 'withdrawn', 'accepted', 'refused', 'moved', 'done', 'reopened', 'settings_changed'].map(v => about(v))).toEqual([
@@ -109,6 +147,12 @@ describe('activityWords', () => {
       "Alice ended a guest's access",
     ])
     expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
+  })
+
+  test('SGN-9: what somebody looked after, passed on: by name while they are known, never what it is', () => {
+    const passed = (from: unknown) => say(entry({ verb: 'specs.handover.passed_on', objectType: 'spec_project', objectId: 'p', data: { project_id: 'p', from_user_id: from, groups: [{ kind: 'work_item', to_user_id: 'u2', outcome: 'passed', count: 3 }] } }))
+    expect(passed(BOB)).toBe('Alice passed on what Bob looked after')
+    for (const unknown of ['u-gone', null, undefined, 7]) expect(passed(unknown)).toBe('Alice passed on what somebody who left looked after')
   })
 
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {

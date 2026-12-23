@@ -5,6 +5,8 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.create    specs.document.edit, or specs.document.suggest for one of the person's own pending suggestion (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check      specs.sources.toCheck   specs.project.view, with a role on the project
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source   specs.sources.without   the same
  * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
  * GET    /api/v1/orgs/:orgId/document-versions/:versionId/sources      specs.sources.version   specs.document.read
  *
@@ -15,6 +17,17 @@
  * file and compares. While the host does not answer it is kept `unchecked` and compared later. A push that changes the
  * lines makes it `changed`, with what stands there now beside them (`now`), until a person says that it is still right.
  *
+ * TRC-2: a new version of a knowledge file is compared with the passage each source quotes. One whose words changed, or
+ * are gone, has a `change` with the passage before and now, until a person says that the place is still right, changes
+ * the document, or removes the source. `specs.sources.toCheck` lists them for the project, lines of code included.
+ *
+ * DSI-5: a source of the kind `frame` names a frame in Figma by its link, of a file that the project reads frames of
+ * (`schemas/specs-figma.ts`). Nexgile keeps what the frame shows and its picture (`frame`); while Figma lets us wait it is
+ * `waiting`. When the frame shows something else, it is one of the sources to check, with both pictures.
+ *
+ * TRC-7: `specs.sources.without` lists the requirements that nobody named a source for, and how many of the project's
+ * requirements have one. A source of a criterion is one of its requirement.
+ *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
  */
@@ -23,14 +36,17 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
+import { SPEC_PHASES } from './specs-approvals.ts'
+import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment, what a person said, or lines of code. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * comment, what a person said, lines of code, or a frame in Figma. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
  * that no line of code says, in one sentence (`quote`).
  */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion'] as const
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -77,6 +93,16 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   codeRepositoryChars: 512,
   codeRoutineChars: 200,
   codePartChars: 80,
+  /** TRC-2: a paragraph, list item or table row of a file, and the words in place of a quote. */
+  passageChars: 3000,
+  nowQuoteChars: 2000,
+  /** What a person writes when they say that a place is still right. */
+  confirmNoteChars: 500,
+  /** One page of the sources to check, and the names of people who can open one that the reader cannot. */
+  toCheckPage: 50,
+  openers: 5,
+  /** One page of the requirements without a source. */
+  withoutPage: 100,
   /** Files without evidence that are named for one repository. */
   filesNamed: 100,
   /** Reads of a document's files a minute per person (each may ask the host for the head of the default branch). */
@@ -121,6 +147,18 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'too_many_lines',
   /** The lines have more characters than one source may hold. */
   'lines_too_long',
+  // DSI-5, frames in Figma
+  /** The address is not that of a frame in Figma. */
+  'link_invalid',
+  /** The project reads no frames of that file: an Owner or Admin of the organisation chooses it first. */
+  'figma_file_not_chosen',
+  /** The file has nothing there, or a whole page. */
+  'frame_not_found',
+  /** The project takes only frames that are marked ready for development. */
+  'frame_not_ready',
+  /** The same, and Figma does not answer now, so nobody knows whether it is. */
+  'frame_not_read',
+  'frame_too_large',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -155,7 +193,7 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** What a new source names, all but lines of code: also what a side of an open point can name (REG-1). */
+/** What a new source names, all but lines of code and frames: also what a side of an open point can name (REG-1). */
 export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('knowledge'),
@@ -190,6 +228,8 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
     /** A word for what the lines show: "the limit", "the exception". */
     part: CodeWord(L.codePartChars).optional(),
   }),
+  /** The link that Figma gives for a frame (**Copy link to selection**). */
+  z.strictObject({ kind: z.literal('frame'), link: z.string().trim().min(1).max(FIGMA_LIMITS.linkChars) }),
 ])
 export type RequirementSourceTarget = z.infer<typeof RequirementSourceTarget>
 
@@ -238,6 +278,44 @@ export const RequirementSourceCode = z.strictObject({
 })
 export type RequirementSourceCode = z.infer<typeof RequirementSourceCode>
 
+/** TRC-2: what a new version of the file did to the passage a source quotes. */
+export const SOURCE_CHANGE_STATES = ['changed', 'gone'] as const
+export type SourceChangeState = (typeof SOURCE_CHANGE_STATES)[number]
+
+const HeadingPath = z.array(z.string().max(L.headingChars)).max(L.headings)
+
+export const RequirementSourceChange = z.strictObject({
+  /** `changed`: other words stand in its place; `gone`: nothing does. */
+  state: z.enum(SOURCE_CHANGE_STATES),
+  changedAt: Timestamp,
+  /** The file itself is the same: only its text was read again, or corrected by a person. */
+  readBetter: z.boolean(),
+  /** The passage as it was; null when it is not known, or the reader may not open the file. */
+  was: z.string().max(L.passageChars).nullable(),
+  /** What stands in its place, in the file that counts now. Null when it is gone, or the reader may not open that file. */
+  now: z
+    .strictObject({
+      fileId: Id,
+      fileName: z.string().max(L.labelChars),
+      version: z.number().int().min(1),
+      headingPath: HeadingPath,
+      passage: z.string().max(L.passageChars),
+      /** The words in place of the quote. */
+      quote: z.string().max(L.nowQuoteChars),
+    })
+    .nullable(),
+})
+export type RequirementSourceChange = z.infer<typeof RequirementSourceChange>
+
+/** TRC-2: who said last that the place is still right after its source changed. */
+export const RequirementSourceConfirmed = z.strictObject({
+  at: Timestamp,
+  by: Id.nullable(),
+  byName: z.string().max(200).nullable(),
+  note: z.string().max(L.confirmNoteChars).nullable(),
+})
+export type RequirementSourceConfirmed = z.infer<typeof RequirementSourceConfirmed>
+
 export const RequirementSource = z.strictObject({
   id: Id,
   documentId: Id,
@@ -249,7 +327,7 @@ export const RequirementSource = z.strictObject({
   state: z.enum(REQUIREMENT_SOURCE_STATES),
   kind: z.enum(REQUIREMENT_SOURCE_KINDS),
   createdAt: Timestamp,
-  /** Whether the reader may open what it names. When not, everything below is null. */
+  /** Whether the reader may open what it names. When not, everything below is null, and a `change` says only when. */
   readable: z.boolean(),
   /** The suggestion it was named with. */
   suggestionId: Id.nullable(),
@@ -275,6 +353,13 @@ export const RequirementSource = z.strictObject({
   documentState: KnowledgeStateMark.nullable(),
   /** The lines of a source of the kind `code`; null for another kind. */
   code: RequirementSourceCode.nullable(),
+  /** DSI-5: of a source of the kind `frame`; null for another kind, and when what was read is not kept any more. */
+  frame: RequirementSourceFrame.nullable(),
+  /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
+  change: RequirementSourceChange.nullable(),
+  confirmed: RequirementSourceConfirmed.nullable(),
+  /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
+  point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),
@@ -301,12 +386,95 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2: "still right": the lines that stand there now take the place of the old ones. */
+/** RUL-1.2, TRC-2, DSI-5: "still right": the lines, the passage or the frame of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`): when a push changed the lines again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, `frame.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
+  /** Why it is still right, for who reads it later. */
+  note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
 })
 export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
+
+/** TRC-2: what the reader may do with a source to check. `reopen`: the document is approved, and they may reopen its phase. */
+export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'reopen', 'remove'] as const
+export type SourceCheckAction = (typeof SOURCE_CHECK_ACTIONS)[number]
+
+/** A source whose file, lines or frame changed, with the document it belongs to. */
+export const SourceToCheck = z.strictObject({
+  source: RequirementSource,
+  document: z.strictObject({
+    id: Id,
+    kind: z.string().max(40),
+    /** A product, steering, design, skill or feature document's name; null for a spec's document. */
+    name: z.string().max(200).nullable(),
+    title: z.string().max(4000),
+    specId: Id.nullable(),
+    specSlug: z.string().max(200).nullable(),
+    specTitle: z.string().max(4000).nullable(),
+    approved: z.boolean(),
+    /** The phase the document belongs to; null for a document that is not a spec's. */
+    phase: z.enum(SPEC_PHASES).nullable(),
+    /** Who looks after it: whom it was passed on to (SGN-9), who made the spec, or who first wrote the document; null when nobody is known. */
+    ownerName: z.string().max(200).nullable(),
+  }),
+  /** Of one the reader cannot open: people who can. */
+  openers: z.array(z.string().max(200)).max(L.openers),
+  allowed: z.array(z.enum(SOURCE_CHECK_ACTIONS)).max(SOURCE_CHECK_ACTIONS.length),
+})
+export type SourceToCheck = z.infer<typeof SourceToCheck>
+
+export const ListSourcesToCheckQuery = z.strictObject({
+  /** Only one document. */
+  document: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(L.toCheckPage).default(L.toCheckPage),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type ListSourcesToCheckQuery = z.input<typeof ListSourcesToCheckQuery>
+
+/** The sources to check of a project: approved documents first, then the newest change first. */
+export const SourcesToCheck = z.strictObject({
+  items: z.array(SourceToCheck).max(L.toCheckPage),
+  /** Of the whole list, not of the page. `hidden`: how many the reader cannot open. */
+  counts: z.strictObject({ all: z.number().int().min(0), approved: z.number().int().min(0), hidden: z.number().int().min(0) }),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+export type SourcesToCheck = z.infer<typeof SourcesToCheck>
+
+export const ListRequirementsWithoutSourceQuery = z.strictObject({
+  /** Only one document. */
+  document: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(L.withoutPage).default(L.withoutPage),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type ListRequirementsWithoutSourceQuery = z.input<typeof ListRequirementsWithoutSourceQuery>
+
+/** How many requirements there are, and how many of them have a source. */
+export const SourceCounts = z.strictObject({ requirements: z.number().int().min(0), withSource: z.number().int().min(0) })
+export type SourceCounts = z.infer<typeof SourceCounts>
+
+/** The requirements without a source: the newest spec first, each document's in the order of its text. */
+export const RequirementsWithoutSource = z.strictObject({
+  /** Of the whole list, not of the page. */
+  counts: SourceCounts,
+  /** The project asks for a source for every requirement (`WritingStandard.sourceRequired`). */
+  required: z.boolean(),
+  /** The documents of the page's items. */
+  documents: z
+    .array(z.strictObject({ id: Id, specId: Id, specSlug: z.string().max(200), specTitle: z.string().max(500), approved: z.boolean(), counts: SourceCounts }))
+    .max(L.withoutPage),
+  items: z
+    .array(
+      z.strictObject({
+        documentId: Id,
+        /** Its place: `3`, `REQ-CHK-003`, `3~2` for the second one with the number 3. */
+        anchor: z.string().max(L.anchorChars),
+        title: z.string().max(1_000),
+      }),
+    )
+    .max(L.withoutPage),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+export type RequirementsWithoutSource = z.infer<typeof RequirementsWithoutSource>
 
 /**
  * RUL-1: how many of the files that a document's code links cover hold evidence of its rules, in each repository it
@@ -369,6 +537,28 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
     body: ConfirmRequirementSourceBody,
     response: RequirementSource,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** TRC-2: the project's sources whose file or lines changed since somebody last looked. */
+  'specs.sources.toCheck': defineRoute({
+    id: 'specs.sources.toCheck',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: ListSourcesToCheckQuery,
+    response: SourcesToCheck,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** TRC-7: the project's requirements that nobody named a source for. */
+  'specs.sources.without': defineRoute({
+    id: 'specs.sources.without',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: ListRequirementsWithoutSourceQuery,
+    response: RequirementsWithoutSource,
     auth: 'session',
     scope: 'org',
   }),

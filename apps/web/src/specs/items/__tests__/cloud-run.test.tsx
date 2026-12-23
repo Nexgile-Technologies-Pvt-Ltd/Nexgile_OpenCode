@@ -7,7 +7,7 @@
  * lists earlier runs.
  */
 import { describe, expect, test } from 'bun:test'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
 import { returnToFromQuery } from '../../../shell/return-to'
@@ -105,7 +105,7 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
   return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
 }
 
-function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null } = {}): string {
+function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[] } = {}): string {
   const opts = overrides.options ?? options()
   return render(
     <RunInCloudForm
@@ -116,6 +116,7 @@ function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields
       values={{ ...initialFields(opts), ...overrides.values }}
       budgetProblem={overrides.budgetProblem ?? null}
       busy={false}
+      {...(overrides.assumptions ? { assumptions: overrides.assumptions } : {})}
       onChange={noop}
     />,
   )
@@ -246,6 +247,19 @@ describe('the dialog', () => {
     expect(textOf(html)).toContain('NEX-1')
     expect(html).toMatch(/<input[^>]*aria-invalid="true"[^>]*data-run-field="budget"/)
     expect(textOf(html)).toContain(en('specs.cloudRun.errors.budgetInvalid', { max: 50 }))
+  })
+
+  test('REG-4: what the item rests on that nobody confirmed is listed, the first 20 with a link each', () => {
+    const one = (number: number, state: WorkItemAssumption['state'] = 'open'): WorkItemAssumption => ({ number, key: `OP-${number}`, title: `<b>Question</b> ${number}?`, state })
+    const html = form({ assumptions: [one(1), one(2, 'wrong')] })
+    expect(html).toContain('data-run-assumptions="2"')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-1"')
+    expect(html).not.toContain('<b>Question')
+    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.assumptions'))
+    const many = form({ assumptions: Array.from({ length: 23 }, (_, i) => one(i + 1)) })
+    expect(textOf(many)).toContain(en('specs.cloudRun.dialog.assumptionsMore', { count: 3 }))
+    expect(many).not.toContain('OP-21')
+    expect(form()).not.toContain('data-run-assumptions')
   })
 
   test('refusals read as words with the way on', () => {

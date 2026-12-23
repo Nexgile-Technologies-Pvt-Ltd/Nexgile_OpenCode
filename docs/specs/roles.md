@@ -108,6 +108,12 @@ Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](de
 project reads and exports them, Editors and above make them, read their source, accept, decline, answer and link the
 requirements that answer a demand, and Admins and Owners delete them. The text of the source needs the right to open its file.
 
+## Change requests
+
+Requests to change a frozen version (SCP-3, [change-requests.md](change-requests.md#who-may-do-what)): every role of the project
+reads and exports them, Editors and above write, send, take back and copy them, and Admins and Owners choose who decides. By
+default an Admin or Owner decides; with an approval template the people of its steps do, or one guest who was asked.
+
 ## Standards
 
 The company's standards for designs (DSI-2, [standards.md](standards.md)): every member of the organisation reads the

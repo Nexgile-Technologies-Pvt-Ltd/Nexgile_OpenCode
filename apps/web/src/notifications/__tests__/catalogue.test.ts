@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
-import { descriptionKeyOf, isEmailOnly, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { descriptionKeyOf, detailOf, isEmailOnly, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 
@@ -77,5 +77,31 @@ describe('subjectOf', () => {
     expect(subjectOf(null)).toBeNull()
     // Markup is kept as text; React and the Notification API never read it as HTML
     expect(subjectOf({ title: '<img src=x onerror=alert(1)>' })).toBe('<img src=x onerror=alert(1)>')
+  })
+})
+
+describe('detailOf (SGN-8)', () => {
+  const words = { somebody: 'somebody', locale: 'en' }
+  const said = (type: string, payload: unknown) => detailOf({ type, payload }, words)
+
+  test('why a request came: the person is its deputy', () => {
+    expect(said('specs.review.requested', { title: 'Payments', standsInFor: ' Kim ' })).toEqual({ key: 'web.notifications.inbox.standsInFor', values: { name: 'Kim' } })
+    expect(said('specs.open_point.due', { standsInFor: null })!.values).toEqual({ name: 'somebody' })
+    for (const payload of [null, 'x', {}, { title: 'Payments' }]) expect(said('specs.review.requested', payload)).toBeNull()
+  })
+
+  test('what became of a deputy, with the other person and the days as they are written', () => {
+    const payload = { kind: 'set', you: 'deputy', personName: 'Kim', deputyName: 'Dana', actorName: 'Olivia', from: '2027-01-05', until: '2027-01-25' }
+    expect(said('specs.deputy.changed', payload)).toEqual({ key: 'web.notifications.email.specs.deputy.deputy.set.subject', values: { name: 'Kim', from: 'Jan 5, 2027', until: 'Jan 25, 2027' } })
+    for (const you of ['deputy', 'person'] as const) {
+      for (const kind of ['set', 'changed', 'ended']) {
+        const detail = said('specs.deputy.changed', { ...payload, you, kind })!
+        expect(detail.values.name).toBe(you === 'deputy' ? 'Kim' : 'Dana')
+        expect(Object.hasOwn(en, detail.key)).toBe(true)
+      }
+    }
+    // a newer server's words, or days that are none
+    expect(said('specs.deputy.changed', { ...payload, kind: 'moved' })).toBeNull()
+    expect(said('specs.deputy.changed', { ...payload, from: 'soon' })!.values.from).toBe('')
   })
 })

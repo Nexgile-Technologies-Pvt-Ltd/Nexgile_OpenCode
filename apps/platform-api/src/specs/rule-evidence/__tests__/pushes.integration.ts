@@ -664,7 +664,7 @@ describe('Still right', () => {
     const gone = await confirm(P.editor, c)
     expect([gone.status, gone.body.error.details.reason]).toEqual([409, 'no_lines'])
     const said = await app.call(P.editor, 'POST', `${org()}/documents/${c.documentId}/sources`, { anchor: 'REQ-BIL-002', target: { kind: 'statement', statement: 'Decided by the finance team' } })
-    expect((await confirm(P.editor, { ...c, id: said.body.id })).body.error.details.reason).toBe('no_lines')
+    expect((await confirm(P.editor, { ...c, id: said.body.id })).body.error.details.reason).toBe('no_passage')
   })
 
   test('on an approved document, whose text stays: who could edit it otherwise may say it', async () => {

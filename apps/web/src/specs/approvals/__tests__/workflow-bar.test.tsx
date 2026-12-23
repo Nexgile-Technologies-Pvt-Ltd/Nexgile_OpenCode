@@ -11,7 +11,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
 import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
-import { alsoReopened } from '../ReopenDialog'
+import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -19,7 +19,7 @@ const SPEC = id(1)
 const ANN = id(11)
 const BEN = id(12)
 /** The words around a name, as the pages give them. */
-const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const LATER = '2026-12-02T11:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -251,6 +251,75 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })
   })
 
+  test('REG-1.3: the open points about the spec, each a link that keeps the dialog open; blocking where the policy says so', () => {
+    const step = stepsOf(approvals(), WORDS)[0]!
+    const at = { orgSlug: 'acme-dev', projectKey: 'NEX', specId: SPEC }
+    const points = { count: 2, items: [{ number: 4, title: 'Which refund limit holds?' }, { number: 11, title: 'מי חותם?' }], at }
+    const html = (over: Partial<typeof points> = {}, blocks: boolean | null = true) =>
+      render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnOpenPoints: blocks }) }} revision={7} points={{ ...points, ...over }} />)
+    expect(textOf(html())).toContain('2 open points concern this spec Decide these before approving.')
+    expect(textOf(html())).toContain('OP-4 Which refund limit holds? (opens in a new tab)')
+    expect(textOf(html())).not.toContain('Your approval completes this phase')
+    expect(html()).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-4" target="_blank" rel="noopener"')
+    expect(html()).toContain('<span dir="auto">מי חותם?</span>')
+    // read out when it changes, and the list has a name
+    expect(html()).toContain('<p role="status">2 open points concern this spec')
+    expect(html()).toContain('<ul aria-label="2 open points concern this spec"')
+    expect(html()).not.toContain('data-approve-points-all')
+    // off, or a spec from before the setting: said, and nothing blocks
+    for (const off of [false, null]) {
+      expect(textOf(html({}, off))).toContain('2 open points concern this spec')
+      expect(textOf(html({}, off))).not.toContain('Decide these before approving.')
+      expect(textOf(html({}, off))).toContain('Your approval completes this phase')
+    }
+    const none = html({ count: 0, items: [] })
+    expect(textOf(none)).toContain('0 open points concern this spec')
+    expect(none).not.toContain('<a ')
+    expect(textOf(none)).toContain('Your approval completes this phase')
+    const many = html({ count: 40 })
+    expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?kind=contradiction&amp;spec=${SPEC}"`)
+    // switched off: not a word
+    expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
+    expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
+  })
+
+  test('TRC-7: requirements without a source are counted in the dialog, and nobody is kept from approving', () => {
+    const steps = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', withoutSource: 26 }), phase('design'), phase('tasks')] }), WORDS)
+    expect(steps.map((s) => s.withoutSource)).toEqual([26, 0, 0])
+    const dialog = (withoutSource: number) => render(<ApproveSummary step={{ ...steps[0]!, withoutSource }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: true, blockOnChangedSources: true }} revision={7} />)
+    expect(textOf(dialog(26))).toContain('26 requirements have no source.')
+    expect(textOf(dialog(26))).toContain('Your approval completes this phase')
+    expect(textOf(dialog(1))).toContain('1 requirement has no source.')
+    // none, or a project that does not ask for one
+    expect(dialog(0)).not.toContain('data-approve-without-source')
+  })
+
+  test('TRC-2: sources that changed are counted in the bar, with a link to them, and in the dialog; blocking where the policy says so', () => {
+    const value = approvals({ phases: [phase('requirements', { state: 'current', changedSources: 3 }), phase('design'), phase('tasks')] })
+    const step = stepsOf(value, WORDS)[0]!
+    const linked = render(<WorkflowBar approvals={value} hrefOf={() => '/x'} sourcesHref={(documentId) => `/o/acme-dev/specs/NEX/sources-to-check?document=${documentId}`} formatDate={date} onAction={() => undefined} onManagePolicy={() => undefined} />)
+    expect(linked).toContain('data-step-changed-sources="3"')
+    expect(linked).toContain(`href="/o/acme-dev/specs/NEX/sources-to-check?document=${id(300)}"`)
+    expect(textOf(bar(value))).toContain('3 sources changed')
+    expect(bar(approvals())).not.toContain('data-step-changed-sources')
+    const dialog = (blocks: boolean | null, changed = 3) =>
+      textOf(render(<ApproveSummary step={{ ...step, changedSources: changed }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnChangedSources: blocks }) }} revision={7} />))
+    expect(dialog(true)).toContain('3 sources changed, and nobody has looked at them since. Decide these before approving.')
+    expect(dialog(true)).not.toContain('Your approval completes this phase')
+    // off, or a spec from before the setting: said, and nothing blocks
+    for (const off of [false, null]) {
+      expect(dialog(off, 1)).toContain('1 source changed, and nobody has looked at it since.')
+      expect(dialog(off, 1)).not.toContain('Decide these before approving.')
+      expect(dialog(off, 1)).toContain('Your approval completes this phase')
+    }
+    expect(dialog(true, 0)).not.toContain('changed')
+    expect(approvalProblem({ status: 409, code: 'changed_sources', details: { count: 3 } })).toEqual({ key: 'specs.approvals.errors.changedSources', values: { count: 3 } })
+    const { blockOnChangedSources: _, ...older } = DEFAULT_APPROVAL_POLICY
+    expect(policyChanges(older, { ...older, blockOnChangedSources: false })).toEqual({})
+    expect(policyChanges(older, { ...older, blockOnChangedSources: true })).toEqual({ blockOnChangedSources: true })
+  })
+
   test('RPL-2: a policy that asks for a rehearsal blocks the last phase only, and says why', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }
     const state = (rehearsal: SpecApprovals['rehearsal'], p: 'requirements' | 'design' | 'tasks' = 'tasks') => rehearsalOf(approvals({ policy, rehearsal }), p)
@@ -299,6 +368,11 @@ describe('reopen and the policy', () => {
     expect(policyChanges(before, { ...before, required: 2, approvers: [ANN], blockOnOpenComments: true })).toEqual({ required: 2, approvers: [ANN], blockOnOpenComments: true })
     expect(policyChanges(before, { ...before, requireRehearsal: true })).toEqual({ requireRehearsal: true })
     expect(policyChanges({ ...before, requireRehearsal: true }, before)).toEqual({ requireRehearsal: false })
+    // REG-1.3: a policy from before the setting does not have it, which is off
+    const { blockOnOpenPoints: _, ...older } = before
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: false })).toEqual({})
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: true })).toEqual({ blockOnOpenPoints: true })
+    expect(policyChanges(before, { ...before, blockOnOpenPoints: false })).toEqual({ blockOnOpenPoints: false })
   })
 })
 
@@ -307,6 +381,24 @@ describe('the Approvals panel', () => {
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY }} />))).toContain('Each phase needs 1 approval. These roles may approve: Owner, Admin.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [ANN, BEN], required: 2 }} />))).toBe('Each phase needs 2 approvals from the people named as approvers. 2 more people are named as approvers.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }} />))).toContain("The spec's last phase can be approved only when every check held")
+  })
+
+  test('the history says what a phase was reopened for (SCP-3); the name the server kept as the reason is not said twice', () => {
+    const reopen = (extra: Partial<SpecApprovals['history']['reopens'][number]>) =>
+      textOf(render(<ApprovalsHistory now={NOW} approvals={approvals({ history: { approvals: [], reviewRequests: [], reopens: [{ id: id(500), phase: 'requirements', reopenedBy: BEN, reopenedByName: 'Ben Admin', source: 'person', cause: 'person', reason: 'x', phases: ['requirements'], createdAt: AT, ...extra }] } })} />))
+    const changeRequest = { number: 4, key: 'CR-4', title: 'Pay later <b>' }
+    const named = reopen({ changeRequest, reason: 'CR-4: Pay later <b>' })
+    expect(named.split('CR-4: Pay later <b>')).toHaveLength(2)
+    expect(named).not.toContain('“')
+    expect(reopen({ changeRequest, reason: 'As agreed on Monday' })).toContain('“As agreed on Monday”')
+    expect(reopen({ urgentFix: { id: id(501), text: 'Card payments fail' }, reason: 'Card payments fail' }).split('Card payments fail')).toHaveLength(2)
+    expect(reopen({ reason: 'Missing the error path' })).toContain('“Missing the error path”')
+  })
+
+  test('a reopen is sent with what it is for, and with a reason only when one is written', () => {
+    expect(reopenBody(' because ', '')).toEqual({ reason: 'because' })
+    expect(reopenBody('', 'request:12')).toEqual({ changeRequest: 12 })
+    expect(reopenBody('see mail', `fix:${id(501)}`)).toEqual({ reason: 'see mail', urgentFixId: id(501) })
   })
 
   test('the history, newest first: approvals with notes and sources, withdrawals, removed approvers, reopens with reasons, review requests', () => {

@@ -29,6 +29,7 @@ import { hostFailureOf, type HostProvider } from '../../specs/repo-sync/host-err
 import { repoSyncHost } from '../../specs/repo-sync/hosts.ts'
 import { connectedRepository } from '../../specs/repo-sync/store.ts'
 import { McpToolFailure } from '../errors.ts'
+import { fenceFor } from './code-span.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -87,12 +88,6 @@ export function pushFiles(files: readonly ComparedFileChanges[], limits: PushFil
     return { ...base, patch, patchOmitted: null }
   })
   return { files: out, diffBytes: used }
-}
-
-/** A Markdown fence longer than any run of backticks in `text`, so a diff that holds a fence cannot close it. Pure. */
-function fenceFor(text: string): string {
-  const longest = Math.max(0, ...Array.from(text.matchAll(/`+/g), (m) => m[0].length))
-  return '`'.repeat(Math.max(3, longest + 1))
 }
 
 /**

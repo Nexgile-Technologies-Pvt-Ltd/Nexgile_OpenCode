@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { INVITABLE_ROLES, ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, memberRowControls, membersProblem, sortInvitations } from '../pages/members-model'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayPassOnThings, memberRowControls, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { settingsProblem } from '../settings-errors'
 
 const ME = '00000000-0000-4000-8000-000000000001'
@@ -53,6 +53,14 @@ describe('row controls per role', () => {
     expect(memberRowControls('admin', ME, row('admin', ME)).roleOptions).toEqual(['admin', 'editor', 'viewer'])
     expect(memberRowControls('editor', ME, row('editor', ME)).roleOptions).toEqual([])
     expect(memberRowControls('viewer', ME, row('viewer', ME)).roleOptions).toEqual([])
+  })
+
+  test('SGN-9: owners and admins pass on what people look after, what an owner looks after only an owner', () => {
+    expect(ORG_ROLES.filter(role => mayPassOnThings(role))).toEqual(['owner', 'admin'])
+    for (const viewer of ORG_ROLES) for (const target of ORG_ROLES) expect(mayPassOnThings(viewer, row(target))).toBe(viewer === 'owner' || (viewer === 'admin' && target !== 'owner'))
+    // the one thing to get wrong when a member is removed with passing on is whom the things go to
+    expect(removeProblem(apiError(400, 'validation_failed')).key).toBe('specs.handover.errors.person')
+    expect(removeProblem(apiError(409, 'conflict', { reason: 'last_owner' })).key).toBe('web.settings.members.lastOwner')
   })
 
   test('only owners and admins invite; Invite never offers Owner', () => {

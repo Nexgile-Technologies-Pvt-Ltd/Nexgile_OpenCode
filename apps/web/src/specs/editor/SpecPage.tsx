@@ -11,7 +11,8 @@
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
  * where the spec stands with each connected repository, Export, Import and Download spec. RPL-2: a spec that moves data
- * has its rehearsals between the bar and the documents (`RehearsalsSection`).
+ * has its rehearsals between the bar and the documents (`RehearsalsSection`). IMP-6: above it all, the other open specs
+ * that change the same (`SpecOverlaps`).
  *
  * DSI-1: after the documents, a tab for each API contract of the spec (`…/s/:specSlug/contract/:documentId`,
  * `ContractDocument`), and for people who may edit them "Add an API contract".
@@ -46,11 +47,12 @@ import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
+import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, specContractPath, specPath } from '../paths'
+import { isDocumentKind, sourcesToCheckPath, specContractPath, specPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -250,6 +252,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (
           <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
+            {/* IMP-6: other open specs that change the same rule, feature or file */}
+            <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />
             <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
               <div className="flex gap-1.5">
                 <dt className="text-foreground/70">{t('specs.project.specs.columnType')}</dt>
@@ -278,11 +282,14 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
               <SpecApprovalsBar
                 client={client}
                 orgId={org.orgId}
+                orgSlug={org.slug}
                 projectId={project.id}
+                projectKey={project.key}
                 specId={ready.id}
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
                 buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
+                sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
                 shown={contractId ? null : kind}
                 refreshKey={eventsSeen}
                 onChanged={afterApproval}

@@ -115,6 +115,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
+import { finalCodeRead } from './code-read.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -197,7 +198,9 @@ export interface AgentChatEnv {
       | 'specs.contracts'
       | 'specs.requirement_sources'
       | 'specs.rule_evidence'
-      | 'specs.rule_certainty',
+      | 'specs.rule_certainty'
+      | 'specs.open_repository'
+      | 'specs.search_all_code',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -809,6 +812,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const proposals = input.status === 'done' ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
+  // RPO-5.1: with the repositories an earlier question opened and this answer read too
+  const codeRead = message.codeRead ? JSON.stringify(await finalCodeRead(tx, message.id, message.codeRead, input.commits)) : null
   const at = new Date(env.now())
   const u = input.usage
   const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
@@ -819,7 +824,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     update spec_agent_chat_messages set
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
-      questions = case when ${input.status}::text = 'done' then questions end,
+      questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)

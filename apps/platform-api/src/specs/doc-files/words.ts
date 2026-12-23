@@ -61,11 +61,15 @@ export const phaseWord = (phase: Phase, t: Translate): string =>
     tasks: t('specs.docFiles.file.phase.tasks'),
   })[phase]
 
-/** Who approved. A guest reads as one, with the name they signed with, also when their account is gone (SGN-2). */
-export function approverWord(a: Pick<SpecApprovals['history']['approvals'][number], 'userId' | 'displayName' | 'guest'>, t: Translate): string {
+/**
+ * Who approved. A guest reads as one, with the name they signed with, also when their account is gone (SGN-2); a deputy
+ * with whom they stood in for: "Dana for Kim" (SGN-8).
+ */
+export function approverWord(a: Pick<SpecApprovals['history']['approvals'][number], 'userId' | 'displayName' | 'guest' | 'standingInFor'>, t: Translate): string {
   const someone = t('specs.comments.someone')
   if (a.guest) return t('specs.guests.nameWithMark', { name: a.displayName ?? someone, domain: a.guest.domain })
-  return a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? someone)
+  const name = a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? someone)
+  return a.standingInFor ? t('specs.deputies.nameFor', { name, person: a.standingInFor.displayName ?? someone }) : name
 }
 
 export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): string =>
@@ -79,6 +83,7 @@ export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): strin
     code: t('specs.docFiles.file.sourceKind.code'),
     conclusion: t('specs.docFiles.file.sourceKind.conclusion'),
     open_point: t('specs.docFiles.file.sourceKind.openPoint'),
+    frame: t('specs.docFiles.file.sourceKind.frame'),
   })[kind]
 
 /** Word spells and hyphenates by region, so a language needs one. */

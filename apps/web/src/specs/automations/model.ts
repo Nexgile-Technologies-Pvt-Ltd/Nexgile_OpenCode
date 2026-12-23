@@ -20,6 +20,7 @@
  * its host.
  */
 import {
+  AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES,
   AGENT_PROMPT_READ_TOOL_NAMES,
   AGENT_PROMPT_WRITE_TOOL_NAMES,
   AgentPromptSkill,
@@ -119,8 +120,11 @@ export const AGENT_TOOLS: readonly string[] = [...AGENT_PROMPT_READ_TOOL_NAMES, 
 
 export const isAgentWriteTool = (tool: string): boolean => (AGENT_PROMPT_WRITE_TOOL_NAMES as readonly string[]).includes(tool)
 
-/** A tool's policy when the action leaves it out: reads Allow, writes Confirm (as platform-api decides). */
-export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => (isAgentWriteTool(tool) ? 'confirm' : 'allow')
+/** RPO-8: a tool of which a person approves each call: it cannot be set to Allow, and is Deny until somebody sets it to Confirm. */
+export const toolAlwaysAsks = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
+
+/** A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks Deny (as platform-api decides). */
+export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => (toolAlwaysAsks(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow')
 
 export const TOOL_POLICY_KEYS: Readonly<Record<AgentPromptToolPolicy, string>> = {
   allow: 'specs.automations.toolPolicy.allow',
@@ -161,6 +165,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_test_case: 'specs.automations.tool.getTestCase',
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
   get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
+  open_repository: 'specs.automations.tool.openRepository',
+  search_code_all: 'specs.automations.tool.searchCodeAll',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',
@@ -168,6 +174,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
   comment_on_document: 'specs.automations.tool.commentOnDocument',
   add_comment: 'specs.automations.tool.addComment',
+  propose_document: 'specs.automations.tool.proposeDocument',
   triage_feedback: 'specs.automations.tool.triageFeedback',
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',

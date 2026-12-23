@@ -22,7 +22,7 @@
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { RunnerQuota } from './quota.ts'
@@ -57,6 +57,12 @@ export const AgentWorkspaceInput = z.strictObject({
     .array(Uuid)
     .max(WORKSPACE_REPOSITORIES_MAX)
     .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
+  /** RPO-5.1: the spec project's other repositories, which the runner clones when a chat or a job opens one. */
+  readingRepositoryIds: z
+    .array(Uuid)
+    .max(PROJECT_REPOSITORIES_MAX)
+    .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' })
+    .optional(),
   name: WorkspaceName.optional(),
   /** BRN-4: a workspace for the people who may read exactly `repositoryIds` (person-access.ts `accessKeyOf`). */
   accessKey: z
@@ -107,6 +113,8 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
   if (!deps.provider) throw runnerProviderNotConfigured()
   const provider = deps.provider
   const repositoryIds = v.repositoryIds.map((r) => r.toLowerCase())
+  const readingIds = (v.readingRepositoryIds ?? []).map((r) => r.toLowerCase()).filter((id) => !repositoryIds.includes(id))
+  const allIds = [...repositoryIds, ...readingIds]
   const { ws, created } = await deps.db.withOrg(
     v.orgId,
     async (tx) => {
@@ -119,9 +127,9 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
           and desired_state <> 'deleted' and state <> 'deleted'
         order by created_at limit 1`
       if (existing[0]) return { ws: (await getWorkspace(tx, existing[0].id)) as WorkspaceRow, created: false }
-      const found = new Map((await repositoriesOf(tx, repositoryIds)).map((r) => [r.id, r]))
-      if (repositoryIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
-      const removed = repositoryIds.find((rid) => found.get(rid)?.removed)
+      const found = new Map((await repositoriesOf(tx, allIds)).map((r) => [r.id, r]))
+      if (allIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
+      const removed = allIds.find((rid) => found.get(rid)?.removed)
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
       const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
       // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
@@ -147,6 +155,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
         desiredReason: 'created',
         at,
       })
+      for (const [i, repositoryId] of readingIds.entries()) await insertRepository(tx, id, repositoryId, readingPosition(repositoryIds.length + i), true)
       if (accessKey) await tx.named('runners.agent_workspace_access_key')`update workspaces set spec_access_key = ${accessKey} where id = ${id}`
       await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
       await deps.auditSink.record(
@@ -156,7 +165,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
           actor: AGENT_WORKSPACE_ACTOR,
           target: { type: 'workspace', id },
           outcome: 'success',
-          details: { kind: 'specs_agent', resource_class: resourceClass, repositories: repositoryIds.length, idle_stop_minutes: idleStopMinutes },
+          details: { kind: 'specs_agent', resource_class: resourceClass, repositories: allIds.length, idle_stop_minutes: idleStopMinutes },
         },
         tx,
       )
@@ -209,6 +218,15 @@ export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: st
 }
 
 const RepositoryIds = AgentWorkspaceInput.shape.repositoryIds
+const ReadingIds = AgentWorkspaceInput.shape.readingRepositoryIds.unwrap()
+
+/** `workspace_repositories.position` ends at 99: the repositories opened on demand after it share it (their name orders them). */
+const readingPosition = (position: number) => Math.min(position, 99)
+
+async function insertRepository(tx: OrgTx, workspaceId: string, repositoryId: string, position: number, reading: boolean): Promise<void> {
+  await tx.named('runners.repository_insert')`
+    insert into workspace_repositories (workspace_id, org_id, repository_id, position, reading) values (${workspaceId}, ${tx.orgId}, ${repositoryId}, ${position}, ${reading})`
+}
 
 /** What `setAgentWorkspaceRepositories` changed (repository ids, lower-case). */
 export interface AgentWorkspaceRepositoriesChange {
@@ -217,15 +235,15 @@ export interface AgentWorkspaceRepositoriesChange {
 }
 
 /**
- * Make a project agent workspace's repositories `repositoryIds` (the spec project's connected ones, at most 5), in that
- * order: rows of repositories no longer listed are deleted (with their code index state), new ones added, positions
- * renumbered. The same set again changes nothing and writes nothing. A running runner is not stopped: its next
+ * Make a project agent workspace's repositories `repositoryIds` (the spec project's main ones, at most 5), in that
+ * order, and `readingIds` those it opens on demand (RPO-5.1): rows of repositories no longer listed are deleted (with
+ * their code index state), new ones added, positions renumbered, and one that changed its kind changed. The same sets again changes nothing and writes nothing. A running runner is not stopped: its next
  * heartbeat answer carries the new `repositoriesVersion`, and it clones what is new (RUN-03). Writes
  * `workspace.repositories_changed`. 404 for a workspace the organisation does not have or a repository it does not
  * have, 409 `repository_removed` for a removed one, `not_specs_agent` for an interactive workspace, and the deleted
  * workspace conflict.
  */
-export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange> {
+export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds: readonly string[] = []): Promise<AgentWorkspaceRepositoriesChange> {
   for (const [name, value] of [
     ['orgId', orgId],
     ['workspaceId', workspaceId],
@@ -234,7 +252,10 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
   }
   const parsed = RepositoryIds.safeParse([...repositoryIds])
   if (!parsed.success) throw new TypeError(`setAgentWorkspaceRepositories: repositoryIds: ${parsed.error.issues[0]?.message ?? 'invalid'}`)
-  const wanted = parsed.data.map((r) => r.toLowerCase())
+  const parsedReading = ReadingIds.safeParse([...readingIds])
+  if (!parsedReading.success) throw new TypeError(`setAgentWorkspaceRepositories: readingIds: ${parsedReading.error.issues[0]?.message ?? 'invalid'}`)
+  const main = parsed.data.map((r) => r.toLowerCase())
+  const wanted = [...main, ...parsedReading.data.map((r) => r.toLowerCase()).filter((id) => !main.includes(id))]
   return deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -244,13 +265,14 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
       if (ws.kind !== 'specs_agent' || !ws.specProjectId) throw new ApiError('conflict', 'Only a project agent workspace follows its spec project\'s repositories.', { details: { reason: 'not_specs_agent' } })
       if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw workspaceDeletedConflict()
       const current = (
-        await tx.named('runners.agent_repositories')<{ repositoryId: string; position: number }>`
-          select repository_id::text as "repositoryId", position from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} order by position`
-      ).map((r) => ({ id: r.repositoryId.toLowerCase(), position: Number(r.position) }))
+        await tx.named('runners.agent_repositories')<{ repositoryId: string; position: number; reading: boolean }>`
+          select repository_id::text as "repositoryId", position, reading from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} order by position, repository_id`
+      ).map((r) => ({ id: r.repositoryId.toLowerCase(), position: Number(r.position), reading: r.reading }))
       const had = new Set(current.map((r) => r.id))
       const added = wanted.filter((id) => !had.has(id))
       const removed = current.map((r) => r.id).filter((id) => !wanted.includes(id))
-      if (added.length === 0 && removed.length === 0) return { added, removed }
+      const moved = current.filter((r) => wanted.includes(r.id) && r.reading === main.includes(r.id))
+      if (added.length === 0 && removed.length === 0 && moved.length === 0) return { added, removed }
       const found = new Map((await repositoriesOf(tx, added)).map((r) => [r.id.toLowerCase(), r]))
       if (added.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
       const gone = added.find((rid) => found.get(rid)?.removed)
@@ -259,14 +281,16 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
         await tx.named('runners.agent_repositories_delete')`
           delete from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id in ${tx.sql(removed)}`
       }
-      const positions = new Map(current.map((r) => [r.id, r.position]))
-      for (const [position, repositoryId] of wanted.entries()) {
-        if (!had.has(repositoryId)) {
-          await tx.named('runners.repository_insert')`
-            insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws.id}, ${tx.orgId}, ${repositoryId}, ${position})`
-        } else if (positions.get(repositoryId) !== position) {
+      const rows = new Map(current.map((r) => [r.id, r]))
+      for (const [i, repositoryId] of wanted.entries()) {
+        const row = rows.get(repositoryId)
+        const reading = i >= main.length
+        const position = reading ? readingPosition(i) : i
+        if (!row) await insertRepository(tx, ws.id, repositoryId, position, reading)
+        else if (row.position !== position || row.reading !== reading) {
           await tx.named('runners.agent_repository_position')`
-            update workspace_repositories set position = ${position} where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id = ${repositoryId}`
+            update workspace_repositories set position = ${position}, reading = ${reading}, reading_state = case when ${reading} then reading_state else null end
+            where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id = ${repositoryId}`
         }
       }
       await deps.auditSink.record(
@@ -276,7 +300,7 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
           actor: AGENT_WORKSPACE_ACTOR,
           target: { type: 'workspace', id: ws.id },
           outcome: 'success',
-          details: { spec_project_id: ws.specProjectId, added, removed, repositories: wanted.length },
+          details: { spec_project_id: ws.specProjectId, added, removed, repositories: wanted.length, ...(wanted.length > main.length ? { on_demand: wanted.length - main.length } : {}) },
         },
         tx,
       )

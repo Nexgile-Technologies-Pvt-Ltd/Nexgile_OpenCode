@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -74,8 +74,20 @@ export const SpecsDocumentPayload = z.strictObject({
   /** The file name of an API contract (DSI-1), which its kind alone does not give; absent for every other document. */
   fileName: z.string().max(100).optional(),
 })
+/** Why the recipient hears of a request (SGN-8): they stand in for this person (null: whose name is not known). Absent: it is theirs. */
+const StandsInFor = { standsInFor: Display.nullable().optional() }
 /** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
-export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60) })
+export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
+/** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
+export const DeputyPayload = z.strictObject({
+  kind: z.enum(['set', 'changed', 'ended']),
+  you: z.enum(['deputy', 'person']),
+  personName: Display.nullable(),
+  deputyName: Display.nullable(),
+  actorName: Display.nullable(),
+  from: z.iso.date(),
+  until: z.iso.date(),
+})
 /** A work item (SPC-10): its project and key, and who acted (null when not known). */
 export const SpecsWorkItemPayload = z.strictObject({
   projectId: Id,
@@ -99,6 +111,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
+/** TRC-2: a project, and how many of its requirements quote a file that changed. Never the file's name or its words. */
+export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1) })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -108,15 +122,43 @@ export const ParityAskedPayload = z.strictObject({
   actorName: z.string().max(200).nullable(),
 })
 
+/** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
+const HandoverPayload = z.strictObject({
+  projectId: Id.nullable(),
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
+  /** Null: their account is gone. */
+  personName: Display.nullable(),
+  count: z.number().int().min(1),
+})
+/** No document at all: somebody who is no member is not told. */
+const NO_DOCUMENT = '00000000-0000-0000-0000-000000000000'
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
   projectId: Id,
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
 })
-export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable() })
-export const OpenPointDecidedPayload = OpenPointAssignedPayload.extend({ outcome: z.enum(['decided', 'dismissed']) })
-export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date() })
+export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
+export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
+export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
+/** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
+export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** REG-4: an assumption nobody confirmed; whose it is. */
+export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
+/**
+ * SCP-3: a change request of a project (`CR-4`), for the link `/o/:orgSlug/specs/:projectKey/changes/:requestKey`, or for
+ * an outside person `/shared/:orgSlug/changes/:requestId`, with a document they were given (null for a member).
+ */
+const ChangeRequestRef = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  requestId: Id,
+  requestKey: z.string().regex(CHANGE_REQUEST_KEY_PATTERN),
+  actorName: z.string().max(200).nullable(),
+})
+export const ChangeRequestWaitingPayload = ChangeRequestRef.extend({ documentId: Id.nullable(), ...StandsInFor })
+export const ChangeRequestDecidedPayload = ChangeRequestRef.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS) })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -148,6 +190,13 @@ export const SpecsUrgentFixPayload = z.strictObject({
   /** The bug made for it; null once it is deleted. */
   itemKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/).nullable(),
   dueOn: z.iso.date(),
+})
+/** IMP-6: a spec of the recipient that other open specs overlap with, and how many; never which, as the recipient may not be allowed to see them. */
+export const SpecsOverlapPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  others: z.number().int().min(1),
 })
 /** SGN-5: a request between projects as the recipient's own project shows it: ids, keys, dates and the other project's name; never what is needed or why it was refused. */
 export const SpecsProjectRequestPayload = z.strictObject({
@@ -455,7 +504,7 @@ export const NOTIFICATION_TYPES = {
   'specs.review.requested': {
     category: 'specs',
     owner: 'SPC-07',
-    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable(), ...StandsInFor }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
@@ -547,6 +596,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
   },
+  // TRC-2: a file that requirements quote has other words now: to the author of each spec and the people who may approve
+  // the document, once a day for a file. To people who may still see the project.
+  'specs.source.changed': {
+    category: 'specs',
+    owner: 'TRC-2',
+    payload: SourceChangedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // RPL-1: someone named the recipient as the second person for a drop in a parity plan. Never the feature's name or the
   // reason. To people who may still see the project.
   'specs.parity.asked': {
@@ -573,10 +631,52 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // REG-4: an assumption that is open five working days after its date, to the project's Admins, once for each date.
+  'specs.open_point.overdue': {
+    category: 'specs',
+    owner: 'REG-4',
+    payload: OpenPointOverduePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   'specs.open_point.decided': {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RUL-3: single rules to check. `sent`: someone sent rules to the recipient (one for a send, whatever the number);
+  // `reminder`: they still wait after 5 and after 10 working days. Never a rule's words. To people who may see the project.
+  'specs.rule_checks.sent': {
+    category: 'specs',
+    owner: 'RUL-3',
+    payload: RuleChecksSentPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.rule_checks.reminder': {
+    category: 'specs',
+    owner: 'RUL-3',
+    payload: RuleChecksReminderPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SCP-3: change requests. `waiting`: it is the recipient's turn to decide one (the people of an open step, or the one
+  // outside person who decides, a guest: only while they have a document of the project to approve); `decided`: accepted,
+  // refused or postponed, to who wrote it and who sent it. Never its title, its cost or a reason.
+  'specs.change_request.waiting': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestWaitingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    guests: (p: { documentId: string | null }) => p.documentId ?? NO_DOCUMENT,
+  },
+  'specs.change_request.decided': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestDecidedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -737,6 +837,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RPO-8: once a week while files come that no document links, and folders that wait longer than the project set (counts
+  // only, never a folder's name): to the project's Owners and Admins.
+  'specs.new_code.weekly': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fresh: z.number().int().min(1), folders: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.new_code.waiting': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), folders: z.number().int().min(1), files: z.number().int().min(0), days: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
   // the person the project names for requests, else to its Owners and Admins.
   'specs.project_request.received': {
@@ -766,6 +882,37 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-5',
     payload: SpecsProjectRequestPayload.extend({ kind: z.enum(['late', 'moved', 'reopened', 'unanswered', 'item_canceled']), date: z.iso.date().nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-6: another open spec changes a rule that the recipient's changes (`conflict`), or its wording changed after they
+  // had agreed (`reworded`), or works on the same feature or file (`area`): to the authors of both, once for each pair.
+  'specs.overlap.conflict': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.reworded': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.area': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-6: someone whose spec overlaps with one of the recipient's project may not see that project: to its Owners and Admins.
+  'specs.overlap.asked': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload.omit({ others: true }).extend({ personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -802,6 +949,31 @@ export const NOTIFICATION_TYPES = {
       automationName: Display,
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-8: a deputy was set, got other days or projects, or was ended by somebody else: to the deputy (`you: 'deputy'`),
+  // and to the person who is away when it was not their own doing (`you: 'person'`). Names and days, never a project.
+  'specs.deputy.changed': {
+    category: 'specs',
+    owner: 'SGN-8',
+    payload: DeputyPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each
+  // project it is of, and to the organisation's of what belongs to no project (`projectId` null). The one task of a
+  // departure, whichever way they left. Counts and their name, never what it is.
+  'handover.left': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
+  // their yes (`asked`), or the one they asked said no (`declined`).
+  'handover.passed_on': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

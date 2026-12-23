@@ -41,6 +41,11 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   the service approves for whoever asks. For the code index (CIX-3) and Reverse engineering (`brownfield-desk`).
   `tools/sum.vm` is no template.
 
+- `payroll-demo/` is `acme-dev/payroll-demo` (in no installation: a test's own install copies it): a monthly payroll in
+  Oracle packages, COBOL programs and jobs. The package of the pay office refuses a raise of more than 10 percent; the
+  program `HRFEED`, in another folder, writes the same table from a file of the HR system and checks nothing. For the
+  uses of a table (DBR-4) and Reverse engineering (`brownfield-payroll`).
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

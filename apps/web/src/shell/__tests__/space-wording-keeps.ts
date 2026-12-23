@@ -73,6 +73,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // SGN-2: a personal space has no guests; a guest's own pages name the organisation that shared something with them
   'specs.guests.blocked.off': 'team',
   'specs.guests.blocked.sso': 'team',
+  // SGN-9: nobody else to pass things on to
+  'specs.handover.stayed.notOrgAdmin': 'team',
+  // SGN-8: nobody else to stand in
+  'specs.deputies.errors.notAllowed': 'team',
+  'specs.deputies.errors.roleMissing': 'team',
+  'specs.deputies.titleOf': 'team',
   'web.guest.home.description': 'otherSpace',
   'web.guest.home.empty': 'otherSpace',
   'web.guest.home.link': 'otherSpace',
@@ -204,6 +210,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
   'specs.comments.errors.mentionNotMember': 'team',
+  // the customer's organisation at Microsoft
+  'specs.knowledge.places.closed.rights': 'otherSpace',
+  'specs.knowledge.sources.countedOther_one': 'team',
+  'specs.knowledge.sources.countedOther_other': 'team',
   'specs.knowledge.sources.question.whoDecides': 'team',
   'specs.members.descriptionReadOnly': 'team',
   'specs.members.help.owner': 'team',
@@ -234,6 +244,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.projectRequests.settings.personHint': 'team',
   'specs.projectRequests.settings.readOnly': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
+  'specs.newCode.notices.readOnly': 'team',
   'specs.urgentFixes.edit.dateFixed': 'team',
   'specs.urgentFixes.settings.readOnly': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',
@@ -285,6 +296,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
   'specs.guests.errors.notAllowed': 'team',
+  // IMP-6: every spec of a personal space is its owner's to see
+  'specs.overlaps.hiddenHint': 'team',
   // RPL-1.2: nobody has to agree to a drop in a personal space
   'specs.parity.decide.anyAdmin': 'team',
   'specs.parity.decide.secondHint': 'team',

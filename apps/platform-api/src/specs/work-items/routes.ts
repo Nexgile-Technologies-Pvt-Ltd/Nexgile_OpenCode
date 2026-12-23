@@ -22,6 +22,9 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { findingOfWorkItem } from '../finding-access.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { requestsOfItem } from '../project-requests/links.ts'
+import { registerAssumptionsBriefSection } from '../open-points/brief.ts'
+import { assumptionsOfItem } from '../open-points/rests.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
@@ -89,7 +92,7 @@ async function located(ctx: RequestContext, tx: OrgTx, key: string): Promise<Ite
 }
 
 /** The item as its page shows it: dependencies both ways, links, children, linked criteria, and the brief when asked. */
-export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
+export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; assumptions?: boolean; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
   const item = itemJson(row)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
   // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
@@ -99,6 +102,8 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = criteriaText(spec, row.requirementIds)
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
+  // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
+  const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []
   const out: z.input<typeof WorkItemDetail> = {
     ...item,
     waitsFor: deps.waitsFor,
@@ -107,15 +112,16 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     children,
     criteria,
     ...(requests ? { requests } : {}),
+    ...(assumptions.length > 0 ? { assumptions } : {}),
   }
   if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor }, opts.brief.viewerId, { logger: opts.brief.logger })
   return out
 }
 
-async function detailOf(tx: OrgTx, id: string): Promise<z.input<typeof WorkItemDetail>> {
+async function detailOf(tx: OrgTx, id: string, opts: { assumptions: boolean }): Promise<z.input<typeof WorkItemDetail>> {
   const row = await readItem(tx, id)
   if (!row) throw new ApiError('not_found')
-  return detailJson(tx, row)
+  return detailJson(tx, row, opts)
 }
 
 const write = { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: itemResource } as const
@@ -128,6 +134,9 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   registerContextBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
   registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), certainty: (orgId) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId }), now: deps.now })
+  // REG-4: and the assumptions its requirements rest on ("Assumptions")
+  registerAssumptionsBriefSection((orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }))
+  const assumed = (ctx: RequestContext, orgId: string) => ({ assumptions: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId: actorOf(ctx).userId }) })
   const knowledgeContext = (ctx: RequestContext) => ({
     audit: deps.auditSink,
     onLimit: (limit: string) => {
@@ -145,7 +154,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
-        return detailJson(tx, row)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },
 
@@ -158,7 +167,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         const row = await readItem(tx, loc.id)
         if (!row) throw new ApiError('not_found')
-        const item = await detailJson(tx, row, { now: deps.now(), ...(query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {}) })
+        const item = await detailJson(tx, row, { now: deps.now(), ...assumed(ctx, params.orgId), ...(query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {}) })
         // IMP-10: the finding behind the item, for the finding's people in their own session only
         const finding = ctx.principal.kind === 'user' ? await findingOfWorkItem(tx, row.id, ctx.principal.userId) : null
         return finding ? { ...item, securityFinding: finding } : item
@@ -173,7 +182,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const row = await updateWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body)
-        return detailJson(tx, row)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },
 
@@ -185,7 +194,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const row = await cancelWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.version, { children: body.children === true })
-        return detailJson(tx, row)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },
 
@@ -197,7 +206,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const row = await restoreWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.version)
-        return detailJson(tx, row)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },
 
@@ -221,7 +230,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         await addDependency(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.waitsFor)
-        return detailOf(tx, loc.id)
+        return detailOf(tx, loc.id, assumed(ctx, params.orgId))
       },
     },
 
@@ -233,7 +242,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         await removeDependency(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, params.otherKey)
-        return detailOf(tx, loc.id)
+        return detailOf(tx, loc.id, assumed(ctx, params.orgId))
       },
     },
 

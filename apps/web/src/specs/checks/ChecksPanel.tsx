@@ -12,6 +12,9 @@
  * SCP-5: a vague word that the catalogue of quality targets has questions for has **Set a target**, which opens them
  * (`quality/QualityTargetsHost.tsx`); quality targets without a proof are a group of their own.
  *
+ * TRC-7: a requirement without a source has **Add source** for people who may edit the document, where the project wants
+ * a source for every requirement.
+ *
  * LNG-3: a requirements document or a bug report has its language above the findings (`DocumentLanguage.tsx`).
  *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
@@ -27,6 +30,10 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { TOPIC_KEYS } from '../quality/labels'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
+import { platform } from '../../shell/platform'
+import { mayEditSources } from '../sources/rights'
+import { sourcesStoreFor } from '../sources/store'
+import { startAddingSource } from '../sources/useRequirementSources'
 import { findingsAt, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
 import { DocumentLanguage } from './DocumentLanguage'
@@ -40,6 +47,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',
   terms: 'specs.productDocs.checks.source.terms',
+  sources: 'specs.productDocs.checks.source.sources',
   quality: 'specs.productDocs.checks.source.quality',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',
@@ -70,13 +78,16 @@ function fileName({ file, document }: ShownFinding): string {
   return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
 }
 
-export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'orgId' | 'kind' | 'name' | 'shared' | 'allowed' | 'mode' | 'editor'>> }) {
+export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'orgId' | 'kind' | 'name' | 'shared' | 'allowed' | 'locked' | 'mode' | 'editor'>> }) {
   const { t } = useTranslation()
   const view = useSpecChecksView(ctx.documentId)
   const groups = checksGroups(view)
   const maySuggest = ctx.allowed?.includes('document.suggest') === true
   const { orgId, kind, mode, editor, allowed } = ctx
   const maySetTargets = orgId !== undefined && kind !== undefined && mode !== undefined && qualityTargetsVisible({ orgId, kind, mode, editor: editor ?? null, allowed: allowed ?? [], shared: ctx.shared, name: ctx.name })
+  const addSource = orgId !== undefined && kind !== undefined && editor && mayEditSources({ allowed: allowed ?? [], locked: ctx.locked === true })
+    ? (anchor: string) => startAddingSource(editor, sourcesStoreFor(platform, orgId, ctx.documentId), kind, anchor)
+    : null
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0)
   return (
     <div className="flex flex-col gap-3" data-checks-panel="" data-checks-status={view.status}>
@@ -109,6 +120,19 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
                     finding={finding}
                     onReplace={() => checksStore.replace(ctx.documentId, finding.id)}
                   />
+                )}
+                {finding.file === view.kind && finding.anchor !== undefined && addSource && (
+                  <div className="px-1 pb-1">
+                    <button
+                      type="button"
+                      className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]"
+                      aria-label={t('specs.sources.without.addTo', { place: t('specs.sources.place.requirement', { id: finding.values?.id ?? finding.anchor }) })}
+                      onClick={() => addSource(finding.anchor!)}
+                      data-check-add-source={finding.anchor}
+                    >
+                      {t('specs.sources.add.action')}
+                    </button>
+                  </div>
                 )}
                 {finding.file === view.kind && finding.qualityTopic !== undefined && maySetTargets && (
                   <div className="px-1 pb-1">

@@ -30,6 +30,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     model: null,
     modelFallback: false,
     repositoriesNotRead: [],
+    codeRead: null,
     context: null,
     references: [],
     questions: null,

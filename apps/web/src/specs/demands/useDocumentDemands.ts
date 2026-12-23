@@ -77,13 +77,13 @@ export function followDemands(editor: SourcesEditor, store: DocumentDemandsStore
   }
 }
 
-/** Not on a document only shared with the person: a demand is the project's. */
-export function useDocumentDemands(editor: Editor | null, target: { orgId: string; projectId: string; documentId: string; kind: string; shared: boolean }, client: Pick<DemandsClient, 'call'> = platform): void {
+/** Not on a document only shared with the person: a demand is the project's. A guest's page never asks for the organisation's flags either. */
+export function useDocumentDemands(editor: Editor | null, target: { orgId: string; projectId: string; documentId: string; kind: string; shared: boolean; guest?: boolean }, client: Pick<DemandsClient, 'call'> = platform): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
   const { orgId, projectId, documentId, kind } = target
-  const on = useFlag('specs.demands', orgId) && answersDemands(kind) && !target.shared
+  const on = useFlag('specs.demands', target.guest ? null : orgId) && answersDemands(kind) && !target.shared && !target.guest
   useEffect(() => {
     if (!on) return
     const store = documentDemandsFor(client, orgId, documentId)

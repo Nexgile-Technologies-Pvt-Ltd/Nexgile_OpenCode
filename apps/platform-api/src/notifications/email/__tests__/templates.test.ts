@@ -80,7 +80,14 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.parity.asked', { ...SAMPLE_PAYLOADS['specs.parity.asked'], level: 'rule', actorName: null }, ctx)
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
-  for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
+  for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  // RUL-3: one rule to check, from somebody whose account is gone
+  one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
+  one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  // SCP-3: a change request that waits, without the actor's name, and each decision on one
+  one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
+  for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)
@@ -89,6 +96,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const kind of ['edited', 'withdrawn', 'asking_canceled'] as const) one('specs.project_request.changed', { ...SAMPLE_PAYLOADS['specs.project_request.changed'], kind }, ctx)
   for (const kind of ['accepted', 'refused', 'done'] as const) one('specs.project_request.answered', { ...SAMPLE_PAYLOADS['specs.project_request.answered'], kind }, ctx)
   for (const kind of ['late', 'moved', 'reopened', 'unanswered', 'item_canceled'] as const) one('specs.project_request.warning', { ...SAMPLE_PAYLOADS['specs.project_request.warning'], kind }, ctx)
+  // SGN-9: what somebody left in one project, or in several, whose account may be gone; and each kind of passing on
+  for (const project of [{}, { projectId: null, projectKey: null }]) {
+    for (const count of [1, 3]) one('handover.left', { ...SAMPLE_PAYLOADS['handover.left'], ...project, count, personName: count === 1 ? null : 'Kim Lee' }, ctx)
+  }
+  for (const kind of ['passed', 'asked', 'declined'] as const) {
+    for (const count of [1, 3]) one('handover.passed_on', { ...SAMPLE_PAYLOADS['handover.passed_on'], kind, count, actorName: count === 1 ? null : 'Sam Rivera' }, ctx)
+  }
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
   for (const role of GUEST_ROLES) {
@@ -98,6 +112,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     }
   }
   one('guest.invitation_accepted', { ...SAMPLE_PAYLOADS['guest.invitation_accepted'], guestName: null }, ctx)
+  // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const standsInFor of ['Kim Example', null]) {
+    one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
+    one('specs.open_point.due', { ...SAMPLE_PAYLOADS['specs.open_point.due'], standsInFor }, ctx)
+  }
   if (!ctx.personal) for (const type of FOR_GUESTS) one(type, SAMPLE_PAYLOADS[type], { ...ctx, guest: true, detail: 'minimal' })
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
@@ -116,6 +136,7 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
   test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {
     expect([...FOR_GUESTS].sort()).toEqual([
       'guest.document_added',
+      'specs.change_request.waiting',
       'specs.comment.mentioned',
       'specs.comment.replied',
       'specs.comment.resolved',
@@ -130,9 +151,10 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     const { ctx } = ctxRecording({ guest: true, detail: 'minimal' })
     for (const type of FOR_GUESTS) {
       const e = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
-      const { documentId } = SAMPLE_PAYLOADS[type] as { documentId: string }
+      const { documentId, requestId } = SAMPLE_PAYLOADS[type] as { documentId: string; requestId?: string }
       const link = new URL(urlsOf(e.html)[0]!)
-      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${documentId}`])
+      // SCP-3: a change request has a page of its own
+      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${requestId ? `changes/${requestId}` : documentId}`])
       const text = `${e.subject}\n${e.text}\n${e.html}`
       expect([type, text.includes('/o/')]).toEqual([type, false])
       for (const [field, value] of Object.entries(SAMPLE_PAYLOADS[type])) {

@@ -17,6 +17,8 @@
  *   test runs without a usable id;
  * - open point types (REG-1, `specs.open_point.*`): the point, `/o/<slug>/specs/<KEY>/open-points/<OP-n>`, or the
  *   project's open points without a usable key;
+ * - a file that changed under requirements (TRC-2, `specs.source.changed`): the project's sources to check;
+ * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
@@ -28,10 +30,15 @@
  * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
+ * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
+ * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
+ * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
+ * - change request types (SCP-3, `specs.change_request.*`): the request, `/o/<slug>/specs/<KEY>/changes/<CR-n>`, or the
+ *   project's requests without a usable key;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -44,7 +51,9 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, ruleChecksPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { settingsPath } from '../settings/registry'
+import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -58,6 +67,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
     return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
   }
+  // SGN-8: whom the person stands in for, and who for them
+  if (item.type === 'specs.deputy.changed') return DEPUTIES_PAGE
   const key = payloadString(item, 'projectKey')
   // SRC-5: a source of the organisation's own files names no project
   if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`
@@ -87,8 +98,17 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = /^OP-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'pointKey') ?? '')?.[1]
     return number ? openPointPath(org.slug, key, Number(number)) : openPointsPath(org.slug, key)
   }
+  // TRC-2: a file changed under requirements
+  if (item.type === 'specs.source.changed') return sourcesToCheckPath(org.slug, key)
+  // RUL-3: rules that wait for the recipient
+  if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
   // RPL-1: a drop that waits for the person who was named
   if (item.type.startsWith('specs.parity.')) return parityWaitingPath(org.slug, key, payloadString(item, 'planId'), payloadString(item, 'level') === 'rule' ? 'rule' : 'feature')
+  // SCP-3: a request to decide, or decided
+  if (item.type.startsWith('specs.change_request.')) {
+    const number = /^CR-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'requestKey') ?? '')?.[1]
+    return number ? changePath(org.slug, key, Number(number)) : changesPath(org.slug, key)
+  }
   // IMP-10: the finding, which only the people on its list can open
   if (item.type.startsWith('specs.security_finding.')) {
     const findingId = payloadString(item, 'findingId')
@@ -117,6 +137,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const fixId = payloadString(item, 'fixId')
     return fixId && isUrgentFixId(fixId) ? urgentFixPath(org.slug, key, fixId.toLowerCase()) : urgentFixesPath(org.slug, key, '?show=overdue')
   }
+  // RPO-8: new code that no document links
+  if (item.type.startsWith('specs.new_code.')) return newCodePath(org.slug, key)
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')
@@ -144,15 +166,26 @@ export function guestsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>
   return key && isProjectKey(key) ? projectSettingsPath(org.slug, key, 'guests') : specsHomePath(org.slug)
 }
 
+/**
+ * SGN-9: what somebody left in one project: its home, which lists it. What was passed on: the project, or **My work**
+ * for several. Without a project, a question to look after a connection and its answer: the Members page, which has them.
+ */
+export function handoverNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const key = payloadString(item, 'projectKey')
+  if (key && isProjectKey(key)) return projectPath(org.slug, key)
+  return item.type === 'handover.passed_on' && payloadString(item, 'kind') === 'passed' ? myWorkPath(org.slug) : settingsPath(org.slug, 'members')
+}
+
 let registered = false
 
-/** Registers the `specs.`, `automations.` and `guest.` links once (both importers call it). */
+/** Registers the `specs.`, `automations.`, `guest.` and `handover.` links once (both importers call it). */
 export function registerSpecsNotificationLinks(): void {
   if (registered) return
   registered = true
   registerNotificationLink('specs.', specsNotificationLink)
   registerNotificationLink('automations.', automationsNotificationLink)
   registerNotificationLink('guest.', guestsNotificationLink)
+  registerNotificationLink('handover.', handoverNotificationLink)
 }
 
 registerSpecsNotificationLinks()

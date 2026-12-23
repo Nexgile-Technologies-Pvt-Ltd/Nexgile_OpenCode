@@ -8,25 +8,29 @@
  *   said. The source is stored in the state `preview`, and its first run lists everything and stops (sync.ts). Nothing is
  *   copied, no file changes, and the project's people do not see it. One choice is one source in a place: a second one
  *   answers 409, and counting the same again replaces a preview nobody started.
+ * - **Other filters** (`recountSource`, SRC-3.2): a source that is copied already is counted with them first, and keeps the
+ *   ones it has, and its files, until somebody starts that count. `discardPreview` gives it up.
  * - **The numbers** (`previewOf`): what would be copied by type, what would be left out by reason, and the limit it is over.
- *   Every original the run listed is in one of the two.
+ *   Every original the run listed is in one of the two (sync-preview.ts).
  * - **Starting** (`startSource`): refused while it is over a limit, so a sync does not stop in the middle. The same run then
  *   copies what it listed.
  * - **Removing** one source of a connection (`removeSource`), with its copies or without.
  *
- * Names of spaces, titles, keys and what a person looked for are in no log line and no audit row.
+ * Names of spaces, sites and folders, titles, keys and what a person looked for are in no log line and no audit row.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCES_PER_PLACE,
+  type KnowledgeChosen,
   type KnowledgeConnectionKind,
   type KnowledgePlaces,
   type KnowledgePlacesQuery,
   type KnowledgeSource,
+  type KnowledgeSourceChoice,
   type KnowledgeSourceChoiceBody,
   type KnowledgeSourceDeleteQuery,
+  type KnowledgeSourceFilters,
   type KnowledgeSourcePreview,
   type KnowledgeSourceStartBody,
 } from '@nexgile/platform-client'
@@ -37,12 +41,15 @@ import type { KnowledgeConfig } from '../config.ts'
 import { recordOf } from '../connectors/connection-reader.ts'
 import { ConfluenceSettings } from '../connectors/confluence.ts'
 import { pickerOf } from '../connectors/registry.ts'
+import { filtersJson, filtersOf } from '../connectors/sharepoint-picker.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
-import { dropPreview, RUN_COUNTED, SOURCE_PREVIEW, startCounted, startSync } from '../sync.ts'
+import { COUNT_KEPT_MS, overLimits, RUN_COUNTED, SOURCE_PREVIEW, type FoundNumbers, type Room } from '../sync-preview.ts'
+import type { SourceFilters } from '../sync-rules.ts'
+import { dropPreview, startCounted, startSync, syncSoon } from '../sync.ts'
 import { BusyProblem, ConnectionProblem, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED } from './kinds.ts'
-import { PlaceRefused, type SourcePicker } from './picker.ts'
+import { otherKind, PlaceRefused, type SourcePicker } from './picker.ts'
 import { connectionToRead, letSourcesGo, noteConnection, type ConnectionCaller, type ConnectionDeps } from './service.ts'
 import type { ConnectionSession } from './session.ts'
 
@@ -70,8 +77,9 @@ const STAYS = (problem: ConnectionProblem) => !(problem instanceof BusyProblem) 
 async function asking<T>(deps: ChooseDeps, orgId: string, connectionId: string, ask: (picker: SourcePicker, kind: KnowledgeConnectionKind) => Promise<T>): Promise<T> {
   const { connections } = deps
   try {
-    const session = await connectionToRead(connections, orgId, connectionId, AbortSignal.timeout(REQUEST_MS))
-    const picker = pickerOf(session.kind, { config: session.config, get: (path) => answerOf(session, path), until: Date.now() + COLLECT_MS })
+    const signal = AbortSignal.timeout(REQUEST_MS)
+    const session = await connectionToRead(connections, orgId, connectionId, signal)
+    const picker = pickerOf(session.kind, { connections, at: { orgId, connectionId }, signal, config: session.config, get: (path) => answerOf(session, path), until: Date.now() + COLLECT_MS })
     if (!picker) throw new ApiError('conflict', 'Nothing can be chosen in this kind of connection yet.', { details: { reason: 'kind_not_supported' } })
     return await ask(picker, session.kind)
   } catch (err) {
@@ -103,10 +111,29 @@ async function requirePlace(tx: OrgTx, caller: KnowledgeActor, projectId: string
   if (!(await knowledgeActionsAt(tx, caller, projectId))?.has('knowledge.manage')) throw new ApiError('not_found')
 }
 
-/** The same choice reads the same: the ids in the settings, without the names, which can change. */
-const choiceKey = (settings: unknown): string | null => {
+/** The same choice reads the same: the ids in the settings, without the names, which can change, and without the filters. */
+function choiceKey(kind: string, settings: unknown, topFolder: string | null): string | null {
+  if (kind === 'sharepoint') {
+    const { siteId, driveId } = recordOf(settings)
+    return JSON.stringify([siteId, driveId, topFolder])
+  }
   const s = ConfluenceSettings.safeParse(settings)
   return s.success ? JSON.stringify([s.data.space.id, s.data.page?.id ?? null, s.data.label?.name.toLowerCase() ?? null]) : null
+}
+
+/** What was chosen, for the person; null for a source whose settings are not of this form. */
+function chosenJson(settings: unknown, place: ChosenPlaceRow | null): KnowledgeChosen | null {
+  if (place) return { place }
+  const s = ConfluenceSettings.safeParse(settings)
+  if (!s.success) return null
+  const { space, page, label } = s.data
+  return { space: { key: space.key, name: space.name ?? space.key }, page: page ? { id: page.id, name: page.title ?? page.id } : null, label: label?.name ?? null }
+}
+
+/** Only SharePoint's listing has the types, sizes and folders that a person can leave out. */
+function filtersFor(kind: string, settings: unknown, given: KnowledgeSourceFilters): SourceFilters {
+  if (kind !== 'sharepoint' && Object.keys(given).length > 0) throw otherKind('filters')
+  return kind === 'sharepoint' ? filtersOf(settings, given) : {}
 }
 
 function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
@@ -124,6 +151,8 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
   const { projectId } = body
   await connections.db.withOrg(caller.orgId, (tx) => requirePlace(tx, caller, projectId), { name: 'knowledge.choose.place' })
   const { chosen, kind } = await asking(deps, caller.orgId, connectionId, async (picker, of) => ({ chosen: await picker.choose(body.choice), kind: of }))
+  const filters = filtersFor(kind, chosen.settings, body.filters ?? {})
+  const topFolder = chosen.topFolder ?? null
   const now = new Date(connections.now())
   return connections.db.withOrg(
     caller.orgId,
@@ -134,10 +163,10 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
       const [connection] = await tx.named('knowledge.choose.connection')<{ state: string }>`select state from knowledge_connections where id = ${connectionId} and org_id = ${tx.orgId} for share`
       if (!connection) throw new ApiError('not_found')
       if (connection.state === 'paused') throw new ApiError('conflict', 'This connection is paused.', { details: { reason: 'connection_paused' } })
-      const same = await tx.named('knowledge.choose.same')<{ id: string; name: string; state: string; settings: unknown }>`
-        select id, name, state, settings from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and project_id is not distinct from ${projectId}::uuid`
-      const twin = same.find((s) => choiceKey(s.settings) === choiceKey(chosen.settings))
-      if (twin && twin.state !== SOURCE_PREVIEW) throw new ApiError('conflict', 'These pages are copied here already.', { details: { reason: 'source_exists', sourceId: twin.id, name: twin.name } })
+      const same = await tx.named('knowledge.choose.same')<{ id: string; name: string; state: string; settings: unknown; topFolder: string | null }>`
+        select id, name, state, settings, top_folder as "topFolder" from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and project_id is not distinct from ${projectId}::uuid`
+      const twin = same.find((s) => choiceKey(kind, s.settings, s.topFolder) === choiceKey(kind, chosen.settings, topFolder))
+      if (twin && twin.state !== SOURCE_PREVIEW) throw new ApiError('conflict', 'This is copied here already.', { details: { reason: 'source_exists', sourceId: twin.id, name: twin.name } })
       if (twin) await dropPreview(tx, twin.id)
       const there = await listSources(tx, projectId)
       if (there.length >= KNOWLEDGE_SOURCES_PER_PLACE) {
@@ -147,37 +176,116 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
       const id = Bun.randomUUIDv7()
       const name = freeSourceName(chosen.name, new Set(there.map((s) => s.name.toLowerCase())))
       await tx.named('knowledge.choose.insert')`
-        insert into knowledge_sources (id, org_id, project_id, kind, name, state, connection_id, settings, created_by, created_at, updated_at)
-        values (${id}, ${tx.orgId}, ${projectId}::uuid, ${kind}, ${name}, ${SOURCE_PREVIEW}, ${connectionId}, ${JSON.stringify(chosen.settings)}::text::jsonb, ${caller.userId}, ${now}, ${now})`
-      await ctx.audit.record(
-        {
-          action: 'specs.knowledge.source_counted',
-          orgId: tx.orgId,
-          actor: { type: 'user', id: caller.userId },
-          target: { type: 'knowledge_source', id },
-          outcome: 'success',
-          details: { project_id: projectId, kind, of: body.choice.page ? 'page' : body.choice.label ? 'label' : 'space' },
-          requestId: caller.meta?.requestId ?? null,
-          ip: caller.meta?.ip ?? null,
-          userAgent: caller.meta?.userAgent ?? null,
-        },
-        tx,
-      )
-      await startSync(tx, id, { now, askedBy: caller.userId, full: true })
+        insert into knowledge_sources (id, org_id, project_id, kind, name, state, connection_id, settings, top_folder, place, filters, created_by, created_at, updated_at)
+        values (${id}, ${tx.orgId}, ${projectId}::uuid, ${kind}, ${name}, ${SOURCE_PREVIEW}, ${connectionId}, ${JSON.stringify(chosen.settings)}::text::jsonb, ${topFolder},
+          ${chosen.place ? JSON.stringify(chosen.place) : null}::text::jsonb, ${JSON.stringify(filters)}::text::jsonb, ${caller.userId}, ${now}, ${now})`
+      const { choice } = body
+      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? (topFolder === null ? 'library' : 'folder') : choice.page ? 'page' : choice.label ? 'label' : 'space' })
+      await startSync(tx, id, { now, askedBy: caller.userId, count: { filters } })
       return previewOf(tx, deps, id)
     },
     { name: 'knowledge.choose.count', userId: caller.userId },
   )
 }
 
+const recordCount = (tx: OrgTx, ctx: KnowledgeContext, caller: ConnectionCaller, id: string, details: { project_id: string | null; kind: string; of: string }) =>
+  ctx.audit.record(
+    {
+      action: 'specs.knowledge.source_counted',
+      orgId: tx.orgId,
+      actor: { type: 'user', id: caller.userId },
+      target: { type: 'knowledge_source', id },
+      outcome: 'success',
+      details,
+      requestId: caller.meta?.requestId ?? null,
+      ip: caller.meta?.ip ?? null,
+      userAgent: caller.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+
+// ── a source that is copied already ──────────────────────────────────────────
+
+interface ReadRow {
+  id: string
+  projectId: string | null
+  connectionId: string
+  kind: string
+  name: string
+  state: string
+  settings: unknown
+  place: ChosenPlaceRow | null
+  filters: SourceFilters | null
+}
+
+/** A source that a connection keeps and that somebody started; 404 for any other. */
+async function readSource(tx: OrgTx, caller: KnowledgeActor, sourceId: string, opts: { lock?: boolean } = {}): Promise<ReadRow> {
+  const [row] = await tx.named('knowledge.choose.source')<ReadRow>`
+    select id, project_id as "projectId", connection_id as "connectionId", kind, name, state, settings, place, filters from knowledge_sources
+    where id = ${sourceId} and org_id = ${tx.orgId} and connection_id is not null and state <> ${SOURCE_PREVIEW} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+  if (!row) throw new ApiError('not_found')
+  await requirePlace(tx, caller, row.projectId)
+  return row
+}
+
+/** The names of the folders that these filters leave out, as the last listing had them. */
+async function folderNames(tx: OrgTx, sourceId: string, filters: SourceFilters | null): Promise<Map<string, string>> {
+  if (!filters?.leaveOut?.length) return new Map()
+  const rows = await tx.named('knowledge.choose.folder_names')<{ id: string; name: string }>`
+    select external_id as id, name from knowledge_source_folders
+    where org_id = ${tx.orgId} and source_id = ${sourceId} and external_id in (select jsonb_array_elements_text(${JSON.stringify(filters.leaveOut)}::text::jsonb))`
+  return new Map(rows.map((f) => [f.id, f.name]))
+}
+
+/** What a source reads now, with the filters in force. */
+export async function choiceOf(tx: OrgTx, caller: KnowledgeActor, sourceId: string): Promise<KnowledgeSourceChoice> {
+  const row = await readSource(tx, caller, sourceId)
+  const choice = chosenJson(row.settings, row.place)
+  if (!choice) throw new ApiError('not_found')
+  return { sourceId, connectionId: row.connectionId, name: row.name, choice, filters: filtersJson(row.filters, row.settings, await folderNames(tx, sourceId, row.filters)) }
+}
+
+/** Ends a count of the source that runs or waits. Its list of originals goes with it. */
+const dropCounts = (tx: OrgTx, sourceId: string) =>
+  tx.named('knowledge.choose.drop_count')`delete from knowledge_sync_runs where org_id = ${tx.orgId} and source_id = ${sourceId} and preview and confirmed_at is null and finished_at is null`
+
+/** Counts a source that is copied already with other filters, or with the same ones once more. */
+export async function recountSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeContext, caller: ConnectionCaller, sourceId: string, given: KnowledgeSourceFilters): Promise<KnowledgeSourcePreview> {
+  const row = await readSource(tx, caller, sourceId, { lock: true })
+  if (row.state !== 'active') throw new ApiError('conflict', 'This source is paused.', { details: { reason: 'source_paused' } })
+  const filters = filtersFor(row.kind, row.settings, given)
+  await dropCounts(tx, sourceId)
+  const run = await startSync(tx, sourceId, { now: new Date(deps.connections.now()), askedBy: caller.userId, count: { filters } })
+  if (!run) throw new ApiError('conflict', 'This source is being synced.', { details: { reason: 'sync_open' } })
+  await recordCount(tx, ctx, caller, sourceId, { project_id: row.projectId, kind: row.kind, of: 'filters' })
+  return previewOf(tx, deps, sourceId)
+}
+
+/** Gives a count up: a source that nobody started goes, and one that is copied stays as it is. */
+export async function discardPreview(tx: OrgTx, caller: KnowledgeActor, sourceId: string, now: Date): Promise<void> {
+  if (await dropPreview(tx, sourceId)) return
+  await readSource(tx, caller, sourceId, { lock: true })
+  if (!(await previewRow(tx, sourceId))) return
+  await dropCounts(tx, sourceId)
+  await syncSoon(tx, sourceId, now)
+}
+
 // ── the numbers ──────────────────────────────────────────────────────────────
+
+interface ChosenPlaceRow {
+  id: string
+  names: string[]
+  url: string | null
+}
 
 interface PreviewRow {
   projectId: string | null
   connectionId: string
+  kind: string
   name: string
   state: string
   settings: unknown
+  place: ChosenPlaceRow | null
   createdAt: Date
   waitUntil: Date | null
   runId: string
@@ -185,65 +293,59 @@ interface PreviewRow {
   errorCode: string | null
   finished: boolean
   listed: number
+  filters: SourceFilters | null
+  found: FoundNumbers | null
+  startedAt: Date
+  countedAt: Date | null
 }
 
-/** The source that was counted and not started, with its run; 404 for any other, also one that was started. */
+/** The source and its count: a source nobody started, or other filters nobody confirmed. Null for any other, also once it was started. */
 async function previewRow(tx: OrgTx, sourceId: string, opts: { lock?: boolean } = {}): Promise<PreviewRow | null> {
   const [row] = await tx.named('knowledge.choose.preview')<PreviewRow>`
-    select s.project_id as "projectId", s.connection_id as "connectionId", s.name, s.state, s.settings, s.created_at as "createdAt", s.wait_until as "waitUntil",
-      r.id as "runId", r.state as "runState", r.error_code as "errorCode", r.finished_at is not null as finished, r.listed
-    from knowledge_sources s join knowledge_sync_runs r on r.org_id = s.org_id and r.source_id = s.id
-    where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.connection_id is not null and s.state = ${SOURCE_PREVIEW}
-    order by r.started_at desc, r.id desc limit 1 ${opts.lock ? tx.fragment`for update of s` : tx.fragment``}`
+    select s.project_id as "projectId", s.connection_id as "connectionId", s.kind, s.name, s.state, s.settings, s.place, s.created_at as "createdAt", s.wait_until as "waitUntil",
+      r.id as "runId", r.state as "runState", r.error_code as "errorCode", r.finished_at is not null as finished, r.listed, r.filters, r.found, r.started_at as "startedAt", r.counted_at as "countedAt"
+    from knowledge_sources s cross join lateral (select * from knowledge_sync_runs l where l.org_id = s.org_id and l.source_id = s.id order by l.started_at desc, l.id desc limit 1) r
+    where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.connection_id is not null and s.state in (${SOURCE_PREVIEW}, 'active')
+      and r.preview and r.confirmed_at is null and r.error_code is distinct from 'count_over' ${opts.lock ? tx.fragment`for update of s` : tx.fragment``}`
   return row ?? null
 }
 
-interface Counted {
-  files: KnowledgeSourcePreview['files']
-  leftOut: KnowledgeSourcePreview['leftOut']
-  over: KnowledgeSourcePreview['limits']['over']
-}
-
-/** What the run listed, by what will become of it. */
-async function countedOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, sourceId: string, runId: string): Promise<Counted> {
-  const rows = await tx.named('knowledge.choose.numbers')<{ reason: string | null; contentType: string; attached: boolean; files: number; bytes: number }>`
-    select reason, "contentType", attached, count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes
-    from (
-      select case when state in ('left_out', 'failed') then coalesce(error_code, 'internal') end as reason,
-        case when state in ('left_out', 'failed') then '' else coalesce(item->>'contentType', '') end as "contentType",
-        state not in ('left_out', 'failed') and item->>'attachedTo' is not null as attached, (item->>'size')::float8 as size
-      from knowledge_sync_items where org_id = ${tx.orgId} and source_id = ${sourceId} and run_id = ${runId} and action = 'copy'
-    ) i group by reason, "contentType", attached order by files desc, "contentType"`
-  const files = rows.filter((r) => r.reason === null).map((r) => ({ attached: r.attached, contentType: r.contentType, files: Number(r.files), bytes: Number(r.bytes) }))
-  const leftOut = rows.filter((r) => r.reason !== null).map((r) => ({ reason: r.reason!, files: Number(r.files) }))
-  const total = files.reduce((sum, f) => ({ files: sum.files + f.files, bytes: sum.bytes + f.bytes }), { files: 0, bytes: 0 })
-  const over = total.files > deps.config.sourceMaxFiles ? 'files' : total.bytes > deps.config.sourceMaxBytes ? 'bytes' : (await deps.quotas.check(tx, 'storage.bytes.max', { adding: total.bytes })).allowed ? null : 'storage'
-  return { files, leftOut, over }
+/** The limit the source would be over once it copied what was counted. */
+async function overOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, room: Room): Promise<KnowledgeSourcePreview['limits']['over']> {
+  const [over] = overLimits(room, deps.config)
+  if (over) return over
+  return room.newBytes <= 0 || (await deps.quotas.check(tx, 'storage.bytes.max', { adding: room.newBytes })).allowed ? null : 'storage'
 }
 
 export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, sourceId: string): Promise<KnowledgeSourcePreview> {
   const row = await previewRow(tx, sourceId)
-  const settings = ConfluenceSettings.safeParse(row?.settings)
-  if (!row || !settings.success) throw new ApiError('not_found')
-  const { space, page, label } = settings.data
+  const choice = row && chosenJson(row.settings, row.place)
+  if (!row || !choice) throw new ApiError('not_found')
   const state = row.finished ? 'failed' : row.runState === RUN_COUNTED ? 'counted' : 'counting'
-  const counted = state === 'counted' ? await countedOf(tx, deps, sourceId, row.runId) : null
+  const found = state === 'counted' ? row.found : null
+  const first = row.state === SOURCE_PREVIEW
   // the pages come first, and only when all are there it is known which of them belong to the choice
   const [read] = state === 'counting' ? await tx.named('knowledge.choose.found')<{ n: number }>`select count(*)::int as n from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = ${sourceId} and listing = ${row.runId} and kind <> 'folder'` : []
   return {
+    countId: row.runId,
+    first,
     sourceId,
     projectId: row.projectId,
     connectionId: row.connectionId,
     name: row.name,
-    choice: { space: { key: space.key, name: space.name ?? space.key }, page: page ? { id: page.id, name: page.title ?? page.id } : null, label: label?.name ?? null },
+    choice,
+    filters: filtersJson(row.filters, row.settings, await folderNames(tx, sourceId, row.filters)),
     state,
     errorCode: state === 'failed' ? (row.errorCode ?? 'internal') : null,
-    found: state === 'counting' ? Math.max(Number(row.listed), Number(read?.n ?? 0)) : Number(row.listed),
+    found: found ? [...found.files, ...found.leftOut].reduce((n, f) => n + f.files, 0) : Math.max(Number(row.listed), Number(read?.n ?? 0)),
     waitUntil: state === 'counting' && row.waitUntil ? row.waitUntil.toISOString() : null,
-    files: counted?.files ?? [],
-    leftOut: counted?.leftOut ?? [],
-    limits: { files: deps.config.sourceMaxFiles, bytes: deps.config.sourceMaxBytes, over: counted?.over ?? null },
-    expiresAt: new Date(row.createdAt.getTime() + KNOWLEDGE_PLACE_LIMITS.previewHours * 3_600_000).toISOString(),
+    files: found?.files ?? [],
+    leftOut: found?.leftOut ?? [],
+    sizeUnknown: found?.sizeUnknown ?? 0,
+    gone: found?.gone ?? 0,
+    wouldHold: { files: found?.room.files ?? 0, bytes: found?.room.bytes ?? 0 },
+    limits: { files: deps.config.sourceMaxFiles, bytes: deps.config.sourceMaxBytes, over: found && (await overOf(tx, deps, found.room)) },
+    expiresAt: new Date((first ? row.createdAt : (row.countedAt ?? row.startedAt)).getTime() + COUNT_KEPT_MS).toISOString(),
   }
 }
 
@@ -253,24 +355,43 @@ export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'qu
 export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeContext, caller: KnowledgeActor, sourceId: string, body: KnowledgeSourceStartBody): Promise<{ source: KnowledgeSource; started: boolean }> {
   await lockKnowledge(tx)
   const row = await previewRow(tx, sourceId, { lock: true })
+  const changed = () => new ApiError('conflict', 'The numbers changed. Read them again.', { details: { reason: 'count_changed' } })
   if (!row) {
     const source = await getSource(tx, sourceId)
     if (source.kind === API_SOURCE || source.state !== 'active') throw new ApiError('not_found')
+    const [mine] = body.countId ? await tx.named('knowledge.choose.started')`select 1 from knowledge_sync_runs where id = ${body.countId} and org_id = ${tx.orgId} and source_id = ${sourceId} and confirmed_at is not null` : [true]
+    if (!mine) throw changed()
     return { source, started: false }
   }
   await requirePlace(tx, caller, row.projectId)
-  if (row.finished || row.runState !== RUN_COUNTED) throw new ApiError('conflict', 'The files are not counted yet.', { details: { reason: row.finished ? 'preview_failed' : 'preview_not_ready' } })
-  const { files, over } = await countedOf(tx, deps, sourceId, row.runId)
-  if (over === 'storage') throw await deps.quotas.refusal(tx, 'storage.bytes.max', await deps.quotas.check(tx, 'storage.bytes.max', { adding: files.reduce((n, f) => n + f.bytes, 0) }), { requestId: caller.meta?.requestId ?? null })
+  if (body.countId && body.countId.toLowerCase() !== row.runId) throw changed()
+  if (row.finished || row.runState !== RUN_COUNTED || !row.found) throw new ApiError('conflict', 'The files are not counted yet.', { details: { reason: row.finished ? 'preview_failed' : 'preview_not_ready' } })
+  const { room, files, leftOut, gone } = row.found
+  const over = await overOf(tx, deps, room)
+  if (over === 'storage') throw await deps.quotas.refusal(tx, 'storage.bytes.max', await deps.quotas.check(tx, 'storage.bytes.max', { adding: room.newBytes }), { requestId: caller.meta?.requestId ?? null })
   if (over) {
     const [limit, max] = over === 'files' ? (['knowledge_source_files', deps.config.sourceMaxFiles] as const) : (['knowledge_source_bytes', deps.config.sourceMaxBytes] as const)
     ctx.onLimit?.(limit)
     throw new ApiError('limit_reached', `The limit ${limit} (${max}) is reached. Choose less.`, { details: { limit, max } })
   }
-  if (body.name !== undefined && body.name !== row.name) await nameSource(tx, sourceId, body.name)
+  const first = row.state === SOURCE_PREVIEW
+  if (first && body.name !== undefined && body.name !== row.name) await nameSource(tx, sourceId, body.name)
   if (!(await startCounted(tx, sourceId, caller.userId, new Date(deps.connections.now())))) throw new Error('knowledge source: its counted run is gone')
   const source = await getSource(tx, sourceId)
-  await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', { id: sourceId, projectId: row.projectId }, { project_id: row.projectId, kind: source.kind })
+  const at = { id: sourceId, projectId: row.projectId }
+  if (first) await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', at, { project_id: row.projectId, kind: source.kind })
+  else {
+    const total = (rows: ReadonlyArray<{ files: number; bytes: number }>, of: 'files' | 'bytes') => rows.reduce((n, r) => n + r[of], 0)
+    await recordSource(tx, ctx, caller, 'specs.knowledge.source_filters_changed', at, {
+      project_id: row.projectId,
+      kind: source.kind,
+      files: total(files, 'files'),
+      bytes: total(files, 'bytes'),
+      left_out: total(leftOut, 'files'),
+      gone,
+      filters: Object.keys(row.filters ?? {}).map((name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)).sort(),
+    })
+  }
   return { source, started: true }
 }
 

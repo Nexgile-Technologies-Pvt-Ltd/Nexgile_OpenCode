@@ -87,6 +87,7 @@ export {
   type SourceAnchor,
   type SourceAnchorKind,
 } from './source-anchors.ts';
+export { noSourceMessage, requirementPlacesOf, requirementsAmong, SPEC_NO_SOURCE, withoutSource, type RequirementPlaces } from './source-coverage.ts';
 export {
   SOURCE_QUOTE_MAX_CHARS,
   SOURCE_QUOTE_MIN_SIGNS,
@@ -211,6 +212,7 @@ export {
   specAgentCitations,
   specAgentSourceCitations,
   SPEC_AGENT_SOURCES_MAX,
+  parseSpecAgentAssumptions,
   parseSpecAgentGuesses,
   specAgentRuleChanges,
   SPEC_AGENT_GUESSES_MAX,

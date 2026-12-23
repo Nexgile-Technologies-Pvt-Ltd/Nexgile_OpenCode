@@ -12,7 +12,9 @@
  *   the web app's Checks tab.
  * - SCP-5: the criteria an active test case covers are read for each call too (`quality.ts`'s switch on), so a quality
  *   target without any proof is found here as it is in the web app.
- * - The result is kept per set of document revisions, terms and covered criteria (`ChecksCache`): a revision is never
+ * - TRC-7: where the project wants a source for every requirement, the places of the requirements document that have one
+ *   are read for each call, so a requirement without any is found here as in the web app.
+ * - The result is kept per set of document revisions, terms, covered criteria and sourced places (`ChecksCache`): a revision is never
  *   checked twice with the same ones, and a changed document is simply a new key. Findings only, never text beyond what a finding quotes.
  * - DSI-1: a spec's API contracts are checked too, on threads of their own (`../contracts/check.ts`): their findings
  *   follow the documents'. One that takes too long gives a finding that says so instead of the 503.
@@ -34,6 +36,7 @@ import { documentResource, specResource, traceProject } from '../http.ts'
 import { getSpecRow } from '../store.ts'
 import { criterionCounts } from '../../testing/store.ts'
 import { qualityOn } from '../quality.ts'
+import { coverageOn, sourcedPlaces } from '../source-coverage.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { usableTerms } from '../terms.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
@@ -85,17 +88,18 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms and the criteria with a test case. */
+/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case and the places with a source. */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const hash = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex')
   const terms = options.terms?.length ? hash(options.terms) : ''
   // none known (`undefined`) and none covered (`[]`) are two answers
   const tested = options.tested ? (options.tested.length ? hash(options.tested) : 'none') : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}`
+  const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -107,17 +111,20 @@ async function testedCriteria(deps: AppDeps, tx: OrgTx, userId: string | undefin
   return (await criterionCounts(tx, specId)).map((c) => c.criterionId)
 }
 
-/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3) and the tested criteria (SCP-5) beside `options`. */
-async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets'>> {
+/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5) and the places with a source (TRC-7) beside `options`. */
+async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: readonly CheckedDocument[], { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets'>> {
   const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
-  const { language } = await projectWritingStandard(tx, projectId)
-  const tested = await testedCriteria(deps, tx, memberIdOf(ctx.principal) ?? undefined, specId)
-  return { ...options, language, ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}) }
+  const { language, sourceRequired } = await projectWritingStandard(tx, projectId)
+  const userId = memberIdOf(ctx.principal) ?? undefined
+  const tested = await testedCriteria(deps, tx, userId, specId)
+  const requirements = sourceRequired && coverageOn(deps.flags, tx.orgId, userId) ? documents.find((d) => d.kind === 'requirements') : undefined
+  const sourced = requirements && [...((await sourcedPlaces(tx, [requirements.id])).get(requirements.id) ?? [])].sort()
+  return { ...options, language, ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}) }
 }
 
 async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: GivenOptions): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
   const { runner, cache } = checksOf()
-  const options = await projectOptions(ctx, deps, tx, projectId, given)
+  const options = await projectOptions(ctx, deps, tx, projectId, documents, given)
   const key = checksKey(documents, options)
   let result = cache.get(key)
   deps.metrics.specsChecksCache.inc({ result: result ? 'hit' : 'miss' })

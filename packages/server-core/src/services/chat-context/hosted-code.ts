@@ -3,7 +3,7 @@
  * with room for 20,000 files. The runner also keeps a larger one of each connected repository at its default branch
  * (`services/code-index`), with the folders the project chose first. For a folder of such a repository:
  *
- * - its own index starts with the same folders (`firstFolders`);
+ * - its own index starts with the same folders (`firstFolders`) and reads the files the same way (`reading`, CIX-9);
  * - while it has no room for all files, those it does not hold are searched in the repository's index (`beside`). A hit
  *   is shown as it is when the session's file is the same; a file that differs is only named, and one that is gone is not.
  *
@@ -11,7 +11,7 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { CodebaseSearchHit, CodebaseSearchResult, CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import type { CodebaseSearchHit, CodebaseSearchResult, CodebaseSymbolMatch, CodeRules } from '@nexgile/shared/codebase-index'
 
 /** The index of the repository a folder is in; paths are relative to that folder. */
 export interface HostedFolderIndex {
@@ -26,6 +26,8 @@ export interface HostedFolderIndex {
 export interface HostedCode {
   /** The folders an index of `folder` starts with, relative to it; null for a folder of no connected repository. */
   firstFolders(folder: string): string[] | null
+  /** The code page of the repository's mainframe files, and whether CIX-9 is off; null as above. */
+  reading(folder: string): Pick<CodeRules, 'codePage' | 'plainFiles'> | null
   /** null also while the repository's index is not ready. */
   beside(folder: string): HostedFolderIndex | null
 }

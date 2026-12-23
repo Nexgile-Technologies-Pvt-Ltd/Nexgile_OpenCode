@@ -1,0 +1,190 @@
+/**
+ * TRC-2: the sources of requirements whose file or lines of code changed and that nobody looked at yet, in the database.
+ *
+ * - A knowledge file: `requirement_source_files` says what became of the passage (job.ts). `specs.source_changes` off:
+ *   nothing of it is shown, counted or taken over; what is stored stays.
+ * - Lines of code: `requirement_source_code` (RUL-1.2), while `specs.rule_evidence` is on.
+ * - Frames in Figma: `requirement_source_frames` (DSI-5, ../frames/store.ts), while `specs.figma_frames` is on.
+ *
+ * Locks, always in this order: the files' rows, the source's row. The job locks a file before it writes its sources.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceChange, type SourceChangeState } from '@nexgile/platform-client'
+import { textKey } from '@nexgile/spec-model'
+import { sourcesDue } from '../../knowledge/version-texts.ts'
+import { codeChangesShown, fileChangesShown, frameChangesShown } from './switch.ts'
+
+const L = REQUIREMENT_SOURCE_LIMITS
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('source_changes: not an id')
+  return `{${ids.join(',')}}`
+}
+const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
+const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+
+export interface StoredChange {
+  state: SourceChangeState
+  changedAt: Date
+  readBetter: boolean
+  was: string | null
+  now: { fileId: string; version: number; headingPath: string[]; passage: string; quote: string } | null
+}
+
+/** What became of the passages these sources quote; those that stand as they were are left out. */
+export async function changesOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, StoredChange>> {
+  if (sourceIds.length === 0 || !fileChangesShown(tx.orgId)) return new Map()
+  const rows = await tx.named('specs.source_changes.read')<{ id: string; state: SourceChangeState; changedAt: Date; readBetter: boolean; was: string | null; fileId: string | null; version: number; path: string[] | null; passage: string | null; quote: string | null }>`
+    select source_id as id, state, changed_at as "changedAt", read_better as "readBetter", was, now_file_id as "fileId", now_version as version, now_heading_path as path, now_passage as passage, now_quote as quote
+    from requirement_source_files where org_id = ${tx.orgId} and source_id = any(${uuidArray(sourceIds)}::uuid[]) and state <> 'same'`
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { state: r.state, changedAt: r.changedAt, readBetter: r.readBetter, was: r.was, now: r.state === 'changed' && r.fileId ? { fileId: r.fileId, version: r.version, headingPath: r.path!, passage: r.passage!, quote: r.quote! } : null },
+    ]),
+  )
+}
+
+/** A change as a reader sees it: `nameOf` answers the name of a file they may open. */
+export function changeJson(change: StoredChange | undefined, nameOf: (fileId: string) => string | undefined): RequirementSourceChange | null {
+  if (!change) return null
+  const name = change.now ? nameOf(change.now.fileId) : undefined
+  return { state: change.state, changedAt: change.changedAt.toISOString(), readBetter: change.readBetter, was: change.was, now: change.now && name !== undefined ? { ...change.now, fileName: name } : null }
+}
+
+/**
+ * "Still right": the passage of today takes the place of the one the source quoted. `again`: it changed since the person
+ * looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: nothing stands in its place.
+ */
+export async function takePassageOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
+  if (!fileChangesShown(tx.orgId)) return 'as_it_was'
+  const read = () => tx.named('specs.source_changes.files')<{ fileId: string; nowFileId: string | null }>`
+    select file_id as "fileId", now_file_id as "nowFileId" from requirement_source_files where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  const [files] = await read()
+  if (!files) return 'as_it_was'
+  const fileIds = [...new Set([files.fileId, ...(files.nowFileId ? [files.nowFileId] : [])])]
+  await tx.named('specs.source_changes.lock_files')`select 1 from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) order by id for no key update`
+  await tx.named('specs.source_changes.lock_source')`select 1 from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId} for no key update`
+  const change = (await changesOf(tx, [sourceId])).get(sourceId)
+  if (!change) return 'as_it_was'
+  // the file that counts instead of its own may be another one by now
+  if (change.changedAt.getTime() !== changedAt.getTime() || (change.now && !fileIds.includes(change.now.fileId))) return 'again'
+  if (!change.now) return 'gone'
+  const { fileId, version, headingPath } = change.now
+  const quote = Array.from(change.now.quote).slice(0, L.quoteChars).join('').trim()
+  await tx.named('specs.source_changes.take_now')`
+    update requirement_sources set file_id = ${fileId}, file_version = ${version}, heading_path = ${textArray(headingPath)}::text[], quote = ${quote}, quote_sha256 = ${sha256Hex(quote)}
+    where org_id = ${tx.orgId} and id = ${sourceId}`
+  await tx.named('specs.source_changes.settle')`
+    update requirement_source_files set state = 'same', file_id = ${fileId}, passage = now_passage, passage_key = now_key, read_better = false, was = null,
+      now_file_id = null, now_version = null, now_heading_path = null, now_passage = null, now_key = null, now_quote = null, changed_at = null, told_at = null, checked_at = now()
+    where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  // a run of the job that read the source before this does not write what it found, and the next one follows the new words
+  await sourcesDue(tx, [fileId])
+  return 'taken'
+}
+
+/** What counts as a source to check, for a statement that joins the three tables as `s`, `c` and `g`. */
+const isOpen = (tx: OrgTx) =>
+  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or (${frameChangesShown(tx.orgId)} and g.state <> 'same'))`
+
+/** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
+export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await tx.named('specs.source_changes.of_documents')<{ documentId: string; n: number }>`
+    select r.document_id::text as "documentId", count(*)::int as n from requirement_sources r
+      left join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
+      left join requirement_source_code c on c.source_id = r.id and c.org_id = r.org_id
+      left join requirement_source_frames g on g.source_id = r.id and g.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame')
+      and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}
+    group by 1`
+  return new Map(rows.map((r) => [r.documentId, r.n]))
+}
+
+/** The sources of a document that quote a file whose words changed, the newest change first. */
+export async function openSourcesOfDocument(tx: OrgTx, documentId: string): Promise<string[]> {
+  if (!fileChangesShown(tx.orgId)) return []
+  const rows = await tx.named('specs.source_changes.of_document')<{ id: string }>`
+    select r.id from requirement_sources r join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and s.state <> 'same'
+    order by s.changed_at desc, r.id desc`
+  return rows.map((r) => r.id)
+}
+
+/**
+ * Who looks after the document `d` (of the spec `s`, or of none): the person it was passed on to (SGN-9), else who made the
+ * spec, else who first wrote the document.
+ */
+export const ownerOf = (tx: OrgTx) => tx.fragment`coalesce(
+  (select h.owner_user_id from handover_things h where h.org_id = d.org_id and h.kind = case when d.spec_id is null then 'feature' else 'spec' end and h.object_id = coalesce(d.spec_id, d.id)::text and h.state = 'kept'),
+  s.created_by,
+  (select v.created_by from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_by is not null order by v.created_at, v.id limit 1))`
+
+export interface OpenSourcesPage {
+  ids: Array<{ id: string; documentId: string }>
+  /** Where the next page begins; null on the last. */
+  next: OpenSourcesAfter | null
+}
+export interface OpenSourcesAfter {
+  approved: boolean
+  /** As the database writes it, to the microsecond. */
+  changedAt: string
+  id: string
+}
+
+/** The sources to check of a project's live documents. Their numbers are small beside all sources of the project. */
+const openSources = (tx: OrgTx, projectId: string, documentId: string | null) => tx.fragment`
+  with open as materialized (
+    select source_id as id, file_id, changed_at from requirement_source_files where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${fileChangesShown(tx.orgId)}
+    union all
+    select source_id, null::uuid, coalesce(changed_at, checked_at, updated_at) from requirement_source_code
+    where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('changed', 'gone', 'wrong') and ${codeChangesShown(tx.orgId)}
+    union all
+    select source_id, null::uuid, changed_at from requirement_source_frames where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${frameChangesShown(tx.orgId)}
+  ),
+  listed as (
+    select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at from open o
+      join requirement_sources r on r.id = o.id and r.org_id = ${tx.orgId}
+      join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
+      left join specs p on p.id = d.spec_id and p.org_id = d.org_id
+    where r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null and (d.spec_id is null or p.deleted_at is null)
+      and (${documentId}::uuid is null or d.id = ${documentId}::uuid)
+  )`
+
+/** One page: approved documents first, then the newest change first. */
+export async function openSourcesPage(tx: OrgTx, input: { projectId: string; documentId: string | null; after: OpenSourcesAfter | null; limit: number }): Promise<OpenSourcesPage> {
+  const { after, limit } = input
+  const rows = await tx.named('specs.source_changes.page')<OpenSourcesAfter & { documentId: string }>`
+    ${openSources(tx, input.projectId, input.documentId)}
+    select id, document_id as "documentId", approved, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "changedAt" from listed l
+    where ${after === null} or (l.approved, l.changed_at, l.id) < (${after?.approved ?? false}::boolean, ${after?.changedAt ?? '1970-01-01T00:00:00Z'}::timestamptz, ${after?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid)
+    order by l.approved desc, l.changed_at desc, l.id desc limit ${limit + 1}`
+  const page = rows.slice(0, limit)
+  const last = rows.length > limit ? page[page.length - 1] : undefined
+  return { ids: page.map((r) => ({ id: r.id, documentId: r.documentId })), next: last ? { approved: last.approved, changedAt: last.changedAt, id: last.id } : null }
+}
+
+/** How many there are, of approved documents and of each file (null: lines of code and frames). */
+export async function openSourcesByFile(tx: OrgTx, projectId: string, documentId: string | null): Promise<Array<{ fileId: string | null; all: number; approved: number }>> {
+  return tx.named('specs.source_changes.by_file')<{ fileId: string | null; all: number; approved: number }>`
+    ${openSources(tx, projectId, documentId)}
+    select file_id as "fileId", count(*)::int as all, (count(*) filter (where approved))::int as approved from listed group by 1`
+}
+
+/**
+ * A suggestion was accepted that names the new words: the source it was made for no longer counts, so its entry closes.
+ * `sourceIds`: the sources that count since the decision. Only the same file, at the same place, and words that lie in
+ * the passage that took the old one's place: another passage of the file is another source.
+ */
+export async function closeTakenOver(tx: OrgTx, documentId: string, sourceIds: readonly string[], at: Date): Promise<number> {
+  if (sourceIds.length === 0 || !fileChangesShown(tx.orgId)) return 0
+  const pairs = await tx.named('specs.source_changes.taken_over')<{ id: string; quote: string; passage: string; nowQuote: string }>`
+    select o.id, n.quote, s.now_passage as passage, s.now_quote as "nowQuote" from requirement_sources n
+      join requirement_sources o on o.org_id = n.org_id and o.document_id = n.document_id and o.anchor = n.anchor and o.id <> n.id and o.kind = 'knowledge' and o.removed_at is null and o.activated_at is not null
+      join requirement_source_files s on s.source_id = o.id and s.org_id = o.org_id and s.state = 'changed' and s.now_file_id = n.file_id
+    where n.org_id = ${tx.orgId} and n.document_id = ${documentId} and n.id = any(${uuidArray(sourceIds)}::uuid[]) and n.kind = 'knowledge' and n.quote is not null and n.anchor_gone_at is null`
+  const taken = [...new Set(pairs.filter((p) => { const quote = textKey(p.quote); return textKey(p.passage).includes(quote) || quote.includes(textKey(p.nowQuote)) }).map((p) => p.id))]
+  if (taken.length > 0) await tx.named('specs.source_changes.close')`update requirement_sources set removed_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray(taken)}::uuid[]) and removed_at is null`
+  return taken.length
+}

@@ -2,7 +2,7 @@
 name: requirements-done
 description: "Use when the person asks whether a requirements or feature document is done, or to check it against customer research: reads the document and the research in the project's knowledge (the files picked, or those of a research folder or named as interviews, surveys or feedback), and leaves a summary comment with the counts of needs covered, ruled out and missing, then one comment on each customer need the document neither covers nor rules out, citing the research."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Are the requirements done?
@@ -13,7 +13,7 @@ This skill is the project's own copy: edit it to check the way your team does, s
 
 ## 1. Read the document
 
-The document is the one the chat is on, or the one the person names (find it with `list_spec_documents` or `search_specs`). Read it whole with `read_spec_document` (read on with `offset` while `truncated` is true), unless its whole text is in your prompt. Note what it requires (its requirements and criteria, by number when they have one) and what it rules out: an Out of scope or Non-goals section, "not in this release", "later".
+The document is the one the chat is on, or the one the person names (find it with `list_spec_documents` or `search_specs`). Read it whole with `read_spec_document` (read on with `offset` while `truncated` is true). When its whole text is in your prompt already, call `read_spec_document` once all the same for a spec's requirements: where the project wants a source for every requirement, `withoutSource` says after the text which ones have none. Note what it requires (its requirements and criteria, by number when they have one) and what it rules out: an Out of scope or Non-goals section, "not in this release", "later".
 
 This skill checks a spec's requirements (`requirements.md`) or a feature document. On another kind of document, say that it checks requirements and feature documents, and stop.
 
@@ -62,6 +62,8 @@ Covered: 4 · Ruled out: 1 · Missing: 2
 - Missing: choosing the new member's role in the invitation; inviting someone from another company as a guest (a comment on each).
 ```
 
+When `read_spec_document` answered `withoutSource`, the summary ends with one more line that names those requirements by their numbers or IDs, and how many more there are when the list is cut: `Without a source: requirements 2 and 5. Nobody has said where they come from.` They are not missing needs, so they are in none of the three counts and get no comment of their own. When the research you read shows who asked for one of them, say so in your answer with the quote and the file, so that a person can add it as the source; never guess one. Without `withoutSource`, say nothing about sources.
+
 When nothing is missing, the summary says `Missing: 0` and "Done against the research: every customer need it concerns is covered or ruled out.", and it is the only comment.
 
 **Each missing need**: one `comment_on_document`, on the whole document too (no `quote`: a missing need has no passage of its own). The document's comments list the threads on the whole document after those on passages, in the order they were written, so the summary stays at the top of the check's comments. Its body starts with `**Missing need:**` and the need in a few words, then:
@@ -78,7 +80,7 @@ Five of eight admins interviewed change a new member's role right after they joi
 Research: "I always have to go back and make them an editor." (Admin interviews, Inviting people)
 ```
 
-- **Never twice**: when an open thread already raises a missing need (its body starts with `**Missing need:**` and names the same need, in any words), do not comment on it again; count it as missing and say in your answer that its thread is open. When an open summary thread already gives the same counts, do not write another summary: say that nothing changed since that check.
+- **Never twice**: when an open thread already raises a missing need (its body starts with `**Missing need:**` and names the same need, in any words), do not comment on it again; count it as missing and say in your answer that its thread is open. When an open summary thread already gives the same counts and the same requirements without a source, do not write another summary: say that nothing changed since that check.
 - At most 10 missing-need comments: when there are more, comment on the 10 that customers asked for most, and list the rest in the summary.
 - When a comment is refused because the person's role does not allow comments, or you have no `comment_on_document` (writes are turned off here), stop commenting: write the summary and the missing needs in your answer instead, and say that someone with the Commenter role or above can run the check to leave them as comments.
 
@@ -86,4 +88,4 @@ Never change the document: no `suggest_spec_change`, no proposal. A comment cann
 
 ## 6. Say what you did
 
-End with the counts; one line for each comment, with its need and its thread's link; the missing needs already open in a thread; the needs you left to another feature, each with the document it belongs to; and the research you read. Say that the team discusses each missing need in its comment and settles it by adding a requirement or ruling it out.
+End with the counts; the requirements without a source, when there are any; one line for each comment, with its need and its thread's link; the missing needs already open in a thread; the needs you left to another feature, each with the document it belongs to; and the research you read. Say that the team discusses each missing need in its comment and settles it by adding a requirement or ruling it out.

@@ -28,7 +28,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
 import { countsWords } from '../feature-rules/certainty'
-import { featuresPath } from '../paths'
+import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
@@ -230,6 +230,25 @@ export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; 
   )
 }
 
+/** TRC-7: how many of the project's requirements say where they come from, with the way to those that do not; nothing without requirements. */
+export function SourceCountsView({ sources, place }: { sources: ProjectHome['sources']; place: HomePlace }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!sources || sources.requirements === 0) return null
+  const missing = sources.requirements - sources.withSource
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-sources={`${sources.withSource}/${sources.requirements}`}>
+      <BlockHeading id={id}>{t('specs.project.sources.title')}</BlockHeading>
+      <p className="min-w-0 break-words text-label-sm">{t('specs.sources.without.counts', { count: sources.requirements, withSource: sources.withSource })}</p>
+      {missing > 0 && (
+        <p className="text-label-sm">
+          <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
+        </p>
+      )}
+    </section>
+  )
+}
+
 function AttentionList({ kind, title, count, shown, children }: { kind: string; title: string; count: number; shown: number; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
@@ -288,7 +307,11 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             kind="approval"
             href={approvalHref(a, place)}
             label={`${a.specName} › ${t(PHASE_DOCUMENT_KEYS[a.phase])}`}
-            detail={a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) })}
+            detail={[
+              a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) }),
+              // SGN-8: somebody else was asked, for whom the person stands in
+              ...(a.standsInFor ? [t('specs.deputies.home.why', { name: a.standsInFor.displayName ?? t('specs.approvals.someone') })] : []),
+            ].join(' · ')}
           />
         ))}
       </AttentionList>
@@ -332,6 +355,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={urgentFixHref(f.fixId, place)}
             label={f.workItemKey ? `${f.workItemKey} ${f.text}` : f.text}
             detail={f.ownerName ? t('specs.project.attention.specOwedBy', { name: f.ownerName, date: dayWords(f.dueOn, locale) }) : t('specs.project.attention.specOwed', { date: dayWords(f.dueOn, locale) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="ruleChecks" title={t('specs.ruleChecks.title')} count={n.ruleChecks.count} shown={n.ruleChecks.items.length}>
+        {n.ruleChecks.items.map(q => (
+          <Entry
+            key="queue"
+            kind="ruleChecks"
+            href={ruleChecksPath(place.orgSlug, place.projectKey)}
+            label={t('specs.project.attention.rulesWaiting', { count: q.waiting })}
+            detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
           />
         ))}
       </AttentionList>

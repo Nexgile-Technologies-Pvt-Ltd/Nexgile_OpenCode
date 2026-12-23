@@ -32,7 +32,7 @@ const side = (over: Partial<OpenPointSide> = {}): OpenPointSide => ({
 const second = side({ id: id(22), says: 'Refunds are paid within 30 days.', name: 'Support handbook.md', fileId: id(23), headingPath: null })
 const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
   OpenPoint.parse({
-    id: id(30), projectId: PROJECT, number: 12, key: 'OP-12', kind: 'contradiction', state: 'open', title: 'Is the refund limit 14 or 30 days?', note: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
+    id: id(30), projectId: PROJECT, number: 12, key: 'OP-12', kind: 'contradiction', state: 'open', title: 'Is the refund limit 14 or 30 days?', note: null, assumed: null, howToCheck: null, ifWrong: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
     sides: [side(), second], links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
   })
 const decision = { sideId: id(22), decision: '30 days hold for every order.', reason: 'The law asks for it.', by: EDDIE, byName: 'Eddie Editor', at: T0 }
@@ -64,7 +64,7 @@ describe('words and filters', () => {
   })
 
   test('counts of a tab', () => {
-    const counts = { open: 2, proposed: 1, decided: 4, dismissed: 0 }
+    const counts = { open: 2, proposed: 1, decided: 4, confirmed: 0, wrong: 0, dismissed: 0 }
     expect([countOf(counts, 'open'), countOf(counts, 'all')]).toEqual([2, 7])
   })
 
@@ -201,7 +201,7 @@ describe('the page of a point', () => {
 })
 
 describe('the list', () => {
-  const ready = (items: OpenPoint[], over: Partial<Extract<PointsList, { status: 'ready' }>> = {}): PointsList => ({ status: 'ready', items, nextCursor: null, counts: { open: items.length, proposed: 0, decided: 0, dismissed: 0 }, loadingMore: false, moreError: null, ...over })
+  const ready = (items: OpenPoint[], over: Partial<Extract<PointsList, { status: 'ready' }>> = {}): PointsList => ({ status: 'ready', items, nextCursor: null, counts: { open: items.length, proposed: 0, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }, loadingMore: false, moreError: null, ...over })
   const section = (list: PointsList, filters: PointFilters = NO_FILTERS, mayAdd = true) => render(<PointsSection list={list} filters={filters} at={AT} now={NOW} mayAdd={mayAdd} onMore={noop} onRetry={noop} />)
 
   test('a row: the key and the title lead to the point, both sides, the owner, the date, what it concerns', () => {
@@ -216,13 +216,13 @@ describe('the list', () => {
     expect(textOf(section(ready([]), NO_FILTERS, false))).not.toContain('add a point')
     expect(section(ready([]), { ...NO_FILTERS, owner: 'me' })).toContain('data-points-empty="filter"')
     // none is open, but one was decided
-    expect(section(ready([], { counts: { open: 0, proposed: 0, decided: 1, dismissed: 0 } }))).toContain('data-points-empty="filter"')
+    expect(section(ready([], { counts: { open: 0, proposed: 0, decided: 1, confirmed: 0, wrong: 0, dismissed: 0 } }))).toContain('data-points-empty="filter"')
     expect(section(ready([point()], { nextCursor: 'x' }))).toContain('data-points-more')
     expect(section({ status: 'error', error: new Error('x') })).toContain('role="alert"')
   })
 
   test('the tabs carry their counts; the owner and the spec of the address stay chosen though unknown', () => {
-    const markup = render(<PointFiltersBar filters={{ ...NO_FILTERS, owner: id(8), spec: SPEC }} counts={{ open: 3, proposed: 1, decided: 0, dismissed: 0 }} members={[{ userId: ME, displayName: 'Mia Member' }]} specs={[]} me={ME} onFilters={noop} />)
+    const markup = render(<PointFiltersBar filters={{ ...NO_FILTERS, owner: id(8), spec: SPEC }} counts={{ open: 3, proposed: 1, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} members={[{ userId: ME, displayName: 'Mia Member' }]} specs={[]} me={ME} onFilters={noop} />)
     const text = textOf(markup)
     expect(text).toContain('Open (3)')
     expect(text).toContain('Proposed by the agent (1)')

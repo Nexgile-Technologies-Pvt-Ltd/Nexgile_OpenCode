@@ -19,7 +19,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { notificationTypeInfo, subjectOf, titleKeyOf, type NotificationCategory } from './catalogue'
+import { detailOf, notificationTypeInfo, subjectOf, titleKeyOf, type NotificationCategory } from './catalogue'
 import { dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
@@ -213,6 +213,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
   const { t } = useTranslation()
   const link = itemLink(item)
   const subject = subjectOf(item.payload)
+  const detail = detailOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale })
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
   const title = t(titleKeyOf(item.type), spaceWording({ personal }))
@@ -241,6 +242,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
           {unread && <span className="sr-only">{t('web.notifications.unreadMark')}</span>}
         </div>
         {subject && <p className="text-label-sm" data-inbox-subject="">{subject}</p>}
+        {detail && <p className="text-label-sm" data-inbox-detail="">{t(detail.key, detail.values)}</p>}
         <p className="text-label-sm text-muted-foreground">
           {[item.actor?.displayName ? t('web.notifications.inbox.by', { name: item.actor.displayName }) : null, fromOrg, when].filter(Boolean).join(' · ')}
         </p>

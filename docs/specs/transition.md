@@ -3,7 +3,7 @@
 An old system and its new one often run side by side for months. "Where do I change a customer's address today?" then needs
 one answer every day. The transition steps of a [parity plan](parity.md) are that answer (RPL-3): step by step, where people
 use each feature, and which of the two systems owns each kind of record. They only write it down: nothing here switches
-traffic or copies data.
+traffic or copies data. The hours of the change itself have a plan of their own: [switch-over.md](switch-over.md).
 
 Open the parity plan and choose **Transition steps** (`…/specs/<KEY>/parity?plan=<id>&view=steps`).
 

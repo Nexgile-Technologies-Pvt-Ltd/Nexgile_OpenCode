@@ -55,7 +55,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ...overrides }, prompts, checklist: [], areas: null, rules: null }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
 }
 
 describe('this browser\'s list of what the person opened', () => {
@@ -307,6 +307,17 @@ describe('the blocks as they render', () => {
     expect(text).toContain(en('specs.project.attention.blockedNoReason'))
     expect(text).toContain(en('specs.project.attention.blockedBecause', { reason: 'Waiting on legal' }))
     expect(html.match(/data-attention-entry="blocked"/g)).toHaveLength(10)
+  })
+
+  test('RUL-3: the rules that wait for the person are one entry with their number, linked to the queue', () => {
+    const snapshot = { status: 'ready' as const, error: null, home: home({ ruleChecks: { count: 1, items: [{ waiting: 40, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) }
+    expect(attentionTotal(snapshot.home)).toBe(1)
+    const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['ruleChecks'])
+    expect(html).toContain('href="/o/acme/specs/NEX/checks"')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.project.attention.rulesWaiting', { count: 40 }))
+    expect(text).toContain(en('specs.project.attention.askedBy', { name: 'Eddie Editor', when: '1 hour ago' }))
   })
 
   test('IMP-5: an urgent fix whose spec is overdue: its bug and line, who owes it until when, linked to its page and counted', () => {

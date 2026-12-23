@@ -26,6 +26,7 @@ import { runnerProviderNotConfigured, WorkspaceUnavailableError } from '../../mo
 import { codeUrl } from '../agent-chat/citations.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { actorOf, projectResource } from '../http.ts'
 import { codeUsesAnswer } from './answer.ts'
@@ -58,8 +59,8 @@ async function connectedRepository(tx: OrgTx, projectId: string, connectionId: s
 /** What the project's agent workspace is doing, for one of its repositories; `workspaceId` where it runs with it. */
 type Machine = { workspaceId: string; behind: boolean } | { answer: CodeUsesAnswer }
 
-async function machineOf(tx: OrgTx, projectId: string, repositoryId: string): Promise<Machine> {
-  const facts = await projectRunnerFacts(tx, projectId)
+async function machineOf(tx: OrgTx, projectId: string, repositoryId: string, onDemand: boolean): Promise<Machine> {
+  const facts = await projectRunnerFacts(tx, projectId, onDemand)
   if (!facts.repositoryIds.includes(repositoryId)) return { answer: { state: 'unavailable', reason: 'too_many_repositories' } }
   const ws = facts.workspaceId ? await workspaceState(tx, facts.workspaceId) : null
   if (!facts.workspaceId || !ws) return { answer: { state: 'asleep' } }
@@ -90,6 +91,7 @@ function startRefused(err: WorkspaceUnavailableError): ApiError {
 }
 
 export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES_ROUTES> {
+  const onDemand = (orgId: string) => opensOnDemand((key, scope) => deps.flags.isEnabled(key, scope), orgId)
   return {
     'specs.codeUses.get': {
       // the runner and, for the person's own access, GitHub are asked: the decision has its own transaction
@@ -104,7 +106,7 @@ export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES
           orgId,
           async (tx) => {
             const repo = await connectedRepository(tx, projectId, query.repository)
-            return { repo, machine: await machineOf(tx, projectId, repo.gitRepositoryId) }
+            return { repo, machine: await machineOf(tx, projectId, repo.gitRepositoryId, onDemand(orgId)) }
           },
           { userId, name: 'specs.code_uses' },
         )
@@ -146,7 +148,7 @@ export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES
         const { facts, state } = await deps.db.withOrg(
           orgId,
           async (tx) => {
-            const facts = await projectRunnerFacts(tx, projectId)
+            const facts = await projectRunnerFacts(tx, projectId, onDemand(orgId))
             return { facts, state: facts.workspaceId ? await workspaceState(tx, facts.workspaceId) : null }
           },
           { userId, name: 'specs.code_uses.start' },
@@ -159,7 +161,7 @@ export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES
             return { state: state.state === 'running' && state.desiredState === 'running' ? 'running' : 'starting' }
           }
           if (!facts.ownerUserId) throw new ApiError('conflict', 'The project has no owner for its agent to work for.', { details: { reason: 'no_project_owner' } })
-          const ws = await deps.runners.createAgentWorkspace({ orgId, ownerUserId: facts.ownerUserId, specProjectId: projectId, repositoryIds: facts.repositoryIds })
+          const ws = await deps.runners.createAgentWorkspace({ orgId, ownerUserId: facts.ownerUserId, specProjectId: projectId, repositoryIds: facts.repositoryIds, readingRepositoryIds: facts.readingIds })
           await deps.db.withOrg(
             orgId,
             (tx) => tx.named('specs.code_uses.keep_workspace')`

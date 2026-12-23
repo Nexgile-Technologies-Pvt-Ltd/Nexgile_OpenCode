@@ -14,7 +14,7 @@ import type { TransitionFeatureRule, TransitionRecordRule } from '@nexgile/spec-
 import { nameProps } from '../../../shell/display'
 import { STATE_KEYS } from '../model'
 import { OWNER_KEYS, SHARE_KEYS, USE_KEYS, type Cell, type TransitionTable as Table } from './model'
-import './print.css'
+import '../../components/print-sheet.css'
 
 export type CellRef = { kind: 'feature' | 'record'; id: string; step: string }
 

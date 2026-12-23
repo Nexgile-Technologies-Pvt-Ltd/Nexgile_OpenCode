@@ -43,6 +43,7 @@ import {
   fieldOfPath,
   pendingCallProblem,
   permissionLines,
+  toolAlwaysAsks,
   toolsBodyOf,
   toolsDraftOf,
   toolWords,
@@ -178,16 +179,18 @@ function message(overrides: Partial<AgentChatMessage> = {}): AgentChatMessage {
 // ── the tools ───────────────────────────────────────────────────────────────
 
 describe('the tools of an agent prompt', () => {
-  test("they are the project agent's reads then its writes; reads Allow and writes Confirm by default", () => {
+  test("they are the project agent's reads then its writes; reads Allow and writes Confirm by default, a new document (RPO-8) Deny", () => {
     expect(AGENT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOL_NAMES, ...AGENT_PROMPT_WRITE_TOOL_NAMES])
     // the reads grow with the project agent (platform-api's agent-prompt test keeps the lists equal); the writes are
     // three, and FB-3's three feedback writes
     expect(AGENT_PROMPT_READ_TOOL_NAMES.length).toBeGreaterThanOrEqual(18)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect([defaultToolPolicy('propose_document'), toolAlwaysAsks('propose_document'), toolAlwaysAsks('add_comment')]).toEqual(['deny', true, false])
+    expect(toolsBodyOf({ ...toolsDraftOf(null), propose_document: 'confirm' })).toEqual({ propose_document: 'confirm' })
     expect(defaultToolPolicy('triage_feedback')).toBe('confirm')
     expect(defaultToolPolicy('read_spec_document')).toBe('allow')
     expect(defaultToolPolicy('comment_on_document')).toBe('confirm')
-    expect(toolsDraftOf(null)).toEqual(Object.fromEntries(AGENT_TOOLS.map((t) => [t, AGENT_PROMPT_WRITE_TOOL_NAMES.includes(t as never) ? 'confirm' : 'allow'])))
+    expect(toolsDraftOf(null)).toEqual(Object.fromEntries(AGENT_TOOLS.map((t) => [t, t === 'propose_document' ? 'deny' : AGENT_PROMPT_WRITE_TOOL_NAMES.includes(t as never) ? 'confirm' : 'allow'])))
   })
 
   test('every tool has words; one the app does not know shows its name', () => {
@@ -364,8 +367,13 @@ describe('the editor of an agent prompt', () => {
     }
     expect(html.match(/checked=""[^>]*value="allow"/g)?.length).toBe(AGENT_PROMPT_READ_TOOL_NAMES.length)
     // FB-3: the three feedback writes wait for a person by default too, as every write does
-    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(6)
+    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length - 1)
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(7)
+    // RPO-8: a new document waits for a person or is not made: no Allow to choose, and the row says why
+    const row = html.split('<li ').find((li) => li.includes('data-agent-tool="propose_document"'))!
+    expect([...row.matchAll(/data-agent-tool-option="([a-z]+)"/g)].map((m) => m[1])).toEqual(['confirm', 'deny'])
+    expect(row).toContain(en('specs.automations.editor.agentToolAsks'))
+    expect(html.split(en('specs.automations.editor.agentToolAsks')).length).toBe(2)
   })
 
   test('the skill: none, the project skills by title and name, and one the project no longer has stays chosen and says so', () => {
@@ -395,7 +403,7 @@ describe('the editor of an agent prompt', () => {
 
   test('a reader sees the tools but cannot change them', () => {
     const html = form({}, { canManage: false })
-    expect(html.match(/<input type="radio"[^>]*disabled=""[^>]*data-agent-tool-option/g)?.length).toBe(AGENT_TOOLS.length * 3)
+    expect(html.match(/<input type="radio"[^>]*disabled=""[^>]*data-agent-tool-option/g)?.length).toBe(AGENT_TOOLS.length * 3 - 1)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-agent-tools-defaults/)
   })
 
@@ -551,7 +559,7 @@ describe('the run page of an agent prompt', () => {
     expect(lines.map((l) => [en(l.key), l.value])).toEqual([
       ["The project's agent", 'Yes'],
       ['Tools that wait for a person', 'Suggest changes to documents, Triage feedback items, Change feedback themes, Merge feedback themes'],
-      ['Tools it may not use', 'Search the knowledge base, Comment on work items'],
+      ['Tools it may not use', 'Search the knowledge base, Comment on work items, Create system design documents'],
     ])
     const allAllowed = permissionLines({ ...PERMISSIONS, agentTools: Object.fromEntries(AGENT_TOOLS.map((t) => [t, 'allow'])) }, tr, () => null).slice(-2)
     expect(allAllowed.map((l) => l.value)).toEqual(['None', 'None'])

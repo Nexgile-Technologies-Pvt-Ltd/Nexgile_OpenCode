@@ -27,11 +27,13 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { cpus } from 'node:os'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DocumentLinkList, LinkCheckStarted, RepositoryPathList, SpecCommentThreadList, SuggestionList } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { sign, testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -112,6 +114,15 @@ async function pushFiles(repo: string, files: Record<string, string | null>): Pr
   const commit = await api('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [head.commit.sha] })
   await api('PATCH', '/git/refs/heads/main', { sha: commit.sha })
   return commit.sha
+}
+
+/** A commit on main with files of any bytes, straight into the fake's Git folder. */
+function pushBytes(repo: string, files: Record<string, Buffer>): void {
+  const dir = gh.state.gitDir(repo)
+  const parts: Buffer[] = [Buffer.from(`commit refs/heads/main\ncommitter Dev <dev@example.test> ${1_798_000_000 + ++n} +0000\ndata 5\nbytes\nfrom refs/heads/main^0\n`)]
+  for (const [path, bytes] of Object.entries(files)) parts.push(Buffer.from(`M 100644 inline ${path}\ndata ${bytes.byteLength}\n`), bytes, Buffer.from('\n'))
+  const run = spawnSync('git', ['fast-import', '--quiet', '--force'], { cwd: dir, input: Buffer.concat(parts), maxBuffer: 1 << 28 })
+  if (run.status !== 0) throw new Error(`git fast-import: ${run.stderr.toString()}`)
 }
 
 const requestsTo = (pattern: RegExp) => gh.requests.filter((r) => pattern.test(r.path)).length
@@ -236,6 +247,29 @@ const TEXT = [
 ].join('\n')
 
 describe('checking links', () => {
+  test('a line of a source file of 3 MB and of one in UTF-16; of a mainframe file once the project named its code page (CIX-9)', async () => {
+    const m = await aProject()
+    const routines = Array.from({ length: 60_000 }, (_, i) => `int routine${i}(int a) { return a + ${i}; } // a routine\n`).join('')
+    expect(routines.length).toBeGreaterThan(3 * 1024 * 1024)
+    pushBytes(REPO, { 'old/Large.java': Buffer.from(routines), 'old/Wide.java': Buffer.from('\ufeffint a;\nint ਊ;\nint c;\n', 'utf16le'), 'old/MUEHLE.c': Buffer.from(onMainframe('Größe der Mühle\n'.repeat(20))) })
+    await write(m.designId, '# Old\n\n[a](../../old/Large.java#L60000), [b](../../old/Large.java#L60001), [c](../../old/Wide.java#L3), [d](../../old/Wide.java#L4), [e](../../old/MUEHLE.c#L20), [f](../../old/MUEHLE.c#L21), [g](../../old/MUEHLE.c)\n')
+    await run(LINK_CHECK_JOB)
+    const lines = async () => Object.values(statusesOf(await links(m.designId)))
+    expect(await lines()).toEqual(['ok', 'missing', 'ok', 'missing', 'unchecked', 'unchecked', 'ok'])
+
+    const page = (codePage: string | null) => w.call(P.owner, 'PUT', `${org()}/spec-projects/${m.projectId}/repositories/${m.repositoryId}/code-page`, { codePage })
+    w.clock.now += 61_000
+    expect((await page('ibm273')).status).toBe(200)
+    // the choice queued a check, and the page of the links knows when
+    expect((await links(m.designId)).check.nextCheckAt).not.toBeNull()
+    await run(LINK_CHECK_JOB)
+    expect(await lines()).toEqual(['ok', 'missing', 'ok', 'missing', 'ok', 'missing', 'ok'])
+    w.clock.now += 61_000
+    expect((await page(null)).status).toBe(200)
+    await run(LINK_CHECK_JOB)
+    expect((await lines()).slice(4)).toEqual(['unchecked', 'unchecked', 'ok'])
+  })
+
   test('an existing file ok, a missing file, an anchor past the end, a path outside the repository (never sent to GitHub)', async () => {
     const m = await aProject()
     await write(m.designId, TEXT)

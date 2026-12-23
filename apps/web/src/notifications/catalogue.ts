@@ -10,6 +10,7 @@
  *   name), always rendered as text.
  */
 import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { formatDate } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
 export type NotificationCategory = PublicNotificationTypeEntry['category']
@@ -26,11 +27,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
  * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has no guests
- * (SGN-2), and each of their sentences speaks of an organisation or of its other people. The preferences page leaves
- * them out where its settings are for a personal space, so no row there is about an organisation the person does not
- * have.
+ * (SGN-2) and nobody to pass things on to (SGN-9) or to stand in (SGN-8), and each of their sentences speaks of an organisation or of its
+ * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
+ * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'member.joined', 'org.deletion_scheduled', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'handover.left', 'handover.passed_on', 'member.joined', 'org.deletion_scheduled', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
 
 /** The types to list for a space: all of them, or in a personal space those it can be sent. */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean } | null | undefined): readonly T[] {
@@ -69,4 +70,38 @@ export function subjectOf(payload: unknown): string | null {
     if (typeof value === 'string' && value.trim()) return value.trim().slice(0, MAX_SUBJECT)
   }
   return null
+}
+
+export interface NotificationDetail {
+  key: string
+  values: Record<string, string>
+}
+
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A day as the reader writes it, the same day in every time zone. */
+const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
+const personName = (value: unknown, somebody: string): string => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : somebody)
+
+/**
+ * SGN-8: what a deputy reads with an item, in the words of its email: what became of them standing in for somebody, or
+ * that a request is theirs because they do. Null for every other item.
+ */
+export function detailOf(item: { type: string; payload: unknown }, { somebody, locale }: { somebody: string; locale: string }): NotificationDetail | null {
+  if (!item.payload || typeof item.payload !== 'object') return null
+  const payload = item.payload as Record<string, unknown>
+  if (item.type === 'specs.deputy.changed') {
+    const key = DEPUTY_KEYS[`${String(payload.you)}.${String(payload.kind)}`]
+    return key ? { key, values: { name: personName(payload.you === 'deputy' ? payload.personName : payload.deputyName, somebody), from: day(payload.from, locale), until: day(payload.until, locale) } } : null
+  }
+  if (payload.standsInFor === undefined) return null
+  return { key: 'web.notifications.inbox.standsInFor', values: { name: personName(payload.standsInFor, somebody) } }
+}
+
+const DEPUTY_KEYS: Readonly<Record<string, string>> = {
+  'deputy.set': 'web.notifications.email.specs.deputy.deputy.set.subject',
+  'deputy.changed': 'web.notifications.email.specs.deputy.deputy.changed.subject',
+  'deputy.ended': 'web.notifications.email.specs.deputy.deputy.ended.subject',
+  'person.set': 'web.notifications.email.specs.deputy.person.set.subject',
+  'person.changed': 'web.notifications.email.specs.deputy.person.changed.subject',
+  'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
 }

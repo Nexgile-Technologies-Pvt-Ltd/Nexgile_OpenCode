@@ -4,6 +4,8 @@
  *
  * - **Worktree.** Each root's `path` is a worktree of the clone at `mountPath` (`git worktree add --detach`), made
  *   when missing. Hooks are off for every command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`).
+ *   A repository that is opened on demand (RPO-5.1, `ownClone`) is indexed in its clone itself: nobody works in those
+ *   files, and a second copy would only take the disk.
  * - **Jobs.** A job moves the worktree to a commit and brings the index in line. The commit is the default branch's
  *   head (`catchUp`, at start and after a sync: pushes made while the runner slept are applied at wake) or a pushed
  *   commit (`refresh`), which must be on the default branch once fetched (`git fetch origin <default>` only when it
@@ -28,17 +30,20 @@
  *   message, which names files (OPS-07: no repository paths in stored errors).
  * - **Search** waits for the repository's running or queued job at most `searchWaitMs` (30 s), then answers from the
  *   index as it is with `stale: true`. Every hit's text passes `redactSecretsInText`: hits go into prompts.
+ *   `searchHeld` (RPO-5.2) answers without a job and without waiting, for a repository that is not open too: from the
+ *   index in memory, else from its kept copy, which stays when the repository is closed and its clone is removed.
  * - **`#codebase`** (RPO-6) searches the session's own folder; a folder of a repository with more files than that index
- *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job.
+ *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job. The
+ *   session's index reads the files as this one does (`reading`, CIX-9).
  *
  * Every `git` argument is passed as an array, never through a shell; callers check requests first
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { CodebaseIndex, indexCacheFileName, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -64,6 +69,8 @@ export interface CodeIndexRoot {
   codeRules?: CodeRules
   /** The folders that are indexed before the others: the project's choice, and those a run works on now. */
   areas?: IndexAreas
+  /** `path` is the clone itself (`mountPath`): nobody works in its files, so a job may move them. */
+  ownClone?: boolean
 }
 
 /** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
@@ -125,6 +132,13 @@ export interface RepoCodeIndexesOptions {
   displayRoot?: (root: CodeIndexRoot) => string
 }
 
+/** What `searchHeld` found, and how much of the repository its index holds. */
+export interface HeldSearch {
+  hits: CodebaseSearchHit[]
+  files: number
+  truncated: boolean
+}
+
 export type CodeIndexJobMode = 'build' | 'incremental' | 'full' | 'rebuild' | 'none'
 
 interface Job {
@@ -142,7 +156,7 @@ interface Repo {
   indexPath: string | null
   /** The commit the index answers from ('' before the first build). */
   commit: string
-  /** The folder choices the index follows (`rulesKey`). */
+  /** The folder choices, code page and folders to begin with that the index follows (`rulesKey`). */
   rules: string
   queued: Job | null
   running: Job | null
@@ -164,7 +178,7 @@ const CHANGES_EVERY_MS = 24 * 60 * 60 * 1000
 const HOSTED_LIMITS: Partial<WalkLimits> = { maxFiles: 500_000, maxDirs: 200_000 }
 const NO_AREAS: IndexAreas = { first: [], open: [] }
 
-const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true, root.areas?.first ?? [], root.areas?.open ?? []])
+const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true, root.codeRules?.codePage ?? null, root.codeRules?.plainFiles === true, root.areas?.first ?? [], root.areas?.open ?? []])
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
 /** A commit's file list: about 100 bytes a file, so some 600,000 files. */
 const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
@@ -334,6 +348,27 @@ export class RepoCodeIndexes {
     const repo = this.repos.get(repository)
     if (!repo || this.rootOf(repository)) return
     await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    await repo.index?.saved()
+    repo.index?.dispose()
+    this.repos.delete(repository)
+  }
+
+  /**
+   * RPO-5.1: moves one repository's index to its default branch's head as it was fetched, building or loading it first;
+   * resolves when that job ended.
+   */
+  open(repository: string): Promise<CodeIndexRepoStatus> {
+    return new Promise(resolve => this.enqueue(this.repo(repository), { commit: null, full: false, waiters: [resolve] }))
+  }
+
+  /** RPO-5.1: lets go of one repository's index once its running job ended. Its file in `cacheDir` stays. */
+  async close(repository: string): Promise<void> {
+    const repo = this.repos.get(repository)
+    if (!repo) return
+    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    // Written before this resolves, so that nothing writes the copy again once it is deleted (`dropCopy`)
+    await repo.index?.saved()
+    if (this.repos.get(repository) !== repo || repo.running || repo.queued) return
     repo.index?.dispose()
     this.repos.delete(repository)
   }
@@ -357,6 +392,34 @@ export class RepoCodeIndexes {
     }
   }
 
+  /**
+   * RPO-5.2: searches the index of `repository` as it is now, without a job and without waiting: the one in memory, else
+   * the copy kept of an index over `path` (absent: the connected repository's). Each hit has the line that matched and
+   * `excerpt` lines of text from the one before it, none where the files are not on the disk. Null without an index.
+   */
+  async searchHeld(at: { repository: string; path?: string }, query: string, limits: { maxHits: number; excerpt: number }): Promise<HeldSearch | null> {
+    const path = at.path ?? this.rootOf(at.repository)?.path
+    if (path === undefined) return null
+    const repo = this.repos.get(at.repository)
+    const live = repo?.index && repo.indexPath === path && repo.index.status().state === 'ready' ? repo.index : null
+    const { fileCount: files, truncated } = live?.status() ?? { fileCount: 0, truncated: false }
+    const found = live
+      ? { ...(await live.searchNow(query, limits)), files, truncated }
+      : this.opts.cacheDir ? await searchKeptIndex(this.opts.cacheDir, path, query, limits) : null
+    return found && { files: found.files, truncated: found.truncated, hits: found.hits.map(hit => ({ ...hit, text: redactSecretsInText(hit.text) })) }
+  }
+
+  /** RPO-5.2: the bytes of the copy kept of an index over `path`; null without one. */
+  copyBytes(path: string): number | null {
+    if (!this.opts.cacheDir) return null
+    return statSync(join(this.opts.cacheDir, indexCacheFileName(path)), { throwIfNoEntry: false })?.size ?? null
+  }
+
+  /** RPO-5.2: deletes the copy kept of an index over `path`, once no index over it is in memory (`close`). */
+  dropCopy(path: string): void {
+    if (this.opts.cacheDir) rmSync(join(this.opts.cacheDir, indexCacheFileName(path)), { force: true })
+  }
+
   /** For `#codebase` in a session (`chat-context/hosted-code.ts`): the folders its own index of `folder` starts with. */
   firstFolders(folder: string): string[] | null {
     const place = this.placeOf(folder)
@@ -365,6 +428,14 @@ export class RepoCodeIndexes {
     // A run's folders come before the project's: the session's index has no room beside the 20,000 files
     const folders = [...open, ...first].flatMap(area => (area.startsWith(place.prefix) ? [area.slice(place.prefix.length)] : []))
     return [...new Set(folders)].filter(Boolean)
+  }
+
+  /** For the same: how the session's index reads the files of `folder`. */
+  reading(folder: string): Pick<CodeRules, 'codePage' | 'plainFiles'> | null {
+    const place = this.placeOf(folder)
+    if (!place) return null
+    const { codePage, plainFiles }: Pick<CodeRules, 'codePage' | 'plainFiles'> = place.root.codeRules ?? {}
+    return { ...(codePage ? { codePage } : {}), ...(plainFiles ? { plainFiles } : {}) }
   }
 
   /** For the same: this repository's index, with paths as `folder` has them; null while it is not ready. */
@@ -629,7 +700,7 @@ export class RepoCodeIndexes {
         changed = job.paths ?? await this.changedPaths(root, old, target)
       }
       // The first job of a process also puts back files a runner stopped during a checkout left half written
-      if (!built) this.removeStaleLock(root.path)
+      if (!built) this.removeStaleLock(root)
       if (head !== target || !built) await this.checkout(root, target, head)
 
       if (!built) {
@@ -721,6 +792,7 @@ export class RepoCodeIndexes {
   private async ensureWorktree(root: CodeIndexRoot, commit: string): Promise<boolean> {
     const path = resolve(root.path)
     const clone = resolve(root.mountPath)
+    if (root.ownClone && path === clone) return false
     if (path === clone || isInside(path, clone) || isInside(clone, path)) throw new JobFailure('worktree_failed', 'overlaps_clone')
     if (this.isWorktreeOf(path, clone)) return false
     if (existsSync(path)) {
@@ -766,8 +838,8 @@ export class RepoCodeIndexes {
    * The worktree's `index.lock` left by a runner stopped during a checkout. Only this process runs Git in the index
    * worktree, one job at a time, so a lock found before its first job is stale.
    */
-  private removeStaleLock(path: string): void {
-    const gitdir = this.worktreeGitDir(path)
+  private removeStaleLock(root: CodeIndexRoot): void {
+    const gitdir = root.ownClone ? join(root.path, '.git') : this.worktreeGitDir(root.path)
     if (gitdir) rmSync(join(gitdir, 'index.lock'), { force: true })
   }
 

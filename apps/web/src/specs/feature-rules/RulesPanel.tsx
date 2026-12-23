@@ -11,7 +11,7 @@
  * and **Confirm** says that a rule is right (RuleCertainty.tsx).
  *
  * RUL-2: each rule says how far it can be relied on, the numbers stand above the list, and **Show what is not confirmed**
- * leaves the rules of the text that no person has confirmed.
+ * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specPath } from '../paths'
+import { SendRules } from '../rule-checks/SendRules'
 import { specsProblem } from '../specs-errors'
 import { countsWords, markedCounts, notConfirmed } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
@@ -287,6 +288,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   return (
     <div ref={box} className="flex min-w-0 flex-col gap-3">
       {state.status === 'ready' && <NumberRules ctx={ctx} client={client} rules={state.value.items} />}
+      {state.status === 'ready' && <SendRules ctx={ctx} client={client} rules={state.value.items} />}
       <RulesList
         state={state}
         filter={filter}

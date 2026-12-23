@@ -113,9 +113,10 @@ Make it like the first one, with these differences:
 1. **A name that says what it is**, such as `Nexgile Specs (writes)`. Everybody in Jira sees the changes under this name.
 2. **Its rights**, only in the projects that your colleague names, and in each through a role whose permission scheme gives:
 
-   | Permission | What for |
+   | Right | What for |
    | --- | --- |
-   | **Browse projects**, **Edit issues** | Title, description, priority and labels |
+   | **Browse projects** | Without it Jira does not show the account the project |
+   | **Edit issues** | Title, description, priority and labels |
    | **Transition issues** | The status |
    | **Assign issues** | The assignee |
    | **Schedule issues** | The due date |

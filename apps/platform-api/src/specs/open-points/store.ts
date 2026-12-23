@@ -12,8 +12,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  isSettledPoint,
   OPEN_POINT_LIMITS,
+  OPEN_POINT_STATES,
   openPointKey,
+  openQuestionKey,
   type ListOpenPointsQuery,
   type OpenPoint,
   type OpenPointDocument,
@@ -46,6 +49,9 @@ export interface OpenPointRow {
   state: OpenPointState
   title: string
   note: string | null
+  assumed: string | null
+  howToCheck: string | null
+  ifWrong: string | null
   ownerId: string | null
   ownerName: string | null
   dueOn: string | null
@@ -60,10 +66,12 @@ export interface OpenPointRow {
   createdByName: string | null
   createdAt: Date
   updatedAt: Date
+  /** REG-4: the newest agent job that suggests what a wrong assumption changes. */
+  changesJobId: string | null
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  p.id, p.project_id as "projectId", p.number, p.kind, p.state, p.title, p.note, p.owner_user_id as "ownerId",
+  p.id, p.project_id as "projectId", p.number, p.kind, p.state, p.title, p.note, p.assumed, p.how_to_check as "howToCheck", p.if_wrong as "ifWrong", p.changes_job_id as "changesJobId", p.owner_user_id as "ownerId",
   (select u.display_name from users u where u.id = p.owner_user_id) as "ownerName", to_char(p.due_on, 'YYYY-MM-DD') as "dueOn",
   p.chosen_side as "chosenSide", p.decision, p.reason, p.decided_by as "decidedBy", (select u.display_name from users u where u.id = p.decided_by) as "decidedByName", p.decided_at as "decidedAt",
   p.source, p.created_by as "createdBy", (select u.display_name from users u where u.id = p.created_by) as "createdByName", p.created_at as "createdAt", p.updated_at as "updatedAt"`
@@ -111,12 +119,15 @@ function decodeCursor(cursor: string | undefined): { due: string | null; number:
 
 export type OpenPointFilter = z.output<typeof ListOpenPointsQuery>
 
-/** A page of the project's points. Open ones: the next due date first; any others: the newest first. */
-export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, userId: string): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
+/**
+ * A page of the project's points. Open ones: the next due date first; any others: the newest first. `me`: whose points
+ * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8).
+ */
+export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[]): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
   const after = decodeCursor(query.cursor)
-  const owner = query.owner === 'me' ? userId : query.owner === 'none' ? null : (query.owner ?? null)
+  const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (${query.kind ?? null}::text is null or p.kind = ${query.kind ?? null})
-    and (${query.owner === undefined}::boolean or p.owner_user_id is not distinct from ${owner}::uuid) and ${concernsCondition(tx, query)}`
+    and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
   const due = after?.due ?? 'infinity'
@@ -129,7 +140,7 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
     select ${COLUMNS(tx)} from open_points p where ${where} and (${query.state === 'all'}::boolean or p.state = ${query.state}) and ${from}
     order by ${byDate ? tx.fragment`p.due_on asc nulls last,` : tx.fragment``} p.number desc limit ${query.limit + 1}`
   const counted = await tx.named('specs.open_points.counts')<{ state: OpenPointState; n: number }>`select p.state, count(*)::int as n from open_points p where ${where} group by p.state`
-  const counts: Record<OpenPointState, number> = { proposed: 0, open: 0, decided: 0, dismissed: 0 }
+  const counts = Object.fromEntries(OPEN_POINT_STATES.map((s) => [s, 0])) as Record<OpenPointState, number>
   for (const c of counted) if (Object.hasOwn(counts, c.state)) counts[c.state] = c.n
   const page = rows.slice(0, query.limit)
   const last = page[page.length - 1]
@@ -176,11 +187,11 @@ export async function pointDocuments(tx: OrgTx, ids: readonly string[]): Promise
 }
 
 /**
- * The decision document (DOC-3) that has a decided point's decision: the newest one the point concerns, as a whole or
- * in a place, that was made since it was decided. One a person wrote and linked counts as well as the one made here.
+ * The decision document (DOC-3) that has a settled point's decision: the newest one the point concerns, as a whole or
+ * in a place, that was made since it was settled. One a person wrote and linked counts as well as the one made here.
  */
 export async function decisionDocumentOf(tx: OrgTx, point: Pick<OpenPointRow, 'id' | 'projectId' | 'state' | 'decidedAt'>): Promise<OpenPointDocument | null> {
-  if (point.state !== 'decided' || !point.decidedAt) return null
+  if (!isSettledPoint(point.state) || !point.decidedAt) return null
   const [row] = await tx.named('specs.open_points.decision_document')<{ id: string }>`
     select d.id from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${point.projectId} and d.kind = 'system_design' and d.design_scope = 'decision' and d.deleted_at is null and d.created_at >= ${point.decidedAt}
@@ -260,6 +271,10 @@ function asSource(r: SideRow & { kind: Exclude<OpenPointSideKind, 'document'> },
     createdAt: at,
     activatedAt: at,
     removedAt: null,
+    confirmedAt: null,
+    confirmedBy: null,
+    confirmedByName: null,
+    confirmNote: null,
   }
 }
 
@@ -338,6 +353,9 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
     state: r.state,
     title: r.title,
     note: r.note,
+    assumed: r.assumed,
+    howToCheck: r.howToCheck,
+    ifWrong: r.ifWrong,
     ownerId: r.ownerId,
     ownerName: nameOf(r.ownerName),
     dueOn: r.dueOn,
@@ -352,15 +370,38 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
   }))
 }
 
+// ---- assumptions (REG-4) ----
+
+/** The project's assumptions by their question, the newest of several; the project's points are locked by the caller. */
+export async function assumptionsByQuestion(tx: OrgTx, projectId: string): Promise<Map<string, { number: number; state: OpenPointState }>> {
+  const rows = await tx.named('specs.open_points.assumption_titles')<{ number: number; state: OpenPointState; title: string }>`
+    select number, state, title from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'assumption' order by number`
+  return new Map(rows.map((r) => [openQuestionKey(r.title), { number: r.number, state: r.state }]))
+}
+
+/** Who wrote the spec that a point concerns: the first of the specs and documents linked to it. Null without one, and when the author's account is gone. */
+export async function specAuthorOf(tx: OrgTx, pointId: string): Promise<string | null> {
+  const [row] = await tx.named('specs.open_points.spec_author')<{ userId: string }>`
+    select s.created_by as "userId" from (
+      select l.created_at as at, l.id, coalesce(l.spec_id, d.spec_id) as spec_id from open_point_links l
+        left join spec_documents d on d.org_id = l.org_id and d.id = l.document_id where l.org_id = ${tx.orgId} and l.point_id = ${pointId}
+      union all
+      select r.created_at, r.id, d.spec_id from requirement_sources r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
+        where r.org_id = ${tx.orgId} and r.ref_id = ${pointId} and r.kind in ('open_point', 'statement') and r.removed_at is null
+    ) of join specs s on s.org_id = ${tx.orgId} and s.id = of.spec_id and s.deleted_at is null
+    where s.created_by is not null order by of.at, of.id limit 1`
+  return row?.userId ?? null
+}
+
 // ---- approvals ----
 
-/** The open points that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal). */
-export async function openPointsOfSpec(tx: OrgTx, specId: string, limit: number): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
+/** The open points of a kind that concern a spec: `n` in all, and the first ones by their due date (REG-1.3's dialog and refusal; REG-4's assumptions, which block only where the policy says so). */
+export async function openPointsOfSpec(tx: OrgTx, specId: string, kind: OpenPointKind, limit: number): Promise<{ n: number; items: Array<{ number: number; title: string }> }> {
   const [spec] = await tx.named('specs.open_points.spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId}`
   if (!spec) return { n: 0, items: [] }
   const rows = await tx.named('specs.open_points.of_spec')<{ number: number; title: string; n: number }>`
     select p.number, p.title, count(*) over ()::int as n from open_points p
-    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind = 'contradiction' and ${concernsCondition(tx, { specId })}
+    where p.org_id = ${tx.orgId} and p.project_id = ${spec.projectId} and p.state = 'open' and p.kind = ${kind} and ${concernsCondition(tx, { specId })}
     order by p.due_on asc nulls last, p.number desc limit ${limit}`
   return { n: rows[0]?.n ?? 0, items: rows.map((r) => ({ number: r.number, title: r.title })) }
 }

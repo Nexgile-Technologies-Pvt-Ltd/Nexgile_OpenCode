@@ -368,6 +368,26 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.open_repository',
+    description:
+      "Repositories the agent opens on demand (RPO-5): while off, a project's agent reads its five main repositories only, open_repository is not listed and answers feature_disabled, and the chat, the prompt and each answer name the repositories that are not read. The agent workspaces give up the clones of the others at their next chat turn or job.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/agent-jobs/project-repositories.ts (what a turn, a job or a test run takes to its agent workspace), mcp/tools/open-repository.ts, mcp/tools/index.ts (its listing) and specs/code-repositories.ts (what the chat shows)',
+  },
+  {
+    key: 'specs.search_all_code',
+    description:
+      "The search over the code of all of a project's repositories (RPO-5.2): while off, search_code_all is not listed and answers feature_disabled, and the agent opens a repository to look into it. Off as well while specs.open_repository is. The indexes stay on the agent workspaces' disks.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
     key: 'specs.agent_chat_queue',
     description:
       'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',
@@ -541,7 +561,19 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    enforcedIn: 'specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file), per organisation',
+    gates: { routes: ['specs.knowledge.versions.compare'] },
+    enforcedIn: 'also specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file; fileChangesShown: the sources to check, Still right, the count before an approval and what read_spec_document says), per organisation',
+  },
+  {
+    key: 'specs.source_coverage',
+    description:
+      'Requirements without a source (TRC-7): while off, the project home says no number, the list of them answers 403 feature_disabled, the setting "Every requirement needs a source" is hidden and asks nothing, and neither the checks, nor the approval, nor the agent names a requirement without one. The setting and the sources stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.sources.without'] },
+    enforcedIn: 'also specs/source-coverage.ts (coverageOn, together with specs.requirement_sources: the home, the checks routes, the approvals, read_spec_document); the web app hides the setting, the finding and the filter',
   },
   {
     key: 'specs.knowledge_previews',
@@ -606,8 +638,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
-    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting a new source, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
+    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting what a person chose, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -617,8 +649,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource'] },
-    enforcedIn: 'the route gate of the seven routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount'] },
+    enforcedIn: 'the route gate of the nine routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
   },
   {
     key: 'specs.trackers',
@@ -662,6 +694,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-23',
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-tracker-items.ts (each call, per organisation and person)',
+  },
+  {
+    key: 'specs.figma_frames',
+    description:
+      'Frames in Figma as sources of requirements (DSI-5): while off, Figma is not asked, no file is chosen for a project and no frame becomes a source (403 feature_disabled), and no source is shown as changed because its frame did. What was read of the frames, with their pictures, stays and is shown, and a file can still be taken off a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.figma.addFile', 'specs.figma.askFile'] },
+    enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
   },
   {
     key: 'specs.done_work_items',
@@ -737,6 +780,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.overlaps',
+    description:
+      'Open specs that change the same (IMP-6): the line on top of a spec that names the other open specs with the same rule, feature or file, the notices to their authors, and We have agreed. While off, its routes answer 403 feature_disabled, the pages show no line, the Approve dialog names no conflict and nothing is looked for. What was agreed stays; the pairs of a spec are looked for again with its next change once it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.overlaps.list', 'specs.overlaps.agree', 'specs.overlaps.withdraw'] },
+    enforcedIn: 'also specs/overlaps/job.ts (the subscriber after a change), per organisation',
+  },
+  {
     key: 'specs.rule_evidence',
     description:
       'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',
@@ -744,7 +798,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
+    gates: { routes: ['specs.ruleIds.create', 'specs.sources.codeFiles'] },
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
@@ -757,6 +811,28 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.featureRules.confirm', 'specs.featureRules.unconfirm'] },
     enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
+  },
+  {
+    key: 'specs.rule_checks',
+    description:
+      'Checks of single rules (RUL-3): rules of features sent to the people who know them, each with a queue of their own, where they say whether a rule is right. While off, its routes answer 403 feature_disabled, the pages and what sends rules are hidden, nobody is reminded, and an accepted correction confirms nothing. What was sent and answered is kept, and so are the confirmations that came of it. Also off while specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ruleChecks.progress', 'specs.ruleChecks.send', 'specs.ruleChecks.areas', 'specs.ruleChecks.rules', 'specs.ruleChecks.passOn', 'specs.ruleChecks.mine', 'specs.ruleChecks.answer'] },
+    enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.new_code',
+    description:
+      'New code without a document (RPO-8): the files a push to the default branch adds that no document links, listed by folder on the Design page. While off, no push is looked at, the list is gone from the Design page and from get_code_coverage, its changes answer 403 feature_disabled, nobody is told, and the Recommended automation Document new code is not offered and its runs are skipped. The rows stay; when it is back on, the next push brings in what came meanwhile.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.newCode.leaveOut', 'specs.newCode.putBack', 'specs.newCode.link', 'specs.newCode.settings'] },
+    enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -806,6 +882,39 @@ export const FLAGS = [
     enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
   },
   {
+    key: 'specs.handover',
+    description:
+      'Passing on what somebody looks after (SGN-9). While off, every route of it answers 403 feature_disabled, the pages have no Pass on, and nothing is written down when somebody leaves the organisation: what they looked after keeps their name, as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'handover.org.people',
+        'handover.org.things',
+        'handover.org.passOn',
+        'handover.project.people',
+        'handover.project.things',
+        'handover.project.passOn',
+        'handover.requests.list',
+        'handover.requests.answer',
+      ],
+    },
+    enforcedIn: 'also handover/index.ts (when somebody leaves, and the notice to the owners), per organisation',
+  },
+  {
+    key: 'specs.deputies',
+    description:
+      'Deputies (SGN-8): somebody stands in for a person from one day to another. While off, every route of it answers 403 feature_disabled, the pages have no deputies, and a deputy approves nothing for anybody and hears of nothing; approvals given before stay, with both names.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.deputies.list', 'specs.deputies.set', 'specs.deputies.change', 'specs.deputies.end'] },
+    enforcedIn: 'also specs/deputies/store.ts (whom somebody stands in for, and who stands in for them), per organisation',
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',
@@ -813,7 +922,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack'] },
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide'] },
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
@@ -906,6 +1015,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.change_requests',
+    description:
+      'Change requests of a project (SCP-3): while off, nobody writes, sends, decides or finishes one, the settings of them cannot be changed, and reopening an approved phase asks for none, also where a project requires them. The requests there are, their effects and their decisions can still be read and exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.changeRequests.create', 'specs.changeRequests.update', 'specs.changeRequests.delete', 'specs.changeRequests.send', 'specs.changeRequests.takeBack', 'specs.changeRequests.decide', 'specs.changeRequests.finish', 'specs.changeRequests.copy', 'specs.changeRequests.settings', 'guest.changeRequests.decide'] },
+    enforcedIn: 'the route gates above, specs/change-requests/service.ts (requireChangeRequests) and specs/change-requests/gate.ts (reopening a phase)',
   },
   {
     key: 'specs.approval_steps',
@@ -1001,6 +1121,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.transition.addStep', 'specs.transition.updateStep', 'specs.transition.deleteStep', 'specs.transition.set', 'specs.transition.makeSpec', 'specs.transition.addRecord', 'specs.transition.updateRecord', 'specs.transition.deleteRecord'] },
     enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
+  },
+  {
+    key: 'specs.cutover',
+    description:
+      'The plan for a switch-over, its rehearsals and its run (RPL-5). While off, plans, runs and their records answer enabled: false and can be read, printed and downloaded, and nobody changes a plan, starts a run or presses a button in one (403 feature_disabled); the agent proposes no plan. A run that is going on waits where it stands.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.cutover.create', 'specs.cutover.update', 'specs.cutover.delete', 'specs.cutover.addStep', 'specs.cutover.updateStep', 'specs.cutover.deleteStep', 'specs.cutover.acceptProposal', 'specs.cutover.dropProposal', 'specs.cutover.startRun', 'specs.cutover.act'] },
+    enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
   },
   {
     key: 'specs.terms',
@@ -1327,6 +1458,17 @@ export const FLAGS = [
     enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
   },
   {
+    key: 'specs.code_files',
+    description:
+      "Large source files and older character sets (CIX-9): while off, no file over 512 KB is indexed or counted, source code included, every file is read as UTF-8 (one in UTF-16 is left out as no text), a repository's EBCDIC code page is not followed, and choosing one answers 403 feature_disabled (the ones chosen are kept). Runners read the switch with their heartbeat and go through the files it is about again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codePage.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
     key: 'specs.gitlab_code',
     description:
       'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
@@ -1361,13 +1503,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connected_sources',
     description:
-      'Choosing a place of a connected document system to copy (SRC-4.2): while on for an organisation, its Owners and Admins find a space or a page through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
+      'Choosing a place of a connected document system to copy (SRC-3.2, SRC-4.2): while on for an organisation, its Owners and Admins find a site, a library or a folder, or a space or a page, through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
+    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
   },
   {
     key: 'cloud.uploads',

@@ -10,9 +10,10 @@ import type { ApprovalPolicy, ApprovalStep, ApprovedContract, SpecApprovals, Spe
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
-import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { changePath, projectOfPath, urgentFixPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { historyOf, type HistoryEntry } from './model'
 import { nameWords } from './name-words'
@@ -26,6 +27,7 @@ const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
   textChanged: 'specs.approvals.history.textChanged',
   sentBackWithdrawn: 'specs.approvals.history.sentBackWithdrawn',
   withdrawn: 'specs.approvals.history.withdrawn',
+  withdrewForThem: 'specs.deputies.approve.withdrewForThem',
   approverRemoved: 'specs.approvals.history.approverRemoved',
   reopenedWithdrawn: 'specs.approvals.history.withdrawn',
   reopened: 'specs.approvals.history.reopened',
@@ -91,12 +93,29 @@ export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals;
             {SOURCE_KEYS[entry.source] && <span className="text-foreground/70"> ({t(SOURCE_KEYS[entry.source]!)})</span>}
           </p>
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
+          <ReopenedFor entry={entry} />
           {entry.contracts?.map((contract) => <ApprovedContractLine key={contract.documentId} contract={contract} />)}
           {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
           <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
         </li>
       ))}
     </ol>
+  )
+}
+
+/** What a phase was reopened for (SCP-3): the change request or the urgent fix, with a link to it. */
+function ReopenedFor({ entry }: { entry: Pick<HistoryEntry, 'changeRequest' | 'urgentFix'> }) {
+  const { t } = useTranslation()
+  const { changeRequest: request, urgentFix: fix } = entry
+  if (!request && !fix) return null
+  const at = typeof window === 'undefined' ? null : projectOfPath(window.location.pathname)
+  const name = request ? `${request.key}: ${request.title}` : fix!.text
+  const href = at ? (request ? changePath(at.orgSlug, at.key, request.number) : urgentFixPath(at.orgSlug, at.key, fix!.id)) : null
+  return (
+    <p className="min-w-0 wrap-anywhere" data-history-for={request?.key ?? 'urgent-fix'}>
+      {t(request ? 'specs.approvals.history.forRequest' : 'specs.approvals.history.forUrgentFix')}{' '}
+      {href ? <ShellLink href={href} className="underline underline-offset-2"><span dir="auto">{name}</span></ShellLink> : <span dir="auto">{name}</span>}
+    </p>
   )
 }
 

@@ -1,12 +1,12 @@
 /**
  * BRN-2 steps 1 and 4: the code coverage of a project, from the code links of its documents.
  *
- * For each connected repository, the files counted are those the code index takes (text files of at most 512 KB that are
- * the repository's own code: no copied library, no generated file; CIX-5, `code-rules.ts`) at its default branch head,
- * read as the link checks read it (link-check.ts' `defaultBranchTree`, the instance's tree cache; the head the cache
- * saw in the last 30 seconds). The index's own list lives in each workspace's runner, so the same rules are applied to
- * the tree. The project's own documents are not code: files under the connection's specs and steering folders and the
- * export path of each system design document are not counted.
+ * For each connected repository, the files counted are those the code index takes (text files within the size limit
+ * of their kind that are the repository's own code: no copied library, no generated file; CIX-5, `code-rules.ts`) at
+ * its default branch head, read as the link checks read it (link-check.ts' `defaultBranchTree`, the instance's tree
+ * cache; the head the cache saw in the last 30 seconds). The index's own list lives in each workspace's runner, so
+ * the same rules are applied to the tree. The project's own documents are not code: files under the connection's
+ * specs and steering folders and the export path of each system design document are not counted.
  *
  * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons, or
  * `project_document`. They are counted by reason and by extension, folder or rule file (`leftOut`), and
@@ -27,7 +27,7 @@
  * read answers why (`failureOf`, as a link check) and the others are still counted. RPO-2.1: GitLab repositories are read
  * too, while `specs.gitlab_code` is on. The first list of a large one takes some minutes (`reading_files`, tree-store.ts);
  * after that the last commit whose files are known is counted while a newer one is read. GitLab does not tell how large a
- * file is, so one over 512 KB counts until a workspace has indexed the repository and reported it.
+ * file is, so one over the size limit counts until a workspace has indexed the repository and reported it.
  *
  * RPO-6: all code files are counted here, also those of a repository that the code index holds in part; `partlyIndexed`
  * says how much it holds and which folders come first.
@@ -297,7 +297,8 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ProjectRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote", c.code_areas as "codeAreas"
+           (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote", c.code_areas as "codeAreas",
+           c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by (r.provider = 'import'), c.created_at, c.id

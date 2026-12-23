@@ -1,0 +1,19 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PAYRUN.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-EMPLOYEE         PIC 9(9).
+       01 WS-GROSS            PIC 9(7)V99.
+       01 WS-MONTH            PIC X(7).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           ACCEPT WS-MONTH FROM SYSIN.
+           PERFORM WRITE-PAYSLIPS.
+           STOP RUN.
+       WRITE-PAYSLIPS.
+           EXEC SQL
+             INSERT INTO PAYSLIPS (EMPLOYEE_ID, MONTH, GROSS)
+             SELECT ID, :WS-MONTH, ROUND(SALARY / 12, 2)
+               FROM EMPLOYEES
+              WHERE LEFT_ON IS NULL
+           END-EXEC.

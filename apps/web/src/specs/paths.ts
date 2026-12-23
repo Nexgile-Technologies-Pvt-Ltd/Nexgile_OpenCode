@@ -37,6 +37,8 @@
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
  *                                        an address that ends in `.sql` is answered with a file of the web app's build
+ *   '<KEY>/uses'                         what uses a table or a routine in the code (DBR-4), the question in
+ *                                        `?repository=…&name=…&match=…&column=…&kind=…&tests=false`
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -67,7 +69,11 @@
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/changes'                      the project's change requests (SCP-3), `?state=in_review`
+ *   '<KEY>/changes/new'                  a new one, `?spec=<id>&phase=…` or `?suggestion=<id>` (`change-requests/model.ts`)
+ *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
+ *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
@@ -128,6 +134,8 @@ export type SpecsRoute =
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
+  /** DBR-4: what uses a table or a routine; the question is in the query. */
+  | { page: 'codeUses'; key: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -164,15 +172,27 @@ export type SpecsRoute =
   | { page: 'securityFinding'; key: string; findingId: string }
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
+  /** TRC-2: the sources whose file or code changed since somebody looked. */
+  | { page: 'sourcesToCheck'; key: string }
+  /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
+  | { page: 'ruleChecks'; key: string }
+  | { page: 'ruleCheckProgress'; key: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** TRC-7: the requirements that nobody named a source for. */
+  | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** SCP-3: the project's change requests, and one by its number; null: a new one. */
+  | { page: 'changes'; key: string }
+  | { page: 'change'; key: string; number: number | null }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
+  /** RPL-5: the plans for a switch-over. */
+  | { page: 'cutover'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -289,6 +309,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return { page: 'designDoc', key, name: third }
   }
   if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
+  if (second === 'uses') return third === undefined ? { page: 'codeUses', key } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -329,6 +350,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
+  if (second === 'checks') {
+    if (third === undefined) return { page: 'ruleChecks', key }
+    return third === 'progress' && fourth === undefined ? { page: 'ruleCheckProgress', key } : NOT_FOUND
+  }
+  if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
+  if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -337,6 +365,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === undefined) return { page: 'release', key, releaseId, documentId: null }
     if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
     return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'changes') {
+    if (third === undefined) return { page: 'changes', key }
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === 'new') return { page: 'change', key, number: null }
+    const number = /^(?:CR-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
+    return number ? { page: 'change', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'requests') {
     if (third === undefined) return { page: 'projectRequests', key }
@@ -451,6 +486,25 @@ export function databaseFilePath(orgSlug: string, key: string, importId: string,
   return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
 }
 
+/** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */
+export interface CodeUsesQuestion {
+  /** The connection's id. */
+  repository?: string | null
+  name?: string
+  /** Which of several things of that name (`match` of an answer). */
+  match?: string | null
+  column?: string | null
+  kind?: string | null
+  /** False leaves uses in tests out. */
+  tests?: boolean
+}
+export function codeUsesPath(orgSlug: string, key: string, q: CodeUsesQuestion = {}): string {
+  const query = new URLSearchParams()
+  for (const name of ['repository', 'name', 'match', 'column', 'kind'] as const) if (q[name]) query.set(name, q[name])
+  if (q.tests === false) query.set('tests', 'false')
+  return `${projectPath(orgSlug, key)}/uses${query.size > 0 ? `?${query}` : ''}`
+}
+
 /** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */
 export const CODE_FOLDERS_ANCHOR = 'code-folders'
 export const codeFoldersPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_FOLDERS_ANCHOR}`
@@ -458,6 +512,9 @@ export const codeFoldersPath = (orgSlug: string, key: string): string => `${proj
 /** The folders of a repository that are indexed first, on the same tab (RPO-6). */
 export const CODE_AREAS_ANCHOR = 'code-areas'
 export const codeAreasPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_AREAS_ANCHOR}`
+/** RPO-8: the project's notices about new code, on the Drift checks tab. */
+export const NEW_CODE_NOTICES_ANCHOR = 'new-code-notices'
+export const newCodeNoticesPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'drift-checks')}#${NEW_CODE_NOTICES_ANCHOR}`
 
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
@@ -500,6 +557,10 @@ export function isDocumentFileId(value: string): boolean {
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
 }
+
+/** RPO-8: the new code that no document of the project links, on that page. */
+export const NEW_CODE_ANCHOR = 'new-code'
+export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
 /** A system design document of the project (SPC-09). */
 export function designDocPath(orgSlug: string, key: string, name: string): string {
@@ -581,14 +642,48 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
 
+/** RUL-3: the rules that wait for the reader's word, one at a time. */
+export function ruleChecksPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/checks`
+}
+
+/** RUL-3: how far the rules that were sent are, for who may edit the project's documents. */
+export function ruleCheckProgressPath(orgSlug: string, key: string): string {
+  return `${ruleChecksPath(orgSlug, key)}/progress`
+}
+
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`
 }
 
+/** The project's sources to check (TRC-2), or those of one document. */
+export function sourcesToCheckPath(orgSlug: string, key: string, documentId: string | null = null): string {
+  return `${projectPath(orgSlug, key)}/sources-to-check${documentId ? `?document=${enc(documentId)}` : ''}`
+}
+
+/** The project's requirements that nobody named a source for (TRC-7). */
+export function requirementsWithoutSourcePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/requirements-without-source`
+}
+
+/** A document's page with its Sources tab open at a place (TRC-2). */
+export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`
+
+/** The place a document's address asks for; null without one. */
+export function placeOf(search: string): string | null {
+  const place = new URLSearchParams(search).get('place')
+  return place && place.length <= 200 ? place : null
+}
+
 /** The project's parity plans (RPL-1.2). */
 export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`
+}
+
+/** The project's plans for a switch-over (RPL-5); the agent's tool names the same address. */
+export function cutoverPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/switch-over`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
@@ -626,6 +721,28 @@ export function releaseDocumentPath(orgSlug: string, key: string, releaseId: str
 export function releaseComparePath(orgSlug: string, key: string, releaseId: string, to: string | null = null, documentId: string | null = null): string {
   const query = new URLSearchParams({ ...(to ? { to } : {}), ...(documentId ? { document: documentId } : {}) }).toString()
   return `${releasesPath(orgSlug, key)}/${enc(releaseId)}/compare${query ? `?${query}` : ''}`
+}
+
+/** The project's change requests (SCP-3); `search` is the filter's (`?state=in_review`). */
+export function changesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/changes${search}`
+}
+
+/** One change request: the same address as the emails give. */
+export function changePath(orgSlug: string, key: string, number: number): string {
+  return `${changesPath(orgSlug, key)}/CR-${number}`
+}
+
+/** The form for a new one, about a phase of a spec, about suggestions, or empty. */
+export function newChangePath(orgSlug: string, key: string, about: { specId: string; phase: string } | { suggestionIds: readonly string[] } | { documentId: string } | null = null): string {
+  const query = new URLSearchParams()
+  if (about && 'specId' in about) {
+    query.set('spec', about.specId)
+    query.set('phase', about.phase)
+  } else if (about && 'documentId' in about) query.set('document', about.documentId)
+  else if (about) for (const id of about.suggestionIds) query.append('suggestion', id)
+  const search = query.toString()
+  return `${changesPath(orgSlug, key)}/new${search ? `?${search}` : ''}`
 }
 
 /** Whether `value` can be a security finding's id (a UUID). */

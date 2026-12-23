@@ -1,0 +1,85 @@
+# What uses a table or a routine
+
+Before you change a table, or trust what a document says about it, you want to know every program that writes it, also the
+one in a folder that nobody named (DBR-4). **Uses in the code** answers that for a table, a column, a file, a program or a
+routine of a project's connected repository. The answer comes from the
+[code graph](../cloud/code-graph.md#uses-for-people) of the project's agent, which it makes from the default branch.
+
+Everyone with a role on the project may ask, a Viewer too. Somebody a document is only shared with may not.
+
+## The Uses page
+
+Open **Design** and press **Look up uses**, or go to `/o/<organisation>/specs/<KEY>/uses`.
+
+1. Choose the repository, when the project has several.
+2. Type the **name**: `employees`, `hr.employees`, `PAYROLL`, `payroll_api.raise_salary`, or the path of a file. SQL, PL/SQL
+   and COBOL do not tell capitals from small letters, and neither does the search when the code has one spelling only.
+3. When several things have the name, the page asks **which one** and shows of each what it is, where it is declared and how
+   often it is used. When nothing has it, the page offers the names close to it.
+
+The answer lists each piece of code with its file and line, which opens it on GitHub, on GitLab, or here for an
+[imported database](../cloud/database-export.md#import-it). It is grouped by how the code uses the thing, then by folder:
+
+| For a table | For a routine | Then, through other code |
+| --- | --- | --- |
+| Changes this table | Calls this routine | Changes something that uses it |
+| Reads this table | Names it in another way | Calls code that uses it |
+| Names it in another way (a view, a type) | | Runs code that uses it, such as a job's step |
+
+What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
+through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
+uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000.
+
+The page names the commit the graph is of. When a push came after it, it says that the code is newer; the agent brings the
+graph up to date by itself within a minute or two while its machine runs.
+
+The question is in the page's address, so you can send a colleague the same answer.
+
+### A column
+
+Type a column beside the table's name to see only code that names it. These are marked **Found by name**: the code graph
+knows which code uses the table, not which code uses the column, so the page lists the table's uses whose own lines hold the
+word. It says how many uses do not: `SELECT *` touches a column without naming it. Look at the line before you rely on it.
+
+## Beside a rule and a component
+
+- **Uses of** the routine, under a rule's lines of code in the **Sources** tab ([rule-evidence.md](rule-evidence.md)): what
+  uses the routine the lines are in, or the file when no routine is named. So a person who confirms a rule sees who else runs
+  it.
+- **In the code** on a component's page ([design-documents.md](design-documents.md#components-and-data-models)): what uses
+  the thing with the component's name.
+
+Both ask only when you open them, show the ten nearest uses, and link the page with all of them.
+
+## The agent's machine
+
+The graph is on the machine of the project's agent, which sleeps when nobody uses it. The page never wakes it by itself:
+press **Start the agent**, and the uses show as soon as it can answer, usually within a few minutes. The first graph of a
+large repository takes longer; the page says how many files are read.
+
+| The page says | What to do |
+| --- | --- |
+| The agent is asleep, or does not have this repository's code yet | **Start the agent**, **Fetch the code** |
+| It could not start, or did not answer | **Start it again**, **Retry** |
+| The repository has no code graph, with the reason: too large, too little memory or disk, making it failed or took too long, turned off on the machine | Nothing here; the agent works without it too |
+| The agent does not keep this repository open | A project Admin chooses **Keep open** in the project's settings, **Repositories** (at most five, [code-index.md](../cloud/code-index.md#repositories-opened-on-demand)) |
+| You can see the uses only of code you can open on the Git host | Your organisation limits the agent to what you may read there: connect your account, or ask for access |
+
+## What it does not find
+
+- SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program.
+- What another repository does with the table. Ask in each repository.
+- Files the agent does not read: those named in `.nexgileignore`, and files that hold secrets. Nothing is followed through
+  them either, and the page does not name them.
+
+## How the agent uses it
+
+The agent asks the same graph with its tool `nxgraph_callers`. [Reverse engineering](reverse-engineering.md) asks it about
+each table, view and data file of a feature before it writes the feature's document.
+
+## Limits and the kill switch
+
+At most 30 questions a minute for a person. A name has at most 300 characters, a column 128. While an operator has
+`cloud.code_graph` turned off, the page says so, and the panels and the link on the Design page are gone. The routes are
+`GET …/code-uses` and `POST …/code-uses/start` (`packages/platform-client/src/schemas/specs-code-uses.ts`), for a signed-in
+person.

@@ -340,10 +340,16 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
+  'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
+  'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
+  'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
+  'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
@@ -377,11 +383,20 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
+  'specs.overlap.conflict': (data, ctx) => overlapEmail('conflict', data, { count: data.others }, ctx),
+  'specs.overlap.reworded': (data, ctx) => overlapEmail('reworded', data, { count: data.others }, ctx),
+  'specs.overlap.area': (data, ctx) => overlapEmail('area', data, { count: data.others }, ctx),
+  'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
+  'specs.deputy.changed': deputyEmail,
+  'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
+  'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -449,6 +464,19 @@ export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
 
+/** TRC-2: a file that requirements of the project quote has other words now. Never which file, or a word of it. */
+function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, count: data.count }
+  const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.source.changed.body`, params }],
+    action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
+    reason: reason(ctx),
+  }
+}
+
 /** RPL-1: the recipient is the second person for a drop in a parity plan. Never what is dropped, or why. */
 function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.parity.asked.someone`)) }
@@ -462,19 +490,45 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
   }
 }
 
-/** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
+/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), settled or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
-    ...(about.dueOn ? { dueOn: about.dueOn } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+    ...(about.dueOn ? { dueOn: about.dueOn, ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
   }
   const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.open_point.${kind}.body`, params }],
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RUL-3: rules that wait for the recipient, by their number. Never a rule's words. */
+function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; count: number }, ctx: RenderContext, about: { actorName?: string }): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey, ...about }
+  const subject: Msg = { key: `${P}.specs.rule_checks.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-3: a change request that waits for the recipient, or what was decided on theirs. Never its title, its cost or a reason; an outside person's link is their own page. */
+function changeRequestEmail(kind: 'waiting' | 'accepted' | 'refused' | 'postponed', data: { projectKey: string; requestId: string; requestKey: string; actorName: string | null; standsInFor?: string | null }, ctx: RenderContext): EmailBody {
+  const params = { requestKey: data.requestKey, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.change_request.someone`)) }
+  const subject: Msg = { key: `${P}.specs.change_request.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.change_request.${kind === 'waiting' && ctx.guest ? 'waiting_guest' : kind}.body`, params }],
+    action: { label: { key: `${P}.specs.change_request.action` }, href: ctx.guest ? `${guestPath(ctx)}/changes/${enc(data.requestId)}` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/changes/${enc(data.requestKey)}` },
     reason: reason(ctx),
   }
 }
@@ -607,6 +661,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
   }
 }
 
+/** RPO-8: how much new code no document links (counts only), with the way to the list on the Design page. */
+function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Record<string, number>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, ...counts }
+  const subject: Msg = { key: `${P}.specs.new_code.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
+    reason: reason(ctx),
+  }
+}
+
 /** SGN-5: which request, by its key, and its dates; the other project's name in full emails only, and never what is needed or why it was refused. */
 function projectRequestEmail(
   kind: 'received' | NotificationPayload<'specs.project_request.changed'>['kind'] | NotificationPayload<'specs.project_request.answered'>['kind'] | NotificationPayload<'specs.project_request.warning'>['kind'],
@@ -625,6 +692,49 @@ function projectRequestEmail(
   }
 }
 
+/** SGN-8: to the deputy, or to the person who is away: the days, and who did it. */
+function deputyEmail(data: NotificationPayload<'specs.deputy.changed'>, ctx: RenderContext): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.phase.someone`))
+  const name = data.you === 'deputy' ? (data.personName ?? String(ctx.t(`${P}.specs.deputy.somebody`))) : (data.deputyName ?? someone)
+  const params = { name, actorName: data.actorName ?? someone, from: plainDate(data.from), until: plainDate(data.until) }
+  const subject: Msg = { key: `${P}.specs.deputy.${data.you}.${data.kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.deputy.${data.you}.${data.kind}.body`, params }],
+    action: { label: { key: `${P}.specs.deputy.action` }, href: '/account/deputies' },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-9: how much and whose it was; what it is, the page says. */
+function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.suggestion.someone`))
+  const params = { count: data.count, name: data.personName ?? someone, actorName: actorName ?? someone, projectKey: data.projectKey ?? '' }
+  const subject: Msg = { key: `${P}.handover.${kind}.subject`, params }
+  const place = data.projectKey ? `/specs/${enc(data.projectKey)}` : kind === 'passed' ? '/specs/my-work' : '/settings/members'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
+    action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+/** IMP-6: which spec of the recipient's others overlap with, and how many; which they are is read on its page, with the rights the person has. */
+function overlapEmail(kind: 'conflict' | 'reworded' | 'area' | 'asked', data: Pick<NotificationPayload<'specs.overlap.conflict'>, 'projectKey' | 'specSlug'>, more: Record<string, string | number>, ctx: RenderContext): EmailBody {
+  const params = { spec: data.specSlug, projectKey: data.projectKey, ...more }
+  const subject: Msg = { key: `${P}.specs.overlap.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.overlap.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.overlap.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/s/${enc(data.specSlug)}` },
+    reason: reason(ctx),
+  }
+}
+
 /** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
 function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey }
@@ -638,13 +748,17 @@ function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPay
   }
 }
 
+/** SGN-8: why somebody hears of what another person is asked. */
+const whyDeputy = (data: { standsInFor?: string | null }, ctx: RenderContext): Msg[] =>
+  data.standsInFor === undefined ? [] : [{ key: `${P}.specs.deputy.why`, params: { name: data.standsInFor ?? String(ctx.t(`${P}.specs.deputy.somebody`)) } }]
+
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
  * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
 function phaseEmail(
   kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
-  data: NotificationPayload<'specs.phase.approved'> & { stepName?: string },
+  data: NotificationPayload<'specs.phase.approved'> & { stepName?: string; standsInFor?: string | null },
   ctx: RenderContext,
 ): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
@@ -652,7 +766,7 @@ function phaseEmail(
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.${kind}.body`, params }],
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.phase.action` }, href: specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }

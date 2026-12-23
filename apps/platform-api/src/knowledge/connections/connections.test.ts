@@ -168,6 +168,7 @@ const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind>, (
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),
+  figma: () => ({ credential: 'token', places: [] }),
 }
 const session = (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => openSession(kind, config, credential, { version: '1.2.3', now: () => time, rules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 2000 } })
 const checked = async (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => {

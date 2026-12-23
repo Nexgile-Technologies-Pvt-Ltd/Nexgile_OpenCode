@@ -12,6 +12,7 @@ const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_
 const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
 const THEME_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', themeKey: 'THM-3' }
 const KNOWLEDGE_SOURCE = { sourceId: '0195d8a4-6c1e-7a00-8000-0000000000f7', sourceName: 'Policies library', projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX' }
+const CHANGE_REQUEST = { projectId: '01934f5e-7a1b-7c3d-8e9f-0000000000f1', projectKey: 'NEX', requestId: '01934f5e-7a1b-7c3d-8e9f-0000000000f9', requestKey: 'CR-4', actorName: 'Dana Owner' }
 const OPEN_POINT = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', pointKey: 'OP-12' }
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
@@ -81,10 +82,16 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.phase.step_reminder': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Security' },
   'specs.phase.sent_back': { ...SPEC_DOCUMENT, actorName: 'Ada Admin', stepName: 'Security' },
   'specs.phase.approval_outdated': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Legal' },
+  'specs.source.changed': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 3 },
   'specs.parity.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', planId: '0195d8a4-6c1e-7a00-8000-0000000000f7', level: 'feature', actorName: 'Dana Owner' },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
+  'specs.open_point.overdue': { ...OPEN_POINT, dueOn: '2026-12-15', ownerName: 'Priya Shah' },
   'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },
+  'specs.rule_checks.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 40, actorName: 'Dana Owner' },
+  'specs.rule_checks.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 12 },
+  'specs.change_request.waiting': { ...CHANGE_REQUEST, documentId: null },
+  'specs.change_request.decided': { ...CHANGE_REQUEST, decision: 'accepted' },
   'specs.theme_case.returned': THEME_CASE,
   'specs.theme_case.value_check': THEME_CASE,
   'specs.knowledge_source.failing': KNOWLEDGE_SOURCE,
@@ -109,7 +116,13 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.project_request.changed': { projectId: TEST_CASE.projectId, projectKey: 'NEX', requestId: '0195d8a4-6c1e-7a00-8000-0000000000f5', requestKey: 'NEX-R4', otherProject: 'Customers', neededBy: '2027-05-15', kind: 'edited' },
   'specs.project_request.answered': { projectId: TEST_CASE.projectId, projectKey: 'NEX', requestId: '0195d8a4-6c1e-7a00-8000-0000000000f5', requestKey: 'NEX-R4', otherProject: 'Customers', neededBy: '2027-05-15', kind: 'accepted', date: '2027-05-12' },
   'specs.project_request.warning': { projectId: TEST_CASE.projectId, projectKey: 'NEX', requestId: '0195d8a4-6c1e-7a00-8000-0000000000f5', requestKey: 'NEX-R4', otherProject: 'Customers', neededBy: '2027-05-15', kind: 'late', date: '2027-05-20' },
+  'specs.overlap.conflict': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', others: 1 },
+  'specs.overlap.reworded': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', others: 1 },
+  'specs.overlap.area': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', others: 3 },
+  'specs.overlap.asked': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', personName: 'Ben Editor' },
   'specs.urgent_fix.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', overdue: 2, open: 4 },
+  'specs.new_code.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fresh: 2, folders: 5 },
+  'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {
@@ -121,6 +134,9 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     requestedByName: 'Ada Admin',
     reason: 'new_person',
   },
+  'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },
+  'handover.left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', count: 16 },
+  'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
   'automations.paused': {
     automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
     projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',

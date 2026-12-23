@@ -14,8 +14,8 @@ an answer in the document, not only in the note of an old suggestion.
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
   connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
-  **open point** that concerns it ([open-points.md](open-points.md)); once that is decided, its decision stands there
-  instead. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
+  **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
+  confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
   with the place, and is not counted as a source.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
@@ -56,6 +56,9 @@ two seconds, in every open tab.
 Each source shows the file with its version, the headings and the quote, who named it and when, and says when:
 
 - the file has a newer version now, or was deleted;
+- the file changed so that the quoted passage says something else now, or is gone: the passage **as it was** and **as it is
+  now** beside each other, the words that differ marked, with **Still right** ([below](#sources-to-check));
+- somebody looked at it after a change: who, when, and their note;
 - the file is a draft or was replaced, or looks like it ([knowledge.md](knowledge.md#draft-valid-or-replaced)). The mark in the text has
   a dashed line then and says it to a screen reader, and the Approve dialog counts these places;
 - the text of the place was changed after a suggestion's source was named;
@@ -163,7 +166,66 @@ quote alone, but the paragraph, list item or table row it stands in, sign by sig
 - An automation can start when a file has a new version: the trigger **A knowledge file has a new version**
   ([automations.md](automations.md#triggers)).
 
-The kill switch `specs.source_changes` turns all of this off ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
+### Sources to check
+
+What changed waits until a person looked at it. A project's page **Sources to check**
+(`/o/<organisation>/specs/<project key>/sources-to-check`) lists it for everyone who may see the project: passages of
+files and lines of code that a push changed ([rule-evidence.md](rule-evidence.md#sources-to-check)), of every document
+of the project, approved documents first, then the newest change first. Above the list stands how many there are, how
+many of them are in approved documents and how many in files you cannot open. Each entry has the document with its place
+and state, the words of the place, the passage as it was and as it is now, and who owns the spec. The list keeps itself
+up to date.
+
+A file you may not open ([Who may do what](#who-may-do-what)) shows nothing of itself: "A source changed that you cannot open", when, and who can: at most
+five Owners and Admins of the file's project.
+
+| Action | What it does | Needs |
+| --- | --- | --- |
+| **Still right** | The text stays. The passage of today becomes the source, with its version, and the entry goes. A note of at most 500 characters stays with the source. | `document.edit`; on an approved document, whoever decides its suggestions. You must be able to open the file. |
+| **Ask the agent for a change** | Opens a new chat with the request filled in; nothing is sent until you send it. The agent reads both passages (`read_spec_document`, [mcp.md](mcp.md#read_spec_document)) and suggests one change with the new passage as its source. Accepting it closes the entry. | `document.suggest`, and the agent switched on |
+| **Reopen and change** | For an approved document: reopens the phase, with a reason ([approvals.md](approvals.md)), and opens the document at the place. | who may reopen the phase |
+| **Remove the source** | Offered when the passage is gone and nothing stands in its place. | `document.edit`, on a document that is not approved |
+
+- **Two people at once**: the second one is told who was first and what they did, and nothing is overwritten. When the file changed
+  again since the page was read, nothing is confirmed, and the page shows the newest words.
+- After **Still right** the next change of the file is found again, compared with the passage that was confirmed.
+- **Before an approval**, the bar above the document and the Approve dialog say how many sources of the phase changed. A spec's
+  policy can keep a phase from being approved until each was looked at: **Changed sources block an approval**, off at first
+  ([approvals.md](approvals.md#who-may-approve)).
+- **Who is told**: who looks after the spec (whom it was [passed on](handover.md) to, else who made it) and the people who may approve the
+  document, once a day for a file, as **Sources changed** in the app and by email ([notifications](../cloud/notifications.md)). It
+  names the project and a number, never the file or its words. A text that was only read better is told to nobody.
+- **The two versions of the file** stand beside each other on the Knowledge page: open **versions** on its row, then **Compare
+  with now** ([knowledge.md](knowledge.md)).
+
+The kill switch `specs.source_changes` turns all of this off for files ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
+
+## Requirements without a source
+
+A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
+place is gone from the text does not count, nor does one that still waits with a suggestion. Counted are the
+requirements of the project's specs, with numbered and with stable IDs. Bug reports are not counted, and a requirement that is still the
+template's, with nothing filled in, is not one yet. For the rules of a feature there is another number
+([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)).
+
+**The project's home** says how many there are: "184 of 210 requirements have a source.", with a link to the rest.
+**Requirements without a source** (`/o/<organisation>/specs/<project key>/requirements-without-source`) lists them for everyone
+who may see the project, by document, the newest spec first, each document with its own number and whether it is approved. A
+requirement leads to its place in the text, with the Sources tab open. The list keeps itself up to date.
+
+**Every requirement needs a source** is a switch of the project's [writing standard](templates.md#writing-standard-for-requirements), off
+at first. While it is off, nothing else says anything. While it is on:
+
+- the **Checks** tab has a warning for each requirement without a source ([checks.md](checks.md)), with **Add source** for people who may
+  edit the document. It goes as soon as a source is added, on every open page, and comes back when the last one is taken away;
+- the **Sources** tab of a requirements document says how many have one. **Show those without** lists the others, each with
+  **Add source**;
+- the Approve dialog says how many have none. Nobody is kept from approving;
+- an agent that reads the document is told which ones (`withoutSource`, [mcp.md](mcp.md#read_spec_document)), and the skills
+  Review requirements and Requirements done name them.
+
+The number is the same in all of these places: they ask the same rule. The kill switch is `specs.source_coverage`
+([kill-switches.md](../runbooks/kill-switches.md#specssource_coverage)).
 
 ## API
 
@@ -172,11 +234,14 @@ The kill switch `specs.source_changes` turns all of this off ([kill-switches.md]
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId? }`; `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for code that a push changed ([rule-evidence.md](rule-evidence.md#api)) |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file or for code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at. 409 `conflict` with `details.reason`: `changed_again`, `no_passage` or `no_lines` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
 | `GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes` | `q` (optional): the sentences of the file a source can quote, in the order of the file, with the headings above each; those that hold every word of `q`. At most 50, `more` says there are others. Needs `knowledge.read` |
 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
 are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
-and the kind, never a name, a quote or an address. The kill switch is `specs.requirement_sources`
+and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
+with the number of its places. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

@@ -269,4 +269,5 @@ changes within 5 minutes give one notification.
 20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 50 Context links an item, 500 labels a project and 20 an item, 20 statuses a project; titles of 1 to 300
 characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
-who leaves the organisation stays shown as "Former member" until someone changes the assignee.
+who leaves the organisation stays shown as "Former member" until someone changes the assignee, or **Pass on** gives all
+their open items to somebody ([handover.md](handover.md)).

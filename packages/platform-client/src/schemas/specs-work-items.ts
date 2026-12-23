@@ -442,6 +442,15 @@ export const WorkItemRequest = z.strictObject({
 })
 export type WorkItemRequest = z.infer<typeof WorkItemRequest>
 
+/** REG-4: an assumption the item's requirements rest on, by its key in the project (`OP-5`): nobody has confirmed it yet, or it was wrong and the requirement still says so. */
+export const WorkItemAssumption = z.strictObject({
+  number: z.number().int().min(1),
+  key: z.string().max(20),
+  title: z.string().max(1200),
+  state: z.enum(['open', 'wrong']),
+})
+export type WorkItemAssumption = z.infer<typeof WorkItemAssumption>
+
 /** An item with what its page shows: dependencies both ways, links, children, linked criteria, and the brief when asked. */
 export const WorkItemDetail = WorkItem.extend({
   waitsFor: z.array(WorkItemDependency).max(WORK_ITEM_LIMITS.dependenciesPerItem),
@@ -451,6 +460,8 @@ export const WorkItemDetail = WorkItem.extend({
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
   /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
+  /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
+  assumptions: z.array(WorkItemAssumption).max(50).optional(),
   /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
   brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
   /** IMP-10: the security finding the item was made from, only for a signed-in person who may see that finding. */

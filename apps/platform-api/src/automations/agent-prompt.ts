@@ -3,10 +3,11 @@
  *
  * - The tools: the project agent's Specs tools (the Ask the agent chat's allow-list, mcp/client-tools.ts) except the
  *   chat's proposal tools (AGT-2.2, `chatOnly`): a proposal waits for the person reading the answer to apply it, and
- *   nobody reads an automation's chat. Nor GRN-1.1's workflow progress, a guided workflow followed with that person,
+ *   nobody reads an automation's chat. RPO-8: `propose_document` is one of them all the same, as Confirm or Deny (the
+ *   default): the call a person approves makes the system design document. Nor GRN-1.1's workflow progress, a guided workflow followed with that person,
  *   nor TST-5's `file_bug` (the test agent's, in a person's chat).
  *   A policy names some of them; the others get their default (read tools `allow`,
- *   write tools `confirm`). `effectiveAgentTools` is what a run uses: the policy with its defaults, each write the
+ *   write tools `confirm`, `propose_document` `deny`). `effectiveAgentTools` is what a run uses: the policy with its defaults, each write the
  *   run-as person's role does not allow set to `deny`.
  * - The writes and the permission each needs (`AGENT_WRITE_ACTIONS`; FB-3's feedback writes need `feedback.triage`,
  *   `AGENT_FEEDBACK_WRITE_TOOLS`), as the MCP tools check them as the person: an
@@ -23,7 +24,7 @@
  */
 import { AUTOMATION_LIMITS, type AgentPromptToolPolicy, type AutomationAction, type SpecsAction } from '@nexgile/platform-client'
 import { feedbackActionsOf } from '../feedback/authz.ts'
-import { isChatOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../mcp/client-tools.ts'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 
 export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt' }>
@@ -34,9 +35,9 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
  * it, so its turn never lists it and a call answers Deny). Nor TST-4's `record_test_result`, a test agent turn's alone.
  * Nor IMP-10's `report_security_finding`: every run has it, so no policy names it (`automationToolPolicy`).
  */
-const forAutomations = (t: string): boolean => !isChatOnlyTool(t) && !isWorkflowTool(t) && t !== 'file_bug' && !isTestOnlyTool(t) && t !== REPORT_SECURITY_FINDING
+const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && t !== 'file_bug' && !isTestOnlyTool(t) && t !== REPORT_SECURITY_FINDING
 
-/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person, GRN-1.1's workflow progress and TST-5's `file_bug`. */
+/** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person (RPO-8: `propose_document` may),  GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))
 
 /** The project agent's reads an automation may use: all but GRN-2's ask_questions, which waits for a person too, and GRN-1.1's workflow progress. */
@@ -50,6 +51,7 @@ export const AGENT_WRITE_ACTIONS: Readonly<Record<string, SpecsAction>> = Object
   suggest_spec_change: 'document.suggest',
   comment_on_document: 'document.comment',
   add_comment: 'document.comment',
+  propose_document: 'spec.create',
 })
 
 /** FB-3: the project agent's feedback writes, which need SAG-05's `feedback.triage` (a project Editor or above). */
@@ -60,6 +62,7 @@ const WRITE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   suggest_spec_change: 'suggest changes to documents',
   comment_on_document: 'comment on documents',
   add_comment: 'comment on work items',
+  propose_document: 'create documents',
   triage_feedback: 'triage feedback items (a theme and a quote)',
   update_feedback_theme: "change feedback themes' details",
   merge_feedback_themes: 'merge feedback themes',
@@ -72,8 +75,14 @@ export function unknownAgentTools(tools: Readonly<Record<string, AgentPromptTool
   return Object.keys(tools).filter((t) => !AGENT_PROMPT_TOOLS.includes(t))
 }
 
-/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`). */
+/** RPO-8: the tools the policy sets to `allow` though a person has to approve each call (refused at save), in order. */
+export function toolsThatAlwaysAsk(tools: Readonly<Record<string, AgentPromptToolPolicy>>): string[] {
+  return Object.keys(tools).filter((t) => isConfirmOnlyTool(t) && tools[t] === 'allow')
+}
+
+/** A tool's policy: the action's, else its default (reads `allow`, writes `confirm`, one that always asks `deny`). */
 export function agentToolPolicy(tools: Readonly<Record<string, AgentPromptToolPolicy>>, tool: string): AgentPromptToolPolicy {
+  if (isConfirmOnlyTool(tool)) return Object.hasOwn(tools, tool) && tools[tool] !== 'deny' ? 'confirm' : 'deny'
   return Object.hasOwn(tools, tool) ? (tools[tool] as AgentPromptToolPolicy) : isAgentWriteTool(tool) ? 'confirm' : 'allow'
 }
 
@@ -85,10 +94,14 @@ export function roleAllowsAgentTool(role: SpecsRole | null, tool: string): boole
   return role !== null && roleAllowsSpecs(role, action)
 }
 
-/** The tools a run uses: every tool of the project agent with its policy, writes the role does not allow `deny`. Pure. */
+/**
+ * The tools a run uses: every tool of the project agent with its policy, writes the role does not allow `deny`. RPO-8: a
+ * tool that always asks is there only when the policy names it, so that a run of any other automation is told nothing of
+ * it (a call answers as `deny`). Pure.
+ */
 export function effectiveAgentTools(action: Pick<AgentPromptAction, 'tools'>, role: SpecsRole | null): Record<string, AgentPromptToolPolicy> {
   const out: Record<string, AgentPromptToolPolicy> = {}
-  for (const tool of AGENT_PROMPT_TOOLS) out[tool] = roleAllowsAgentTool(role, tool) ? agentToolPolicy(action.tools, tool) : 'deny'
+  for (const tool of AGENT_PROMPT_TOOLS) if (!isConfirmOnlyTool(tool) || Object.hasOwn(action.tools, tool)) out[tool] = roleAllowsAgentTool(role, tool) ? agentToolPolicy(action.tools, tool) : 'deny'
   return out
 }
 

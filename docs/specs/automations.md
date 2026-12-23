@@ -158,13 +158,18 @@ Each of the project agent's tools has a setting:
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
 | Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
-| Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
+| Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | Create system design documents (RPO-8) |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
   **Deny** in the run, whatever the setting says. Saving a write tool as **Allow** for a run-as person whose role does
   not allow it (a project Viewer) is refused: "<Name> may not comment on documents in this project, so
   comment_on_document cannot be set to Allow."
-- The Ask the agent chat's proposal tools (a new document, work items, a rename, a move or a delete; AGT-2.2) are not
+- **Create system design documents** (`propose_document`; RPO-8) is **Confirm** or **Deny**, never **Allow** (400 `validation_failed`):
+  a person approves each new document. The approved call makes a system design document as the run-as person, and the
+  agent's text waits in it as suggestions. A design whose code links lead nowhere is refused before it waits for
+  anyone, so that the agent corrects it. The run-as person needs the right to create documents (a project Editor or
+  above).
+- The Ask the agent chat's other proposal tools (work items, a rename, a move or a delete; AGT-2.2) are not
   among an automation's tools and cannot be set: a proposal waits for the person reading the chat to apply it, and
   nobody reads an automation's chat. A call is refused with that reason.
 - Nor are the saved progress of a guided workflow (`get_workflow_state`, `set_workflow_state`; GRN-1.1): a guided
@@ -251,7 +256,7 @@ not a risky setting):
   stays chosen and reads "<name> (no longer in this project)" until another is chosen.
 - **Tools**: the project agent's tools, **Reads** then **Writes**, each with its name and **Allow**, **Confirm** or
   **Deny** (a group of three choices named by the tool, for keyboards and screen readers). **Use the defaults** sets
-  reads to Allow and writes to Confirm again. The automation keeps only the tools set otherwise than their default.
+  reads to Allow, writes to Confirm and **Create system design documents** to Deny again. The automation keeps only the tools set otherwise than their default.
   When the server refuses a write set to Allow (above), the refusal is shown under **Tools** and the tool's row is
   marked.
 
@@ -276,7 +281,7 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
 knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
-**Architecture standards** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+**Architecture standards**, **Document new code** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
@@ -310,7 +315,7 @@ document it comments on the design wherever it and the requirements disagree (be
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
   `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, Architecture standards (SYNC-5)
-  `specs.architecture_standards`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
+  `specs.architecture_standards`, Document new code (RPO-8) `specs.new_code`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -385,6 +390,26 @@ approves, see [standards.md](standards.md) (DSI-2); both can run side by side.
   an **Update** of the entry keeps them.
 - **Kill switch**: `specs.architecture_standards` (the entry and the runs of automations added from it; Review design
   in a chat, and an automation of your own that names a knowledge file, stay).
+
+### Document new code (RPO-8)
+
+**Document new code** writes a design document for code that came with a push and that no document links, from the list
+**New code** of the Design page ([new-code.md](new-code.md)).
+
+- **When**: every Monday at 05:00 (UTC). **Run now** starts one at once.
+- **What it does**: reads the list (`get_code_coverage`) and takes up to three of its folders, the longest waiting
+  first, without those that a system design document describes already and those that need none (tests, scripts,
+  sample data). For each it writes a system design document of scope module that links the folder and its main files, as
+  the project's copy of the skill Reverse engineering says of one, which it reads with `read_skill`. With nothing on the
+  list it asks for nothing and says so.
+- **Each document waits for a person.** Its tools: the reads (Allow), **Create system design documents** set to **Confirm** (it cannot
+  be set to Allow), and every other write set to **Deny**. Approved under **Needs attention**, the document is made as
+  the person the automation runs as and holds the agent's text as suggestions. A folder leaves the list once a
+  suggestion that links it is accepted.
+- **Restrictions**: at most $1 a run and 2 runs a day. A person who may not create documents (a project Viewer or
+  Commenter) as the person it runs as gets **Create system design documents** as Deny.
+- **Kill switch**: `specs.new_code`, the list's own: off, the entry is not offered and the runs of an added one are
+  skipped.
 
 ### Knowledge automations (KB-5)
 
@@ -494,7 +519,9 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   creator, for a new one.
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** and its
   creator, the run-as person and the project's Admins and Owners are told. Another member takes it over, then **Turn
-  on** starts it again ("Ask a member to take it over first" until then).
+  on** starts it again ("Ask a member to take it over first" until then). **Pass on** asks one person to take over
+  everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay paused until
+  that person presses **Take over**.
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 

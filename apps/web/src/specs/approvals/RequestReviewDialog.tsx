@@ -1,7 +1,7 @@
 /**
  * Request review of the current phase (SPC-07 step 7): pick 1 to 20 of the people who may approve it (the server's
  * list, `approvers`); they are notified in the inbox and by email. A phase can be asked about once every 10 minutes:
- * the refusal says when to try again.
+ * the refusal says when to try again. SGN-8: whoever stands in for one of them is named beside them, and is told too.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,8 +9,9 @@ import { APPROVAL_LIMITS, type SpecApprovals } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { dayWords } from '../deputies/model'
 import type { ApprovalCallTarget } from './ApproveDialog'
-import { approvalProblem, approverName, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
 import { nameWords } from './name-words'
 
 export function RequestReviewDialog({ target, step, approvers, selfId, onClose, onDone }: {
@@ -22,7 +23,7 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
   onClose(): void
   onDone(): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string[]>([])
   const [touched, setTouched] = useState(false)
@@ -80,15 +81,18 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
             <fieldset className="flex max-h-64 flex-col gap-1 overflow-y-auto" aria-describedby={touched && fault ? `${id}-error` : undefined}>
               <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.review.people')}</legend>
               {people.map((person) => (
-                <label key={person.userId} className="flex items-center gap-2 text-label-sm">
+                <label key={person.userId} className="flex items-start gap-2 text-label-sm">
                   <input
                     type="checkbox"
+                    className="mt-0.5 shrink-0"
                     checked={chosen.includes(person.userId)}
                     disabled={busy}
                     onChange={(event) => setChosen((now) => (event.target.checked ? [...now, person.userId] : now.filter((p) => p !== person.userId)))}
                     data-review-person={person.userId}
                   />
-                  <span>{approverName(person, words)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}</span>
+                  <span>{approverName(person, words)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}
+                    {person.deputies?.map((d) => <span key={d.userId} className="block text-foreground/70" data-review-deputy={d.userId}>{t('specs.deputies.review.also', { name: nameOf(d.displayName, words.someone), until: dayWords(d.until, i18n.language || 'en') })}</span>)}
+                  </span>
                 </label>
               ))}
             </fieldset>

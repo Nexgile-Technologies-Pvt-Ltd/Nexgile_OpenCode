@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
+import { closeTakenOver } from './source-changes/rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A Postgres uuid[] literal (Bun binds a JS array as comma text). */
@@ -87,7 +88,9 @@ export interface AcceptedSuggestions {
  * at its place in the text as it is now (`placeAcceptedSource`): under another ID when the suggestion was placed or
  * numbered differently, and gone (`anchor_gone_at`) when the place was taken out of the suggestion before it was
  * accepted. `text_changed` when its words are no longer those the source was named for. One the place has already
- * (another suggestion named it too) is not kept twice.
+ * (another suggestion named it too) is not kept twice. TRC-2: a source whose file changed gives way to one that names the
+ * words of today at the same place. The outcome of an open point takes the point's own place (REG-4: what holds instead
+ * of a wrong assumption, once the requirement says so).
  */
 export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions, now: Date): Promise<number> {
   const document = await lockSourceDocument(tx, input.documentId)
@@ -114,6 +117,10 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
     from jsonb_to_recordset((${{ v: rows.map((r, i) => ({ id: r.id, anchor: at[i]!.anchor, text: at[i]!.text, gone: at[i]!.gone, other: placed[i]!.other })) }}::jsonb) -> 'v')
       as c (id uuid, anchor text, text text, gone boolean, other boolean)
     where r.org_id = ${tx.orgId} and r.id = c.id`
+  await tx.named('specs.sources.point_settled')`
+    update requirement_sources p set removed_at = ${now} from requirement_sources r
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and r.kind = 'statement' and r.ref_id is not null and r.anchor_gone_at is null
+      and p.org_id = r.org_id and p.document_id = r.document_id and p.anchor = r.anchor and p.kind = 'open_point' and p.ref_id = r.ref_id and p.removed_at is null and p.activated_at is not null`
   const twice = await tx.named('specs.sources.activated_twice')<{ id: string }>`
     delete from requirement_sources r where r.org_id = ${tx.orgId} and r.document_id = ${input.documentId} and r.id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and exists (
       select 1 from requirement_sources o where o.org_id = r.org_id and o.document_id = r.document_id and (o.activated_at, o.id) < (r.activated_at, r.id) and o.removed_at is null
@@ -121,7 +128,10 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
         and o.missing_file_id is not distinct from r.missing_file_id and o.ref_id is not distinct from r.ref_id and o.url is not distinct from r.url and o.quote_sha256 is not distinct from r.quote_sha256
         and (o.wording_key is null or r.wording_key is null or o.wording_key = r.wording_key))
     returning r.id`
-  await replaceSourcesInTx(tx, input.documentId, rows.map((r) => r.id), now)
+  const doubled = new Set(twice.map((r) => r.id))
+  const kept = rows.flatMap((r) => (doubled.has(r.id) ? [] : [r.id]))
+  await replaceSourcesInTx(tx, input.documentId, kept, now)
+  await closeTakenOver(tx, input.documentId, kept, now)
   return rows.length - twice.length
 }
 

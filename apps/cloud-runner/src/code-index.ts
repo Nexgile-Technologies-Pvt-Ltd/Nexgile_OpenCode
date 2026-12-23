@@ -12,6 +12,10 @@
  * - **Whose code** (CIX-5). Each repository's folder choices come with the connected list (`codeFolders`), and
  *   platform-api's switch `specs.code_rules` with the heartbeat; a change of either is applied by the next job, which a
  *   change starts. What only the files' content says is reported to platform-api (code-index-report.ts).
+ * - **Which files** (CIX-9). Source files up to 4 MB, every other file up to 512 KB. The character set of a file is
+ *   worked out from its bytes; the EBCDIC code page of a repository comes with the connected list (`codePage`). The
+ *   switch `specs.code_files` comes with the heartbeat: while it is off, 512 KB is the limit of every file, and all are
+ *   read as UTF-8.
  * - **How much** (RPO-6). The indexes may need a share of the workspace's memory, and 20,000 files of each repository are
  *   indexed whatever they need (`room.ts`). A larger repository starts with the folders its project chose, and with those
  *   a run works on now: both come with the connected list (`codeAreas`, `openAreas`). Which folders people change is
@@ -39,6 +43,7 @@ import {
 } from '@nexgile/server-core/services/code-index'
 import { provideHostedCode } from '@nexgile/server-core/services/chat-context'
 import { configureCodebaseIndexes, indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
+import type { CodePage } from '@nexgile/shared/codebase-index/charset'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
@@ -54,6 +59,9 @@ export const CODE_RULES_FEATURE = 'specs.code_rules'
 /** The switch that turns the areas, and an index larger than 20,000 files of a repository, off (platform-api's flag). */
 export const CODE_AREAS_FEATURE = 'specs.code_areas'
 
+/** The switch that turns source files over 512 KB and every character set but UTF-8 off (platform-api's flag). */
+export const CODE_FILES_FEATURE = 'specs.code_files'
+
 /** A connected checkout as the index needs it. */
 export interface IndexedCheckout {
   nameWithOwner: string
@@ -62,6 +70,9 @@ export interface IndexedCheckout {
   codeFolders?: readonly FolderChoice[]
   codeAreas?: readonly string[]
   openAreas?: readonly string[]
+  codePage?: CodePage
+  /** RPO-5.1: opened on demand: its clone is indexed where it is, without a worktree of its own. */
+  reading?: boolean
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -75,13 +86,19 @@ export function codeIndexRootsOf(
   connected: ReadonlyArray<IndexedCheckout>,
   rulesOff = false,
   areasOff = false,
+  filesOff = false,
 ): CodeIndexRoot[] {
   return connected.map(c => ({
     repository: c.nameWithOwner,
-    path: codeIndexPath(workspaceRoot, c.nameWithOwner),
+    path: c.reading ? c.path : codeIndexPath(workspaceRoot, c.nameWithOwner),
     defaultBranch: c.defaultBranch,
     mountPath: c.path,
-    codeRules: { choices: c.codeFolders ?? [], ...(rulesOff ? { off: true } : {}) },
+    ...(c.reading ? { ownClone: true } : {}),
+    codeRules: {
+      choices: c.codeFolders ?? [],
+      ...(rulesOff ? { off: true } : {}),
+      ...(filesOff ? { plainFiles: true } : c.codePage ? { codePage: c.codePage } : {}),
+    },
     areas: areasOff ? { first: [], open: [] } : { first: c.codeAreas ?? [], open: c.openAreas ?? [] },
   }))
 }
@@ -128,10 +145,10 @@ export interface RunnerCodeIndex {
 }
 
 export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeIndex {
-  const switches = () => [CODE_RULES_FEATURE, CODE_AREAS_FEATURE].map(isFeatureDisabled)
+  const switches = () => [CODE_RULES_FEATURE, CODE_AREAS_FEATURE, CODE_FILES_FEATURE].map(isFeatureDisabled)
   const roots = () => {
-    const [rulesOff, areasOff] = switches()
-    return codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), rulesOff, areasOff)
+    const [rulesOff, areasOff, filesOff] = switches()
+    return codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), rulesOff, areasOff, filesOff)
   }
   const room = opts.room ?? (() => runnerIndexRoom(opts.cacheDir))
   const indexes = new RepoCodeIndexes({

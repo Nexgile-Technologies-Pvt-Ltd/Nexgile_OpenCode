@@ -94,6 +94,24 @@ describe('a test, Start and Stop', () => {
     await minutes(id, 1)
     expect(cloud.see(keys[0]!).title).toBe('Better')
   })
+
+  test('the kill switch counts between two calls for one ticket too', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }], { status: 'nexgile', title: 'nexgile' })
+    await started(id)
+    await settle()
+    await patch(items[0]!, { title: 'Better', status: 'in_progress' })
+    const ways = server.fail({ method: 'GET', path: '/transitions' }, { kind: 'slow', ms: 400 })
+    const job = settle()
+    while (cloud.writes.length === 0) await Bun.sleep(5)
+    sending.on = false
+    await job
+    ways()
+    expect(cloud.see(keys[0]!)).toMatchObject({ title: 'Better', status: 'To Do' })
+    sending.on = true
+    await minutes(id, 6)
+    expect(cloud.see(keys[0]!)).toMatchObject({ title: 'Better', status: 'In Progress', comments: [] })
+  })
 })
 
 describe('each field', () => {
@@ -295,9 +313,9 @@ describe('limited, and away', () => {
     // neither a change, nor a person, nor the schedule goes before it
     await patch(items[0]!, { title: 'Better still' })
     await retryAll(id)
-    await settle({ later: false })
+    await settle({ later: w.clock.now + 10_000 })
     w.clock.now += 200_000
-    await settle({ later: false })
+    await settle({ later: w.clock.now + 10_000 })
     expect(cloud.writes).toHaveLength(1)
     await settle()
     expect(w.clock.now - from).toBeGreaterThanOrEqual(240_000)
@@ -352,13 +370,32 @@ describe('limited, and away', () => {
     await settle()
     await patch(items[0]!, { title: 'Better', status: 'in_progress' })
     // the edit arrives, and its answer does not
-    server.fail({ method: 'PUT', path: '/issue/' }, { kind: 'cut', afterBytes: 0 } as never)
+    server.fail({ method: 'PUT', path: '/issue/' }, { kind: 'cut', afterBytes: 0 })
     await settle()
     expect(cloud.see(keys[0]!)).toMatchObject({ title: 'Better', status: 'In Progress', comments: [] })
     await minutes(id, 6)
     expect(cloud.see(keys[0]!).comments).toEqual([])
     expect(await history(items[0]!, 'tracker')).toEqual([])
     expect((await settings(id)).sending.waiting).toBe(0)
+  })
+
+  test('nor when the work item was changed once more before the next look', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }], { title: 'nexgile' })
+    await started(id)
+    await settle()
+    await patch(items[0]!, { title: 'Better' })
+    // the edit arrives, its answer does not, and a person changes the title again
+    server.fail({ method: 'PUT', path: '/issue/' }, { kind: 'cut', afterBytes: 0 })
+    let looks = 0
+    await settle({
+      before: async (job) => {
+        if (job.kind === TRACKER_SEND_JOB && ++looks === 2) await patch(items[0]!, { title: 'Best' })
+      },
+    })
+    await minutes(id, 6)
+    expect(cloud.see(keys[0]!)).toMatchObject({ title: 'Best', comments: [] })
+    expect(await history(items[0]!, 'tracker')).toEqual([])
   })
 
   test('a fault of ours with one ticket keeps no other back, is counted and logged without words, and is over once it is mended', async () => {

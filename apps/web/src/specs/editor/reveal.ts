@@ -27,6 +27,38 @@ export function revealRange(editor: RevealEditor, range: { from: number; to: num
   bringIntoSight(view, from)
 }
 
+/** How long a page that is being opened may still move its text, and how often that is looked at. */
+export const OPENING_MS = 5_000
+const LOOK_MS = 100
+/** What a person does with the page: from then on it stays where they put it. */
+const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+
+/**
+ * Keeps the caret in sight while the page is still being opened: what comes above the text later (the approvals, the
+ * toolbar) moves the place away, and the text takes the focus only once it can be edited. Ends as soon as the person does
+ * something.
+ */
+export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS): void {
+  const { view } = editor
+  const page = view.dom.ownerDocument
+  let focused = view.editable
+  const stop = () => {
+    clearInterval(timer)
+    clearTimeout(end)
+    for (const act of ACTS) page.removeEventListener(act, stop, true)
+  }
+  const timer = setInterval(() => {
+    if (editor.isDestroyed) return stop()
+    const { from } = editor.state.selection
+    if (!focused && view.editable) {
+      focused = true
+      revealRange(editor, { from, to: from })
+    } else bringIntoSight(view, from)
+  }, LOOK_MS)
+  const end = setTimeout(stop, ms)
+  for (const act of ACTS) page.addEventListener(act, stop, true)
+}
+
 function selectOnPage(view: Editor['view'], from: number, to: number): void {
   try {
     const start = view.domAtPos(from)

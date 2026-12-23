@@ -208,7 +208,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-transition={data.steps.length} data-print-sheet="">
+    <div className="print-sheet flex min-w-0 flex-col gap-4" data-transition={data.steps.length} data-print-sheet="">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-label-lg font-semibold">{t('specs.transition.heading', { name: plan.name })}</h2>

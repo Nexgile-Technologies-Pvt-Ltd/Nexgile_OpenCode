@@ -505,6 +505,8 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
             returning project_id`,
         ),
         await n('notifications', tx.named('privacy.authors_notifications')`update notifications set actor_id = null, actor_name = null where actor_id = ${id} returning id`),
+        // SGN-9: what they left stays, as left by an account that is gone
+        await n('handover_things', tx.named('privacy.authors_handover')`update handover_things set from_user_id = null, from_name = null where from_user_id = ${id} returning id`),
         await n('workspace_access', tx.named('privacy.authors_access')`update workspace_access set added_by = null where added_by = ${id} returning workspace_id`),
         await n('api_tokens', tx.named('privacy.authors_tokens')`update api_tokens set revoked_by = null where revoked_by = ${id} returning id`),
         await n('runner_events', tx.named('privacy.authors_runner_events')`update runner_events set user_id = null where user_id = ${id} returning id`),

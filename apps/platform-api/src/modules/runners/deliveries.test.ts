@@ -10,7 +10,7 @@ import { testConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import type { InstallationTokenRequest } from '../git/github/tokens.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenRequest } from '../git/github/tokens.ts'
 import { GitHubRequestError } from '../git/github/client.ts'
 import { createRunnerDeliveries, gitHostOf } from './deliveries.ts'
 import { dockerReachable } from './providers/docker.ts'
@@ -26,13 +26,13 @@ const REPOS = [
 ]
 const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: '0193a000-0000-7000-8000-000000000004', orgId: ORG, workspaceId: WS, credentialId: 'c1', credential: 'session' }
 
-function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerProvider | null; app?: boolean; botFails?: boolean }) {
+function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerProvider | null; app?: boolean; botFails?: boolean; repositories?: typeof REPOS; refuse?: Record<string, Error> }) {
   const asked: InstallationTokenRequest[] = []
   const tx = {
     orgId: ORG,
     named: (name: string) => async () => {
       if (name === 'runners.delivery_workspace') return [{ id: WS }]
-      if (name === 'runners.delivery_repositories') return REPOS
+      if (name === 'runners.delivery_repositories') return options.repositories ?? REPOS
       throw new Error(`unexpected query ${name}`)
     },
   } as unknown as OrgTx
@@ -41,7 +41,10 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
   const tokens = {
     async installationToken(req: InstallationTokenRequest) {
       asked.push(req)
-      return { token: 'ghs_test0000000000000000000000000000000', expiresAt: '2026-11-29T13:00:00.000Z', repositories: ['acme-dev/hello-world', 'acme-dev/web'], permissions: {} }
+      const refused = options.refuse?.[req.installationId]
+      if (refused) throw refused
+      const names = (options.repositories ?? REPOS).filter((r) => req.repositoryIds?.includes(r.id)).map((r) => r.full_name)
+      return { token: 'ghs_test0000000000000000000000000000000', expiresAt: '2026-11-29T13:00:00.000Z', repositories: names, permissions: {} }
     },
     forgetInstallation() {},
   }
@@ -140,5 +143,38 @@ describe('git-credentials, refusals', () => {
     const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, app: false })
     const err = await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)
     expect([(err as ApiError).code, (err as ApiError).details]).toEqual(['unavailable', { reason: 'github_app_not_configured' }])
+  })
+})
+
+describe('git-credentials, repositories of two GitHub accounts (RPO-5.1)', () => {
+  const OTHER = '0193a000-0000-7000-8000-0000000000a2'
+  const both = [...REPOS, { id: '0193a000-0000-7000-8000-0000000000b3', full_name: 'acme-labs/api', installation_id: OTHER, provider: 'github' }]
+  const github = { webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, repositories: both }
+  const names = (answer: GitCredentialsResponse) => answer.credentials.map((c) => c.repositories)
+
+  test('one entry for each installation, each with its own repositories', async () => {
+    const { d, meta, asked } = deliveries(github)
+    expect(names(await d.gitCredentials(principal, {}, meta))).toEqual([['acme-dev/hello-world', 'acme-dev/web'], ['acme-labs/api']])
+    expect(asked.map((a) => a.installationId)).toEqual([INST, OTHER])
+  })
+
+  test('an account that suspended the App, or refuses the token, does not stop the other one', async () => {
+    for (const refusal of [new GitHubInstallationUnavailableError('suspended'), new GitHubTokenRefusedError('installation_not_found', 'GitHub does not know the installation')]) {
+      const { d, meta } = deliveries({ ...github, refuse: { [INST]: refusal } })
+      expect(names(await d.gitCredentials(principal, {}, meta))).toEqual([['acme-labs/api']])
+    }
+  })
+
+  test('no account gives a token: the refusal, as with one account', async () => {
+    const suspended = new GitHubInstallationUnavailableError('suspended')
+    const { d, meta } = deliveries({ ...github, refuse: { [INST]: suspended, [OTHER]: suspended } })
+    const err = (await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)) as ApiError
+    expect([err.code, err.details]).toEqual(['conflict', { reason: 'installation_suspended' }])
+  })
+
+  test('GitHub down for one of them: the whole answer is 503, to be asked for again', async () => {
+    const { d, meta } = deliveries({ ...github, refuse: { [OTHER]: new GitHubRequestError('app.installation_token', 502, 'GitHub answered 502', true) } })
+    const err = (await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)) as ApiError
+    expect([err.code, (err.details as { reason?: string }).reason]).toEqual(['unavailable', 'github_unavailable'])
   })
 })

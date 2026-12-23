@@ -534,7 +534,7 @@ The base tables:
   (`feature-update:<spec>:<feature>:<finish>`) runs one update per feature and finish. Expand only.
 - `0120_spec_workflow_runs.sql` (GRN-1.1) adds `spec_workflow_runs`: where a guided workflow of the Specs agent stands
   in a project (GRN-1's Get started), one row per project and workflow (`get_started`), keyed `(org_id, project_id,
-  workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
+  workflow)`, its `state` a JSON object of at most 48 KB (16 KB before RPO-5.2; the table checks 96 KB of `jsonb` text), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
@@ -978,12 +978,76 @@ The base tables:
   account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
   read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
   `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
-- `0227_tracker_sending.sql` (JSY-2, [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira)) adds what sends changes to
+- `0228_handover.sql` (SGN-9, [../specs/handover.md](../specs/handover.md)) adds `handover_things` on the tenant convention:
+  a thing somebody looked after that nobody took yet (they left, or it was given to nobody), a connection somebody was asked
+  to look after, and who looks after what has no column for its person (specs, features, connections). `kind` and `object_id`
+  name the thing without a foreign key; what is gone, closed or taken is left out when the rows are read. Rows go with their
+  project; deleted people are set to null, with the name kept for the list. Expand only.
+- `0229_knowledge_source_preview.sql` (SRC-3, [../specs/knowledge.md](../specs/knowledge.md#choose-what-is-copied-from-sharepoint))
+  lets a run of a source stop before its first copy, for a person to confirm its numbers. `knowledge_sync_runs` gets `preview`,
+  `filters`, `found` (files and bytes by type and by reason, no name), `counted_at`, `confirmed_at` and `confirmed_by` (set to
+  null once the person is deleted); `knowledge_sources.place` keeps the chosen place as a person knows it. Expand only.
+- `0230_knowledge_search_many.sql` (SRC-3) replaces both functions `knowledge_search_languages` (0160, 0209), with the same
+  parameters and columns, so that a search over a million passages answers in 0.3 s. While the files a person may read have at
+  most 10,000 passages, all that match are ranked, as before; above that 10,000 are, chosen by the rarest words and by how near
+  they are to the start of their files. `knowledge_search_passages` does it for one language and `search_rows_expected` asks
+  the planner how common a word is; neither is granted to anyone. The words of the passages written from now on are kept
+  in the row (`knowledge_chunks.tsv`, storage `main`); no row is rewritten. Measure it with `bun
+  apps/platform-api/scripts/knowledge-bench.ts --files 50000 --chunks 1000000`. Expand only.
+- `0231_spec_overlaps.sql` (IMP-6, [../specs/overlaps.md](../specs/overlaps.md)) adds two tables on the tenant convention:
+  `spec_design_files`, the files a spec's design names with the repository each is in, and `spec_overlaps`, one row for a
+  pair of open specs that were found to change the same, with what a person says was agreed. What the two share is worked out
+  when it is read, never stored. `specs.design_files_at` says that a design's files were read once; null for a spec from
+  before. Rows go with either spec. Expand only.
+- `0232_sources_to_check.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#sources-to-check)) adds to `requirement_sources` who said
+  last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
+  `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
+  already). Expand only.
+- `0233_rule_checks.sql` (RUL-3, [../specs/rule-checks.md](../specs/rule-checks.md)) adds `rule_checks` (one row for each
+  rule and person asked: the rule's words when it was sent or answered, the newest answer, the correction's suggestion and
+  the open point about answers that contradict each other) and `rule_check_answers` (every answer, only ever added to), on
+  the tenant convention. Rows go with their rule; deleted people are set to null. Expand only.
+- `0234_cutover_plans.sql` (RPL-5, [../specs/switch-over.md](../specs/switch-over.md)) adds four tables on the tenant
+  convention for the switch-over from an old system to a new one. `cutover_plans`: the window as the clock in the plan's
+  time zone says it, how to reach people as the team typed it, and the steps the agent proposes until somebody answers.
+  `cutover_steps`: what is done, by whom, for how long, after what. `cutover_runs`: a rehearsal or the real run with a copy of the
+  plan; one goes on at a time. `cutover_entries`: the log of a run. Two triggers refuse every change of a run that ended and
+  of its log, but for the document made from it and for a deleted account's columns.
+- `0236_deputies.sql` (SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds `person_deputies` on the tenant convention:
+  who stands in for whom, on which days (in the person's time zone, and the two moments they come to), in which projects
+  (`project_ids`; null is all) and who set it. Nothing runs when the last day is over: every reader compares `ends_at` with
+  the time. Rows go with either person's membership or account. `spec_phase_approvals.for_user_id` (set to null with the
+  account) and `as_deputy` say whom an approval was given for, `spec_phase_reopens.for_user_id` the same of a phase that was
+  sent back or reopened, and `guest_people()` lets a guest read that name. `0237_deputies_indexes.sql` builds the index of the
+  first concurrently. Expand only.
+- `0238_open_points_assumptions.sql` (REG-4, [../specs/open-points.md](../specs/open-points.md#assumptions)) adds to
+  `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
+  Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
+  null with the job). Its kind and states were in 0206's checks already. Expand only.
+- `0239_code_page.sql` (CIX-9, [code-index.md](code-index.md#character-sets)) adds
+  `spec_project_repositories.code_page`, the EBCDIC code page of a repository's mainframe files (nullable, one of
+  nineteen; the check is added `not valid` and then validated). Expand only.
+- `0240_change_requests.sql` (SCP-3, [../specs/change-requests.md](../specs/change-requests.md)) adds `change_requests` (one
+  row per request of a project, with its places, its effect as it was when it was sent, the rule that decides and the
+  decision) and `change_request_decisions` (what each person said, in which step, with their reason), on the tenant
+  convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
+  and that a deleted account, frozen version or original is set to null; rows go with their project.
+  `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
+- `0241_uncovered_code.sql` (RPO-8, [../specs/new-code.md](../specs/new-code.md)) adds `uncovered_code` on the tenant
+  convention: one row for each folder of a connected repository with new files that no document links, or that somebody
+  left out with a reason. The row goes with the project and with the connection. `spec_project_repositories` gets
+  `new_code_commit`, the commit the last look was at; `spec_projects` gets the two notices (`new_code_weekly`,
+  `new_code_alert_files`, `new_code_alert_days`) and `new_code_summary_at`. Expand only.
+- `0242_tracker_sending.sql` (JSY-2, [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira)) adds what sends changes to
   tickets. `tracker_writers`, on the tenant convention: the token of a connection that may write, encrypted with the
   organisation's key; it goes with the connection. `tracker_sync` gets whether changes are sent, whose turn it is and until
   when, the statuses that a person chose, the rule for new tickets, and the tickets that are being made; `tracker_links` which
   version of the item and which state of the ticket were compared last, and what Jira refused; `tracker_items` when the rule
   made a work item of a ticket. Every new column is null or has a constant default. Expand only.
+- `0243_change_request_deputies.sql` (SCP-3 with SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds
+  `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
+  for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
+  index concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
