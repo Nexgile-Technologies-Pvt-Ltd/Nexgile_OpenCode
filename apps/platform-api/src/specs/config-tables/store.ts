@@ -173,15 +173,6 @@ export async function rowsPage(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns'
   return { rows: found.map(({ cells }) => ({ cells, sources: named.reduce((n, s) => n + (isRow(cells, s.key) ? s.places : 0), 0) })), total }
 }
 
-/** The one row that has these values in these columns; null for none or several. */
-export async function rowWith(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns' | 'key'>, wanted: ReadonlyArray<{ column: string; value: string }>): Promise<string[] | null> {
-  const places = wanted.map((w) => ({ at: columnAt(table.columns, w.column), value: w.value }))
-  if (places.length === 0 || places.some((p) => p.at < 0)) return null
-  const { rows } = await contentOf(tx, table)
-  const found = rows.filter((cells) => places.every((p) => cells[p.at] === p.value))
-  return found.length === 1 ? found[0]! : null
-}
-
 // ── the sources that name a cell ─────────────────────────────────────────────
 
 /** A cell as a source names it: its row by the values of the key. */

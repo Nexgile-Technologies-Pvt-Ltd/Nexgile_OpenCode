@@ -23,10 +23,10 @@ import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { TellEnv } from '../source-changes/tell.ts'
 import { tellOfChanges } from '../source-changes/tell.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { columnAt, differenceOf, guessKey, keyProblem, type TableContent } from './compare.ts'
+import { columnAt, differenceOf, guessKey, keyProblem, rowOf, type TableContent } from './compare.ts'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
 import { judgeFile, type JudgedFile } from './privacy.ts'
-import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, rowWith, tableJson, tablesNamed, tablesOf, writeImport, type NamedCell, type TableRow } from './store.ts'
+import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, tableJson, tablesNamed, tablesOf, writeImport, type NamedCell, type TableRow } from './store.ts'
 
 /** The kill switch: nothing is imported, read or named, and no change of a cell is shown; what is stored stays. */
 export const CONFIG_TABLES_FLAG = 'specs.config_tables'
@@ -227,7 +227,7 @@ export async function chosenCell(tx: OrgTx, projectId: string, target: { tableId
   const table = await findTable(tx, projectId, { id: target.tableId })
   if (!table) return { refused: 'config_table_not_found' }
   if (columnAt(table.columns, target.column) < 0) return { refused: 'config_column_not_found' }
-  const cells = target.key.length === table.key.length ? await rowWith(tx, table, table.key.map((column, i) => ({ column, value: target.key[i]! }))) : null
+  const cells = target.key.length === table.key.length ? rowOf(await contentOf(tx, table), table.key.map((column, i) => ({ column, value: target.key[i]! }))) : null
   return cells ? { cell: cellOf(table, cells, target.column) } : { refused: 'config_row_not_found' }
 }
 
@@ -240,13 +240,16 @@ export interface CellByName {
   value: string
 }
 
-export async function namedCell(tx: OrgTx, projectId: string, named: CellByName, tables?: readonly TableRow[]): Promise<{ cell: NamedCell } | Refused> {
-  const found = tablesNamed(tables ?? (await tablesOf(tx, projectId)), named.table, named.system)
-  if (found.length !== 1) return { refused: 'config_table_not_found' }
-  const table = found[0]!
+/** The cell in the rows of the table it names. */
+export function cellIn(table: TableRow, rows: string[][], named: CellByName): { cell: NamedCell } | Refused {
   if (columnAt(table.columns, named.column.trim()) < 0) return { refused: 'config_column_not_found' }
-  const cells = await rowWith(tx, table, named.row.map((r) => ({ column: r.column.trim(), value: r.value.trim() })))
+  const cells = rowOf({ columns: table.columns, rows }, named.row.map((r) => ({ column: r.column.trim(), value: r.value.trim() })))
   if (!cells) return { refused: 'config_row_not_found' }
   const cell = cellOf(table, cells, named.column.trim())
   return cell.value === named.value.trim() ? { cell } : { refused: 'config_value_differs' }
+}
+
+export async function namedCell(tx: OrgTx, projectId: string, named: CellByName): Promise<{ cell: NamedCell } | Refused> {
+  const found = tablesNamed(await tablesOf(tx, projectId), named.table, named.system)
+  return found.length === 1 ? cellIn(found[0]!, (await contentOf(tx, found[0]!)).rows, named) : { refused: 'config_table_not_found' }
 }

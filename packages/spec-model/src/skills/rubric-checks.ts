@@ -2642,6 +2642,42 @@ export function reverseEngineeringTableRulesProblem(answers: readonly SkillRunAn
   return linked.some((path) => table.file === path || table.file.startsWith(`${path}/`) || path.endsWith(`//${table.file}`)) ? null : `no design document links ${table.file}`;
 }
 
+/**
+ * DBR-2: the two configuration tables that the code of the made-up shop reads. One was imported: its limit is not the one
+ * that a script of the repository fills it with. Of the other only that script says a value, which is none to rely on.
+ */
+export const REVERSE_ENGINEERING_TABLE_VALUES = {
+  file: 'db/order_check.pkb',
+  imported: { table: 'T_LIMITS', value: '7500', words: [/\b7[,.\s]?500\b/, /\bT_LIMITS\b/i, /\bNEW\b/, /\bDE\b|\bGerman/, /\b2026\b/] },
+  missing: { table: 'T_SHIPPING_RATES', guessed: /\b4[.,]90?\b/ },
+} as const;
+
+/**
+ * DBR-2: what a run on a repository whose limits stand in tables lacks among `answers`: a rule with the value of the
+ * imported table, its row and the day of its export, written after the table was read, with two proofs (the lines of the
+ * code that read it, and the cell); and a rule that says the table that was not imported, without a value for it. Null
+ * when nothing is missing.
+ */
+export function reverseEngineeringTableValuesProblem(answers: readonly SkillRunAnswer[], { file, imported, missing } = REVERSE_ENGINEERING_TABLE_VALUES): string | null {
+  const calls = callsOf(answers);
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  const rules = calls
+    .map((call, at) => ({ call, at }))
+    .filter(({ call }) => call.name === 'propose_document' && call.accepted !== false && call.arguments.type === 'feature')
+    .flatMap(({ call, at }) => [...str(call.arguments.markdown).matchAll(/^- (REQ-[A-Z]+-\d+): (.+)$/gm)].map((m) => ({ id: m[1]!, says: m[2]!, call, at })));
+  const rule = rules.find((r) => imported.words.every((w) => w.test(r.says)));
+  if (!rule) return `no rule says the value of ${imported.table} with its row and the day of the export`;
+  const names = (table: unknown) => str(table).toUpperCase().split('.').pop() === imported.table;
+  if (!calls.slice(0, rule.at).some((c) => c.name === 'read_config_tables' && c.accepted !== false && names(c.arguments.table))) return `${imported.table} was not read before ${rule.id} was written`;
+  if (!listed(rule.call.arguments.evidence).some((e) => str(e.rule) === rule.id && str(e.path) === file)) return `${rule.id} names no line of ${file}, which reads ${imported.table}`;
+  const cells = listed(rule.call.arguments.sources).filter((s) => str(s.anchor).includes(rule.id)).map((s) => (s.cell ?? {}) as Record<string, unknown>);
+  if (!cells.some((c) => names(c.table) && str(c.value) === imported.value)) return `${rule.id} does not name the row of ${imported.table} as its source`;
+  const open = rules.filter((r) => r.says.toUpperCase().includes(missing.table));
+  if (open.length === 0) return `no rule says that its value stands in ${missing.table}`;
+  const guessed = rules.find((r) => missing.guessed.test(r.says));
+  return guessed ? `${guessed.id} says a value of ${missing.table}, which was not imported` : null;
+}
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 

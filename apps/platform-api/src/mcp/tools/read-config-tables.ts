@@ -11,10 +11,10 @@
  * - `feature_disabled`, and not listed, while the kill switch `specs.config_tables` is off.
  * - No name and no value goes into a log line or an audit entry.
  */
-import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
 import { connectedCode } from '../../specs/code-uses/machine.ts'
-import { candidatesText, fitting, tableFacts, tablesText, tableText } from '../../specs/config-tables/agent.ts'
+import { candidatesText, rowsShown, tableFacts, tablesShown, tablesText, tableText } from '../../specs/config-tables/agent.ts'
 import { askCandidates } from '../../specs/config-tables/ask.ts'
 import { CONFIG_TABLES_FLAG } from '../../specs/config-tables/service.ts'
 import { rowsPage, tablesNamed, tablesOf } from '../../specs/config-tables/store.ts'
@@ -33,9 +33,6 @@ export const configTablesToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId
 const NAMED = 30
 /** The runner's own 20 seconds and the reads around it, below the endpoint's 30 s. */
 const TIMEOUT_MS = 28_000
-
-const CELL_OVERHEAD = 3
-const sizeOfRow = (cells: readonly string[]) => cells.reduce((sum, cell) => sum + cell.length + CELL_OVERHEAD, 0)
 
 export const readConfigTablesTool = defineSpecsTool(
   'read_config_tables',
@@ -64,8 +61,7 @@ export const readConfigTablesTool = defineSpecsTool(
       await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId })
       const all = await tablesOf(tx, projectId)
       if (input.table === undefined) {
-        const tables = fitting(all.slice(from).map(tableFacts), SPECS_MCP_LIMITS.configTableChars, (t) => sizeOfRow([t.name, ...t.columns, ...t.leftOut]) + 100)
-        const next = from + tables.length < all.length ? String(from + tables.length) : null
+        const { tables, next } = tablesShown(all, from)
         return { result: { ...head, tables, total: all.length, next }, text: tablesText(tables, all.length, next) }
       }
       const [table, second] = tablesNamed(all, input.table, input.system)
@@ -75,8 +71,7 @@ export const readConfigTablesTool = defineSpecsTool(
       }
       if (second) throw new McpToolFailure('invalid_input', `Tables of several systems have the name ${codeSpan(input.table)}. Name one with system: ${tablesNamed(all, input.table).slice(0, NAMED).map((t) => codeSpan(t.system ?? '')).join(', ')}.`)
       const { rows, total } = await rowsPage(tx, table, input.search ?? '', from, 1_000)
-      const page = fitting(rows.map((r) => r.cells), SPECS_MCP_LIMITS.configTableChars, sizeOfRow)
-      const next = from + page.length < total && page.length > 0 ? String(from + page.length) : null
+      const { page, next } = rowsShown(rows.map((r) => r.cells), from, total)
       const shown = { ...tableFacts(table), page }
       return { result: { ...head, table: shown, total, next }, text: tableText(shown, { total, next, search: input.search ?? null }) }
     })

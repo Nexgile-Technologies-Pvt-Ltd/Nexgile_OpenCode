@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringTableValuesProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -61,7 +61,9 @@ import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityP
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
-import { evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
+import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
+import { candidatesAnswer } from '../../src/specs/config-tables/candidates.ts'
+import { cellSourcesFor, evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -1845,7 +1847,7 @@ const designMarkdown = (f: ReFeature) =>
 
 const featureProposals = (p: ReProject) =>
   p.features.flatMap((f) => [
-    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), ...(statesFor(f).length > 0 ? { states: statesFor(f) } : {}), summary: `The ${f.title} feature, from the code` }),
+    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), ...(cellSourcesFor(f).length > 0 ? { sources: cellSourcesFor(f) } : {}), ...(statesFor(f).length > 0 ? { states: statesFor(f) } : {}), summary: `The ${f.title} feature, from the code` }),
     reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
   ])
 
@@ -2515,6 +2517,116 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(part).toContain('a table of twelve rows is twelve rules, never one that sums them up')
     expect(part).toContain('(of more than 20, the first 20)')
   }, 60_000)
+
+  test.skipIf(!graphRuns)('DBR-2: of 30 tables the scope names the two that hold settings; a limit from an imported table is a rule with two proofs, and the rule of a table nobody imported has no value', async () => {
+    const limits = limitsFixture()
+    const code = 'db/order_check.pkb'
+    const graph = codeGraphOf(limits)
+    const candidatesFor = async (tables: Array<{ id: string; name: string }>) => candidatesAnswer(await graph.settingTables(), { url: () => null, tables })!
+    const features = (allowed: ReRule, shipping: ReRule): ReFeature[] => [{ title: 'Order check', name: 'order-check', paths: ['db'], requirements: [allowed, shipping], files: [code] }]
+    const project = (written: ReFeature[]): ReProject => ({
+      fixture: limits,
+      areas: [{ name: 'Orders', paths: ['db'], files: 4 }],
+      leftOut: [{ name: 'Tests', paths: ['test'] }],
+      features: written,
+      steering: { product: 'A shop that checks orders against limits.', tech: 'Oracle packages.', structure: '`db/` holds the tables and packages.' },
+    })
+    type Read = { table: { name: string; system: string; takenOn: string; columns: string[]; page: string[][] } }
+    /** The rule as the skill asks: the value, the table, the row, and the day of the export. */
+    const fromTable = (view: SkillModelView): ReRule => {
+      const read = view.calls.find((c) => c.name === 'read_config_tables' && c.accepted && (c.arguments as { table?: string }).table)?.result as Read | undefined
+      const at = { file: code, from: 6, part: 'the limit is read' }
+      if (!read) return { says: 'A customer may order up to the limit of their type and country; the value stands in T_LIMITS and is not known here.', code: [at] }
+      const { name, system, takenOn, columns, page } = read.table
+      const row = page.find((cells) => cells[0] === 'NEW' && cells[1] === 'DE')!
+      const [type, country, amount] = columns
+      return {
+        says: `A new customer in Germany may order for up to ${Number(row[2]).toLocaleString('en-US')} (set in ${name}, ${type} = NEW and ${country} = DE, exported on ${takenOn}).`,
+        code: [at, { file: code, from: 8, part: 'the limit is checked' }],
+        cells: [{ table: name, system, row: [{ column: type!, value: 'NEW' }, { column: country!, value: 'DE' }], column: amount!, value: row[2]! }],
+      }
+    }
+    const unknown: ReRule = { says: 'The fee for shipping depends on the zone; the value stands in T_SHIPPING_RATES and is not known here.', code: [{ file: code, from: 13 }] }
+    const run = async ({ imported = true, on = true, read = true, shape = (r: ReRule) => r, shipping = unknown }: { imported?: boolean; on?: boolean; read?: boolean; shape?: (r: ReRule) => ReRule; shipping?: ReRule } = {}) => {
+      const [none, blank] = [{ says: 'x', code: [] }, { says: 'y', code: [] }]
+      const script: SkillScriptStep[][] = reCooperative(project(features(none, blank)))
+      const scope = script[1]!
+      const says = scope.pop() as SkillModelStep
+      if (on) scope.push({ calls: [reCall('read_config_tables', { project: 'RUL', candidates: true })] })
+      scope.push((view: SkillModelView) => {
+        const found = (view.calls.find((c) => c.name === 'read_config_tables' && c.accepted)?.result as { candidates: { items: Array<{ name: string; select: string; tableId: string | null }> } } | undefined)?.candidates.items ?? []
+        const wanted = found.filter((c) => c.tableId === null)
+        return { ...says, text: [says.text, ...(wanted.length > 0 ? ['', '### Tables to import', '', ...wanted.flatMap((c) => [`- ${c.name}`, '', '```sql', c.select, '```'])] : [])].join('\n') }
+      })
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      last.splice(writes, 1, ...(on && read ? [{ calls: ['T_LIMITS', 'T_SHIPPING_RATES'].map((table) => reCall('read_config_tables', { project: 'RUL', table })) }] : []), (view: SkillModelView) => ({ calls: featureProposals(project(features(shape(fromTable(view)), shipping))) }))
+      const chat = startSkillChat({
+        fixture: limits,
+        switches: { ...ALL_ON, configTables: on },
+        configTables: { imported: imported ? [LIMITS_TABLE] : [], candidates: await candidatesFor(imported ? [{ id: '0190a000-0000-7000-8000-0000000000d2', name: LIMITS_TABLE.name }] : []) },
+      })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      return { chat, answers: skillRunAnswers(chat.turns), scope: chat.turns[1]!.answer, feature: chat.turns.flatMap((t) => t.proposals).find((x) => (x.input as { type: string }).type === 'feature')?.input as { markdown: string } | undefined }
+    }
+    try {
+      // nothing imported: the scope asks for the two that hold settings, and for none of the 28 others
+      const before = await run({ imported: false })
+      const asked = before.scope.slice(before.scope.indexOf('### Tables to import'))
+      expect([...asked.matchAll(/^- (\S+)$/gm)].map((m) => m[1])).toEqual(['t_limits', 't_shipping_rates'])
+      expect(asked).toContain('select customer_type, country, max_amount, valid_from\nfrom t_limits')
+      expect(asked).toContain('select zone, weight_class, fee\nfrom t_shipping_rates')
+      const tables = [...repositoryFileText(limits, limits.repository!, 'db/tables.sql')!.matchAll(/^CREATE TABLE (\w+)/gm)].map((m) => m[1]!)
+      expect(tables).toHaveLength(29)
+      expect(tables.filter((t) => new RegExp(`\\b${t}\\b`).test(asked))).toEqual(['t_limits', 't_shipping_rates'])
+      // and what it writes has no value at all
+      expect(before.feature!.markdown).toContain('the value stands in T_LIMITS and is not known here')
+      expect(before.feature!.markdown).not.toMatch(/5[,.]?000|7[,.]?500/)
+      expect(refusedCalls(before.chat.turns)).toEqual([expect.stringContaining('No table `T_LIMITS` was imported in RUL'), expect.stringContaining('No table `T_SHIPPING_RATES` was imported in RUL')])
+      expect(reverseEngineeringTableValuesProblem(before.answers)).toBe('no rule says the value of T_LIMITS with its row and the day of the export')
+
+      // imported: the rule names the value, the table, the row and the day, with both proofs; the platform takes them
+      const { answers, scope, feature, chat } = await run()
+      expect([...scope.matchAll(/^- (t_\w+)$/gm)].map((m) => m[1])).toEqual(['t_shipping_rates'])
+      expect(feature!.markdown).toContain('- REQ-OC-001: A new customer in Germany may order for up to 7,500 (set in T_LIMITS, CUSTOMER_TYPE = NEW and COUNTRY = DE, exported on 2026-12-03).')
+      expect(feature).toMatchObject({
+        evidence: [{ rule: 'REQ-OC-001', path: code, lineFrom: 6 }, { rule: 'REQ-OC-001', path: code, lineFrom: 8 }, { rule: 'REQ-OC-002', path: code, lineFrom: 13 }],
+        sources: [{ anchor: 'REQ-OC-001', cell: { table: 'T_LIMITS', system: 'ERP production', column: 'MAX_AMOUNT', value: '7500' } }],
+      })
+      expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('No table `T_SHIPPING_RATES` was imported in RUL')])
+      expect(reverseEngineeringTableValuesProblem(answers)).toBeNull()
+
+      // one proof is not enough, and a value from the script that fills the table is none
+      expect(reverseEngineeringTableValuesProblem((await run({ shape: ({ cells: _cells, ...rule }) => rule })).answers)).toBe('REQ-OC-001 does not name the row of T_LIMITS as its source')
+      expect(reverseEngineeringTableValuesProblem((await run({ shape: (rule) => ({ ...rule, code: [] }) })).answers)).toBe('REQ-OC-001 names no line of db/order_check.pkb, which reads T_LIMITS')
+      expect(reverseEngineeringTableValuesProblem((await run({ shape: (rule) => ({ ...rule, says: rule.says.replace(/, exported on.*\)/, ')') }) })).answers)).toBe('no rule says the value of T_LIMITS with its row and the day of the export')
+      expect(reverseEngineeringTableValuesProblem((await run({ shipping: { ...unknown, says: 'Shipping in the EU costs 4.90 (T_SHIPPING_RATES).' } })).answers)).toBe('REQ-OC-002 says a value of T_SHIPPING_RATES, which was not imported')
+      expect(reverseEngineeringTableValuesProblem((await run({ shipping: { ...unknown, says: 'The fee for shipping depends on the zone.' } })).answers)).toBe('no rule says that its value stands in T_SHIPPING_RATES')
+      const late = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.name !== 'read_config_tables') }))
+      expect(reverseEngineeringTableValuesProblem(late)).toBe('T_LIMITS was not read before REQ-OC-001 was written')
+      // the seed's 5,000 is not in the export: the platform refuses the call, says why, and nothing is proposed
+      const wrong = await run({ shape: (rule) => ({ ...rule, cells: rule.cells!.map((c) => ({ ...c, value: '5000' })) }) })
+      expect(refusedCalls(wrong.chat.turns)).toEqual([expect.anything(), expect.stringMatching(/source_refused .*T_LIMITS, MAX_AMOUNT: 5000/s)])
+      expect(wrong.feature).toBeUndefined()
+
+      // switched off: the tool is not offered, and the run goes on without values
+      const off = await run({ on: false })
+      expect(off.chat.turns.flatMap((t) => t.tools)).not.toContain('read_config_tables')
+      expect(off.scope).not.toContain('Tables to import')
+      expect(off.feature!.markdown).toContain('the value stands in T_LIMITS and is not known here')
+      expect(refusedCalls(off.chat.turns)).toEqual([])
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**Values that stand in a table.**'), reSkill.markdown.indexOf('**Processes and decision tables.**'))
+    expect(part).toContain('Such a rule has two proofs in the same call: the lines that read the value in `evidence`, and the value in `sources` with `cell`')
+    expect(part).toContain('never guess a value, and never take one from a test, a script or a comment')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('call it with the project and `candidates: true`')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Values not known`')
+  }, 120_000)
 
   test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {
     const full = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP))

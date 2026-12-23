@@ -15,7 +15,7 @@ type TableFacts = NonNullable<Output['tables']>[number]
 export const tableFacts = (t: TableRow): TableFacts => ({ name: t.name, system: t.system, takenOn: t.takenOn, key: t.key, columns: t.columns, leftOut: t.leftOut, rows: t.rowCount })
 
 /** The first of `items` that fit in `chars`, at least one. */
-export function fitting<T>(items: readonly T[], chars: number, sizeOf: (item: T) => number): T[] {
+function fitting<T>(items: readonly T[], chars: number, sizeOf: (item: T) => number): T[] {
   let used = 0
   const out: T[] = []
   for (const item of items) {
@@ -24,6 +24,21 @@ export function fitting<T>(items: readonly T[], chars: number, sizeOf: (item: T)
     out.push(item)
   }
   return out
+}
+
+const CELL_OVERHEAD = 3
+const sizeOfRow = (cells: readonly string[]) => cells.reduce((sum, cell) => sum + cell.length + CELL_OVERHEAD, 0)
+
+/** `rows` begins at `from` of `total`: those that one answer holds, and where the next one begins. */
+export function rowsShown(rows: ReadonlyArray<string[]>, from: number, total: number): { page: string[][]; next: string | null } {
+  const page = fitting(rows, SPECS_MCP_LIMITS.configTableChars, sizeOfRow)
+  return { page, next: from + page.length < total && page.length > 0 ? String(from + page.length) : null }
+}
+
+/** As `rowsShown`, for the list of tables. */
+export function tablesShown(all: readonly TableRow[], from: number): { tables: TableFacts[]; next: string | null } {
+  const tables = fitting(all.slice(from).map(tableFacts), SPECS_MCP_LIMITS.configTableChars, (t) => sizeOfRow([t.name, ...t.columns, ...t.leftOut]) + 100)
+  return { tables, next: from + tables.length < all.length ? String(from + tables.length) : null }
 }
 
 /** A cell between bars; one that holds a bar, a quote or a line break is written as JSON has it. */

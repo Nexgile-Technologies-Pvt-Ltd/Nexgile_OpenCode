@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 18
+version: 19
 points: 28
 pass: 23
 ---
@@ -86,6 +86,14 @@ in a process, a decision table and rules of Drools), not scored in points: the d
 `decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
 of it, each with the lines of its own row as evidence, and links the file in a design document
 (`reverseEngineeringTableRulesProblem`).
+
+On a made-up shop whose limits stand in tables (DBR-2; the project `RUL` with a repository of 30 tables made in
+`apps/platform-api/test/skill-harness/config-tables.ts`), not scored in points: the scope of a run names, of the 30, the
+two that hold settings (`T_LIMITS` and `T_SHIPPING_RATES`) as tables to import, each with its statement. With `T_LIMITS`
+imported, a rule says its limit with the table, the row and the day of the export, and has two proofs: the lines of
+`db/order_check.pkb` that read it, and the value in the table. The rule about `T_SHIPPING_RATES`, which nobody imported,
+says where its value stands and gives none, though a script of the repository has one
+(`reverseEngineeringTableValuesProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

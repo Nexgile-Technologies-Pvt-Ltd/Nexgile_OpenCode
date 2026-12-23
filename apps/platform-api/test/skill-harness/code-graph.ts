@@ -28,6 +28,8 @@ export const graphArguments = (tool: SkillGraphTool, args: unknown) => INPUT[too
 
 export interface SkillCodeGraph {
   ask(tool: SkillGraphTool, args: Record<string, unknown>): Promise<string>
+  /** DBR-2: its tables that look like settings, as the runner answers platform-api. */
+  settingTables(): Promise<unknown>
 }
 
 /** The engine needs Node; a machine without it skips the tests that ask a graph. */
@@ -46,6 +48,7 @@ export function codeGraphOf(fixture: SkillFixture): SkillCodeGraph & { close(): 
   if (last.type !== 'done') throw new Error(`the code graph of ${fixture.folder} was not built: ${JSON.stringify(last)}`)
   return {
     ask: async (tool, args) => (await ask(store, root, [[tool, args]]))[0]!,
+    settingTables: async () => ({ state: 'answered', graph: { commit: null }, ...(JSON.parse((await ask(store, root, [['settings', { hidden: [] }]]))[0]!) as object) }),
     close: () => rmSync(dir, { recursive: true, force: true }),
   }
 }

@@ -39,6 +39,14 @@ export function sameValue(a: string, b: string): boolean {
 /** What finds a row again: the sum of the values of its key. */
 export const rowKeyOf = (values: readonly string[]): string => new Bun.CryptoHasher('sha256').update(JSON.stringify(values)).digest('hex')
 
+/** The one row that has these values in these columns; null for none or several. */
+export function rowOf({ columns, rows }: Pick<TableContent, 'columns' | 'rows'>, wanted: ReadonlyArray<{ column: string; value: string }>): string[] | null {
+  const places = wanted.map((w) => ({ at: columnAt(columns, w.column), value: w.value }))
+  if (places.length === 0 || places.some((p) => p.at < 0)) return null
+  const found = rows.filter((cells) => places.every((p) => cells[p.at] === p.value))
+  return found.length === 1 ? found[0]! : null
+}
+
 /** The rows (as places in `rows`) that these columns do not tell apart, or that have nothing in one of them; at most ten. */
 export function keyProblem(rows: readonly (readonly string[])[], columns: readonly number[]): { problem: 'empty' | 'twice'; rows: number[] } | null {
   const seen = new Map<string, number>()
