@@ -418,7 +418,7 @@ export function readFlagFile(bytes: Uint8Array, { sheet, environment, now }: Fla
       }
     }
   }
-  if (json === undefined) table = readTableFile(bytes, sheet)
+  if (json === undefined) table = readTableFile(bytes, sheet, undefined, (headings) => headings.length > 1 && flagColumn(headings) >= 0)
   const { said, format, unread } = table ? fromTable(table) : fromJson(json!)
 
   const latest = new Date(now.getTime() + DAY_MS).toISOString().slice(0, 10)

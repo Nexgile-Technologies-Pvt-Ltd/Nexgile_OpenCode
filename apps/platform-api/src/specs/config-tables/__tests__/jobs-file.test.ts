@@ -5,6 +5,7 @@ import { NIGHT, nightWith, plannedNight } from '../../../../../../packages/spec-
 import { ConfigTableRefused } from '../file.ts'
 import { cronTimes, programOf } from '../jobs-cron.ts'
 import { durationOf, readJobFile, timeOf, type JobFileOptions } from '../jobs-file.ts'
+import { xlsx } from './made-up-tables.ts'
 import { CRONTAB, planControlMJson, planControlMXml, planCsv, WINDOWS_TASKS } from './made-up-plans.ts'
 
 const bytesOf = (text: string) => new TextEncoder().encode(text)
@@ -51,7 +52,20 @@ describe('a plan as a table', () => {
     const [job] = jobsOf('Job;Startet um;Wartet auf;Wartet auf Dateien;Dauer;Spätestes Ende;Zuständig\nLADEN;22 Uhr;PRÜFEN|HOLEN;/in/a.csv;1 h 20 min;6:00;Lager\n')
     expect(job).toMatchObject({ name: 'LADEN', starts: ['22:00'], waitsForJobs: ['PRÜFEN', 'HOLEN'], waitsForFiles: ['/in/a.csv'], minutes: 80, latestEnd: '06:00', owner: 'Lager' })
     expect(jobsOf('job,début,attend,durée\nCHARGER,22h30,LIRE,45\n')[0]).toMatchObject({ starts: ['22:30'], waitsForJobs: ['LIRE'], minutes: 45 })
+    for (const heading of ['Auftrag', 'Auftragsname', 'Aufgabe', 'Tâche', 'Nom du job']) expect([heading, jobsOf(`${heading};Wartet auf\nLADEN;HOLEN\nHOLEN;\n`).map((j) => j.name)]).toEqual([heading, ['LADEN', 'HOLEN']])
     expect(jobsOf('job,start\nA,30 2 * * 1-5\n')[0]).toMatchObject({ starts: ['02:30'], calendar: 'Mon-Fri' })
+  })
+
+  test('of a workbook the first sheet with jobs, or the one that is named', () => {
+    const sheets = { Cover: [['Night batch', 'Plan'], ['Version', '7']], Plan: [['Job', 'Waits for'], ['LOAD', 'FETCH'], ['FETCH', '']], Old: [['Job', 'Waits for'], ['GONE', '']] }
+    const names = (sheet?: string) => {
+      const { table } = readJobFile(xlsx(sheets), { fileName: 'plan.xlsx', ...(sheet === undefined ? {} : { sheet }) })
+      return [table.sheet, ...plannedJobs(table.columns, table.rows.map((row) => row.cells)).map((j) => j.name)]
+    }
+    expect(names()).toEqual(['Plan', 'LOAD', 'FETCH'])
+    expect(names('Old')).toEqual(['Old', 'GONE'])
+    expect(() => names('Cover')).toThrow(ConfigTableRefused)
+    expect(() => readJobFile(xlsx({ Cover: sheets.Cover }), { fileName: 'plan.xlsx' })).toThrow(ConfigTableRefused)
   })
 
   test('a time or a duration that does not read is left out and counted, never guessed', () => {

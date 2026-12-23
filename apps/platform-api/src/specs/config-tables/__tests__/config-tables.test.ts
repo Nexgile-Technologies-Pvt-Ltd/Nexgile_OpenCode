@@ -38,6 +38,10 @@ describe('reading a file', () => {
     expect(readTableFile(file)).toEqual({ sheets: ['Limits', 'Rates'], sheet: 'Limits', columns: ['CODE', 'MAX'], rows: [{ number: 2, cells: ['NEW', '5000'] }] })
     expect(readTableFile(file, 'Rates').rows[0]!.cells).toEqual(['EU', '4.9'])
     expect(refusal(() => readTableFile(file, 'Taxes'))).toEqual(['no_sheet', {}])
+    // a cover of one column is passed over; a workbook of nothing else is refused as before
+    const covered = { Cover: [['Limits of the shop'], ['Version 7']], Limits: [['CODE', 'MAX'], ['NEW', 5000]] }
+    expect(readTableFile(xlsx(covered))).toMatchObject({ sheets: ['Cover', 'Limits'], sheet: 'Limits', columns: ['CODE', 'MAX'] })
+    expect(refusal(() => readTableFile(xlsx({ Cover: covered.Cover })))).toEqual(['one_column', {}])
   })
 
   test('words of a sheet that nobody sees are values without the marks that the knowledge base puts around them', () => {

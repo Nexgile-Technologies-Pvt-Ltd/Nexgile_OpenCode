@@ -40,7 +40,7 @@ const plain = (name: string) => foldName(name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 
 
 /** How a column or a field is called, beside its own name. */
 const CALLED: Record<JobColumn, readonly string[]> = {
-  job: ['job name', 'jobname', 'job id', 'name', 'task', 'task name', 'jobname'],
+  job: ['job name', 'jobname', 'job id', 'name', 'task', 'task name', 'auftrag', 'auftragsname', 'aufgabe', 'name des jobs', 'tâche', 'travail', 'nom', 'nom du job'],
   starts: ['start', 'starts at', 'starts at or after', 'starts after', 'start time', 'start at', 'not before', 'from', 'from time', 'earliest start', 'beginn', 'startet', 'startet um', 'startzeit', 'début', 'démarre'],
   'waits for jobs': ['waits for', 'waits for job', 'waits', 'depends on', 'dependencies', 'dependency', 'predecessor', 'predecessors', 'after', 'after job', 'after jobs', 'runs after', 'wartet auf', 'wartet auf jobs', 'vorgänger', 'nach', 'attend', 'attend les jobs', 'prédécesseurs'],
   'waits for files': ['waits for file', 'files', 'file', 'trigger file', 'trigger files', 'wartet auf dateien', 'wartet auf datei', 'dateien', 'datei', 'attend les fichiers', 'fichiers'],
@@ -237,7 +237,10 @@ function readAny(bytes: Uint8Array, sheet: string | undefined, fileName: string)
     const { jobs, unread } = jobsOfCrontab(text)
     return { read: ofScheduler('cron', jobs, unread), table: null }
   }
-  const table = readTableFile(bytes, sheet, L.longCellChars)
+  const table = readTableFile(bytes, sheet, L.longCellChars, (headings) => {
+    const at = columnsOf(headings)
+    return at.has('job') && at.size > 1
+  })
   return { read: fromTable(table), table }
 }
 

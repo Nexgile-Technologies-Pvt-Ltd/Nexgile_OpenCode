@@ -17,6 +17,7 @@ import { planControlMXml, planCsv } from '../../../platform-api/src/specs/config
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { connectModel } from './support/connect-model.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -68,14 +69,15 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     await expect(problem(page)).toContainText(j('refused.nothingSaid'))
     await choose(page, file('<shop><order/></shop>', 'orders.xml', 'text/xml'))
     await expect(problem(page)).toContainText(j('refused.unknownXml'))
-    await choose(page, file('job,after,minutes\nA,B,5\nA,C,5\n'))
+    await choose(page, file('job,after,minutes\nA,B,5\nA,C,7\n'))
     await expect(problem(page)).toContainText(j('refused.twice', { rows: '2, 3' }))
     expect((await client.call('specs.configTables.list', { params })).items).toEqual([])
   })
 
   await test.step('criterion 3: a circle is said and does not stop the import; a double click makes one plan', async () => {
     await choose(page, file(planCsv(CIRCLE)))
-    await expect(dialog(page).locator('[data-config-chosen]')).toHaveText(j('holds_other', { file: 'night.csv', jobs: 60, chains: 4 }))
+    await expect(dialog(page).locator('[data-config-chosen]')).toHaveText(j('holds_other', { file: 'night.csv', jobs: 60 }))
+    await expect(dialog(page).locator('[data-config-jobs-format]')).toContainText(j('inChains_other', { chains: 4 }))
     await expect(dialog(page).locator('[data-config-jobs-format="table"]')).toContainText(j('format.table'))
     await expect(dialog(page).locator('[data-config-jobs-notice="circles"]')).toContainText('BILSRT → BILMRG')
     await expect(dialog(page).locator('[data-config-column], [data-config-key]')).toHaveCount(0)
@@ -112,7 +114,7 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     await choose(page, file(planControlMXml(nightWith({ PAYEND: null, STATS: { waitsForJobs: ['BKPDB', 'NOSUCH'] } })), 'night.xml', 'text/xml'))
     await expect(dialog(page).locator('[data-config-jobs-format="control_m_xml"]')).toBeVisible()
     await expect(dialog(page).locator('[data-config-jobs-notice="kept"]')).toBeVisible()
-    await expect(dialog(page).locator('[data-config-jobs-notice="unknownWaits"]')).toHaveText(j('unknownWaits_one', { names: 1 }))
+    await expect(dialog(page).locator('[data-config-jobs-notice="unknownWaits"]')).toHaveText(j('unknownWaits_other', { names: 2 }))
     await expect(dialog(page).locator('[data-config-jobs-notice="circles"], [data-config-name]')).toHaveCount(0)
     await dialog(page).locator('[data-config-day]').fill(day(10))
     await dialog(page).locator('[data-config-import-submit]').click()
@@ -121,7 +123,9 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     await expect(page.locator('[data-config-jobs-circles]')).toHaveCount(0)
     await expect(row(page, 'PAYCALC')).toContainText(j('hours', { hours: 1, minutes: 30 }))
     await page.locator('[data-config-view="look"]').click()
-    await expect(row(page, 'STATS').locator('[data-config-unknown-job="NOSUCH"]')).toBeVisible()
+    await expect(row(page, 'STATS').locator('[data-config-unknown-job="NOSUCH-ENDED-OK"]')).toBeVisible()
+    // a condition that no job of the export sets: something outside of it, such as a file
+    await expect(row(page, 'BILPRT').locator('[data-config-unknown-job="FILE-PROD.BIL.INVOICES"]')).toBeVisible()
     await page.locator('[data-config-view="all"]').click()
   })
 
@@ -183,7 +187,7 @@ test('the plan of a night: an import by keyboard with a circle in it, the jobs i
     await expect(page.getByRole('heading', { name: /Chain 1/ }).first()).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('PAYCALC').first()).toBeVisible()
     // a chain is drawn, not shown as text
-    await expect(page.locator('[data-mermaid] svg, .mermaid svg, svg[id^="mermaid"]').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-mermaid-state="drawn"]').first()).toBeVisible({ timeout: 30_000 })
     await page.screenshot({ path: test.info().outputPath('map.png'), fullPage: true })
     await page.goBack()
     await expect(written).toBeVisible()
@@ -294,6 +298,8 @@ test('the plan beside the code: the agent asleep, then a wait that is missing, j
   await expectFits320(owner)
 
   await test.step('the rules of one chain: the request and the skill stand ready, and nothing is sent', async () => {
+    await connectModel(team)
+    await reloadShown(owner, team, code.locator('[data-config-jobs-part="findings"]'))
     await owner.locator('[data-config-ask-agent="3"]').press('Enter')
     const drawer = owner.locator('[data-agent-drawer]')
     await expect(drawer).toBeVisible()

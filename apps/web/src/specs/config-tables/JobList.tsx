@@ -138,7 +138,7 @@ export function JobTable({ jobs, chains, onAskAgent }: { jobs: readonly PlannedB
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label={t('specs.configTables.jobs.region')}>
+    <div className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border [container-type:inline-size]" tabIndex={0} role="region" aria-label={t('specs.configTables.jobs.region')}>
       <table className="w-full border-collapse text-left text-label-sm">
         <thead className="sticky top-0 z-10 bg-background">
           <tr className="border-b border-border">
@@ -152,7 +152,7 @@ export function JobTable({ jobs, chains, onAskAgent }: { jobs: readonly PlannedB
             <tbody key={`${number ?? 'alone'}/${at}`} className="divide-y divide-border border-b border-border" aria-labelledby={`${id}-${at}`} data-config-chain-jobs={number ?? 'alone'}>
               <tr className="bg-foreground/[0.04]">
                 <th id={`${id}-${at}`} scope="rowgroup" colSpan={HEADINGS.length} className="px-3 py-2 font-medium">
-                  <span className="sticky left-3 flex w-fit max-w-[min(100%,calc(100vw-6rem))] min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="sticky left-3 flex w-fit max-w-[calc(100cqw-1.5rem)] min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="min-w-0 wrap-anywhere">{t(words.key, words.values)}</span>
                     {chain && chain.longest.jobs.length > 1 && <Longest chain={chain} />}
                     {chain && onAskAgent && <button type="button" className="rounded-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={(event) => onAskAgent(chain, event.currentTarget)} aria-label={t('specs.configTables.jobs.askOf', { number: formatNumber(chain.number) })} data-config-ask-agent={chain.number}>{t('specs.configTables.jobs.ask')}</button>}
@@ -196,7 +196,7 @@ function JobRow({ job }: { job: PlannedBatchJob }) {
         {job.inCircle && <strong className="block font-medium" data-config-in-circle="">{t('specs.configTables.jobs.inCircle')}</strong>}
         {job.group && <span className="block text-foreground/70 wrap-anywhere">{job.group}</span>}
       </th>
-      <td className={`${CELL} tabular-nums`}>{job.starts.length > 0 && <Names names={job.starts.map((time) => ({ key: time, words: time }))} />}</td>
+      <td className={`${CELL} tabular-nums`}>{job.starts.length > 0 && <Names names={job.starts.map((time) => ({ key: time, words: <span className="whitespace-nowrap">{time}</span> }))} />}</td>
       <td className={`${CELL} max-w-md min-w-40`}>
         {job.waitsForJobs.length > 0 && <Names mono names={job.waitsForJobs.map(({ name, known }) => ({ key: name, words: <><bdi>{name}</bdi>{!known && <strong className="font-sans font-medium" data-config-unknown-job={name}> {t('specs.configTables.jobs.unknownJob')}</strong>}</> }))} />}
         {job.waitsForFiles.length > 0 && <div className="flex min-w-0 flex-wrap gap-x-1"><span className="text-foreground/70">{t('specs.configTables.jobs.files')}</span> <Names mono names={job.waitsForFiles.map((name) => ({ key: name, words: <bdi>{name}</bdi> }))} /></div>}

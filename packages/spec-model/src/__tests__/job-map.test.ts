@@ -105,6 +105,13 @@ describe('what the document says of a plan that is not right', () => {
 });
 
 describe('how it is written', () => {
+  test('one job that waits for itself is a chain by its name, in each language', () => {
+    const self = (language?: 'en' | 'de' | 'fr') => jobMapMarkdown({ title: 'T', plan: { name: 'P', system: null, takenOn: '2026-12-22' }, jobs: [job('LOOP', { waitsForJobs: ['LOOP'] })], code: null }, language);
+    expect(self()).toContain('### Chain 1: `LOOP`\n');
+    expect(self('de')).toContain('### Kette 1: `LOOP`\n');
+    expect(self('fr')).toContain('### Chaîne 1 : `LOOP`\n');
+  });
+
   test('a chain of more than 40 jobs is written in parts of at most 40', () => {
     const line = Array.from({ length: 95 }, (_, i) => job(`J${i}`, { waitsForJobs: i === 0 ? [] : [`J${i - 1}`] }));
     const markdown = jobMapMarkdown({ title: 'T', plan: { name: 'P', system: null, takenOn: '2026-12-22' }, jobs: line, code: null });

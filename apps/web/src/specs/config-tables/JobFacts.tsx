@@ -21,6 +21,7 @@ export function JobFacts({ facts }: { facts: CheckedJobs }) {
     <>
       <p className="text-label-sm" data-config-jobs-format={facts.format}>
         {t(FORMAT_KEYS[facts.format])}{' '}
+        {!facts.fills && (facts.chains === 0 ? t('specs.configTables.jobs.noChains') : t('specs.configTables.jobs.inChains', { count: facts.chains, chains: formatNumber(facts.chains) }))}{' '}
         {t('specs.configTables.jobs.times', { jobs: formatNumber(facts.jobs), durations: formatNumber(facts.withDuration), ends: formatNumber(facts.withLatestEnd) })}
       </p>
       {facts.fills && notice('fills', t('specs.configTables.jobs.fillsHint'))}

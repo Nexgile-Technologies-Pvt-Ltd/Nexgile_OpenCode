@@ -4,7 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CODE_RELEASES_OPENED_MAX, type AgentChatCodeRead, type AgentChatOpenedRelease } from '@nexgile/platform-client'
-import { citedRelease, citedRepository, codeUrl, fitText } from '../citations.ts'
+import { citedRelease, citedRepository, codeUrl } from '../citations.ts'
+import { fitText } from '../../fit-text.ts'
 import { withRelease } from '../code-read.ts'
 
 const repo = { provider: 'github' as const, fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', defaultBranch: 'main' }

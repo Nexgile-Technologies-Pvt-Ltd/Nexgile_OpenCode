@@ -35,7 +35,7 @@ describe('an import of a plan', () => {
   })
 
   test('says what the file holds, and asks for the name of a plan', () => {
-    expect(say(heldWords(checkedJobs(), 'night.xml'))).toBe('night.xml has 60 jobs in 3 chains.')
+    expect(say(heldWords(checkedJobs(), 'night.xml'))).toBe('night.xml has 60 jobs.')
     expect(say(heldWords(checkedJobs({ jobs: 1, chains: 0 }), 'one.csv'))).toBe('one.csv has 1 job.')
     expect(say(heldWords(checkedJobs({ fills: true }), 'times.csv'))).toBe('times.csv adds to the jobs of this plan.')
     const file = checkedJobs()
@@ -47,7 +47,10 @@ describe('an import of a plan', () => {
 
   test('a plan without anything to look at says only what it is', () => {
     expect(notices(facts())).toEqual([])
-    expect(textOf(facts())).toBe('A plan of Control-M (XML). Usual durations: 58 of 60. Latest ends: 4.')
+    expect(textOf(facts())).toBe('A plan of Control-M (XML). There are 3 chains of jobs that wait for each other. Usual durations: 58 of 60. Latest ends: 4.')
+    expect(textOf(facts({ chains: 1 }))).toContain('There is 1 chain of jobs that wait for each other.')
+    expect(textOf(facts({ chains: 0 }))).toContain('No job waits for another one.')
+    expect(textOf(facts({ fills: true, chains: 0 }))).not.toMatch(/chain|No job waits/)
     expect(new Set(CONFIG_JOBS_FORMATS.map((format) => en(FORMAT_KEYS[format]))).size).toBe(CONFIG_JOBS_FORMATS.length)
   })
 

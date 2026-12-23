@@ -170,7 +170,7 @@ export const againBodyOf = (file: ConfigTableFile, form: ImportForm, checked: Ch
 export function heldWords({ rows, columns, flags, jobs }: Pick<CheckedConfigTable, 'rows' | 'columns' | 'flags' | 'jobs'>, file: string): Words {
   if (flags) return { key: 'specs.configTables.flags.holds', values: { count: flags.flags, file, flags: formatNumber(flags.flags) } }
   if (jobs?.fills) return { key: 'specs.configTables.jobs.fills', values: { file } }
-  if (jobs) return { key: 'specs.configTables.jobs.holds', values: { count: jobs.jobs, file, jobs: formatNumber(jobs.jobs), chains: formatNumber(jobs.chains) } }
+  if (jobs) return { key: 'specs.configTables.jobs.holds', values: { count: jobs.jobs, file, jobs: formatNumber(jobs.jobs) } }
   return { key: 'specs.configTables.import.holds', values: { count: rows, file, rows: formatNumber(rows), columns: formatNumber(columns.length) } }
 }
 

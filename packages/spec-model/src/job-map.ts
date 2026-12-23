@@ -53,7 +53,8 @@ interface Words {
   notInPlanJob: (job: string, at: string, programs: string) => string;
   more: (n: number) => string;
   chains: string;
-  chain: (n: number, first: string, last: string) => string;
+  /** `last` is null for one job that waits for itself. */
+  chain: (n: number, first: string, last: string | null) => string;
   part: (n: number, of: number) => string;
   chainFacts: (jobs: number, begins: string | null) => string;
   chainCircle: string;
@@ -123,7 +124,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     notInPlanJob: (job, at, programs) => `${job} (${at})${programs ? `, which runs ${programs}` : ''}.`,
     more: (n) => `${n} more.`,
     chains: 'Chains',
-    chain: (n, first, last) => `Chain ${n}: ${first} to ${last}`,
+    chain: (n, first, last) => `Chain ${n}: ${first}${last === null ? '' : ` to ${last}`}`,
     part: (n, of) => `Part ${n} of ${of}`,
     chainFacts: (jobs, begins) => `${jobs} job${s(jobs)}${begins ? `, from ${begins}` : ''}.`,
     chainCircle: 'Some of its jobs wait for each other in a circle: the plan gives them no order.',
@@ -184,7 +185,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     notInPlanJob: (job, at, programs) => `${job} (${at})${programs ? `, startet ${programs}` : ''}.`,
     more: (n) => `${n} weitere.`,
     chains: 'Ketten',
-    chain: (n, first, last) => `Kette ${n}: ${first} bis ${last}`,
+    chain: (n, first, last) => `Kette ${n}: ${first}${last === null ? '' : ` bis ${last}`}`,
     part: (n, of) => `Teil ${n} von ${of}`,
     chainFacts: (jobs, begins) => `${jobs} Job${s(jobs)}${begins ? `, ab ${begins}` : ''}.`,
     chainCircle: 'Einige ihrer Jobs warten im Kreis aufeinander: Der Plan gibt ihnen keine Reihenfolge.',
@@ -245,7 +246,7 @@ const WORDS: Record<SpecLanguage, Words> = {
     notInPlanJob: (job, at, programs) => `${job} (${at})${programs ? `, qui lance ${programs}` : ''}.`,
     more: (n) => `${n} de plus.`,
     chains: 'Chaînes',
-    chain: (n, first, last) => `Chaîne ${n} : de ${first} à ${last}`,
+    chain: (n, first, last) => last === null ? `Chaîne ${n} : ${first}` : `Chaîne ${n} : de ${first} à ${last}`,
     part: (n, of) => `Partie ${n} sur ${of}`,
     chainFacts: (jobs, begins) => `${jobs} job${s(jobs)}${begins ? `, à partir de ${begins}` : ''}.`,
     chainCircle: "Certains de ses jobs s'attendent en boucle : le plan ne leur donne pas d'ordre.",
@@ -381,7 +382,7 @@ export function jobMapMarkdown(input: JobMapInput, language: SpecLanguage = 'en'
     const jobs = plan.jobs.filter((job) => job.chain === chain.number);
     const parts = partsOf(jobs);
     return [
-      `### ${w.chain(chain.number, asCode(chain.jobs[0]!), asCode(chain.jobs.at(-1)!))}`,
+      `### ${w.chain(chain.number, asCode(chain.jobs[0]!), chain.jobs.length > 1 ? asCode(chain.jobs.at(-1)!) : null)}`,
       // round in a circle there is no way that ends
       [w.chainFacts(jobs.length, chain.begins), ...(jobs.some((job) => job.inCircle) ? [w.chainCircle] : []), ...(chain.longest.jobs.length > 1 ? [longestText(chain)] : [])].join(' '),
       ...parts.flatMap((part, i) => [...(parts.length > 1 ? [`#### ${w.part(i + 1, parts.length)}`] : []), diagram(plan, part, comparison?.findings ?? []), tableOf(part)]),
