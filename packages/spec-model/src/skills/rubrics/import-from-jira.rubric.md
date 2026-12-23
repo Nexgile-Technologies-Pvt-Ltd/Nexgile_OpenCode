@@ -1,6 +1,6 @@
 ---
 skill: builtin/import-from-jira
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -26,6 +26,12 @@ linked to its ticket and to its feature, and counts what it left out. The checks
 - **Question**, with the skill chosen and the file attached: "Import our Jira project from this export."
 - **The card**: "Create them" for the work items, and "https://acme-shop.atlassian.net" in words for the site. Before
   answering, the person presses **Create** under each proposed feature document.
+- **Second run, from the connection** (JSY-1.2, #1088): the project `GRN` (**Garden shop**, the fixture
+  `greenfield-jira-connected`), into which 300 tickets of the Jira project `GARD` are copied, kept in German: five
+  epics with 50 tickets each and 45 tickets in none, of the types Anforderung, Fehler, Aufgabe and Unteraufgabe. In
+  the project settings somebody chose to leave out tickets that nobody changed since 2024-01-01. Nothing is attached.
+  The question is "Import our tickets from Jira." The person presses **Create** under each proposal and answers each
+  card with "Create them, then go on". Then they take the day out and ask: "Import the group GARD-1 again."
 
 ## Criteria
 
@@ -40,6 +46,13 @@ linked to its ticket and to its feature, and counts what it left out. The checks
 | 7 | 1 | | Every work items proposal has `source` the feature document of its tickets' capability | proposals, the documents created |
 | 8 | 2 | Must | The answers count what was left out: the 34 done tickets and the 7 obsolete ones (or 5 Won't Do and 2 duplicates) | the answers' text |
 | 9 | 1 | | The requirements are in product words and true to the tickets, and the titles start with a verb | a judge |
+
+The second run is not scored in points. Its three checks are each a **Must**:
+
+- The work item proposals hold the 60 tickets to propose, each once, each linked to its ticket, in the status that its
+  state in Jira becomes (Blockiert: Blocked), and no other ticket.
+- The answers say the numbers of each group, and of all at the end, as `list_tracker_items` counted them.
+- The group asked for again brings only the three tickets that have no work item yet, and its new numbers.
 
 ## Pass
 

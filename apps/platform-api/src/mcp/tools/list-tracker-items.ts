@@ -47,7 +47,7 @@ export function numbersLine(n: TrackerNumbers, notChangedSince: string | null): 
     ...(n.leftOut.dropped > 0 ? [`${n.leftOut.dropped} closed without being built`] : []),
     ...(n.leftOut.type > 0 ? [`${n.leftOut.type} of a type that is left out`] : []),
   ]
-  return `${n.read} read = ${n.propose} to propose + ${n.imported} imported before + ${n.done} done + ${n.features} epics + ${leftOut} left out${why.length > 0 ? ` (${why.join(', ')})` : ''}`
+  return `${n.read} read = ${n.propose} to propose + ${n.imported} imported before + ${n.done} done + ${n.features} ${n.features === 1 ? 'epic' : 'epics'} + ${leftOut} left out${why.length > 0 ? ` (${why.join(', ')})` : ''}`
 }
 
 const WHY = { type: 'its type is left out', old: 'nobody changed it since the chosen day', dropped: 'it was closed without being built' } as const

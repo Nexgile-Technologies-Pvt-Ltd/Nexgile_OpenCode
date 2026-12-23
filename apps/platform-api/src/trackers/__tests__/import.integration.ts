@@ -91,7 +91,7 @@ async function all(turn: Turn, args: Record<string, unknown>): Promise<Listed['t
 const sum = (n: TrackerNumbers) => n.propose + n.imported + n.done + n.features + n.leftOut.type + n.leftOut.old + n.leftOut.dropped
 
 /** Ends the answer and presses Create under its proposal. */
-async function create(turn: Turn, who: Person, proposalId = 'p1') {
+async function create(turn: Turn, who: Person, proposalId = 'p1'): Promise<{ status: number; error?: { code: string }; workItems?: Array<{ id: string; key: string }>; duplicates?: Array<{ key: string; title: string }> }> {
   await w.t.admin`update spec_agent_chat_messages set status = 'done' where id = ${turn.messageId}`
   const a = await call(who, 'POST', `/api/v1/orgs/${A}/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`, { proposalId })
   if (a.status !== 200) return { status: a.status, error: a.body.error }
@@ -140,7 +140,7 @@ describe('list_tracker_items', () => {
       numbers: { read: 6, propose: 3, imported: 0, done: 1, features: 1, leftOut: { type: 0, old: 0, dropped: 1 } },
       groups: [{ id: s.epic, title: 'Payments', numbers: { read: 5, propose: 2, done: 1, features: 1, leftOut: { dropped: 1 } } }, { id: '(none)', title: null, numbers: { read: 1, propose: 1 } }],
     })
-    expect(over.said).toContain('6 read = 3 to propose + 0 imported before + 1 done + 1 epics + 1 left out (1 closed without being built)')
+    expect(over.said).toContain('6 read = 3 to propose + 0 imported before + 1 done + 1 epic + 1 left out (1 closed without being built)')
     expect(over.said).toContain(`- "${s.epic}" Payments: 5 read = 2 to propose`)
     expect(over.url).toEndWith('/specs/SHO/settings/tickets')
 
