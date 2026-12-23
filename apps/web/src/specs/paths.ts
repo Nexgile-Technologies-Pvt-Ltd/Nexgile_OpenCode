@@ -587,6 +587,12 @@ export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`
 }
 
+/** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
+export function parityWaitingPath(orgSlug: string, key: string, planId: string | null, level: 'feature' | 'rule'): string {
+  const plan = planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}${level === 'rule' ? '&level=rule' : ''}&show=waiting` : ''
+  return `${parityPath(orgSlug, key)}${plan}`
+}
+
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */
 export function demandsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/demands${search}`

@@ -26,6 +26,7 @@ import { createContract } from '../src/specs/contracts/store.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
 import { createPlan, decideItems, pairItem } from '../src/specs/parity/service.ts'
+import { createSpecsNotifier } from '../src/notifications/producers.ts'
 import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { findingsEnv, reportFinding } from '../src/specs/findings.ts'
@@ -906,7 +907,7 @@ function parityFixture(make: (p: { planId: string; projectId: string; featureIte
           const items = await tx.named('test.parity_items')<{ id: string; level: string; version: number }>`select id, level, version from parity_items where plan_id = ${plan.id} and old_name is not null`
           const item = (level: string) => items.find((i) => i.level === level)!
           await pairItem(tx, sctx, actor, p.projectId, plan.id, item('feature').id, { version: item('feature').version, with: [after.id] })
-          const asked = await decideItems(tx, sctx, actor, p.projectId, plan.id, { items: [{ id: item('rule').id, version: item('rule').version }], decision: 'dropped', reason: 'A secret reason' })
+          const asked = await decideItems(tx, sctx, actor, p.projectId, plan.id, { items: [{ id: item('rule').id, version: item('rule').version }], decision: 'dropped', reason: 'A secret reason' }, createSpecsNotifier(ctx.world.deps.notifier))
           await writeProposals(tx, { id: plan.id, projectId: p.projectId }, [{ itemId: item('feature').id, features: [{ id: after.id, name: 'A secret new-feature' }], rules: [], note: 'A secret sentence' }], owner, new Date(ctx.world.clock.now))
           return { batchId: asked.batchId!, planId: plan.id, featureItem: item('feature').id, ruleItem: item('rule').id, oldId: before.id, newId: after.id, version: asked.items[0]!.version }
         },

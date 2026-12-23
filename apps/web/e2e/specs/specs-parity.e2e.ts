@@ -8,6 +8,8 @@
  *   open before; undo; the numbers add up at every step; a Viewer has no button; a member without a role on the old shop
  *   reads names and no rule; another person's change in the meantime is said and not overwritten; the kill switch; an
  *   Owner deletes the plan. axe on the empty state, the list, an entry and the dialogs; 320 px.
+ * - **The list as a file** (RPL-1 (#1035)): the plan as a Word file and as a PDF, with the numbers, what is open, the decisions
+ *   and both wordings of a rule; without the old words for a member without a role on the old shop; the CSV beside it.
  * - **The agent proposes** (Chromium, with runner containers and the scripted model): the button opens the drawer on a
  *   new chat with the skill Parity and the request; the answer reads one folder, proposes for its ten features and is
  *   stopped; the page shows how far it came without a reload, and Let the agent go on takes the next folder in a new
@@ -24,6 +26,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { savedPdf, savedWord } from './support/document-files.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -55,7 +58,7 @@ const text = (title: string, rules: readonly string[]) => [`# ${title}`, '', '##
 
 /** A feature of a project with its rules, in a folder when `parentId` is given. */
 async function feature(team: SpecsTeam, projectId: string, title: string, rules: readonly string[], parentId?: string): Promise<string> {
-  const name = title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const name = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   const doc = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name, title } })
   if (parentId) await clientOf(team).call('specs.features.move', { params: { orgId: team.orgId, documentId: doc.id }, body: { parentId } })
   if (rules.length > 0) await seedDocument(team, doc.id, text(title, rules))
@@ -256,6 +259,60 @@ test('RPL-1.2: people start a plan, pair, decide with a second person and undo; 
   await owner.locator('[data-parity-delete-confirm]').click()
   await expect(owner.locator('[data-parity-none]')).toBeVisible()
   await expect(ana.locator('[data-parity-none]')).toBeVisible()
+})
+
+test('RPL-1: the plan as a Word file and a PDF, and without the old words for someone without a role on the old project', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }])
+  const old = await createProject(team, { name: 'Alter Laden', key: OLD, visibility: 'private' })
+  const shop = await createProject(team, { name: 'Neuer Laden', key: NEW, visibility: 'private' })
+  for (const project of [old, shop]) await addProjectMember(team, project.id, ANA, 'editor')
+  await addProjectMember(team, shop.id, BEN, 'viewer')
+  await feature(team, old.id, 'Warenkorb', ['REQ-CART-002 The system shall take at most 5 pieces of an article.'])
+  await feature(team, old.id, '**Order** by fax', ['REQ-FAX-001 The system shall print an order that comes by fax.'])
+  const basket = await feature(team, shop.id, 'Basket', ['REQ-BASK-002 The system shall take at most 7 pieces of an article.'])
+  await feature(team, shop.id, 'Wish lists', [])
+  const client = clientOf(team)
+  const at = { orgId: team.orgId, projectId: shop.id }
+  const made = await client.call('specs.parity.create', { params: at, body: { name: 'Alt nach neu', old: { projectId: old.id } } })
+  const where = { ...at, planId: made.id }
+  const items = async (query: Record<string, string>) => (await client.call('specs.parity.items', { params: where, query })).items
+  const cart = (await items({})).find((i) => i.old?.name === 'Warenkorb')!
+  const pair = (item: { id: string; version: number }, id: string) => client.call('specs.parity.pair', { params: { ...where, itemId: item.id }, body: { version: item.version, with: [id] } })
+  await pair(cart, basket)
+  const rules = await items({ parent: cart.id })
+  const old5 = rules.find((i) => i.old?.ref === 'REQ-CART-002')!
+  const { items: paired } = await pair(old5, rules.find((i) => i.old === null)!.new[0]!.ruleId!)
+  await client.call('specs.parity.decide', { params: where, body: { items: [{ id: old5.id, version: paired.find((i) => i.id === old5.id)!.version }], decision: 'changed', reason: 'Most people bought twice.' } })
+
+  const file = (page: Page) => page.locator('[data-document-file-button="parity"]')
+  const start = (page: Page) => page.locator('[data-document-file-start]')
+  const ana = team.people[ANA]!.page
+  await openShown(ana, team, parityUrl(team), plan(ana))
+  await file(ana).focus()
+  await ana.keyboard.press('Enter')
+  await expect(ana.locator('dialog[open]')).toContainText(en('specs.docFiles.descriptionParity'))
+  await expect(ana.locator('dialog[open] input[type="checkbox"]')).toHaveCount(0)
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await fits(ana, 'the file dialog')
+  await wide(ana)
+  const word = await savedWord(ana, () => start(ana).click())
+  expect(word.name).toMatch(/\.docx$/)
+  for (const words of ['Alt nach neu', 'Alter Laden', 'Neuer Laden', 'Warenkorb', '**Order** by fax', 'at most 5 pieces', 'at most 7 pieces', 'Most people bought twice.', 'Wish lists', en('specs.parity.file.open.title')]) expect(word.text).toContain(words)
+
+  await openShown(ana, team, parityUrl(team), plan(ana))
+  await file(ana).click()
+  await ana.locator('[data-document-file-format="pdf"]').check()
+  const pdf = await savedPdf(ana, () => start(ana).click())
+  expect(pdf.name).toMatch(/\.pdf$/)
+  for (const words of ['Alt nach neu', 'at most 5 pieces', 'Most people bought twice.']) expect(pdf.pages.join(' ')).toContain(words)
+
+  const ben = team.people[BEN]!.page
+  await openShown(ben, team, parityUrl(team), plan(ben))
+  await file(ben).click()
+  const his = await savedWord(ben, () => start(ben).click())
+  for (const words of ['Warenkorb', 'REQ-CART-002', 'at most 7 pieces', en('specs.parity.file.oldHidden', { name: 'Alter Laden' })]) expect(his.text).toContain(words)
+  for (const words of ['at most 5 pieces', 'print an order']) expect(his.text).not.toContain(words)
 })
 
 // ── the agent ──────────────────────────────────────────────────────────────────────

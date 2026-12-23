@@ -3057,7 +3057,7 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 | Route | Id | Right |
 |---|---|---|
 | `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
-| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
+| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, a parity plan (`parityPlanId`, RPL-1), or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
 | `POST /documents/:documentId/returned-file` (the bytes of a Word file that came back) | `specs.returnedFiles.read` (what is in it, where it is now; nothing is written) | `specs.document.comment`, also through a share |
@@ -3105,7 +3105,11 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 
 Audit and activity: `specs.document_file.made` (the format, what it is of, what was included and how many documents) and
 `specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
-`.failed`, only for a page's documents.
+`.failed`, only for a page's documents and a parity plan.
+
+A parity plan's file (`doc-files/parity.ts`, `parity/document.ts`) is one document built from the editor's nodes, so no name or
+rule is read as Markdown. The words of the old system's rules are in it only if the person may read them when they ask
+and when it is made; the row says so (`oldRules`), and the download asks again.
 
 Tests: `word.test.ts` and `pdf.test.ts` (a case for every kind of block; the PDF also on `ten-documents.ts`, read back with
 PDFium), `word-template.test.ts`, `maker.test.ts` and `files.integration.ts` (PostgreSQL and the memory store: rights,

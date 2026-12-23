@@ -5,7 +5,7 @@
  * Covered: the three kinds of step for the right areas, the undecided ones named, in the run's order; who sees them
  * (people who may suggest) and who dismisses (people who may edit); a step done by what the project holds (a feature in
  * the folder, a design, a finished Reverse engineering run; a spec linked to the folder or a feature under it, or one of
- * the area's name), and back when that is deleted; a dismissal kept through a new save of the run, and gone with a new
+ * the area's name; a parity plan with the area on its old side), and back when that is deleted; a dismissal kept through a new save of the run, and gone with a new
  * answer; two people at once; an area renamed or answered differently meanwhile; the switch off; another organisation,
  * signed out, an archived project; the activity and the audit log without the area's name; the checklist's first
  * feature, which such a run does not count as written.
@@ -109,9 +109,9 @@ describe("the home's areas", () => {
     await feature(projectId, 'Catalogue')
     expect(await areas(projectId)).toEqual({
       steps: [
-        { name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], folder: { name: 'catalogue', title: 'Catalogue' } },
-        { name: 'Cart and checkout', answer: 'replaced', paths: ['src/checkout'], folder: null },
-        { name: 'Loyalty points', answer: 'new', paths: [], folder: null },
+        { name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], folder: { name: 'catalogue', title: 'Catalogue' }, listed: false },
+        { name: 'Cart and checkout', answer: 'replaced', paths: ['src/checkout'], folder: null, listed: false },
+        { name: 'Loyalty points', answer: 'new', paths: [], folder: null, listed: false },
       ],
       undecided: ['Accounts'],
     })
@@ -181,6 +181,51 @@ describe("the home's areas", () => {
     const other = await aProject(mixed([{ name: 'Loyalty', answer: 'new' }]))
     await inA((tx) => createSpec(tx, sctx, owner(), other, { name: 'Loyalty points', type: 'feature' }))
     expect(await steps(other)).toEqual(['Loyalty: new'])
+  })
+
+  test('an area that is replaced: its old features listed, then done once a parity plan has it on its old side; back when the plan is deleted', async () => {
+    const projectId = await aProject()
+    const plan = async (who: Person, body: unknown) => {
+      const res = await app.call(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/parity`, body)
+      expect(res.status).toBe(201)
+      return (res.body as { id: string }).id
+    }
+    const drop = async (id: string) => expect((await app.call(P.admin, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${projectId}/parity/${id}`)).status).toBe(204)
+    const replaced = async () => (await areas(projectId))?.steps.find((s) => s.answer === 'replaced')
+    // listed once the folder holds a feature; the folder alone is not a list
+    const old = await feature(projectId, 'Old shop')
+    const folder = await feature(projectId, 'Cart and checkout', old)
+    expect(await replaced()).toMatchObject({ listed: false, folder: { name: 'cart-and-checkout' } })
+    const child = await feature(projectId, 'Pay by card', folder)
+    expect(await replaced()).toMatchObject({ listed: true })
+    const next = await feature(projectId, 'New shop')
+    const other = await feature(projectId, 'Stock')
+    // a plan of another folder, or of one feature under the area's, does not compare the area
+    const elsewhere = await plan(P.editor, { name: 'Stock', old: { projectId, folderId: other }, new: { folderId: next } })
+    const part = await plan(P.editor, { name: 'Only cards', old: { projectId, folderId: child }, new: { folderId: next } })
+    expect(await steps(projectId)).toEqual(ALL)
+    // its folder does, and so does one above it
+    for (const folderId of [folder, old]) {
+      const id = await plan(P.editor, { name: 'Checkout', old: { projectId, folderId }, new: { folderId: next } })
+      expect(await steps(projectId)).toEqual(['Catalogue: stays', 'Loyalty points: new'])
+      await drop(id)
+      expect(await steps(projectId)).toEqual(ALL)
+    }
+    await drop(elsewhere)
+    await drop(part)
+    // the old system in a project of its own: whole, or its folder with the area's name
+    const legacy = await aProject(null)
+    const [theirs, unlike] = [await feature(legacy, 'Cart and checkout'), await feature(legacy, 'Accounts')]
+    for (const [folderId, done] of [[null, true], [theirs, true], [unlike, false]] as const) {
+      const id = await plan(P.editor, { name: 'Legacy', old: { projectId: legacy, folderId } })
+      expect(await steps(projectId)).toEqual(done ? ['Catalogue: stays', 'Loyalty points: new'] : ALL)
+      await drop(id)
+    }
+    // a plan whose old project is archived later still counts
+    const kept = await plan(P.editor, { name: 'Legacy', old: { projectId: legacy } })
+    await inA((tx) => archiveProject(tx, sctx, owner(), legacy))
+    expect(await steps(projectId)).toEqual(['Catalogue: stays', 'Loyalty points: new'])
+    await drop(kept)
   })
 
   test("such a run does not count as the checklist's first feature; a finished one of a new product does", async () => {

@@ -6,13 +6,13 @@
  * | The person said | The button | What the drawer opens with |
  * |---|---|---|
  * | It stays | Write its documents | the project's copy of **Reverse engineering**, and a request that names the area, its folders in the code and its folder in the feature tree |
- * | It is being replaced | List what it does | a request to list what the old one does, feature by feature |
+ * | It is being replaced | List what it does | a request to list what the old one does, feature by feature; once its folder holds features, the button is **Compare old and new**, a link to the parity plans (RPL-1) |
  * | It is new | Write its first spec | a request to write the first spec with the person |
  *
  * Nothing is sent: the person reads the request, may add to it, and sends it.
  */
 import type { ProjectAreas, ProjectAreaStep } from '@nexgile/platform-client'
-import { featurePath } from '../paths'
+import { featurePath, parityPath } from '../paths'
 import type { HomePlace } from './home-model'
 
 /** The built-in skill that writes documents from code (its copy in the project is found by this source). */
@@ -35,6 +35,15 @@ export const AREA_WORDS: Readonly<Record<AreaAnswer, AreaWords>> = {
   stays: { label: 'specs.project.areas.stays', detail: 'specs.project.areas.staysDetail', action: 'specs.project.areas.staysAction', prompt: 'specs.project.areas.staysPrompt', skill: REVERSE_ENGINEERING_SOURCE },
   replaced: { label: 'specs.project.areas.replaced', detail: 'specs.project.areas.replacedDetail', action: 'specs.project.areas.replacedAction', prompt: 'specs.project.areas.replacedPrompt', skill: null },
   new: { label: 'specs.project.areas.new', detail: 'specs.project.areas.newDetail', action: 'specs.project.areas.newAction', prompt: 'specs.project.areas.newPrompt', skill: null },
+}
+
+/** The words of an area whose old features are listed: its next step is a parity plan, a page of its own. */
+const LISTED = { detail: 'specs.project.areas.listedDetail', action: 'specs.project.areas.listedAction' }
+
+/** A row's words, and where its button leads: a page, or null for the agent drawer. */
+export function areaStart(step: Pick<ProjectAreaStep, 'answer' | 'listed'>, place: HomePlace): { label: string; detail: string; action: string; href: string | null } {
+  const { label, detail, action } = AREA_WORDS[step.answer]
+  return step.listed ? { label, ...LISTED, href: parityPath(place.orgSlug, place.projectKey) } : { label, detail, action, href: null }
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string

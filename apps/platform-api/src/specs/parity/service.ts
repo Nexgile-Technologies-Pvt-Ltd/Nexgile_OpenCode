@@ -9,7 +9,8 @@
  * - `kept` and `changed` need a pair that is still there (409 `parity_no_pair`); a feature is not kept while one of
  *   its rules was changed or dropped (409 `parity_rules_differ`); a drop takes the item's pairs apart.
  * - A drop counts once a second person agreed: an owner or admin of the project, or the person named for it, and never
- *   the one who asked. A personal space has nobody else, so the word of its person is enough there.
+ *   the one who asked. A personal space has nobody else, so the word of its person is enough there. The person named is
+ *   told (`specs.parity.asked`), with the plan and never with what is dropped or why.
  * - Each request's changes are one batch of history entries; the first entry of an item keeps what was there before, so
  *   that a person can take the batch back while nobody changed its items since (`undoBatch`).
  * - What the agent proposed is answered here too (`answerProposals`): accepted, it becomes pairs, and with `decide` the
@@ -25,6 +26,7 @@ import {
   type PairParityItemBody,
   type ParityChanged,
   type ParityDecision,
+  type ParityLevel,
   type ProveParityItemBody,
   type SecondParityBody,
   type UndoParityBody,
@@ -32,6 +34,7 @@ import {
 } from '@nexgile/platform-client'
 import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
 import { ApiError } from '../../http/errors.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
@@ -294,7 +297,7 @@ async function isPersonal(tx: OrgTx): Promise<boolean> {
   return org?.personal ?? false
 }
 
-export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: DecideParityBody): Promise<ParityChanged> {
+export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: DecideParityBody, notifier: SpecsNotifier): Promise<ParityChanged> {
   const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   mayDecide(viewer)
   const items = await wanted(tx, plan, body.items)
@@ -334,7 +337,23 @@ export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const kind = state === 'dropped' && !agreed ? 'drop_asked' : 'decided'
   await decideRows(tx, plan, actor, at, batch, items.map((item) => ({ item, state, reason })), { kind, secondId, agreed, before, targets })
   await record(tx, ctx, actor, plan, 'specs.parity.decided', { project_id: projectId, decision: state, items: items.length, waiting: kind === 'drop_asked' ? items.length : 0 })
+  if (kind === 'drop_asked' && secondId) await tellSecond(tx, notifier, actor, plan, secondId, items[0]!.level, batch)
   return answer(tx, ctx, actor, plan, viewer, ids, batch)
+}
+
+/** Tells the person who is named to agree to a drop, once for each request. */
+async function tellSecond(tx: OrgTx, notifier: SpecsNotifier, actor: SpecsChangeActor, plan: PlanRow, secondId: string, level: ParityLevel, batch: string): Promise<void> {
+  const [row] = await tx.named('specs.parity.asked')<{ key: string; actorName: string | null }>`
+    select p.key, (select u.display_name from users u where u.id = ${actor.userId}::uuid) as "actorName" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${plan.projectId}`
+  if (!row) return
+  await notifier.notify(tx, {
+    type: 'specs.parity.asked',
+    orgId: tx.orgId,
+    recipients: [secondId],
+    payload: { projectId: plan.projectId, projectKey: row.key, planId: plan.id, level, actorName: row.actorName?.slice(0, 200) ?? null },
+    actorId: actor.userId,
+    dedupeKey: `parity:${plan.id}:asked:${batch}`,
+  })
 }
 
 interface Choice {

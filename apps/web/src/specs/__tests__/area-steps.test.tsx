@@ -6,13 +6,13 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, PROJECT_AREA_ANSWERS, PROJECT_HOME_LIMITS, type ProjectAreas, type ProjectAreaStep } from '@nexgile/platform-client'
 import { REVERSE_ENGINEERING_SOURCE as CATALOGUE_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
-import { AREA_WORDS, areaHref, areaRequest, areaRowKey, areaRows, areasShown, REVERSE_ENGINEERING_SOURCE } from '../home/areas'
+import { AREA_WORDS, areaHref, areaRequest, areaRowKey, areaRows, areasShown, areaStart, REVERSE_ENGINEERING_SOURCE } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { en, render, textOf } from './fixtures'
 
 const PLACE = { orgSlug: 'acme', projectKey: 'SHP' }
 const t = (key: string, values?: Record<string, unknown>) => en(key, values as Record<string, string>)
-const step = (name: string, answer: ProjectAreaStep['answer'], more: Partial<ProjectAreaStep> = {}): ProjectAreaStep => ({ name, answer, paths: [], folder: null, ...more })
+const step = (name: string, answer: ProjectAreaStep['answer'], more: Partial<ProjectAreaStep> = {}): ProjectAreaStep => ({ name, answer, paths: [], folder: null, listed: false, ...more })
 const CATALOGUE = step('Catalogue', 'stays', { paths: ['src/catalog', 'src/search'], folder: { name: 'catalogue', title: 'Catalogue' } })
 const CART = step('Cart and checkout', 'replaced', { paths: ['src/checkout'] })
 const LOYALTY = step('Loyalty points', 'new')
@@ -25,6 +25,17 @@ describe('the words', () => {
     for (const answer of PROJECT_AREA_ANSWERS) for (const key of [AREA_WORDS[answer].label, AREA_WORDS[answer].detail, AREA_WORDS[answer].action, AREA_WORDS[answer].prompt]) expect(en(key)).not.toBe(key)
     expect(PROJECT_AREA_ANSWERS.map(a => AREA_WORDS[a].skill)).toEqual([REVERSE_ENGINEERING_SOURCE, null, null])
     expect(REVERSE_ENGINEERING_SOURCE).toBe(CATALOGUE_SOURCE)
+  })
+
+  test('once the old features are listed, the button leads to the parity plans and no longer to the agent', () => {
+    const listed = { ...CART, folder: { name: 'cart-and-checkout', title: 'Cart and checkout' }, listed: true }
+    expect(areaStart(CART, PLACE)).toEqual({ label: AREA_WORDS.replaced.label, detail: AREA_WORDS.replaced.detail, action: AREA_WORDS.replaced.action, href: null })
+    expect(areaStart(listed, PLACE)).toEqual({ label: AREA_WORDS.replaced.label, detail: 'specs.project.areas.listedDetail', action: 'specs.project.areas.listedAction', href: '/o/acme/specs/SHP/parity' })
+    const html = block({ steps: [listed], undecided: [] })
+    expect(html).toMatch(/<a href="\/o\/acme\/specs\/SHP\/parity"[^>]*aria-label="Compare old and new: Cart and checkout"[^>]*data-area-start=""/)
+    expect(textOf(html)).toContain('What the old one does is listed.')
+    expect(textOf(html)).not.toContain('List what it does')
+    expect(textOf(html)).toContain('Being replaced')
   })
 
   test("the request names the area, its code and its folder, as far as there are any", () => {
