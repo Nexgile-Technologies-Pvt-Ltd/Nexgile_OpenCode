@@ -115,6 +115,12 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
   await sp.file('Pictures/Whiteboard.png', 'not really a picture')
   await sp.file('Pictures/Phone.heic', 'a picture of an unknown type')
   await sp.file('Empty.md', '')
+  // While the dialog waits for the connections it does not know of which kind the chosen one is, and must not ask a SharePoint
+  // for the spaces of Confluence: the console guard sees the 400 that answers it
+  await page.route((url) => url.pathname === `/api/v1/orgs/${team.orgId}/knowledge-connections`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await route.continue()
+  })
 
   await test.step('the list of sites: one is closed, says which role is missing, and is open once it was given', async () => {
     await openShown(page, team, knowledge(team, project.key), add(page))

@@ -106,7 +106,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, onCh
     // Someone who only looks at a count, or changes what a source copies, needs no list of connections
     if (counting || changing) return
     let gone = false
-    setConnections({ status: 'loading' })
+    // the list that is there stays while it is read again
+    setConnections((before) => (before.status === 'ready' ? before : { status: 'loading' }))
     client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
       (answer) => {
         if (gone) return
@@ -149,17 +150,19 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, onCh
   const choosing = counting === null
   const connection = connections.status === 'ready' ? (connections.items.find((c) => c.id === connectionId) ?? null) : null
   const inSharePoint = changing !== null || connection?.kind === 'sharepoint'
-  const all = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint ? connectionId : null, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
+  /** Whose spaces are asked for: only once the connection is known to be one that has spaces. */
+  const spacesOf = choosing && connection && !inSharePoint ? connection.id : null
+  const all = usePlaces({ client, orgId, connectionId: spacesOf, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
   const sorted = useMemo(() => byName(all?.places ?? [], locale), [all?.places, locale])
   const wanted = typedSpace.trim()
   const found = useMemo(() => matching(sorted, wanted), [sorted, wanted])
   const unknown = wanted !== '' && found.length === 0
-  const looked = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint && unknown ? connectionId : null, question: { kind: 'space', q: wanted }, until: SHOWN_PLACES, parts: 1, delayMs: LOOK_AFTER_MS })
+  const looked = usePlaces({ client, orgId, connectionId: unknown ? spacesOf : null, question: { kind: 'space', q: wanted }, until: SHOWN_PLACES, parts: 1, delayMs: LOOK_AFTER_MS })
   const spaces = unknown ? (looked?.places ?? []) : found
 
   // ── the page ──
   const wantedPage = typedPage.trim()
-  const pages = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint && space && part === 'page' ? connectionId : null, question: { kind: 'page', in: space?.id ?? '', q: wantedPage }, until: SHOWN_PLACES, parts: PAGE_PARTS, delayMs: wantedPage ? LOOK_AFTER_MS : 0 })
+  const pages = usePlaces({ client, orgId, connectionId: space && part === 'page' ? spacesOf : null, question: { kind: 'page', in: space?.id ?? '', q: wantedPage }, until: SHOWN_PLACES, parts: PAGE_PARTS, delayMs: wantedPage ? LOOK_AFTER_MS : 0 })
 
   const number = (n: number) => formatNumber(n, { locale })
   const split = (places: readonly KnowledgePlace[]) => {
