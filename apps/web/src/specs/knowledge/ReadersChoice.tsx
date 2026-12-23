@@ -28,10 +28,12 @@ export interface ReadersChoiceProps {
   asked: boolean
   /** The connection is gone: nobody can say any more who may open the files there. */
   withoutSource?: boolean
+  /** The source never says it (Notion): that is told, and the answers are the same as without a connection. */
+  notTold?: boolean
   onChange(draft: ReadersDraft): void
 }
 
-export function ReadersChoice({ draft, orgId, projectId, system, client, busy, asked, withoutSource = false, onChange }: ReadersChoiceProps) {
+export function ReadersChoice({ draft, orgId, projectId, system, client, busy, asked, withoutSource = false, notTold = false, onChange }: ReadersChoiceProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   // Nobody else is in a personal space, so there is nobody to choose
@@ -63,12 +65,13 @@ export function ReadersChoice({ draft, orgId, projectId, system, client, busy, a
   }
   const everyone = projectId === null ? 'specs.knowledge.readers.everyoneOrg' : 'specs.knowledge.readers.everyoneProject'
   const options: Array<{ value: KnowledgeReadersRule; label: string; hint: string }> = [
-    ...(withoutSource ? [] : [{ value: 'source' as const, label: t('specs.knowledge.readers.source', { system }), hint: t('specs.knowledge.readers.sourceHint', { system }) }]),
+    ...(withoutSource || notTold ? [] : [{ value: 'source' as const, label: t('specs.knowledge.readers.source', { system }), hint: t('specs.knowledge.readers.sourceHint', { system }) }]),
     ...(alone ? [] : [{ value: 'people' as const, label: t('specs.knowledge.readers.people'), hint: t('specs.knowledge.readers.peopleHint') }]),
     { value: 'everyone', label: t(everyone), hint: t('specs.knowledge.readers.everyoneHint', { system }) },
   ]
   return (
     <div className="flex min-w-0 flex-col gap-3" data-readers-choice={draft.rule}>
+      {notTold && <p className="text-label-sm" data-readers-not-told="">{t('specs.knowledge.readers.notTold', { system })}</p>}
       <Choice legend={t('specs.knowledge.readers.legend')} name="readers" value={draft.rule} busy={busy} onPick={(rule: KnowledgeReadersRule) => onChange({ ...draft, rule, sure: false })} options={options} />
       {named && (
         <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-readers-people="">

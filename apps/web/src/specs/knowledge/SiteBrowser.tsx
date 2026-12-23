@@ -1,13 +1,15 @@
 /**
  * Choosing where files are copied from in SharePoint (SRC-3.2, #899): the sites of a connection, their libraries and
- * folders, each a button that opens it; in Google Drive (SRC-12, #915) the shared drives of the account and their folders.
+ * folders, each a button that opens it; in Google Drive (SRC-12, #915) the shared drives of the account and their folders;
+ * in Notion the pages and databases that are shared with the connection, and the pages in them.
  * A library, a drive or a folder is chosen as a whole; what is left out of it comes after (`FiltersFields`). A list of a site, or its pages, is chosen too (SRC-14, #917): there is nothing in it to open, so its
  * name is text, with how many rows or pages there are.
  *
  * A site the app may not read is in the list and cannot be opened: it says which right is missing, what the customer's
  * administrator does about it, with the guide, and **Check again**. A site that is not in the list is looked up by its
  * address; one that can be read joins the list. A shared drive has no address to look up: Google lists every drive that
- * the account is a member of, and a closed one says what its manager does.
+ * the account is a member of, and a closed one says what its manager does. Notion has no list of what is shared, only a
+ * search by title: what was worked out from it may lack some, so there is a field that searches, and a sentence that says so.
  *
  * Everything is a button or a field in the order it is read, so the keyboard needs no keys of its own. The focus moves to
  * the heading of what was opened, and back to its button on the way up; how many places are there is read out.
@@ -15,12 +17,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, CircleAlert, ExternalLink } from 'lucide-react'
-import { KNOWLEDGE_CONNECTION_LIMITS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_PLACE_LIMITS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type PlatformClient } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { browserWords, canOpen, chooseHereKey, chooseProblem, placeWords, type ChooseProblem, type Trail } from './choose-model'
+import { browserWords, canOpen, chooseHereKey, chooseProblem, LOOK_AFTER_MS, nothingInKey, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
 
 /** Parts of a list that are read one after the other until one has a folder in it. */
@@ -60,7 +62,10 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
   const [trail, setTrail] = useState<Trail>(start)
   const here = trail[trail.length - 1] ?? null
   const inHere = here?.id
-  const read = usePlaces({ client, orgId, connectionId: connection.id, question: { kind: 'place', ...(inHere === undefined ? {} : { in: inHere }) }, until: 1, parts: EMPTY_PARTS_MAX })
+  const [typed, setTyped] = useState('')
+  const search = here === null ? top.search : undefined
+  const wanted = search ? typed.trim() : ''
+  const read = usePlaces({ client, orgId, connectionId: connection.id, question: { kind: 'place', ...(inHere === undefined ? {} : { in: inHere }), ...(wanted ? { q: wanted } : {}) }, until: 1, parts: EMPTY_PARTS_MAX, delayMs: wanted ? LOOK_AFTER_MS : 0 })
   /** Sites that were looked up by their address, and closed ones that can be read by now. */
   const [found, setFound] = useState<readonly KnowledgePlace[]>([])
   const state = read?.state ?? 'reading'
@@ -139,13 +144,30 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
           {error}
         </p>
       )}
+      {search && (
+        <TextField
+          id={`${id}-search`}
+          type="search"
+          label={t(search.label)}
+          hint={t(search.hint)}
+          value={typed}
+          maxLength={KNOWLEDGE_PLACE_LIMITS.queryChars}
+          autoComplete="off"
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            // the list follows what is typed; Enter does not send the dialog's form
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+          }}
+          data-place-search=""
+        />
+      )}
       <p role="status" className="sr-only" data-place-said="">
         {isListed && state !== 'failed' ? t('specs.knowledge.places.found', { count: places.length, number: number(places.length), where: here?.name ?? connection.name }) : ''} {opened}
       </p>
       {!isListed && <SkeletonRows rows={4} label={t('specs.knowledge.places.loading')} />}
       {(state === 'done' || state === 'more') && places.length === 0 && (
         <p className="text-label-sm" data-place-none="">
-          {t(state === 'more' ? 'specs.knowledge.places.noneYet' : here === null ? top.none : here.kind === 'site' ? 'specs.knowledge.places.noLibraries' : 'specs.knowledge.places.noFolders', { account: connection.account ?? connection.name })}
+          {t(state === 'more' ? 'specs.knowledge.places.noneYet' : here ? nothingInKey(here.kind) : search && wanted ? search.none : top.none, { account: connection.account ?? connection.name })}
         </p>
       )}
       {places.length > 0 && (
@@ -166,6 +188,12 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
                   <span className="min-w-0 flex-1 basis-40 font-medium wrap-anywhere">{place.name}</span>
                 )}
                 <span className="flex shrink-0 items-center gap-3">
+                  {/* Titles repeat in a workspace: a look at the page tells which one it is */}
+                  {top.search && place.url && (
+                    <a href={place.url} target="_blank" rel="noopener noreferrer" className={LINK} aria-label={t('specs.knowledge.places.notion.look', { name: place.name })} data-place-look="">
+                      <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+                    </a>
+                  )}
                   <span className="text-foreground/70 tabular-nums">{whatOf(place)}</span>
                   {canChoose(place) && (
                     <SecondaryButton className="min-h-8 !px-3 !text-label-sm" aria-label={t('specs.knowledge.places.chooseOf', { name: place.name })} onClick={() => onChoose([...trail, place])} data-place-choose={place.id}>
@@ -179,6 +207,11 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
         </ul>
       )}
       <MorePlaces places={read} />
+      {search && !wanted && state === 'done' && read?.unlisted && (
+        <p className="text-label-sm" data-place-unlisted="">
+          {t(search.unlisted)}
+        </p>
+      )}
       {here === null && isListed && connection.kind === 'sharepoint' && <OtherSite orgId={orgId} connection={connection} client={client} onFound={put} />}
     </div>
   )
