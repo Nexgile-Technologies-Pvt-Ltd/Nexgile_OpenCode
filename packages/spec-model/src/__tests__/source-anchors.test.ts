@@ -289,3 +289,40 @@ describe('a German or French document (LNG-3)', () => {
     expect(resolveSourceAnchor('Anforderungen', anchors)?.id).toBe('#anforderungen')
   })
 })
+
+describe('the rules of a feature document (RUL-1)', () => {
+  const FEATURE = (...rules: string[]) => `# Billing\n\n## Overview\n\nInvoices.\n\n## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n\n## Behaviour and rules\n\n### REQ-BIL-009: Rounding\n\nHalf a cent goes up.\n`
+  const of = (...rules: string[]) => sourceAnchorsOf(FEATURE(...rules), 'feature')
+  const LIMIT = 'REQ-BIL-001: Refunds over 500 need approval.'
+  const FEE = 'REQ-BIL-002: Late fees are 5 % a month.'
+
+  test('a line with an id is a place; one without is not; a heading with an id once', () => {
+    const places = of(LIMIT, 'No id yet.', FEE)
+    expect(places.map((a) => [a.id, a.kind, a.text])).toEqual([
+      ['#billing', 'heading', 'Billing'], ['#overview', 'heading', 'Overview'], ['#requirements', 'heading', 'Requirements'],
+      ['REQ-BIL-001', 'requirement', 'Refunds over 500 need approval.'], ['REQ-BIL-002', 'requirement', 'Late fees are 5 % a month.'],
+      ['#behaviour-and-rules', 'heading', 'Behaviour and rules'], ['REQ-BIL-009', 'requirement', 'Rounding'],
+    ])
+    expect(resolveSourceAnchor('req-bil-002', places)?.line).toBe(11)
+    expect(sourceAnchorsOf(FEATURE(LIMIT), 'design').some((a) => a.id === 'REQ-BIL-001')).toBe(false)
+  })
+  test('a rule written anew keeps its place by its id; two whose words were swapped follow the words', () => {
+    const before = of(LIMIT, FEE)
+    expect(followSourceAnchors(before, of('REQ-BIL-001: A manager signs what is large.', FEE)).get('REQ-BIL-001')?.text).toBe('A manager signs what is large.')
+    // another rule that says nearly the old words does not take what belongs to the first
+    const more = of('REQ-BIL-001: A manager signs what is large.', FEE, 'REQ-BIL-003: Refunds over 600 need approval.')
+    expect(followSourceAnchors(before, more).get('REQ-BIL-001')?.id).toBe('REQ-BIL-001')
+    const swapped = followSourceAnchors(before, of('REQ-BIL-001: Late fees are 5 % a month.', 'REQ-BIL-002: Refunds over 500 need approval.'))
+    expect(swapped.get('REQ-BIL-001')?.id).toBe('REQ-BIL-002')
+    expect(swapped.get('REQ-BIL-002')?.id).toBe('REQ-BIL-001')
+    expect(followSourceAnchors(before, of(FEE)).get('REQ-BIL-001')).toBeNull()
+  })
+  test('a changed line changes its own rule only', () => {
+    const after = FEATURE(LIMIT, 'REQ-BIL-002: Late fees are 7 % a month.')
+    expect([...changedPlaces(FEATURE(LIMIT, FEE), after, 'feature', sourceAnchorsOf(after, 'feature').filter((a) => a.kind === 'requirement'))]).toEqual(['REQ-BIL-002'])
+  })
+  test('accepted with other words, it is still the rule with that id', () => {
+    const before = of(LIMIT)
+    expect(placeAcceptedSource('REQ-BIL-002', 'Late fees are 5 % a month.', before, of(LIMIT, 'REQ-BIL-002: Whoever pays late pays more.'))?.id).toBe('REQ-BIL-002')
+  })
+})

@@ -1,6 +1,7 @@
 /**
- * The knowledge alert rules (SAG-02 step 14): infra/observability/alerts/specs-knowledge.yaml reads metrics platform-api
- * registers, every rule is a ticket owned by SAG-02, and its runbook names it. OPS-04's checker
+ * The knowledge alert rules (SAG-02 step 14, SRC-5 step 9): infra/observability/alerts/specs-knowledge.yaml reads metrics
+ * platform-api registers, every rule is a ticket owned by SAG-02 or SRC-5, and its runbook names it. The gauge the
+ * lateness rule reads is tested against a database by `knowledge-sync-waits.integration.ts` (a late source, a paused one). OPS-04's checker
  * (scripts/__tests__/runbook-links.test.ts) checks the labels, annotations and the runbook's sections, and runs
  * `promtool check rules` and the unit tests in alerts/tests/specs-knowledge.test.yaml where Docker has the otel image.
  */
@@ -22,12 +23,13 @@ const groups = (Bun.YAML.parse(readFileSync(resolve(ROOT, 'infra/observability/a
 const rules = groups.flatMap((g) => g.rules)
 const rule = (name: string) => rules.find((r) => r.alert === name)!
 
-describe('knowledge alert rules (SAG-02)', () => {
-  test('three tickets owned by SAG-02', () => {
+describe('knowledge alert rules (SAG-02, SRC-5)', () => {
+  test('tickets owned by SAG-02 and SRC-5', () => {
     expect(rules.map((r) => [r.alert, r.labels.severity, r.labels.owner, r.for ?? null])).toEqual([
       ['SpecsKnowledgeIngestFailing', 'ticket', 'SAG-02', null],
       ['SpecsKnowledgeExtractUnavailable', 'ticket', 'SAG-02', null],
       ['SpecsKnowledgeJobsDead', 'ticket', 'SAG-02', null],
+      ['SpecsKnowledgeSyncLate', 'ticket', 'SRC-5', '15m'],
     ])
   })
 
@@ -46,6 +48,14 @@ describe('knowledge alert rules (SAG-02)', () => {
 
   test('dead jobs: every kind of knowledge job', () => {
     expect(rule('SpecsKnowledgeJobsDead').expr).toContain('kind=~"knowledge\\\\.(ingest|purge|document_index|reconvert|recognise)"')
+  })
+
+  test('SRC-5: a source more than 24 hours late fires; one that is less late, on time or paused does not', () => {
+    const threshold = /^max\(knowledge_sync_late_seconds\{job="nexgile-platform-api"\}\) > (\d+)$/.exec(rule('SpecsKnowledgeSyncLate').expr.trim())
+    expect(Number(threshold?.[1])).toBe(24 * 60 * 60)
+    const fires = (late: number) => late > Number(threshold![1])
+    // platform-api answers 0 for a paused source (`latestSource`)
+    expect([fires(24 * 3600 + 60), fires(24 * 3600 - 60), fires(0)]).toEqual([true, false, false])
   })
 
   test('they read registered metrics and name a runbook that mentions them', () => {

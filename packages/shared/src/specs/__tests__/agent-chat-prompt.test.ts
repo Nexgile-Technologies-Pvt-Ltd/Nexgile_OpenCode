@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
+  AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
@@ -485,6 +486,15 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_terms');
       expect(p).not.toContain('propose_terms');
+    }
+  });
+
+  it('SCP-9: the repository templates are named where the organisation has some; a repository is never the agent\'s to create', () => {
+    const p = buildAgentChatInstructions(input({ repositoryTemplatesAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
+    expect(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE).toContain('You never create a repository');
+    for (const without of [input(), input({ repositoryTemplatesAvailable: false }), input({ repositoryTemplatesAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('list_repository_templates');
     }
   });
 

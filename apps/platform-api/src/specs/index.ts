@@ -32,10 +32,13 @@ import type {
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
+  SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_PARITY_ROUTES,
+  SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
@@ -78,11 +81,14 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { parityHandlers } from './parity/routes.ts'
+import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
 import { workItemHandlers } from './work-items/routes.ts'
@@ -106,6 +112,7 @@ export function specsHandlers(
     typeof SPECS_FEATURE_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
+    typeof SPECS_RULE_ID_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -124,6 +131,8 @@ export function specsHandlers(
     typeof SPECS_CODE_IMPORT_ROUTES &
     typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
+    typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_SHARE_ROUTES &
@@ -151,6 +160,7 @@ export function specsHandlers(
     ...featureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
@@ -169,6 +179,8 @@ export function specsHandlers(
     ...codeImportHandlers(deps),
     ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
+    ...repositoryTemplateHandlers(deps),
+    ...parityHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...shareHandlers(deps),

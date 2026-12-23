@@ -7,6 +7,7 @@
  * |---|---|
  * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree), `truncated: false` |
  * | `GET …/git/blobs/:sha` | the blob, base64 |
+ * | `GET …/contents/:path[?ref=]` | RUL-1: a file at a branch or commit: `sha`, `size` and its content in base64 (over 1 MB `encoding: "none"` and no content, as GitHub's `object` type answers); a folder is `type: "dir"`; 404 for a path or commit that is not there |
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
  * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path) |
  * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
@@ -31,6 +32,8 @@ const invalid = (message: string, errors?: unknown[]) => json({ message, ...(err
 const notFound = () => json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
 
 const SHA = /^[0-9a-f]{40}$/
+/** GitHub gives a file's content with `/contents/` up to 1 MB. */
+const CONTENTS_INLINE_BYTES = 1024 * 1024
 const MODES = new Set(['100644', '100755', '120000', '160000'])
 
 interface Ran {
@@ -184,6 +187,23 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const page = url.searchParams.get('page')
     const paging = perPage === null && page === null ? null : { perPage: Math.min(100, Math.max(1, Number(perPage) || 30)), page: Math.max(1, Number(page) || 1) }
     return compareJson(s, fullName, rest.slice(1).join('/'), b, paging)
+  }
+  if (req.method === 'GET' && rest[0] === 'contents' && rest.length >= 2) {
+    const dir = s.gitDir(fullName)
+    const path = rest.slice(1).join('/')
+    const ref = url.searchParams.get('ref') ?? s.repo(fullName)?.defaultBranch ?? 'main'
+    const tree = treeOf(dir, ref)
+    if (!tree) return json({ message: `No commit found for the ref ${ref}`, documentation_url: 'https://docs.github.com/v3/repos/contents/' }, 404)
+    if (pathProblem(path)) return notFound()
+    const [entry] = gitBytes(dir, ['--literal-pathspecs', 'ls-tree', '-z', '-l', tree, '--', path]).stdout.toString('utf8').split('\0').filter(Boolean)
+    if (!entry) return notFound()
+    const [mode, kind, sha] = entry.split(/\s+/) as [string, string, string]
+    const shared = { name: path.split('/').at(-1), path, sha, url: `${b.api}/repos/${fullName}/contents/${path}?ref=${ref}` }
+    if (kind !== 'blob' || mode === '120000') return json({ ...shared, type: kind === 'tree' ? 'dir' : kind === 'commit' ? 'submodule' : 'symlink', size: 0, ...(kind === 'tree' ? { entries: [] } : {}) })
+    const bytes = gitBytes(dir, ['cat-file', 'blob', sha]).stdout
+    const large = bytes.byteLength > CONTENTS_INLINE_BYTES
+    const content = large ? '' : (bytes.toString('base64').match(/.{1,60}/g) ?? []).map((line) => `${line}\n`).join('')
+    return json({ ...shared, type: 'file', size: bytes.byteLength, encoding: large ? 'none' : 'base64', content })
   }
   if (rest[0] !== 'git') return null
   const dir = s.gitDir(fullName)

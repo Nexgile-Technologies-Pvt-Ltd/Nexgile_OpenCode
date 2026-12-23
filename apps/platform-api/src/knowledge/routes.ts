@@ -66,11 +66,13 @@ import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
+import { beginUnlock, createUnlocker } from './passwords.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { knowledgeFilePassages } from './text.ts'
-import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
+import { answerWithdrawal } from './sync-withdrawal.ts'
+import { completeVersion, createSource, deleteSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
 
@@ -167,7 +169,25 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   // DSI-6: the examples of a decision are read from the file when a person opens it
   let converter: KnowledgeExtractor | null = null
   const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
-  const examplePlaces = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+  const places = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+
+  // DRD-13: a locked file is converted here, by the instance that got its password
+  const unlocker = createUnlocker({
+    db: deps.db,
+    log: deps.logger,
+    now: deps.now,
+    places,
+    ingest: () => ({
+      objects: deps.objects,
+      extractor: extractor(),
+      config: deps.config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      scans: { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: deps.config.knowledge.ocrMaxPages },
+      auditSink: deps.auditSink,
+      metrics: { ingest: deps.metrics.knowledgeIngest, seconds: deps.metrics.knowledgeIngestSeconds, notes: deps.metrics.knowledgeReadingNotes },
+    }),
+  })
+  deps.lifecycle.onShutdown('knowledge.passwords', () => unlocker.close())
 
   /** The upload routes: files a person adds, or (SRC-1, each with its `source`) a script's push. */
   const upload = async (ctx: RequestContext, orgId: string, projectId: string | null, body: KnowledgeUploadBody): Promise<KnowledgeUploadResult> => {
@@ -318,7 +338,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         // DRD-5: the text of its scanned pages is stored, and an image has no other
         const recognised = examplesIn(source.recognised)
         if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
-        const release = await examplePlaces.take()
+        const release = await places.take()
         try {
           const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
           const own = await extractor().examples(bytes, source.contentType)
@@ -409,6 +429,28 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
         ctx.audit.details = { version: file.currentVersion }
         return { file }
+      },
+    },
+
+    'specs.knowledge.unlock': {
+      // Its own transaction: the conversion with the password starts right after the commit, in this process.
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: RETRIES,
+      audit: { none: 'writes specs.knowledge.password_entered (never the password) in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const actor = knowledgeActor(ctx)
+        const file = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const locked = await findFile(tx, params.fileId, { lock: true })
+            if (!locked) throw new ApiError('not_found')
+            await beginUnlock(tx, locked, body.version, { actor, audit: deps.auditSink, now: deps.now() })
+            return (await findFile(tx, params.fileId))!
+          },
+          { name: 'knowledge.password.begin', userId: actor.userId },
+        )
+        unlocker.start({ orgId: params.orgId, fileId: params.fileId, version: body.version }, body.password)
+        return { file: fileJson(file) }
       },
     },
 
@@ -606,6 +648,39 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock())
         if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id })
+        return { source }
+      },
+    },
+
+    // SRC-5: the originals without a copy, and Try the failed ones again
+    'specs.knowledge.sources.notCopied': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return listNotCopied(orgScope(ctx).tx, params.sourceId, query)
+      },
+    },
+
+    'specs.knowledge.sources.retry': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params }) {
+        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock(), { failed: true })
+        if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id, failed: true })
+        return { source }
+      },
+    },
+
+    // SRC-5: an Admin says whether many files that are gone at the source are withdrawn here
+    'specs.knowledge.sources.withdrawal': {
+      authz: { action: 'knowledge.decide', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        const { source, files } = await answerWithdrawal(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body)
+        ctx.log.info('Knowledge withdrawal answered', { event: 'knowledge.withdrawal_answered', source_id: params.sourceId, project_id: source.projectId, answer: body.answer, files })
         return { source }
       },
     },

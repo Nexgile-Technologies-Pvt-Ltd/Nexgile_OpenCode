@@ -330,6 +330,10 @@ describe('what a runner found', () => {
     expect((await counted(p)).files).toBe(OWN - 1)
     await w.t.admin`update workspace_repositories set index_content = '{"generated":["src/app.ts","api/client.ts"]}', index_content_at = ${at(6)} where workspace_id = ${agent}`
     expect((await counted(p)).files).toBe(OWN - 2)
+    // CIX-3: a file that is no template although its name says so; the report of a runner of before has no such list
+    await w.t.admin`update workspace_repositories set index_content = '{"generated":["api/client.ts"],"unknownType":["src/app.ts"]}', index_content_at = ${at(7)} where workspace_id = ${agent}`
+    expect(await counted(p)).toMatchObject({ files: OWN - 2, groups: { 'unknown_type:.ts': 1 } })
+    await w.t.admin`update workspace_repositories set index_content = '{"generated":["src/app.ts","api/client.ts"]}', index_content_at = ${at(8)} where workspace_id = ${agent}`
     // a choice wins over what the file says
     expect((await choose(P.owner, p, 'api', 'count')).status).toBe(200)
     expect((await counted(p)).files).toBe(OWN - 1)

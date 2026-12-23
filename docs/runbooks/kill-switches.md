@@ -757,6 +757,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
 
+### specs.knowledge_passwords
+
+- **When**: entering the password of a locked file (DRD-13) misbehaves: a password turns up where it must not, or files that
+  were unlocked endanger the converter.
+- **What people see**: a PDF or an Office file with a password still says that it needs one; **Enter the password**
+  answers "…turned off for now…" (403 `feature_disabled`). **Keeps working**: the files that were read with their
+  password, which stay in search, and every file without one. What is being read with a password now is read to its end.
+- **Command and back on**: `kill specs.knowledge_passwords`, then `set specs.knowledge_passwords --enabled true`; the next
+  password is taken again. Runbook: [specs-knowledge.md](specs-knowledge.md#files-with-a-password).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -803,6 +813,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.rule_states`, then `set specs.rule_states --enabled true`; the rules are read
   from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
   or finish of its feature, not at once. Per organisation with a rule.
+
+### specs.rule_evidence
+
+- **When**: the ids of rules or the evidence from code (RUL-1) misbehave: ids given twice or put on the wrong lines,
+  correct evidence refused, or reading files uses up a Git host's rate limit.
+- **What people see**: **Number the rules** is gone and its route (`POST .../documents/:id/rule-ids`) answers 403
+  `feature_disabled`; a source of the kind `code` is refused. Agents are not asked for evidence, and what they name is
+  left out, which their answer says. The update of a feature after a finished spec takes the agent's ids as they are.
+  **Keeps working**: every other source; ids and evidence that are there are shown, follow their rules and are exported.
+- **Command and back on**: `kill specs.rule_evidence`, then `set specs.rule_evidence --enabled true`. Evidence that was
+  waiting for a host when it was turned off stays not checked yet. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md).
 
 ### specs.urgent_fixes
 
@@ -908,14 +930,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now** answers 403 `feature_disabled` (`details.flag`), and no source is synced on its
-  schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+- **What people see**: **Sync now** and **Try the failed ones again** answer 403 `feature_disabled` (`details.flag`),
+  which the page says in words, and no source is synced on its schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
-  how often a source is synced can still be changed; files that scripts push (`specs.knowledge_sources`).
+  how often a source is synced can still be changed, and the question before many files are marked as gone can be
+  answered; files that scripts push (`specs.knowledge_sources`). Its sources do not count as late meanwhile.
 - **To stop one source only**, pause or disconnect it.
 - **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
   goes on where it stopped within 10 minutes, and every other source with its next hour.
-  Runbook: [specs-knowledge.md](specs-knowledge.md).
+  Runbook: [knowledge-sync.md](knowledge-sync.md).
 
 ### specs.knowledge_connections
 
@@ -1109,6 +1132,29 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   remove them, and a file that proves one still cannot be deleted. Nothing is deleted.
 - **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
   checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
+
+### specs.parity
+
+- **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
+  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
+  proof (403 `feature_disabled`), and the page offers none of it.
+- **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
+  items up to date with the documents. Nothing that was decided is lost.
+- **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
+### specs.repository_templates
+
+- **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name
+  load the Git host or use up its rate limit, or repositories are connected to the wrong project.
+- **What stops**: nobody changes the organisation's templates or the rule for names, starts a repository from a template or
+  connects one that was started (403 `feature_disabled`). The Git settings and the project's settings hide the parts, and
+  the agent is not offered `list_repository_templates`.
+- **What stays**: the templates, the rule and the repositories already connected. A repository somebody made meanwhile can
+  be connected with **Connect a repository**. Deleting a template and giving up a started repository still work.
+- **Command and back on**: `kill specs.repository_templates`, then `set specs.repository_templates --enabled true`.
+  Runbook: [../specs/repository-templates.md](../specs/repository-templates.md).
 
 ### specs.terms
 

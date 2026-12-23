@@ -57,6 +57,8 @@ A file ends in one of these states; only the first two are outages:
   fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
   Failed with Retry; it stays downloadable.
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
+- `failed` / `needs_password`, `wrong_password` or `rights_protected`: the file is locked
+  ([below](#files-with-a-password)). Not an outage, and not counted by `SpecsKnowledgeIngestFailing`.
 - `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
   personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
@@ -208,6 +210,23 @@ seconds and at the end. An image is read in the same way. The version stays the 
    last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
    20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
 
+## Files with a password
+
+DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
+and the platform-api instance that got the request converts the file itself: a job's payload is a row of the database, and
+a password must be in none. It goes to the converter before the file's bytes, on the standard input of the process or in
+the body of `POST /v1/extract-locked`, never in an argument, a header or an environment. The audit log has
+`specs.knowledge.password_entered` with the file and the version.
+
+- **A file stays Processing after a password was entered**: the instance that converted it is gone. The job queued for it
+  15 minutes after the password was entered ends it `needs_password`, and people enter it again. An instance that is
+  stopped in order gives its files back at once.
+- **`knowledge.unlock_retried` in the log**: the extract service did not answer; the instance tries three times with the
+  password it holds, then asks again.
+- **A deploy**: platform-api and the extract service can be deployed in either order. An extract service from before
+  DRD-13 answers 404 to `/v1/extract-locked`, and the file asks for its password again.
+- **Nobody can get a password back from us.** To look into one file, ask the person for an unlocked copy.
+
 ## Mitigations
 
 - **One file fails**: a person with the right to manage it (an Editor of the project, an owner or admin for the
@@ -225,12 +244,7 @@ seconds and at the end. An image is read in the same way. The version stays the 
   [kill-switches.md](kill-switches.md#specsknowledge_folders)). Folders keep showing and files can still be taken out
   of them; nothing else about the files changes. A folder that will not delete holds files or folders (409
   `folder_not_empty` with their counts): the person moves them out first.
-- **Copying from a connected system misbehaves** (SRC-5: it loads the database, the converter or a customer's system):
-  turn `specs.knowledge_sync` off ([kill-switches.md](kill-switches.md#specsknowledge_sync)). Syncs stop within one page
-  or one file and go on where they were when it is back on. One organisation's syncs, as the organisation: `select
-  source_id, kind, state, error_code, listed, added, changed, withdrawn, left_out, failed, started_at, finished_at,
-  next_step_at from knowledge_sync_runs order by started_at desc limit 20`; why originals were not taken: `select
-  error_code, state, count(*) from knowledge_sync_items group by 1, 2`. Never copy `item`, `external_id` or a marker.
+- **Copying from a connected system misbehaves** (SRC-5): [knowledge-sync.md](knowledge-sync.md).
 - **Knowledge misbehaves everywhere** (wrong files in search, a converter that endangers the service): turn the kill
   switch off, `bun run admin flags kill specs.knowledge …`. Uploads, notes and Retry answer 403 `feature_disabled`, and
   files waiting for conversion stay Processing (the job looks again every 10 minutes). Reading, search, download and

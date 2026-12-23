@@ -43,6 +43,14 @@ export interface GitFileChange {
   content: string | Uint8Array
 }
 
+/** RUL-1: a file of a commit. */
+export interface GitFileAt {
+  /** Its Git blob; null when it was too large to be read. */
+  sha: string | null
+  /** Its bytes; null when it is larger than the caller reads. */
+  bytes: Uint8Array | null
+}
+
 export interface GitHostClient {
   /** The branch's head commit and its tree; null when the branch does not exist. */
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
@@ -75,6 +83,11 @@ export interface GitHostClient {
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
   readBlobUpTo?(repo: RepoRef, sha: string, maxBytes: number): Promise<Uint8Array | null>
+  /**
+   * RUL-1: one file as it is at a commit, in one call (two for a file over 1 MB on GitHub), without the repository's
+   * tree; null when the commit has no file there (a folder, a symlink or a submodule is none) or is not known itself.
+   */
+  readFileAt(repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null>
   /**
    * Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. `branch` is where the commit goes:
    * GitHub makes a commit on no branch (`createBranch` and `updateBranch` move the branch to it next), GitLab commits
@@ -227,6 +240,23 @@ export class GitHubHostClient implements GitHostClient {
     if (typeof b.content !== 'string') throw new GitHubRequestError('git.blob', 200, 'the blob has no content', false)
     if (b.encoding === 'base64') return Uint8Array.from(Buffer.from(b.content.replace(/\s+/g, ''), 'base64'))
     return new TextEncoder().encode(b.content)
+  }
+
+  async readFileAt(repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('readFileAt takes a commit id')
+    let f: { type?: unknown; sha?: unknown; size?: unknown; content?: unknown; encoding?: unknown }
+    try {
+      // the `object` type answers a folder as one object too, and a file of 1 to 100 MB with its size and no content
+      f = await this.call(repo, { endpoint: 'repos.contents', path: `/contents/${path.split('/').map(enc).join('/')}`, query: { ref: commitSha }, accept: 'application/vnd.github.object+json' })
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+    if (f.type !== 'file') return null
+    if (typeof f.sha !== 'string' || !SHA.test(f.sha)) throw new GitHubRequestError('repos.contents', 200, 'the file has no blob', false)
+    if (typeof f.size === 'number' && f.size > maxBytes) return { sha: f.sha, bytes: null }
+    if (f.encoding === 'base64' && typeof f.content === 'string') return { sha: f.sha, bytes: Uint8Array.from(Buffer.from(f.content.replace(/\s+/g, ''), 'base64')) }
+    return { sha: f.sha, bytes: await this.readBlob(repo, f.sha) }
   }
 
   async createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }> {

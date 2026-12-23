@@ -28,7 +28,7 @@
  * (`findSecretsInContent`): a finding refuses the attachment (`secret_in_attachment`, with the rule and the line, never
  * the value). Then in one transaction the attachment is `ready` (with its text and its reading report, DRD-1),
  * (DSI-6: once the organisation's policy on personal data was asked, `judgeAttachment`: `refused` with
- * `personal_data_in_attachment`, or ready with the note `personal_data` or `personal_data_hidden`), `refused` or `failed` (`timeout`, `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
+ * `personal_data_in_attachment`, or ready with the note `personal_data` or `personal_data_hidden`), `refused` or `failed` (`timeout`, `too_large`, `convert_error`, and for a locked file `needs_password` or `rights_protected`, DRD-13); a refused or failed file is deleted. A converter that does not answer fails the
  * attempt (PLT-02 retries; the last one is `convert_error`). Safe to run twice.
  *
  * Send (service.ts): a question takes ready attachments of its own chat that no question took yet (404
@@ -125,7 +125,7 @@ export interface ChatAttachmentRow {
   sizeBytes: number
   sha256: string
   status: AgentChatAttachmentStatus
-  /** `upload_rejected`, `secret_in_attachment:<rule>:<line>`, `timeout`, `too_large`, `convert_error`; null otherwise. */
+  /** `upload_rejected`, `secret_in_attachment:<rule>:<line>`, `timeout`, `too_large`, `convert_error`, `needs_password`, `rights_protected`; null otherwise. */
   reason: string | null
   width: number | null
   height: number | null

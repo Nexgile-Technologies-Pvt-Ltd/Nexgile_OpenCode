@@ -295,6 +295,7 @@ async function scene(
     const sourceId = Bun.randomUUIDv7()
     const kind = opts.knowledge === 'sourced' ? 'api' : 'memory'
     await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId})`
+    if (opts.knowledge === 'connected') await w.t.admin`update knowledge_sources set withdrawal_id = id, withdrawal_asked_at = now() where id = ${sourceId}`
     await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
     result = { ...result, knowledgeSourceId: sourceId }
   }
@@ -670,6 +671,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
+  // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
+  'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },
   'specs.ruleChanges.create': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/rule-changes`, { criterionId: '1.1', ruleId: s.ruleId, action: 'change' }) },
   'specs.ruleChanges.update': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`, { reason: 'The bank asks for it' }) },
@@ -989,6 +992,14 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: { knowledge: 'sourced' },
     call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}/files?externalId=original-1`),
   },
+  'specs.knowledge.sources.notCopied': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'GET', `${org()}/knowledge-sources/${s.knowledgeSourceId}/not-copied`) },
+  'specs.knowledge.sources.retry': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/retry`) },
+  'specs.knowledge.sources.withdrawal': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: { knowledge: 'connected' },
+    call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/withdrawal`, { id: s.knowledgeSourceId, answer: 'keep' }),
+  },
   'specs.knowledge.sources.sync': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/sync`) },
   'specs.knowledge.completeUpload': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/complete`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
@@ -1018,6 +1029,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
   'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.retry': { action: 'workItem.write', ok: 202, fresh: { knowledge: 'failed' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/retry`, {}) },
+  // DRD-13: a file that needs no password answers 409 to whoever may enter one (knowledge-passwords.integration.ts)
+  'specs.knowledge.unlock': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/password`, { version: 1, password: 'maple' }) },
   'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
   // KB-1.3: the bytes of a version to show inline (its types, sizes and switch: knowledge-routes.integration.ts)
   'specs.knowledge.preview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/preview`) },
@@ -1252,7 +1265,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1294,8 +1307,10 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_PAST_VERSION_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
-            // SCP-8: a theme's business case takes the feedback.* actions, with its own (src/feedback/__tests__/theme-cases.integration.ts)
-            !(id in SPECS_THEME_CASES_ROUTES) &&
+            // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)
+            !(id in SPECS_REPOSITORY_TEMPLATE_ROUTES) &&
+            // RPL-1: a parity plan is between two projects, and the roles on both decide (src/specs/__tests__/parity.integration.ts)
+            !(id in SPECS_PARITY_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&

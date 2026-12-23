@@ -116,6 +116,31 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'minute per person; specs.project.view and the chat\'s owner.',
   },
   {
+    route: 'specs.releases.export',
+    bound: 'exports',
+    reason:
+      'The ZIP of one release\'s documents as they were approved, not OPS-07\'s data export: texts the person already reads on ' +
+      'the release\'s page (never members, comments or activity), audited (specs.release.exported). 10 a minute per person; ' +
+      'releases.read.',
+  },
+  {
+    route: 'specs.urgentFixes.export',
+    bound: 'exports',
+    reason:
+      'IMP-5\'s CSV of one quarter\'s urgent fixes of a project, not OPS-07\'s data export: what the person already sees on the ' +
+      'page, built in one short transaction and audited (specs.urgent_fix.exported). 10 a minute per person; ' +
+      'specs.project.view.',
+  },
+  {
+    route: 'specs.parity.export',
+    bound: 'exports',
+    reason:
+      'RPL-1\'s CSV of one parity plan (names, rules, decisions with their reasons, people and days), not OPS-07\'s data ' +
+      'export: what the person already sees on the page, without the rules\' words of an old project they may not read, at ' +
+      'most 20,000 rows, built in one short transaction and audited (specs.parity.exported). 10 a minute per person; ' +
+      'specs.document.read.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

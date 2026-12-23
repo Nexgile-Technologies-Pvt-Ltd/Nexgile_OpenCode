@@ -12,7 +12,7 @@ import { formatShortDateTime } from '../../settings/format'
 import { originalHref } from './model'
 
 /** The link to the original; nothing without an `https` address. */
-function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
+export function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
   const { t } = useTranslation()
   const href = originalHref(url)
   if (!href) return null

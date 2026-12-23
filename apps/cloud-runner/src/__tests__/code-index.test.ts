@@ -631,6 +631,31 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(index.indexes.status()[0]).toMatchObject({ fileCount: 2, leftOut: { files: 4 } })
   })
 
+  it('an order desk with JSP pages: the rule in a page is found, a .vm file that is no template is counted as unknown and reported (CIX-3)', async () => {
+    const r = repo('acme/desk', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/jsp-demo'), work, { recursive: true }))
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 13, leftOut: { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }] } })
+    // a folder with nothing else in it is one row
+    expect(reads).toEqual([{ commit: status.commit, report: { unknown_type: ['tools/'] }, cut: false }])
+    expect(reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', reads[0]!)).toEqual({ repositoryId: '0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', commit: status.commit, generated: [], binary: [], tooLarge: [], unknownType: ['tools/'], cut: false })
+    const { hits } = await index.indexes.search({ repository: 'acme/desk', query: 'approve manager', maxHits: 20, maxChars: 20_000 })
+    const best = hits.reduce((a, b) => (b.score > a.score ? b : a))
+    expect(best).toMatchObject({ path: 'src/main/webapp/WEB-INF/views/orders/approve.jsp' })
+    expect(best.text).toContain('Only managers can approve an order.')
+    expect((await index.indexes.search({ repository: 'acme/desk', query: 'push constant argument', maxHits: 20, maxChars: 20_000 })).hits.map(h => h.path)).not.toContain('tools/sum.vm')
+
+    // it becomes a template: the next report no longer has it
+    writeFileSync(join(r.work, 'tools', 'sum.vm'), '#set( $sum = 0 )\n$sum\n')
+    r.push('a template')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 14, leftOut: { files: 0 } })
+    expect(reads.at(-1)!.report).toEqual({})
+  })
+
   it('an older .NET shop: pages, settings and projects are searched, the designer file is generated, no password leaves the runner (CIX-2)', async () => {
     const r = repo('acme/shop', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/dotnet-demo'), work, { recursive: true }))
     const index = make(r)

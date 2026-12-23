@@ -283,6 +283,24 @@ export function proposeBlockSuggestion(tr: Transaction, input: ProposedBlockSugg
   }
 }
 
+/**
+ * One suggestion that inserts a short plain text at several places (RUL-1: the ids of a feature's rules): accepted or
+ * rejected as one. `at`: positions inside text blocks, any order. The text takes no formatting of its neighbours.
+ */
+export function proposeInsertions(tr: Transaction, input: { id: string; at: ReadonlyArray<{ pos: number; text: string }> }): void {
+  if (input.at.length === 0 || input.at.some((p) => p.text === '')) throw new SuggestionTargetError('empty')
+  const schema = tr.doc.type.schema
+  const mark = suggestionMark(schema, 'insert', input.id)
+  // from the end, so that the earlier positions stay right
+  for (const { pos, text } of [...input.at].sort((a, b) => b.pos - a.pos)) {
+    if (!Number.isInteger(pos) || pos < 0 || pos > tr.doc.content.size) throw new SuggestionTargetError('range')
+    const $at = tr.doc.resolve(pos)
+    if (!$at.parent.inlineContent) throw new SuggestionTargetError('not_text')
+    if (!$at.parent.type.allowsMarkType(mark.type)) throw new SuggestionTargetError('marks_not_allowed')
+    tr.insert(pos, schema.text(text, [mark]))
+  }
+}
+
 /** What `proposeSuggestion` writes: for `insert` the text goes at `to` (`from` is ignored); `replace` deletes `from..to` and inserts after it. */
 export interface ProposedSuggestion {
   id: string

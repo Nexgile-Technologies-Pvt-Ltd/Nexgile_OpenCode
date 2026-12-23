@@ -3,10 +3,12 @@
  * replaces the default (one limit for every organisation, `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`) with its plan limit
  * on `storage.bytes.max` by passing its own policy to the service.
  *
- * The default locks the organisation's `storage_usage` row (`select … for update`), counts the `pending`, `verifying`
- * and `ready` objects of the classes that count, and compares. The lock is held until the upload's row is inserted,
- * so two uploads at the same moment cannot both take the last bytes. `storage_usage.bytes` changes in the same
- * transaction as each state change of a counted object (`adjustUsage`).
+ * The default locks the organisation's `storage_usage` row (`select … for update`) and compares. The lock is held until
+ * the upload's row is inserted, so two uploads at the same moment cannot both take the last bytes.
+ * `storage_usage.bytes` changes in the same transaction as each state change of a counted object (`adjustUsage`), and
+ * decides while the organisation is well below its limit. From `EXACT_COUNT_FROM` of the limit on, the `pending`,
+ * `verifying` and `ready` objects of the classes that count are added up instead, so what is refused is always counted.
+ * Adding them up for every upload would make each one of an organisation with 200,000 files wait for all others (SRC-5).
  */
 import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
@@ -50,7 +52,7 @@ export function namesLiteral(names: readonly string[]): string {
   return `{${names.join(',')}}`
 }
 
-/** Bytes of the counted objects of an organisation (the default policy's count; `storage.usage` compares with it). */
+/** Bytes of the counted objects of an organisation (near the limit, and what the usage page shows). */
 export async function countedBytes(tx: OrgTx, orgId: string, classes: ObjectClassRegistry = OBJECT_CLASSES): Promise<number> {
   const counting = countingClasses(classes)
   if (counting.length === 0) return 0
@@ -60,10 +62,21 @@ export async function countedBytes(tx: OrgTx, orgId: string, classes: ObjectClas
   return Number(rows[0]?.used ?? 0)
 }
 
-/** Lock (creating it when missing) the organisation's `storage_usage` row until the transaction ends. */
-export async function lockUsage(tx: OrgTx, orgId: string): Promise<void> {
+/** Lock (creating it when missing) the organisation's `storage_usage` row until the transaction ends; its bytes. */
+export async function lockUsage(tx: OrgTx, orgId: string): Promise<number> {
   await tx.sql`insert into storage_usage (org_id) values (${orgId}) on conflict (org_id) do nothing`
-  await tx.sql`select bytes from storage_usage where org_id = ${orgId} for update`
+  const rows = await tx.sql`select bytes::text as bytes from storage_usage where org_id = ${orgId} for update`
+  return Number(rows[0]?.bytes ?? 0)
+}
+
+/** The share of the limit from which the objects are added up. The daily `storage.usage` job corrects the kept number. */
+export const EXACT_COUNT_FROM = 0.9
+
+/** The bytes the organisation has, for a check that adds `addingBytes`; holds its lock until the transaction ends. */
+export async function usedForCheck(tx: OrgTx, orgId: string, addingBytes: number, limit: number | null, classes: ObjectClassRegistry = OBJECT_CLASSES): Promise<number> {
+  const kept = await lockUsage(tx, orgId)
+  if (limit === null || kept + addingBytes <= limit * EXACT_COUNT_FROM) return kept
+  return countedBytes(tx, orgId, classes)
 }
 
 /** Add `delta` (negative to release) to the organisation's counted bytes, never below zero. */
@@ -78,8 +91,7 @@ export async function adjustUsage(tx: OrgTx, orgId: string, delta: number): Prom
 export function defaultStorageQuota(opts: { limitBytes: number; classes?: ObjectClassRegistry }): StorageQuotaPolicy {
   return {
     async check(tx, orgId, addingBytes) {
-      await lockUsage(tx, orgId)
-      return decideQuota(await countedBytes(tx, orgId, opts.classes), addingBytes, opts.limitBytes)
+      return decideQuota(await usedForCheck(tx, orgId, addingBytes, opts.limitBytes, opts.classes), addingBytes, opts.limitBytes)
     },
     async limit() {
       return opts.limitBytes

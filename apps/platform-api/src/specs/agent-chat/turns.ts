@@ -81,6 +81,7 @@ import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
@@ -112,7 +113,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.rule_states' | 'specs.repository_templates', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -495,6 +496,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         attachmentsAvailable,
         skills,
         writingRules,
+        // SCP-9: the tool is named where there is something to propose
+        ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {

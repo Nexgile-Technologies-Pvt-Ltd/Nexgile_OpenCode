@@ -1,0 +1,116 @@
+/**
+ * RUL-1: the ids of rules (`REQ-BIL-014`) in a text that an agent writes for a feature document, so that no two rules of
+ * a project ever have one.
+ *
+ * - `propose_document`: ids that the project gave before become the next free numbers, in the text and in its evidence,
+ *   and the answer says which; one written twice in the text refuses the call, for nothing says which rule is meant.
+ * - `suggest_spec_change`: such an id refuses the call and names the next free one. So does a text that leaves out the
+ *   id of a rule that stays.
+ *
+ * While `specs.rule_evidence` is off, ids are text like any other.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import type { AcceptedTextCheck } from '../../specs/suggestions.ts'
+import { claimOrRenumber, claimRuleIds, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
+import { McpToolFailure } from '../errors.ts'
+import type { McpToolContext, McpToolDeps } from './define.ts'
+
+const NAMED_MAX = 10
+
+const listed = (ids: readonly string[]) => `${ids.slice(0, NAMED_MAX).join(', ')}${ids.length > NAMED_MAX ? ` and ${ids.length - NAMED_MAX} more` : ''}`
+
+export function ruleIdsOn(deps: McpToolDeps, ctx: McpToolContext, orgId: string): boolean {
+  return deps.app.flags.isEnabled('specs.rule_evidence', { orgId, userId: ctx.principal.userId })
+}
+
+/** The ids of rules in this chat's earlier proposals of a feature of this name, not created yet: the same rules proposed again. */
+async function idsProposedBefore(tx: OrgTx, chatId: string, name: string): Promise<Set<string>> {
+  const rows = await tx.named('mcp.propose.rule_ids')<{ markdown: string }>`
+    select p.value ->> 'markdown' as markdown from spec_agent_chat_messages m cross join lateral jsonb_array_elements(m.proposals) as p(value)
+    where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and m.role = 'agent' and p.value ->> 'kind' = 'document' and p.value ->> 'documentType' = 'feature' and p.value ->> 'name' = ${name}
+      and jsonb_typeof(p.value -> 'applied') is distinct from 'object'`
+  return new Set(rows.flatMap((r) => ruleIdsOf(r.markdown)))
+}
+
+/** A proposed feature's text with ids that are its own from now on, and what changed. */
+export async function ownRuleIds(tx: OrgTx, input: { projectId: string; chatId: string; name: string; title: string; markdown: string }): Promise<{ markdown: string; renumbered: Map<string, string> }> {
+  const twice = repeatedRuleIds(input.markdown)
+  if (twice.length > 0) throw new McpToolFailure('invalid_input', `markdown: ${listed(twice)} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
+  const ids = ruleIdsOf(input.markdown)
+  if (ids.length === 0) return { markdown: input.markdown, renumbered: new Map() }
+  const renumbered = await claimOrRenumber(tx, { projectId: input.projectId, documentId: null, title: input.title }, ids, await idsProposedBefore(tx, input.chatId, input.name))
+  return { markdown: replaceRuleIds(input.markdown, renumbered), renumbered }
+}
+
+export function renumberedNote(renumbered: ReadonlyMap<string, string>): string {
+  if (renumbered.size === 0) return ''
+  const pairs = [...renumbered].map(([from, to]) => `${from} is now ${to}`)
+  return ` Rules of this project had ${renumbered.size === 1 ? 'one of its ids' : `${renumbered.size} of its ids`} before, so they are changed in the proposal and in its evidence: ${listed(pairs)}. Use the new ones from here on.`
+}
+
+/** What a suggestion's ids are checked with: `check` where its marks are written, `giveBack` when it was not made. */
+export interface SuggestedRuleIds {
+  check: AcceptedTextCheck
+  giveBack: () => Promise<void>
+}
+
+/** A refusal found where the marks are written; its words need the database (`refusedRuleIds`). */
+class RuleIdsRefused extends Error {
+  constructor(
+    readonly why: 'repeated' | 'taken' | 'dropped',
+    readonly ids: readonly string[],
+  ) {
+    super('rule ids refused')
+  }
+}
+
+/** The check of a suggestion's text on a feature document; null when there is nothing to check. */
+export async function suggestedRuleIds(deps: McpToolDeps, ctx: McpToolContext, orgId: string, doc: { id: string; projectId: string; kind: string }, text: string | undefined): Promise<SuggestedRuleIds | null> {
+  if (doc.kind !== 'feature' || !ruleIdsOn(deps, ctx, orgId)) return null
+  const written = idsOfPassage(text ?? '')
+  const claimed: ClaimedRuleIds =
+    written.length === 0
+      ? { taken: [], raised: [] }
+      : await deps.app.db.withOrg(
+          orgId,
+          async (tx) => {
+            const [row] = await tx.named('mcp.suggest.rule_ids')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${doc.id}`
+            return claimRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, written, new Set(ruleIdsOf(row?.markdown ?? '')))
+          },
+          { userId: ctx.principal.userId, name: 'mcp.suggest_spec_change.rule_ids' },
+        )
+  const taken = new Set(claimed.taken)
+  return {
+    check(before, after) {
+      const had = new Set(ruleIdsOf(before))
+      const twiceBefore = new Set(repeatedRuleIds(before))
+      const repeated = repeatedRuleIds(after).filter((id) => !twiceBefore.has(id))
+      if (repeated.length > 0) throw new RuleIdsRefused('repeated', repeated)
+      const given = ruleIdsOf(after).filter((id) => !had.has(id) && taken.has(id))
+      if (given.length > 0) throw new RuleIdsRefused('taken', given)
+      const dropped = droppedRuleIds(before, after)
+      if (dropped.length > 0) throw new RuleIdsRefused('dropped', dropped)
+    },
+    async giveBack() {
+      if (claimed.raised.length > 0) await deps.app.db.withOrg(orgId, (tx) => giveBackRuleIds(tx, doc.projectId, claimed), { userId: ctx.principal.userId, name: 'mcp.suggest_spec_change.rule_ids_back' })
+    },
+  }
+}
+
+/** Runs what writes a suggestion with the check of its ids: refusals in the tool's words, and ids nobody saw given back. */
+export async function refusingRuleIds<T>(deps: McpToolDeps, orgId: string, projectId: string, ids: SuggestedRuleIds | null, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write()
+  } catch (err) {
+    await ids?.giveBack()
+    if (!(err instanceof RuleIdsRefused)) throw err
+    const named = listed(err.ids)
+    if (err.why === 'dropped') {
+      throw new McpToolFailure('invalid_input', `text: leaves out the id of ${err.ids.length === 1 ? 'a rule that stays' : 'rules that stay'} (${named}). An id stays with its rule when its words change: quote the rule with its id and begin the new text with it. Nothing was suggested.`)
+    }
+    const next = await deps.app.db.withOrg(orgId, (tx) => nextFreeRuleId(tx, projectId, err.ids[0]!), { name: 'mcp.suggest_spec_change.next_rule_id' })
+    const what = err.why === 'repeated' ? `the document has another rule with the id ${named} already` : `${named} ${err.ids.length === 1 ? 'was' : 'were'} given to ${err.ids.length === 1 ? 'another rule' : 'other rules'} before, and an id is never used again`
+    throw new McpToolFailure('invalid_input', `text: ${what}. ${next} is the next free one. Nothing was suggested.`)
+  }
+}

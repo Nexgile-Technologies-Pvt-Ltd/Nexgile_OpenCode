@@ -1,0 +1,294 @@
+/**
+ * One connected source (SRC-5 step 8), in words: what it is doing now with its progress, until when the source asked us
+ * to wait, how the last sync ended and what it did, when the next one is, the question before many files are marked as
+ * gone, and the originals that were not copied with their reasons.
+ *
+ * People who may change files get **Sync now**, how often it is synced and **Try the failed ones again**; Owners and
+ * Admins answer the question, and marking the files as gone is asked once more in the row. Everyone else reads the same
+ * words without the buttons. Names come from the source: they are shown as text, never as HTML.
+ *
+ * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
+ */
+import { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { KnowledgeNotCopied, KnowledgeSyncRun } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
+import { DangerButton, SecondaryButton } from '../../pages/page-parts'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsProblem } from '../specs-errors'
+import { OriginalLink } from './FileSource'
+import { TONES } from './model'
+import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
+
+export type NotCopiedState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; items: KnowledgeNotCopied[]; nextCursor: string | null; loadingMore: boolean }
+
+export interface KnowledgeSourceRowProps {
+  source: ConnectedSource
+  now: number
+  locale: string
+  canManage: boolean
+  canDecide: boolean
+  /** A change of this source is on its way. */
+  busy: boolean
+  /** Why the last change of this source failed. */
+  problem: SpecsProblem | null
+  /** The confirmation before the files are marked as gone is open. */
+  confirming: boolean
+  /** The list of originals that were not copied; null while it is closed. */
+  notCopied: NotCopiedState | null
+  onSync(): void
+  onEvery(minutes: number): void
+  onAskWithdraw(): void
+  onCancelWithdraw(): void
+  onAnswer(answer: 'withdraw' | 'keep'): void
+  onToggleNotCopied(): void
+  onMoreNotCopied(): void
+  /** Reads the list again after it could not be read. */
+  onReadNotCopied(): void
+  onRetry(): void
+}
+
+export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { source, now, locale } = p
+  const { sync } = source
+  const phase = phaseOf(source, now)
+  const status = phaseWords(phase)
+  const open = openRun(source)
+  const wait = waitingUntil(source, now)
+  const number = (n: number) => formatNumber(n, { locale })
+  const when = (iso: string) => whenWords(iso, now, locale)
+  const every = everyWords(sync.everyMinutes)
+  const connection = connectionKey(source)
+  // SRC-2: without its connection it is never synced again, so there is nothing to set, start or try
+  const canSync = p.canManage && !isLetGo(source)
+
+  return (
+    <li className="flex min-w-0 flex-col gap-3 p-3 sm:p-4" data-knowledge-connected={source.id} data-knowledge-connected-phase={phase}>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h3 id={`${id}-name`} tabIndex={-1} className="min-w-0 break-words rounded text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-connected-name="">
+              {source.name}
+            </h3>
+            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[status.tone]}`} data-knowledge-connected-status="">
+              {t(status.key)}
+            </span>
+          </div>
+          <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-times="">
+            {[
+              t('specs.knowledge.sources.files', { count: source.fileCount, number: number(source.fileCount) }),
+              ...(source.withdrawnCount > 0 ? [t('specs.knowledge.sources.gone', { count: source.withdrawnCount, number: number(source.withdrawnCount) })] : []),
+              sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
+              ...(open || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
+              ...(p.canManage || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),
+            ].join(' · ')}
+          </p>
+        </div>
+        {canSync && (
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <label htmlFor={`${id}-every`} className="sr-only">
+              {t('specs.knowledge.sources.every.label', { source: source.name })}
+            </label>
+            <select
+              id={`${id}-every`}
+              className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              value={sync.everyMinutes}
+              onChange={(e) => {
+                if (!p.busy) p.onEvery(Number(e.target.value))
+              }}
+              data-knowledge-connected-every=""
+            >
+              {everyChoices(sync.everyMinutes).map((minutes) => {
+                const words = everyWords(minutes)
+                return (
+                  <option key={minutes} value={minutes}>
+                    {t(words.key, { count: words.count })}
+                  </option>
+                )
+              })}
+            </select>
+            {/* Not `disabled` while it syncs: the button would lose the focus of the person who just pressed it */}
+            <SecondaryButton
+              className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              aria-disabled={p.busy || open !== null || source.state !== 'active' || undefined}
+              aria-label={t('specs.knowledge.sources.syncNowOf', { source: source.name })}
+              onClick={() => {
+                if (!p.busy && !open && source.state === 'active') p.onSync()
+              }}
+              data-knowledge-sync-now=""
+            >
+              {t('specs.knowledge.sources.syncNow')}
+            </SecondaryButton>
+          </div>
+        )}
+      </div>
+
+      {connection && (
+        <p className="break-words text-label-sm" data-knowledge-connected-connection="">
+          {t(connection)}
+        </p>
+      )}
+      {open && !wait && (
+        <div className="flex flex-col gap-1" data-knowledge-connected-progress="">
+          <span className="text-label-sm">
+            {open.state === 'listing'
+              ? t('specs.knowledge.sources.listing', { count: open.counts.listed, number: number(open.counts.listed) })
+              : t('specs.knowledge.sources.copying', { done: number(copiedOf(open)), count: open.counts.listed, number: number(open.counts.listed) })}
+          </span>
+          {open.state !== 'listing' && open.counts.listed > 0 && (
+            <progress className="h-2 w-full" max={open.counts.listed} value={copiedOf(open)} aria-label={t('specs.knowledge.sources.progressOf', { source: source.name })} />
+          )}
+        </div>
+      )}
+      {wait && (
+        <p className="break-words text-label-sm" data-knowledge-connected-wait="">
+          {t('specs.knowledge.sources.waitUntil', { source: source.name, when: when(wait) })}
+        </p>
+      )}
+
+      {phase === 'failed' && sync.run && (
+        <p className="break-words text-label-sm text-destructive" data-knowledge-connected-failed={sync.run.errorCode ?? ''}>
+          {t(runErrorKey(sync.run.errorCode))} {sync.failedRuns > 1 && `${t('specs.knowledge.sources.failedRuns', { count: sync.failedRuns, number: number(sync.failedRuns) })} `}
+          {t('specs.knowledge.sources.failedStays')}
+        </p>
+      )}
+      {phase === 'synced' && sync.run && <LastRun run={sync.run} locale={locale} />}
+
+      {sync.withdrawal && <Question {...p} id={id} />}
+
+      {sync.notCopied > 0 && !isLetGo(source) && (
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
+            <span data-knowledge-not-copied-count={sync.notCopied}>{t('specs.knowledge.sources.notCopied', { count: sync.notCopied, number: number(sync.notCopied) })}</span>
+            {canSync && (
+              <>
+                <button
+                  type="button"
+                  className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-expanded={p.notCopied !== null}
+                  aria-controls={`${id}-not-copied`}
+                  aria-label={t(p.notCopied ? 'specs.knowledge.sources.hideOf' : 'specs.knowledge.sources.showOf', { source: source.name })}
+                  onClick={p.onToggleNotCopied}
+                  data-knowledge-not-copied-toggle=""
+                >
+                  {t(p.notCopied ? 'specs.knowledge.sources.hide' : 'specs.knowledge.sources.show')}
+                </button>
+                <SecondaryButton
+                  className="min-h-8 !px-3 text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                  aria-disabled={p.busy || source.state !== 'active' || undefined}
+                  aria-label={t('specs.knowledge.sources.retryOf', { source: source.name })}
+                  onClick={() => {
+                    if (!p.busy && source.state === 'active') p.onRetry()
+                  }}
+                  data-knowledge-retry-failed=""
+                >
+                  {t('specs.knowledge.sources.retry')}
+                </SecondaryButton>
+              </>
+            )}
+          </div>
+          <div id={`${id}-not-copied`} className={p.notCopied ? 'flex min-w-0 flex-col gap-2' : 'hidden'}>
+            {p.notCopied && <NotCopiedList list={p.notCopied} onMore={p.onMoreNotCopied} onRead={p.onReadNotCopied} />}
+          </div>
+        </div>
+      )}
+      <SpecsProblemNotice problem={p.problem} />
+    </li>
+  )
+}
+
+/** What the last sync did, or that nothing had changed (not of one that stopped for a question: it had found files gone). */
+function LastRun({ run, locale }: { run: KnowledgeSyncRun; locale: string }) {
+  const { t } = useTranslation()
+  const did = didWords(run)
+  if (!did && run.state === 'stopped') return null
+  return (
+    <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-did="">
+      {did ? t('specs.knowledge.sources.did.last', { what: formatList(did.map((d) => t(d.key, { count: d.count, number: formatNumber(d.count, { locale }) })), { locale }) }) : t('specs.knowledge.sources.did.nothing')}
+    </p>
+  )
+}
+
+/** Many files are gone at once: nothing is marked until an Owner or Admin says what it is. */
+function Question({ id, source, locale, canDecide, busy, confirming, onAskWithdraw, onCancelWithdraw, onAnswer }: KnowledgeSourceRowProps & { id: string }) {
+  const { t } = useTranslation()
+  const cancel = useRef<HTMLButtonElement>(null)
+  const ask = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
+  // The button that was pressed goes away: the focus moves to the safe answer, and back
+  useEffect(() => {
+    if (confirming) cancel.current?.focus()
+    else if (wasConfirming.current) ask.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
+  const { files, of } = source.sync.withdrawal!
+  const values = { count: files, number: formatNumber(files, { locale }), of: formatNumber(of, { locale }), source: source.name }
+  return (
+    <div role="group" aria-labelledby={`${id}-question`} className="flex min-w-0 flex-col gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-label-sm" data-knowledge-withdrawal="">
+      <div className="flex flex-col gap-1">
+        <p id={`${id}-question`} className="break-words font-medium">
+          {t('specs.knowledge.sources.question.title', values)}
+        </p>
+        <p className="break-words">{t('specs.knowledge.sources.question.why')}</p>
+        {!canDecide && <p className="break-words">{t('specs.knowledge.sources.question.whoDecides')}</p>}
+      </div>
+      {canDecide && !confirming && (
+        <div className="flex flex-wrap gap-2">
+          <SecondaryButton onClick={() => onAnswer('keep')} disabled={busy} data-knowledge-withdrawal-keep="">
+            {t('specs.knowledge.sources.question.keep')}
+          </SecondaryButton>
+          <DangerButton ref={ask} onClick={onAskWithdraw} disabled={busy} data-knowledge-withdrawal-ask="">
+            {t('specs.knowledge.sources.question.withdraw')}
+          </DangerButton>
+        </div>
+      )}
+      {canDecide && confirming && (
+        <div role="group" aria-labelledby={`${id}-confirm`} className="flex min-w-0 flex-col gap-2">
+          <p id={`${id}-confirm`} className="break-words">
+            {t('specs.knowledge.sources.question.confirm', values)}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton ref={cancel} onClick={onCancelWithdraw} disabled={busy}>
+              {t('specs.knowledge.cancel')}
+            </SecondaryButton>
+            <DangerButton onClick={() => onAnswer('withdraw')} disabled={busy} data-knowledge-withdrawal-confirm="">
+              {t('specs.knowledge.sources.question.confirmYes')}
+            </DangerButton>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NotCopiedList({ list, onMore, onRead }: { list: NotCopiedState; onMore(): void; onRead(): void }) {
+  const { t } = useTranslation()
+  if (list.status === 'loading') return <SkeletonRows rows={2} label={t('specs.knowledge.sources.loadingNotCopied')} />
+  if (list.status === 'error') return <SpecsProblemNotice problem={list.problem} onRetry={onRead} />
+  if (list.items.length === 0) return <p className="text-label-sm text-foreground/70">{t('specs.knowledge.sources.noneNotCopied')}</p>
+  return (
+    <>
+      <ul className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} aria-label={t('specs.knowledge.sources.notCopiedList')} data-knowledge-not-copied="">
+        {list.items.map((item) => (
+          <li key={item.externalId} className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-label-sm" data-knowledge-not-copied-reason={item.reason}>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 break-words font-medium">{item.name}</span>
+              <OriginalLink name={item.name} url={item.url} />
+            </span>
+            {item.folderPath.length > 0 && <span className="break-words text-foreground/70">{t('specs.knowledge.folders.in', { path: item.folderPath.join(' / ') })}</span>}
+            <span className="break-words">{t(notCopiedKey(item.reason))}</span>
+          </li>
+        ))}
+      </ul>
+      {list.nextCursor && (
+        <div>
+          <SecondaryButton onClick={onMore} disabled={list.loadingMore} data-knowledge-not-copied-more="">
+            {t(list.loadingMore ? 'specs.knowledge.loading' : 'specs.knowledge.files.more')}
+          </SecondaryButton>
+        </div>
+      )}
+    </>
+  )
+}

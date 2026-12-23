@@ -96,6 +96,8 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { codeCheckEnv } from './specs/rule-evidence/env.ts'
+import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -152,6 +154,7 @@ import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
+import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -689,9 +692,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       refuses: knowledgeRefuses,
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      notifier: deps.notifier,
+      metrics: { items: metrics.knowledgeSyncItems, bytes: metrics.knowledgeSyncBytes, waits: metrics.knowledgeSyncWaits, runs: metrics.knowledgeSyncRuns },
     })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
+    // SRC-5: knowledge_sync_late_seconds every minute
+    startSyncLateGauge({ db, enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }), gauge: metrics.knowledgeSyncLate, lifecycle: deps.lifecycle, logger })
     // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
@@ -805,6 +812,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
+    // RUL-1: evidence from code that the host could not confirm when it was named
+    registerEvidenceJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))

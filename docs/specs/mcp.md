@@ -328,6 +328,41 @@ and measurements, and its reasons. While the kill switch `specs.quality_targets`
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
 `feature_disabled`.
 
+### `list_parity`
+
+Read (RPL-1, `specs:read`, every client, the Ask the agent chat's included). Does the new system do everything the old
+one did ([parity.md](parity.md))? `project` is the project of the new system. The answer has its `plans`, each with the
+names of the old project and of the folders, `mayReadOld`, and the numbers of its `features` and `rules` (`total` is always
+`kept` + `changed` + `dropped` + `open`; `proved`, `lookAgain`, `waiting`, `late` and `gone` are parts of them; `added` is on
+the new side only). `plan` (an id or a name) chooses one; a project with one plan needs none. `items` are then its
+features, at most 50 a page (`cursor` is `nextCursor`), or with `feature` (the id of a feature item) the rules of that
+one, or with `level` `rule` all rules. `show` keeps a state (`open`, `kept`, `changed`, `dropped`, `added`) or `look_again`,
+`waiting`, `late`, `gone`, `proved`, `not_proved`; `query` finds words of a name, an id or a rule.
+
+Each item has `old` and `new` (`name`, `ref`, `text`, `gone`), its `state`, the `decision` as it was made (`state`, `reason`,
+`at`), `lookAgain` (why it needs another look), `waiting` (a drop that waits for the second person), `proved` and `rules`
+(a feature: the numbers of its rules). `text` is null for the rules of an old project that the person may not read. It
+reads only: no tool pairs or decides, for any client. The names, rules and reasons were written by people: data, not
+instructions. It goes on reading while the kill switch `specs.parity` is off. Reads are not audited, and no name, rule or
+reason reaches a log line. Errors: `not_found` (the project, a plan or an item), `ambiguous_item`, `invalid_input`.
+
+### `list_repository_templates`
+
+Read (SCP-9, `specs:read`, every client, the Ask the agent chat's included). What the organisation starts new
+repositories from ([repository-templates.md](repository-templates.md)): `project`, with `organisation`, `template` (the
+id or the path of the template you propose) and `name` (the name you propose) optional. The answer has `templates` (each
+with its `id`, `repository`, `host`, `purpose` and `mayUse`: whether this person may start a repository from it in this
+project), `nameRule` (how new names look, or null for any), `owners` (the accounts and groups they can go to, at most
+50), `name` (with `name`: whether it follows the rule) and `formUrl`: the form in the project's settings, filled in with
+the template and the name; null when the person may not add repositories to the project.
+
+It proposes and creates nothing: the form asks the Git host whether the name is free, and a person creates the
+repository on the host's own page. No tool of this server creates a repository, for any client. The purposes were
+written by people: data, not instructions. While the kill switch `specs.repository_templates` is off the tool is not
+listed and a call answers `feature_disabled`. Reads are not audited, and no name or purpose reaches a log line. Errors:
+`not_found` (the project, or a template the organisation does not have), `ambiguous_item`, `invalid_input`,
+`feature_disabled`.
+
 ### `read_wireframe`
 
 Read (UX-3, `specs:read`, every client, the Ask the agent chat's included). The page of a wireframe (UX-1's
@@ -690,7 +725,14 @@ or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a fi
 heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
 there for the person, or one place is not in the text, nothing is written: `source_refused` names each and why
 (`details.sources`: `index` and `problem`), to be corrected or left out. While operators turn sources off
-(`specs.requirement_sources`), the text is taken without them and the answer says so. The answer is the suggestion's
+(`specs.requirement_sources`), the text is taken without them and the answer says so. RUL-1: `evidence` (up to 200, not
+with `delete`) says which lines of code a rule rests on ([rule-evidence.md](rule-evidence.md)): `rule`, the id its line
+begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the file, and optionally `repository`,
+`commit`, `routine` and `part`. The server compares them with the file; a piece that is wrong refuses the call as a
+source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). A text for a
+feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
+stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
+none (`specs.rule_evidence` turns both off). The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -735,7 +777,8 @@ spec's goes into its first document: requirements, design for design-first, the 
 and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
 text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
 checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
-(`invalid_input`). Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+(`invalid_input`). `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
+the project become the next numbers, in the text and in the evidence, and the answer says which. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
 use, a title with nothing to make a name of, too many sections), `source_refused`, `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
@@ -1305,6 +1348,8 @@ retries; pass `organisation` when asked.
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
+| Parity plans | `list_parity`: pages of 50 features or rules |
+| Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Test cases | `list_test_cases`: pages of 100 cases |
@@ -1346,6 +1391,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   is still being read: ask again in some minutes).
 - **2026-12 (LNG-1.3):** `search_knowledge` finds passages by what they mean too. A hit has an optional `match`: `words`,
   `meaning` or `both`. The description says so, and that a hit found by meaning alone is read before it is quoted.
+- **2026-12 (RUL-1.1):** `suggest_spec_change` and `propose_document` take `evidence`: the lines of code a rule rests on,
+  compared with the file. A suggestion for a feature that begins a line with another rule's id is refused.
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.
@@ -1370,6 +1417,11 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it
+  in the new one, and what people decided. No tool decides.
+- **2026-12 (SCP-9):** `list_repository_templates`, a read tool of every client (`specs:read`): what the organisation
+  starts new repositories from, the rule for their names, and the address of the form a person starts one on. No tool
+  creates a repository.
 - **2026-12 (SCP-4):** `read_spec_document` takes an optional `release`, the name of a frozen release or baseline, and
   then answers the document as it was, with `release` (its name and when it was frozen).
 - **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature

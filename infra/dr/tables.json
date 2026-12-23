@@ -112,6 +112,9 @@
   "feedback_forms": {
     "optional": true
   },
+  "feature_rule_prefixes": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
@@ -299,7 +302,28 @@
   "repositories": {
     "optional": true
   },
+  "parity_events": {
+    "optional": true
+  },
+  "parity_items": {
+    "optional": true
+  },
+  "parity_plans": {
+    "optional": true
+  },
+  "parity_targets": {
+    "optional": true
+  },
+  "repository_creations": {
+    "optional": true
+  },
+  "repository_templates": {
+    "optional": true
+  },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_source_code": {
     "optional": true
   },
   "requirement_sources": {

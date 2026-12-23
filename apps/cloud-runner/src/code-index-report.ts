@@ -1,6 +1,7 @@
 /**
  * Reports what only this runner can see of a repository's files to platform-api (CIX-5,
- * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated or no text. platform-api
+ * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated, no text, or no
+ * template (`.vm`). platform-api
  * counts a repository's files from GitHub's list and leaves out the same ones.
  *
  * The newest report of each repository is sent after the index job that made it. One that could not be sent is kept and
@@ -39,7 +40,11 @@ export function reportBody(repositoryId: string, read: CodeIndexContentRead): Co
     bytes += Buffer.byteLength(row) + 4
     return true
   }).slice(0, CODE_INDEX_REPORT_LIMITS.rows)
-  return { repositoryId, commit: read.commit, generated: fit(read.report.generated), binary: fit(read.report.binary), tooLarge: fit(read.report.too_large), cut }
+  const generated = fit(read.report.generated)
+  const binary = fit(read.report.binary)
+  const tooLarge = fit(read.report.too_large)
+  const unknownType = fit(read.report.unknown_type)
+  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), cut }
 }
 
 export function createCodeIndexReporter(opts: CodeIndexReporterOptions): CodeIndexReporter {

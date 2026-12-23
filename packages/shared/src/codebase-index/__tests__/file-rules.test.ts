@@ -147,7 +147,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     const pick = <T>(items: readonly T[], n: number): T => items[n % items.length]!
     const folders = ['', 'src', 'lib/a', 'docs', 'dist', 'vendor/x', 'Docs/API', 'node_modules2', 'my.git', ...OLD.dirs]
     const stems = ['index', 'a.b', '.hidden', 'x.min', 'UPPER', '文件', 'emoji-🙂', 'with space', 'tail.', '.env', 'package-lock']
-    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'pas', 'cbl', 'jsp', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
+    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'pas', 'cbl', 'dat', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
     const names = [...OLD.names, ...OLD.locks, 'README', 'Dockerfile', 'LICENSE', 'Gemfile.lock', '.gitignore', '.env', '.npmrc']
     const paths = new Set<string>()
     let n = 0

@@ -7,19 +7,26 @@ import { redactSecretsInMarkup, redactSecretsInText } from '../utils/redaction.t
 import { readableResources } from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
 import { readableLines } from './sql-symbols.ts'
-import { fileExtension, isDatabaseCode } from './symbols.ts'
+import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
 
-/** Languages whose files hold settings among other things (CIX-2). */
+/** Languages whose files hold settings among other things (CIX-2); so do pages and templates (CIX-3). */
 const WITH_SETTINGS: ReadonlySet<string> = new Set([
   'Visual Basic', 'ASP.NET Web Forms', 'Razor', 'XAML', '.NET project', '.NET resources', 'Entity Framework model',
 ])
+
+/** Whether a template makes a file of settings: `app.properties.j2`, `database.yml.erb`. */
+function makesSettings(relPath: string): boolean {
+  const name = relPath.slice(relPath.lastIndexOf('/') + 1, relPath.lastIndexOf('.'))
+  return fileTypeOf(name.toLowerCase(), fileExtension(name))?.group === 'data'
+}
 
 /** The lines of the file at `relPath`, one for each of `lines`; null for a line that is not shown. */
 export function readableFile(relPath: string, lines: readonly string[]): readonly (string | null)[] {
   if (isDatabaseCode(relPath)) return readableLines(lines)
   const language = fileTypeOf('', fileExtension(relPath))?.language ?? ''
-  const settings = language === '.NET settings'
-  if (!settings && !WITH_SETTINGS.has(language)) return lines
+  const template = templateLanguage(relPath) !== undefined
+  const settings = language === '.NET settings' || (template && makesSettings(relPath))
+  if (!settings && !template && !WITH_SETTINGS.has(language)) return lines
   const text = lines.join('\n')
   const masked = (settings ? redactSecretsInText(text) : redactSecretsInMarkup(text)).split('\n')
   return language === '.NET resources' ? readableResources(masked) : masked

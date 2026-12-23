@@ -26,7 +26,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 export const RUNBOOK_SECTIONS = ['What it means', 'Dashboard', 'First 5 minutes', 'Mitigations', 'When to escalate'] as const
-export const ISSUE_ID = /^(FND|DSK|PLT|RUN|WEB|SPC|SAG|HND|OPS)-\d{2}$/
+/** The first plan's issues have two digits (`PLT-01`), those of the later plans as many as they need (`SRC-5`). */
+export const ISSUE_ID = /^(?:(?:FND|DSK|PLT|RUN|WEB|SPC|SAG|HND|OPS)-\d{2}|(?!FND|DSK|PLT|RUN|WEB|SPC|SAG|HND|OPS)[A-Z]{3}-[1-9]\d?)$/
 /** OPS-04 M2: the systems that raise an alert written here but not loaded into the ruler (`delivered_by`). */
 export const DELIVERED_BY = ['sentry', 'cloudwatch'] as const
 const RUNBOOK_URL = /^docs\/runbooks\/([a-z0-9][a-z0-9-]*)\.md(?:#([a-z0-9-]+))?$/

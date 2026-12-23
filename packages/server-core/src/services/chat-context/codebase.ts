@@ -40,6 +40,9 @@ const FENCE_LANGUAGE: Record<string, string> = {
   less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
   vb: 'vb', cshtml: 'razor', vbhtml: 'razor', razor: 'razor', aspx: 'html', ascx: 'html', master: 'html', xaml: 'xml',
   config: 'xml', settings: 'xml', resx: 'xml', edmx: 'xml', csproj: 'xml', vbproj: 'xml', fsproj: 'xml', slnx: 'xml',
+  jsp: 'html', jspx: 'xml', jspf: 'html', tag: 'html', tagx: 'xml', tagf: 'html', tld: 'xml', xhtml: 'html', ftl: 'html', ftlh: 'html', ftlx: 'xml',
+  vm: 'html', vtl: 'html', erb: 'erb', ejs: 'html', haml: 'haml', slim: 'slim', pug: 'pug', hbs: 'handlebars', handlebars: 'handlebars',
+  mustache: 'handlebars', j2: 'jinja', jinja: 'jinja', jinja2: 'jinja', njk: 'jinja', twig: 'twig', liquid: 'liquid', cfm: 'html', cfc: 'html',
   md: 'markdown', mdx: 'mdx', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', ex: 'elixir', exs: 'elixir',
 }
 

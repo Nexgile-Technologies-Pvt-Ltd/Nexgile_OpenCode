@@ -2507,6 +2507,24 @@ export function integrationSheetProblem(system: { name: string; file: string }, 
   return evidence ? null : `the sheet of ${system.name} links no line of ${system.file}`;
 }
 
+/** CIX-3: the rule of `jsp-demo` that only a page holds: the service approves for whoever asks. */
+export const REVERSE_ENGINEERING_PAGE_RULE = { page: 'src/main/webapp/WEB-INF/views/orders/approve.jsp', words: [/\bmanagers?\b/i, /\bapprov/i] } as const;
+
+/**
+ * CIX-3: what a run on a repository whose page holds a rule of its own lacks among `proposals`: a feature document that
+ * says it in a line of its Requirements or its Behaviour and rules, and a design document that links the page or a
+ * folder above it. Null when nothing is missing.
+ */
+export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Record<string, unknown>>, rule: { page: string; words: readonly RegExp[] } = REVERSE_ENGINEERING_PAGE_RULE): string | null {
+  const said = proposals
+    .filter((p) => p.type === 'feature')
+    .flatMap((p) => [...str(p.markdown).matchAll(/^##\s+(?:requirements|behaviour and rules)\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/gim)].flatMap((m) => m[1]!.split('\n')))
+    .some((line) => rule.words.every((w) => w.test(line)));
+  if (!said) return `no feature document says the rule of ${rule.page}`;
+  const linked = proposals.filter((p) => p.type === 'system_design').flatMap((p) => designCodeLinks(str(p.markdown)));
+  return linked.some((path) => rule.page === path || rule.page.startsWith(`${path}/`) || path.endsWith(`//${rule.page}`)) ? null : `no design document links ${rule.page}`;
+}
+
 const reverseEngineering: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12],
   judged: [10],

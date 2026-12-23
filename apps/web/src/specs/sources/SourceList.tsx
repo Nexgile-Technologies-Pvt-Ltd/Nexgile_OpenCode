@@ -1,16 +1,17 @@
 /**
  * The sources of a document by place (TRC-1.3), as the Sources tab lists them: what each one names, with its version,
  * the headings above the words and the words themselves, who named it and when. A source whose file or item the reader
- * may not open is "A source you cannot open" and nothing more: the server sends no more either.
+ * may not open is "A source you cannot open" and nothing more: the server sends no more either. Lines of code (RUL-1)
+ * come with their file, lines and commit, and open on the repository's host.
  */
 import { useTranslation } from 'react-i18next'
-import type { RequirementSource } from '@nexgile/platform-client'
+import type { RequirementSource, RequirementSourceCode } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink } from '../components/parts'
 import { workItemPath } from '../paths'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
-import { groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
+import { CODE_STATE_KEYS, codePlace, groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
 export function workItemHref(name: string | null, pathname: string): string | null {
@@ -28,6 +29,27 @@ export interface SourceItemProps {
   onRemove: ((source: RequirementSource) => void) | null
   /** The thread of a comment in this document opens; null when it is not known here. */
   onOpenComment?: ((commentId: string) => void) | null
+}
+
+/** RUL-1: where lines of code stand, the lines, and what is known of them. */
+function CodeLines({ code }: { code: RequirementSourceCode }) {
+  const { t } = useTranslation()
+  const state = CODE_STATE_KEYS[code.state]
+  const lines = code.lineTo > code.lineFrom ? t('specs.sources.code.lines', { from: code.lineFrom, to: code.lineTo }) : t('specs.sources.code.line', { line: code.lineFrom })
+  return (
+    <>
+      {code.part && <p className="min-w-0 break-words" dir="auto" data-source-part="">{code.part}</p>}
+      <p className="min-w-0 break-words text-foreground/70" data-source-code-place="">
+        {[code.repository, code.routine, lines, ...(code.commit ? [t('specs.sources.code.commit', { commit: code.commit.slice(0, 7) })] : [])].filter(Boolean).join(' · ')}
+      </p>
+      {code.text !== null && (
+        <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={t('specs.sources.code.label', { place: codePlace(code) })} dir="ltr" data-source-code-text="">
+          {code.text}
+        </pre>
+      )}
+      {state && <p className="text-foreground/70" data-source-code-state={code.state}>{t(state)}</p>}
+    </>
+  )
 }
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -53,8 +75,8 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind}>
       <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
-      {source.kind === 'web' && source.url ? (
-        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
+      {(source.kind === 'web' || source.kind === 'code') && source.url ? (
+        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium${source.code ? ' break-all font-mono' : ''}`} data-source-name="">
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>
@@ -85,6 +107,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
           {source.headingPath.join(' › ')}
         </p>
       )}
+      {source.code && <CodeLines code={source.code} />}
       {source.quote && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
           {source.quote}

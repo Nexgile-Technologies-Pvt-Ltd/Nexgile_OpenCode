@@ -884,6 +884,27 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_change.created|proposed|updated|deleted` (ids and codes, never a rule's words); kill switch
   `specs.rule_states`.
 
+**Ids of rules and evidence from code (RUL-1, `src/specs/rule-ids.ts`, `src/specs/rule-evidence/`, migration
+`0196_rule_evidence.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
+
+- **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;
+  `noteRuleIds` raises the counters to ids people wrote, after each revision of a feature. Whatever an agent writes goes
+  through `claimRuleIds`, `claimOrRenumber` (`mcp/tools/rule-ids.ts`) or, for a feature's whole text,
+  `settledFeatureText`. The pure part is `packages/spec-model/src/feature-rule-ids.ts`.
+- **Evidence** is a source of TRC-1 with the kind `code`; its lines are in `requirement_source_code`. `checkCodeSources`
+  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub and GitLab) within 8 s and
+  answers the file's own lines or a `problem`; what a silent host leaves is `unchecked`, and the job
+  `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
+- **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
+  the repository connected to the project and, for an agent, the person's own access to it (BRN-4).
+- **Logs** say counts and ids (`specs.rule_evidence.checked`), never a path or a line. Kill switch
+  `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
+  `repo-sync/__tests__/sources-file.integration.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -2758,6 +2779,58 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+### Parity plans
+
+`src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide
+[docs/specs/parity.md](../../docs/specs/parity.md)): does the new system do everything the old one did? A plan compares a
+folder of features of an old project with one of its own project. `reconcile.ts` (pure) brings the items up to date with both
+sides and works out each state from its decision; `sync.ts` runs it, under the plan's row lock, before every answer when a
+feature document of a side changed; `service.ts` has the changes, `reads.ts` the answers, and `csv.ts` the export.
+
+| Route | Who | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/parity`, `GET …/parity/:planId` | `specs.document.read` | The plans with their numbers |
+| `POST …/parity`, `PATCH …/parity/:planId` | `specs.document.edit`, and `document.read` on the old project | Start one; other name or folders |
+| `DELETE …/parity/:planId` | `specs.project.manage` | With its decisions and history |
+| `GET …/parity/:planId/items`, `…/items/:itemId` | `specs.document.read` | A page of features or rules; one with its history |
+| `PUT …/items/:itemId/pairs`, `PUT …/items/:itemId/proof`, `POST …/parity/:planId/decisions` | `specs.document.edit`, and `document.read` on the old project | Pair, name a proof, decide on up to 100 items |
+| `POST …/parity/:planId/second` | The project's owners and admins, or the person named; never who asked | Agree to a drop or refuse it |
+| `GET …/parity/:planId/export.csv` | `specs.document.read` | 10 a minute a person |
+
+Someone who may not read the old project gets names and states, and `text: null` for the words of its rules
+(`reads.ts`), on every route, in the export and in the tool `list_parity`. A change names the `version` of the item it is
+about, which rises with every change of the words, so nobody decides on words they have not seen (409
+`parity_item_changed`). At most 20 plans a project (422 `limit_reached`, `parity_plans_per_project`) and 20,000 items a plan.
+Kill switch `specs.parity`.
+
+### New repositories from a template
+
+`src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
+[docs/specs/repository-templates.md](../../docs/specs/repository-templates.md)): the organisation's list of templates and
+its rule for names, and the steps of a repository that a person creates on the host's own page. Signed-in session only.
+
+| Route | Id | Right |
+|---|---|---|
+| `GET /repository-templates` | `specs.repositoryTemplates.list` (with the rule and the accounts new ones can go to) | `repo.list` |
+| `POST /repository-templates`, `PUT`, `DELETE /repository-templates/:templateId` | `specs.repositoryTemplates.create` (201), `.update` (`revision`), `.delete` (204) | `git.installation.manage` |
+| `PUT /repository-name-rule` `{ nameRule }` | `specs.repositoryTemplates.rule` | `git.installation.manage` |
+| `GET /spec-projects/:projectId/repository-creations` | `specs.repositoryCreations.list`: the ones that wait | `specs.repositories.manage` |
+| `POST …/repository-creations/check`, `POST …/repository-creations` | `specs.repositoryCreations.check`, `.create` (201, `Idempotency-Key`) `{ templateId, installationId, owner, name, description? }` | `specs.repositories.manage` |
+| `POST …/repository-creations/:creationId/connect`, `DELETE …/:creationId` | `specs.repositoryCreations.connect`, `.cancel` (204) | `specs.repositories.manage` |
+
+- **No right to create.** The host is read only (`modules/git/template-host.ts`: a repository, a branch, a group), and
+  `permission-sets.test.ts` refuses a permission set that could create, delete or administer a repository.
+- **Refusals.** 409 `conflict` with `details.reason`: `repository_name_rule`, `repository_name_taken`, `not_a_template`,
+  `template_not_readable`, `repository_not_there` (nothing of that name yet), `repository_elsewhere`; `host_…` when the host
+  cannot be asked (503 where a later try may work). What the host did not say stops nobody before the page is opened.
+- **Connecting** upserts the repository, connects it as `specs.repositories.connect` does, adds the first work item and
+  starts the export of the product and steering documents. An export that cannot start is named in the answer
+  (`export.reason`) and undoes nothing.
+- **Limits**: 50 templates an organisation, 20 open creations a project (422 `limit_reached`). The switch is
+  `specs.repository_templates`; lists, removing and giving up work while it is off.
+
+Tests: `src/specs/__tests__/repository-templates.integration.ts` (both hosts' fakes).
+
 ## Word files and PDFs
 
 `src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the file in a process of its
@@ -3424,13 +3497,14 @@ anyone else gets 404, signed out 401.
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
     `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
-- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
-  `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
+  `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql` and `0193_knowledge_sync_waits_index.sql`). The
+  engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
     `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
-    `unsupported_type` and `empty_file` for one original; `unauthorized` and `unavailable` for the source. Its signal
-    ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+    `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
+    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3447,7 +3521,25 @@ anyone else gets 404, signed out 401.
     source sent (`sent_sha256`).
   - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
     interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
-    new source at once. An original that failed is tried 3 times in a run and again by the next one.
+    new source at once. An original that failed is tried 3 times in a run and again by the next one; a run that ends
+    before its turn gives it back (`giveBack`), because no list of what changed names it.
+  - *Waiting*: after `throttled` no request goes to the source before `knowledge_sources.wait_until`: the time it named
+    (seconds or a date, at most 7 days), or 30 seconds doubled each time in a row up to an hour. The job ends well and its
+    next one has `runAt`, so waiting costs no attempt. Files that were asked for before the answer came are finished. A run
+    that only waited for 8 hours fails with `throttled`.
+  - *Starting again*: after `marker_expired` the run ends as `stopped`, the marker is cleared, and a `full` run starts in the
+    same transaction. It compares by the original's id, so unchanged files are not read again. A `full` run that gets it
+    fails.
+  - *Asking before a mass withdrawal* (`sync-withdrawal.ts`): when a run would mark more than 20 % of the source's files,
+    and at least 50, it marks none, sets `knowledge_files.source_missing` to `asked`, and ends as `stopped` with
+    `mass_withdrawal`, which counts as a good sync. The question has an id that changes with its files. An answer
+    (`knowledge.decide`: Owners and Admins) marks them as withdrawn or sets `kept`, which is not asked about again; a file
+    that the source names again leaves the question.
+  - *Health* (`sync-health.ts`): `failed_runs` counts failed runs in a row. The third one sends
+    `specs.knowledge_source.failing` to the organisation's Owners and Admins; a question sends
+    `specs.knowledge_source.withdrawal` to everyone who may answer. `knowledge_sync_late_seconds` is how late the worst
+    source is, every minute; `knowledge_sync_items_total`, `_bytes_total`, `_waits_total` and `_runs_total` have no label
+    that names anything. Runbook: [knowledge-sync.md](../../docs/runbooks/knowledge-sync.md).
   - *Fairness*: listing and copying share half of a worker's places (`places` of a job kind, `jobs/worker.ts`); copying
     waits while 20 files of the source wait for their conversion; `knowledge.ingest_synced` converts them after every
     waiting upload.
@@ -3455,12 +3547,22 @@ anyone else gets 404, signed out 401.
     minutes, 429 with `Retry-After`; while a run is open it answers that one) and `syncEveryMinutes` (15 to 1440) of
     `PATCH /knowledge-sources/:sourceId`; both `knowledge.manage`. 409 `conflict` with `details.reason`
     `source_not_synced` (a script's source) or `source_paused`. A source's `sync` in every answer says how often, when
-    next, when last, and the open or last run with its counts.
+    next, when last, and the open or last run with its counts; also until when the source asked us to wait, failed runs in a
+    row, how many originals were not copied, and the open question. `GET …/not-copied` lists those originals with their
+    reason (`knowledge.manage`); `POST …/retry` (**Try the failed ones again**) also takes what was left out, and shares
+    the 5 minutes of Sync now; `POST …/withdrawal` answers the question, with a session only (409 `withdrawal_answered`,
+    `withdrawal_changed`).
   - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
     the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
-    `specs.knowledge.source_synced` for a run that changed something, by the system, with counts; `source_sync_asked` and
-    `source_sync_set` for a person. Log events `knowledge.sync_*` with ids, counts and codes. Tests:
-    `__tests__/knowledge-sync.integration.ts`, `__tests__/sync-rules.test.ts`.
+    `specs.knowledge.source_synced` for a run that changed something and `source_withdrawal_asked` for one that asks, by
+    the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
+    events `knowledge.sync_*` with ids, counts and codes. Tests:
+    `__tests__/knowledge-sync.integration.ts`, `__tests__/knowledge-sync-waits.integration.ts`,
+    `__tests__/knowledge-sync-graph.integration.ts` (the made-up Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`.
+  - *Load test*: `TEST_DATABASE_URL=… bun apps/platform-api/test/load/knowledge-sync.ts --files 200000`, a first sync whose
+    worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
+    minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
+    stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and

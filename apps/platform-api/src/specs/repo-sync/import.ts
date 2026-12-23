@@ -42,7 +42,8 @@
  * spec's documents and before its `workflow.json` (an approved document takes no source): sources this project does not
  * have are added, nothing is changed or taken away. One that is not such a file is `invalid_sources`; one that would add
  * to an approved document `document_locked`; one without a document beside it, for a spec the project does not have,
- * `unknown_file`. While `specs.requirement_sources` is off the file is left alone.
+ * `unknown_file`. While `specs.requirement_sources` is off the file is left alone. `.nexgile/features/sources.json` (RUL-1)
+ * holds those of the features in the same way, and is read after them.
  *
  * Activity and audit: `specs.repo.import_previewed`, `specs.repo.imported`, `specs.repo.import_failed` (counts and
  * codes, never text).
@@ -105,9 +106,9 @@ import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from
 import { refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
-import { CONTRACTS_FOLDER, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
+import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
-import { importSources, parseSourcesFile, planSources, SOURCES_FILE, SOURCES_FILE_MAX_BYTES, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
+import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
   getImport,
@@ -190,6 +191,8 @@ export interface Listing {
   skills: Map<string, ListedFile>
   /** Features by name (DOC-1.3): each `.nexgile/features/<name>.md`. */
   features: Map<string, ListedFile>
+  /** RUL-1: the features' `sources.json`. */
+  featureSources: ListedFile | null
   /** The files of each spec folder's `assets/` (SPC-17), by slug and file name: read only when a document links to one. */
   assets: Map<string, Map<string, ListedFile>>
   /** Files refused before anything was read. */
@@ -219,7 +222,7 @@ const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e
  */
 export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), assets: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), featureSources: null, assets: new Map(), refused: [] }
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -253,6 +256,11 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
     // a feature (DOC-1.3): <features root>/<name>.md; a folder under it (DOC-2's tree) or another file is left alone
     if (entry.path.startsWith(`${FEATURES_ROOT}/`) && !entry.path.startsWith(`${roots.specsRoot}/`)) {
       const rest = entry.path.slice(FEATURES_ROOT.length + 1)
+      if (rest === SOURCES_FILE && wanted(entry.path)) {
+        const f = { path: entry.path, entry }
+        if (take(f)) out.featureSources = f
+        continue
+      }
       if (rest.includes('/') || !rest.endsWith('.md') || !wanted(entry.path)) continue
       const name = rest.slice(0, -3)
       if (!PROJECT_DOC_NAME_PATTERN.test(name)) {
@@ -339,7 +347,7 @@ function textOf(blob: Uint8Array, contract: boolean): string | null {
 async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, listing: Listing): Promise<Map<string, string | null>> {
   const all = [
     ...[...listing.specs.values()].flatMap((m) => [...m].map(([name, f]) => ({ ...f, name }))),
-    ...[...listing.steering.values(), ...listing.skills.values(), ...listing.features.values()].map((f) => ({ ...f, name: '' })),
+    ...[...listing.steering.values(), ...listing.skills.values(), ...listing.features.values(), ...(listing.featureSources ? [listing.featureSources] : [])].map((f) => ({ ...f, name: '' })),
   ]
   const out = new Map<string, string | null>()
   let bytes = 0
@@ -454,6 +462,8 @@ export interface PlanTargets {
   contractsOpen?: boolean
   /** TRC-1: what the `sources.json` of each spec here would do, by the spec's slug. */
   sources?: ReadonlyMap<string, SourcesTarget>
+  /** RUL-1: how many sources of the features' `sources.json` the features here do not have. */
+  featureSources?: number
 }
 
 /** How many sources of a file are not here yet (or find their file now), and whether one of them is of an approved document. */
@@ -685,6 +695,17 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
     }
     out.push(planDocument(f.path, null, 'feature', doc, text, blobSha, targets.states))
   }
+  if (listing.featureSources) {
+    const f = listing.featureSources
+    const blobSha = blobShaOf(f.entry)
+    const file = parseFeatureSources(texts.get(f.path))
+    if (!file) out.push(refusedFile(f.path, 'invalid_sources', { kind: 'sources', blobSha }))
+    else {
+      const made = [...listing.features].filter(([name, l]) => !featureTarget(l.path, name, targets) && out.some((o) => o.path === l.path && o.status === 'new'))
+      const sources = (targets.featureSources ?? 0) + made.reduce((sum, [name]) => sum + (featureEntries(file, name)?.length ?? 0), 0)
+      out.push({ ...refusedFile(f.path, 'invalid_sources'), status: sources > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'sources', blobSha, sources })
+    }
+  }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
 
@@ -707,7 +728,31 @@ async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>
 /** The listing without the `sources.json` files: nothing is said about them while `specs.requirement_sources` is off. */
 function leaveSourcesOut(listing: Listing): void {
   for (const [slug, files] of listing.specs) if (files.delete(SOURCES_FILE) && files.size === 0) listing.specs.delete(slug)
-  listing.refused = listing.refused.filter((f) => !(f.spec !== null && f.kind !== 'contract' && f.path.endsWith(`/${SOURCES_FILE}`)))
+  listing.featureSources = null
+  listing.refused = listing.refused.filter((f) => !(f.path === FEATURE_SOURCES_PATH || (f.spec !== null && f.kind !== 'contract' && f.path.endsWith(`/${SOURCES_FILE}`))))
+}
+
+/** RUL-1: the entries of the feature `name` in the features' `sources.json`. */
+const featureEntries = (file: FeatureSources, name: string) => (Object.hasOwn(file.features, name) ? file.features[name] : undefined)
+
+/** RUL-1: the project's features that the file names, each with the entries that are its. */
+async function featureDocuments(tx: OrgTx, projectId: string, file: FeatureSources): Promise<Array<{ document: SourcesDocument; name: string }>> {
+  const rows = await tx.named('specs.repo_sync.sources.features')<{ id: string; name: string; markdown: string }>`
+    select id, name, markdown from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and name is not null order by id`
+  return rows.filter((r) => featureEntries(file, r.name)).map((r) => ({ name: r.name, document: { id: r.id, kind: 'feature', markdown: r.markdown, locked: false } }))
+}
+
+/** What the features' `sources.json` would add, read against the repository's text of the features. */
+async function featureSourcesTarget(tx: OrgTx, input: PreviewImport, listing: Listing, texts: ReadonlyMap<string, string | null>): Promise<number> {
+  const file = listing.featureSources ? parseFeatureSources(texts.get(listing.featureSources.path)) : null
+  if (!file || !input.actor.userId) return 0
+  const documents = (await featureDocuments(tx, input.projectId, file)).map(({ document, name }) => {
+    const theirs = listing.features.get(name)
+    return { name, document: { ...document, markdown: (theirs && texts.get(theirs.path)) ?? document.markdown } }
+  })
+  const names = new Map(documents.map((d) => [d.document.id, d.name]))
+  const plan = await planSources(tx, { userId: input.actor.userId }, input.projectId, documents.map((d) => d.document), (d) => featureEntries(file, names.get(d.id)!) ?? [])
+  return plan.add.length + plan.found.length
 }
 
 const sourcesDocument = (d: ImportTargetDocument): SourcesDocument => ({ id: d.id, kind: d.kind, markdown: d.markdown, locked: d.lock === 'approved' })
@@ -724,7 +769,7 @@ async function sourcesTargets(tx: OrgTx, input: PreviewImport, listing: Listing,
       const theirs = files?.get(`${d.kind}.md`)
       return { ...sourcesDocument(d), markdown: (theirs && texts.get(theirs.path)) ?? d.markdown }
     })
-    const plan = await planSources(tx, { userId: input.actor.userId }, input.projectId, documents, file)
+    const plan = await planSources(tx, { userId: input.actor.userId }, input.projectId, documents, entriesOfKind(file))
     const changes = [...plan.add, ...plan.found]
     out.set(slug, { changes: changes.length, locked: changes.some((p) => p.document.locked) })
   }
@@ -766,7 +811,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -1087,14 +1132,24 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
 async function writeSources(c: ApplyContext, tx: OrgTx, specId: string, documents: readonly SourcesDocument[], f: SpecImportFile): Promise<void> {
   const file = parseSourcesFile(c.texts.get(f.path))
   if (!file || !c.actor.userId) return
-  await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { id: specId, projectId: c.row.projectId }, documents, file, new Date(c.env.now()))
+  await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { specId, projectId: c.row.projectId }, documents, entriesOfKind(file), new Date(c.env.now()))
 }
 
-/** The `sources.json` of a spec that is here (TRC-1), after its documents. */
+/** The `sources.json` of a spec that is here (TRC-1), after its documents; the features' (RUL-1), after the features. */
 async function applySources(c: ApplyContext, f: SpecImportFile): Promise<void> {
   await c.env.db.withOrg(
     c.row.orgId,
     async (tx) => {
+      if (f.spec === null) {
+        const file = parseFeatureSources(c.texts.get(f.path))
+        if (!file || !c.actor.userId) return
+        for (const { document, name } of await featureDocuments(tx, c.row.projectId, file)) {
+          await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { specId: null, projectId: c.row.projectId }, [document], () => featureEntries(file, name) ?? [], new Date(c.env.now()))
+        }
+        c.applied.push(f.path)
+        await updateImport(tx, c.row.id, { applied: c.applied })
+        return
+      }
       const spec = (await importTargets(tx, c.row.projectId, [f.spec!])).specs.get(f.spec!)
       if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
       await writeSources(c, tx, spec.id, spec.documents.map(sourcesDocument), f)
@@ -1232,10 +1287,10 @@ async function failImport(c: ApplyContext, err: ApiError): Promise<void> {
   c.env.logger.warn('specs.repo.import_failed', { event: 'specs.repo.import_failed', import_id: c.row.id, error: err.code, applied: c.applied.length })
 }
 
-/** The files still to apply, in order: each spec's documents, then its `sources.json`, then its `workflow.json`; then the steering files. */
+/** The files still to apply, in order: each spec's documents, then its `sources.json`, then its `workflow.json`; then the steering files, skills and features, and the features' `sources.json`. */
 function applyOrder(plan: readonly SpecImportFile[], applied: ReadonlySet<string>): SpecImportFile[] {
   const todo = plan.filter((f) => f.status !== 'refused' && !applied.has(f.path))
-  const rank = (f: SpecImportFile) => (f.spec === null ? 3 : f.kind === 'workflow' ? 2 : f.kind === 'sources' ? 1 : 0)
+  const rank = (f: SpecImportFile) => (f.spec === null ? (f.kind === 'sources' ? 4 : 3) : f.kind === 'workflow' ? 2 : f.kind === 'sources' ? 1 : 0)
   return todo.sort((a, b) => (a.spec ?? '￿').localeCompare(b.spec ?? '￿') || rank(a) - rank(b) || (a.path < b.path ? -1 : 1))
 }
 

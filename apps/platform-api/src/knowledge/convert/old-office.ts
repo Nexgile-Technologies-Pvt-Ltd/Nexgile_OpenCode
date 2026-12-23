@@ -19,6 +19,8 @@ import { pathToFileURL } from 'node:url'
 import type { KnowledgeContentType, KnowledgeOldOfficeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { fileKind, hasStream, type FileKind } from './file-kind.ts'
 import { OFFICE_COMMAND } from './file-types.ts'
+import { FileLocked } from './locked.ts'
+import { oldFileNeedsPassword } from './office-lock.ts'
 import { OFFICE_PROFILE } from './office-profile.ts'
 
 type Family = 'document' | 'workbook' | 'presentation'
@@ -82,7 +84,20 @@ export async function modernFile(bytes: Uint8Array, contentType: KnowledgeOldOff
   if (family === 'workbook' && kind === 'table-text') return { bytes, contentType: 'text/csv' }
   const from = kind && target.from[kind]
   if (!from || (kind === 'ole' && !hasStream(bytes, target.streams))) throw new Error('the file is not what its type says')
-  return { bytes: await convertWithOffice(bytes, from, target.extension), contentType: target.contentType }
+  try {
+    return { bytes: await convertWithOffice(bytes, from, target.extension), contentType: target.contentType }
+  } catch (err) {
+    // LibreOffice says nothing of a password; it opens some of these files without one
+    throw hasPassword(bytes) ? new FileLocked('needs_password') : err
+  }
+}
+
+function hasPassword(bytes: Uint8Array): boolean {
+  try {
+    return oldFileNeedsPassword(bytes)
+  } catch {
+    return false
+  }
 }
 
 /**

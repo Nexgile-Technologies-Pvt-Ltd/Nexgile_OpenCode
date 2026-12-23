@@ -23,6 +23,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
+import { repositoryUrlSql } from '../code-imports/address.ts'
 import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
@@ -234,12 +235,7 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
 /** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an imported database (DBR-1.2) opens in the web app. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
   const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
-    select r.full_name as "fullName", r.default_branch as "defaultBranch",
-           case when r.provider = 'import'
-             then (select regexp_replace(r.html_url, '/api/v1/git/.*$', '') || '/o/' || o.slug || '/specs/' || p.key || '/database/' || i.id
-                   from code_imports i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id join organizations o on o.id = i.org_id
-                   where i.org_id = r.org_id and i.repository_id = r.id)
-             else r.html_url end as "htmlUrl"
+    select r.full_name as "fullName", r.default_branch as "defaultBranch", ${repositoryUrlSql(tx)} as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
   return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))

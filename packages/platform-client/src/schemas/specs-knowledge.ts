@@ -23,6 +23,7 @@
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/password                    specs.knowledge.unlock              knowledge.manage (the password of a locked file, which is kept nowhere; 202; DRD-13)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download  specs.knowledge.download            knowledge.read (302 to a 5-minute link, as an attachment)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/document                    specs.knowledge.document            knowledge.read (a note's document, made on first open; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-note          specs.knowledge.note                specs.document.read (the note a knowledge document holds)
@@ -272,9 +273,40 @@ export const KnowledgePersonalDataDecision = z.discriminatedUnion('decision', [
 ])
 export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalDataDecision>
 
-/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, or an upload PLT-17 refused. */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
+/**
+ * DRD-13: a file that is locked: it needs a password, the one that was entered last is wrong, or it is under a company's
+ * rights management (Microsoft Purview), which no password opens.
+ */
+export const KNOWLEDGE_LOCKED_REASONS = ['needs_password', 'wrong_password', 'rights_protected'] as const
+export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
+
+/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, or a locked file. */
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
+
+/** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
+export const KNOWLEDGE_PASSWORD_CONTENT_TYPES: readonly KnowledgeContentType[] = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
+/** The longest password Office takes. */
+export const KNOWLEDGE_PASSWORD_MAX_CHARS = 255
+/** How often a password can be entered for one file in ten minutes. */
+export const KNOWLEDGE_PASSWORD_TRIES = 5
+export const KNOWLEDGE_PASSWORD_WINDOW_SECONDS = 600
+
+/** The password of one version of a locked file. The file is `processing` with it, then `ready`, or `failed` with `wrong_password`. */
+export const KnowledgePasswordBody = z.strictObject({
+  version: z.number().int().min(1),
+  password: z.string().min(1).max(KNOWLEDGE_PASSWORD_MAX_CHARS),
+})
+export type KnowledgePasswordBody = z.infer<typeof KnowledgePasswordBody>
+
+/** Whether a person can enter the password of this file. */
+export const knowledgePasswordAsked = (file: { status: string; failedReason: string | null; contentType: string }): boolean =>
+  file.status === 'failed' && (file.failedReason === 'needs_password' || file.failedReason === 'wrong_password') && (KNOWLEDGE_PASSWORD_CONTENT_TYPES as readonly string[]).includes(file.contentType)
 
 /**
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
@@ -542,7 +574,6 @@ export const KnowledgeFile = z.strictObject({
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
-/** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
 /** SRC-5: how often a connected source is synced, in minutes. */
 export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
 /** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
@@ -566,6 +597,33 @@ export const KnowledgeSyncRun = z.strictObject({
 })
 export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
 
+/** SRC-5: files that are gone at the source and stay as they are until an Admin answers. */
+export const KnowledgeWithdrawal = z.strictObject({
+  /** Changes with the files it is about; the answer names it. */
+  id: Id,
+  files: SyncCount,
+  /** The source's files that are not withdrawn, these among them. */
+  of: SyncCount,
+  askedAt: Timestamp,
+})
+export type KnowledgeWithdrawal = z.infer<typeof KnowledgeWithdrawal>
+
+/** SRC-5: `withdraw`: mark the files as withdrawn (the copies stay). `keep`: they stay current, and are not asked about again. */
+export const KnowledgeWithdrawalBody = z.strictObject({ id: Id, answer: z.enum(['withdraw', 'keep']) })
+export type KnowledgeWithdrawalBody = z.infer<typeof KnowledgeWithdrawalBody>
+
+/** SRC-5: an original of a connected source that has no copy here, or an old one, and why. `state` and `reason` are open lists. */
+export const KnowledgeNotCopied = z.strictObject({
+  externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  folderPath: z.array(z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS),
+  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
+  /** `failed`: tried again by later runs or on request; `left_out`: it cannot be copied as it is. */
+  state: SourceWord,
+  reason: z.string().max(60),
+})
+export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
+
 /** SRC-5: the sync of a source a connection keeps. */
 export const KnowledgeSync = z.strictObject({
   everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
@@ -573,11 +631,20 @@ export const KnowledgeSync = z.strictObject({
   nextAt: Timestamp.nullable(),
   /** When a run last ended well. */
   syncedAt: Timestamp.nullable(),
+  /** Until when the source asked for no further request; null, or in the past, when it does not. */
+  waitUntil: Timestamp.nullable(),
+  /** Runs in a row that failed; 0 after one that ended well. */
+  failedRuns: SyncCount,
+  /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them). */
+  notCopied: SyncCount,
+  /** A run would have marked too many files as withdrawn at once, so it asks an Admin first; null when nothing is asked. */
+  withdrawal: KnowledgeWithdrawal.nullable(),
   /** The run that is open, or the last one; null before the first. */
   run: KnowledgeSyncRun.nullable(),
 })
 export type KnowledgeSync = z.infer<typeof KnowledgeSync>
 
+/** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
 export const KnowledgeSource = z.strictObject({
   id: Id,
   projectId: Id.nullable(),
@@ -1211,6 +1278,18 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     scopes: ['knowledge:write'],
     scope: 'org',
   }),
+  'specs.knowledge.unlock': defineRoute({
+    id: 'specs.knowledge.unlock',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/password',
+    params: FileParams,
+    body: KnowledgePasswordBody,
+    response: KnowledgeFileResult,
+    status: 202,
+    idempotency: { refuse: 'the body holds a password, and the stored key would keep a hash of it' },
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.knowledge.download': defineRoute({
     id: 'specs.knowledge.download',
     method: 'GET',
@@ -1433,6 +1512,38 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeSourceResult,
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.notCopied': defineRoute({
+    id: 'specs.knowledge.sources.notCopied',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/not-copied',
+    params: SourceParams,
+    query: PageQuery,
+    response: Page(KnowledgeNotCopied),
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.retry': defineRoute({
+    id: 'specs.knowledge.sources.retry',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/retry',
+    params: SourceParams,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.withdrawal': defineRoute({
+    id: 'specs.knowledge.sources.withdrawal',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal',
+    params: SourceParams,
+    body: KnowledgeWithdrawalBody,
+    response: KnowledgeSourceResult,
+    // A person decides: no token may
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.sources.deleteFile': defineRoute({

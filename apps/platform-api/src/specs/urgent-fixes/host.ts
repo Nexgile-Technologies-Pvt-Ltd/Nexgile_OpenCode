@@ -10,7 +10,7 @@ import { RetryJobAt } from '../../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, type GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
-import { gitlabHost } from '../repo-sync/routes.ts'
+import { gitlabHost } from '../repo-sync/hosts.ts'
 import type { PullRequestState } from './store.ts'
 
 /** Files read of one pull request: three pages of 100, as the drift check reads. */

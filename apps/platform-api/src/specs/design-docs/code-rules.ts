@@ -68,7 +68,7 @@ const filesOf = (tree: Pick<RepositoryTree, 'files'>): Array<{ path: string; siz
 
 // ── what a runner reported ──────────────────────────────────────────────────
 
-export type StoredContent = Pick<CodeIndexContentReport, 'generated' | 'binary' | 'tooLarge'>
+export type StoredContent = Required<Pick<CodeIndexContentReport, 'generated' | 'binary' | 'tooLarge' | 'unknownType'>>
 
 /** The newest usable report about a repository: which one, without its paths. */
 async function contentKey(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<{ workspaceId: string; at: string } | null> {
@@ -87,12 +87,12 @@ async function readContent(tx: OrgTx, workspaceId: string, gitRepositoryId: stri
     select index_content as content from workspace_repositories
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and repository_id = ${gitRepositoryId}`
   const c = rows[0]?.content
-  return c ? { generated: c.generated ?? [], binary: c.binary ?? [], tooLarge: c.tooLarge ?? [] } : null
+  return c ? { generated: c.generated ?? [], binary: c.binary ?? [], tooLarge: c.tooLarge ?? [], unknownType: c.unknownType ?? [] } : null
 }
 
 /** Keeps a runner's report; false when the workspace does not check the repository out. */
 export async function keepContentReport(tx: OrgTx, workspaceId: string, report: CodeIndexContentReport, at: Date): Promise<boolean> {
-  const content: StoredContent = { generated: report.generated, binary: report.binary, tooLarge: report.tooLarge }
+  const content: StoredContent = { generated: report.generated, binary: report.binary, tooLarge: report.tooLarge, unknownType: report.unknownType ?? [] }
   const rows = await tx.named('specs.code_rules.keep_content')`
     update workspace_repositories
     set index_content = ${content as unknown as Record<string, unknown>}::jsonb, index_content_commit = ${report.commit}, index_content_at = ${at}
@@ -136,7 +136,7 @@ async function reportKey(env: CodeRulesEnv, orgId: string, repo: ProjectReposito
 async function reportedContent(env: CodeRulesEnv, orgId: string, repo: ProjectRepository, reported: { workspaceId: string } | null): Promise<{ content?: ContentFacts }> {
   if (!reported) return {}
   const c = await env.db.withOrg(orgId, (tx) => readContent(tx, reported.workspaceId, repo.gitRepositoryId), { name: 'specs.code_rules.content' })
-  return c ? { content: contentFactsOf({ generated: c.generated, binary: c.binary, too_large: c.tooLarge }) } : {}
+  return c ? { content: contentFactsOf({ generated: c.generated, binary: c.binary, too_large: c.tooLarge, unknown_type: c.unknownType }) } : {}
 }
 
 /** The texts of the tree's rule files; none while the switch is off: the figures are then the ones of before. */

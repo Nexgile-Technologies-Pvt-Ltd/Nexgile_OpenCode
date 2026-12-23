@@ -93,6 +93,9 @@ import {
   THEME_CASE_STATES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  PARITY_DECISIONS,
+  PARITY_LEVELS,
+  REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
@@ -101,6 +104,7 @@ import {
   WORK_ITEM_STATUSES,
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
+  KNOWLEDGE_LOCKED_REASONS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -215,6 +219,8 @@ const SuggestionDetails = z.strictObject({
   before_bytes: Count,
   after_bytes: Count,
 })
+/** SCP-9: the host and who may use the template; never a repository's name or what the template is for. */
+const RepositoryTemplateDetails = z.strictObject({ provider: z.enum(['github', 'gitlab']), usable_by: z.enum(REPOSITORY_TEMPLATE_USERS) })
 /** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
 const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
@@ -1222,6 +1228,90 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
     description: 'A repository was disconnected from a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.repository.creation_started': {
+    targetType: 'repository_creation',
+    details: z.strictObject({ project_id: Uuid, template_id: Uuid, provider: z.enum(['github', 'gitlab']) }),
+    description: "A person was sent to the Git host's page to create a repository for a spec project from one of the organisation's templates. The entry does not name the repository.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_id: '01a2273d-97a2-7000-9e62-918f72541c92', provider: 'github' },
+  },
+  'specs.repository.created_from_template': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, template_id: Uuid.nullable(), provider: z.enum(['github', 'gitlab']), from_template: z.boolean().nullable() }),
+    description: 'A repository that a person created on the Git host from a template was connected to the spec project it was made for. `from_template` is what the host says about where it came from (null: the host does not say).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', template_id: '01a2273d-97a2-7000-9e62-918f72541c92', provider: 'github', from_template: true },
+  },
+  'specs.parity_plan.created': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, old_project_id: Uuid, same_project: z.boolean() }),
+    description: 'A parity plan was started: what an old system does, compared with the new one (never the names of features).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', old_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', same_project: false },
+  },
+  'specs.parity_plan.updated': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, renamed: z.boolean(), sides: z.boolean() }),
+    description: 'A parity plan was renamed, or compares other folders than before (`sides`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', renamed: false, sides: true },
+  },
+  'specs.parity_plan.deleted': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A parity plan was deleted with its decisions and their history.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.parity.paired': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, level: z.enum(PARITY_LEVELS), pairs: z.number().int().min(0) }),
+    description: 'A feature or rule of the old system was paired with others of the new one (`pairs`: how many it has now).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'feature', pairs: 1 },
+  },
+  'specs.parity.decided': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, decision: z.enum([...PARITY_DECISIONS, 'open']), items: z.number().int().min(1), waiting: z.number().int().min(0) }),
+    description: 'A person decided on features or rules of the old system: kept, changed, dropped, or open again. `waiting` of them wait for a second person. The entry does not hold the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'dropped', items: 2, waiting: 2 },
+  },
+  'specs.parity.answered': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, agreed: z.boolean(), items: z.number().int().min(1) }),
+    description: 'The second person agreed that features or rules of the old system are dropped, or refused it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', agreed: true, items: 2 },
+  },
+  'specs.parity.proved': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, old: z.boolean(), new: z.boolean() }),
+    description: 'A test case, and the runs in which it passed on the old and on the new system, were named as the proof of a feature or rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', old: true, new: true },
+  },
+  'specs.parity.exported': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, rows: z.number().int().min(0), old_words: z.boolean() }),
+    description: "A parity plan was exported as CSV. `old_words`: with the words of the old project's rules (the person may read them).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rows: 60, old_words: true },
+  },
+  'specs.repository_template.created': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "A repository was added to the organisation's templates for new repositories.",
+    sample: { provider: 'github', usable_by: 'project_admins' },
+  },
+  'specs.repository_template.updated': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "One of the organisation's repository templates was changed.",
+    sample: { provider: 'gitlab', usable_by: 'org_admins' },
+  },
+  'specs.repository_template.deleted': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "A repository was taken off the organisation's templates (the repository itself stays).",
+    sample: { provider: 'github', usable_by: 'project_admins' },
+  },
+  'specs.repository_name_rule.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.boolean() }),
+    description: "The organisation's rule for the names of new repositories was set or taken away (never the rule).",
+    sample: { set: true },
   },
   'specs.repository.code_rules_changed': {
     targetType: 'spec_project_repository',
@@ -2896,6 +2986,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person asked to convert a failed knowledge file again.',
     sample: { version: 2 },
   },
+  'specs.knowledge.password_entered': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count }),
+    description: 'A person entered a password for a locked knowledge file, which is then converted with it. The password is kept nowhere; a wrong one is followed by `specs.knowledge.file_failed` with the reason `wrong_password`.',
+    sample: { version: 1 },
+  },
   'specs.knowledge.file_downloaded': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count, size_bytes: Bytes }),
@@ -2939,8 +3035,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
-    description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS]) }),
+    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
     sample: { version: 1, reason: 'timeout' },
   },
   'specs.knowledge.note_document_created': {
@@ -3086,6 +3182,19 @@ export const AUDIT_ACTIONS = {
     description:
       'SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', run: 'changes', added: 3, changed: 1, updated: 0, withdrawn: 2, left_out: 0, failed: 0 },
+  },
+  'specs.knowledge.source_withdrawal_asked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), files: Count, of: Count }),
+    description:
+      'SRC-5: a sync found so many files of a connected source gone (more than 20 % and at least 50) that it stopped before marking them as withdrawn and asks an Admin: `files` of the source\'s `of` files wait for the answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 412, of: 1204 },
+  },
+  'specs.knowledge.source_withdrawal_answered': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), answer: z.enum(['withdraw', 'keep']), files: Count }),
+    description: 'SRC-5: an Admin answered a sync that asked before a mass withdrawal: `files` files were marked as withdrawn, or kept as they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'keep', files: 412 },
   },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',

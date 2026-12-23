@@ -98,6 +98,7 @@ export {
   isSuggestionMark,
   mayAddSuggestions,
   proposeBlockSuggestion,
+  proposeInsertions,
   proposeSuggestion,
   suggestionIdOf,
   suggestionIdsAt,

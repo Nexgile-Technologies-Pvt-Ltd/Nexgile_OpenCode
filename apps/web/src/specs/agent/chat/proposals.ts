@@ -129,8 +129,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return p.source ? t('specs.agent.chat.proposal.workItemsFrom', { count: p.items.length, title: p.source.title }) : null
     case 'document': {
       const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
-      // TRC-1: the files its text rests on
-      return p.sourceCount ? `${what} · ${t('specs.agent.chat.proposal.sources', { count: p.sourceCount })}` : what
+      // TRC-1: the files its text rests on; RUL-1: the lines of code
+      return [what, ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : [])].join(' · ')
     }
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })

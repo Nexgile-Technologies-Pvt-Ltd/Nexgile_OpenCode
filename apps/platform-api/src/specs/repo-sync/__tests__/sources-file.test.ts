@@ -8,7 +8,7 @@ import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
 import { buildPlan, listRepository, type PlanTargets } from '../import.ts'
 import type { LayoutSpec } from '../layout.ts'
 import { exportPathAllowed } from '../paths.ts'
-import { importedSourceId, parseSourcesFile, sourcesJson, SOURCES_FILE_MAX_BYTES, type ExportSource } from '../sources-file.ts'
+import { featureSourcesJson, importedSourceId, parseFeatureSources, parseSourcesFile, sourcesJson, SOURCES_FILE_MAX_BYTES, type ExportSource } from '../sources-file.ts'
 import type { ImportTargetSpec } from '../store.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -99,6 +99,51 @@ describe('reading', () => {
     expect(importedSourceId(id(51), id(1))).not.toBe(made)
     expect(made.slice(0, 13)).toBe(id(1).slice(0, 13))
     expect(importedSourceId(id(50), '9b2f5c1e-6f0a-4c6e-9d1f-0a1b2c3d4e5f')).toMatch(uuid)
+  })
+})
+
+describe('RUL-1: the features, and lines of code', () => {
+  const code = (n: number, over: Partial<ExportSource> = {}): ExportSource =>
+    source(n, { documentKind: 'feature', anchor: 'REQ-BIL-002', anchorText: 'Refunds over 500 need approval.', kind: 'code', fileId: null, fileVersion: null, fileSha256: null, fileName: null, headingPath: [], quote: null, quoteSha256: sha('lines'), label: 'src/refund.ts:3-4', code: { repository: 'octo-org/alpha', path: 'src/refund.ts', from: 3, to: 4, commit: 'a'.repeat(40), routine: 'refund', part: 'the limit' }, ...over })
+
+  test('by feature, in the order of their rules: repository, path, lines and commit, and no code', () => {
+    const json = featureSourcesJson(new Map([['refunds', [code(2), code(1, { anchor: 'REQ-BIL-001', code: { repository: 'octo-org/alpha', path: 'src/a.ts', from: 7, to: 7, commit: null, routine: null, part: null } })]], ['billing', [source(3, { documentKind: 'feature', anchor: '#overview' })]], ['empty', []]]))
+    expect(JSON.parse(json)).toEqual({
+      version: 1,
+      features: {
+        billing: [expect.objectContaining({ anchor: '#overview', kind: 'knowledge' })],
+        refunds: [
+          { id: id(1), anchor: 'REQ-BIL-001', anchorText: 'Refunds over 500 need approval.', kind: 'code', code: { repository: 'octo-org/alpha', path: 'src/a.ts', lines: { from: 7, to: 7 } } },
+          { id: id(2), anchor: 'REQ-BIL-002', anchorText: 'Refunds over 500 need approval.', kind: 'code', code: { repository: 'octo-org/alpha', path: 'src/refund.ts', lines: { from: 3, to: 4 }, commit: 'a'.repeat(40), routine: 'refund', part: 'the limit' } },
+        ],
+      },
+    })
+    expect(json).not.toContain(sha('lines'))
+    expect(parseFeatureSources(json)).toEqual(JSON.parse(json))
+    expect(findSecretsInContent(json)).toEqual([])
+  })
+  test('refused: a spec\'s file, lines the wrong way round or too many, a path out of the repository, a commit that is a branch, code of another kind', () => {
+    const with_ = (change: (entry: { kind: string; code?: Record<string, unknown> }) => void) => {
+      const file = JSON.parse(featureSourcesJson(new Map([['refunds', [code(1)]]])))
+      change(file.features.refunds[0])
+      return JSON.stringify(file)
+    }
+    expect(parseFeatureSources(with_(() => {}))).not.toBeNull()
+    for (const text of [
+      sourcesJson([source(1)]), with_((e) => (e.code!.lines = { from: 4, to: 3 })), with_((e) => (e.code!.lines = { from: 1, to: 21 })), with_((e) => (e.code!.path = '../../etc/passwd')), with_((e) => (e.code!.commit = 'main')),
+      with_((e) => delete e.code), with_((e) => (e.kind = 'statement')),
+    ]) expect(parseFeatureSources(text)).toBeNull()
+    expect(parseSourcesFile(featureSourcesJson(new Map([['refunds', [code(1)]]])))).toBeNull()
+  })
+  test('one file beside the features, only when there is something in it', () => {
+    const doc = { id: 'f', kind: 'feature' as const, name: 'refunds', markdown: '# Refunds\n', revision: 1, exportPath: null, repositoryId: null }
+    const without = exportFiles(ROOTS, { specs: [], projectDocs: [doc] }).map((f) => f.path)
+    expect(without.some((p) => p.endsWith('refunds.md'))).toBe(true)
+    expect(without.some((p) => p.endsWith('sources.json'))).toBe(false)
+    const files = exportFiles(ROOTS, { specs: [], projectDocs: [doc], featureSources: '{}\n' })
+    expect(files.find((f) => f.path.endsWith('sources.json'))).toMatchObject({ path: '.nexgile/features/sources.json', content: '{}\n', documentId: null, specId: null })
+    expect(exportPathAllowed('.nexgile/features/sources.json', ROOTS)).toBe(true)
+    expect(exportPathAllowed('.nexgile/features/x/sources.json', ROOTS)).toBe(false)
   })
 })
 

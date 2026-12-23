@@ -6,8 +6,9 @@
  *
  * A mark in the text ("Will change with …") opens its rule here (`selected-rule.ts`), and **Show in the text** goes back
  * to the mark: in a long feature the two are screens apart. The list is read again when the
- * project changes. Everyone who may read the feature sees the tab; it changes nothing: a spec's **Rule changes** tab
- * says which criterion changes which rule.
+ * project changes. Everyone who may read the feature sees the tab; it changes nothing (a spec's **Rule changes** tab
+ * says which criterion changes which rule), except that **Number the rules** suggests ids for rules without one
+ * (NumberRules.tsx).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +26,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
+import { NumberRules } from './NumberRules'
 import { useSelectedRule } from './selected-rule'
 import { useQuietRead, type ReadState } from './useQuietRead'
 
@@ -223,7 +225,8 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
 
   const key = projectKeyOfPage()
   return (
-    <div ref={box}>
+    <div ref={box} className="flex min-w-0 flex-col gap-3">
+      {state.status === 'ready' && <NumberRules ctx={ctx} client={client} rules={state.value.items} />}
       <RulesList
         state={state}
         filter={filter}

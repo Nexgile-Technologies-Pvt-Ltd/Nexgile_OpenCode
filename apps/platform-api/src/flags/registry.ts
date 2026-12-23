@@ -490,6 +490,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/object-class.ts olderFilesOff (each upload, through the object classes knowledge and agent_chat_attachment, and each file of a sync) and knowledge/attachments.ts (each job knowledge.attachments), per organisation',
   },
   {
+    key: 'specs.knowledge_passwords',
+    description:
+      "Entering the password of a locked knowledge file (DRD-13): while off, the route answers 403 feature_disabled. A locked file is still named as one, with the advice to upload a copy without a password, and files that were opened before stay as they are.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.unlock'] },
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -547,13 +557,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_sync',
     description:
-      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
+      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now or Try the failed ones again (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync'] },
-    enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry'] },
+    enforcedIn: 'the route gate of Sync now and Try the failed ones again, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -638,6 +648,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.featureRules.list', 'specs.ruleChanges.list', 'specs.ruleChanges.create', 'specs.ruleChanges.update', 'specs.ruleChanges.delete'] },
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
+  },
+  {
+    key: 'specs.rule_evidence',
+    description:
+      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, and evidence that waits for a host is not checked. Ids and evidence that are there stay, are shown and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.ruleIds.create'] },
+    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update) and specs/rule-evidence/jobs.ts, per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -784,6 +805,37 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: ['specs.returnedFiles.read', 'specs.returnedFiles.add'] },
+  },
+  {
+    key: 'specs.repository_templates',
+    description:
+      "New repositories from the organisation's templates (SCP-9): while off, the list answers enabled: false and nobody changes the templates or the rule for names, starts a repository from one or connects one that was started (403 feature_disabled); the agent is not offered list_repository_templates. A template can still be deleted and a started repository given up. A repository that was made meanwhile can be connected in the project's settings as any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.repositoryTemplates.create',
+        'specs.repositoryTemplates.update',
+        'specs.repositoryTemplates.rule',
+        'specs.repositoryCreations.check',
+        'specs.repositoryCreations.create',
+        'specs.repositoryCreations.connect',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/repository-templates.ts (the list says enabled) and mcp/tools (list_repository_templates)',
+  },
+  {
+    key: 'specs.parity',
+    description:
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
+    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
   },
   {
     key: 'specs.terms',

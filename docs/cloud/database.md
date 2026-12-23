@@ -826,6 +826,28 @@ The base tables:
   `spec_document_versions` and `spec_phase_approvals`: `state` (`proposed`, `taken_over`), `origin`, the version, days and
   names as the original has them, the proof (a knowledge file's version with its name and SHA-256, or an address) and who took
   it over. It goes with its document, project and organisation; the job, the file and the people are set to null. Expand only.
+- `0194_repository_templates.sql` (SCP-9, [../specs/repository-templates.md](../specs/repository-templates.md)) adds
+  `repository_templates` (the repositories an organisation starts new ones from: the Git connection and path, what it is
+  for, who may use it), `repository_creations` (a repository a person went to the Git host to make from one for a spec
+  project, `opened` until it is `connected` or `cancelled`) and `org_git_settings.repository_name_rule` (how new names
+  look), on the tenant convention. Rows go with the organisation, the Git connection and the project; people are set to
+  null once they are deleted. Expand only.
+- `0195_knowledge_passwords.sql` (DRD-13, [../specs/knowledge.md](../specs/knowledge.md#files-with-a-password)) adds three
+  reasons a knowledge file is `failed` for (`needs_password`, `wrong_password`, `rights_protected`) and
+  `knowledge_files.password_tried_at`, when a password was entered for it in the last ten minutes. The password itself is
+  stored nowhere. Expand only.
+- `0196_rule_evidence.sql` (RUL-1, [../specs/rule-evidence.md](../specs/rule-evidence.md)) lets `requirement_sources.kind`
+  be `code` and adds two tables on the tenant convention: `requirement_source_code` (one row for each source of that
+  kind: repository, file, lines and commit, the lines themselves with credentials masked, and whether they were compared
+  with the file) and `feature_rule_prefixes` (the highest number given under each prefix of rule ids in a project, so
+  that none is given twice). Rows go with the source and the project; `repository_id` and `document_id` are set to null.
+  The two checks of `requirement_sources` are added `not valid` and then validated. Expand only.
+- `0197_parity_plans.sql` (RPL-1, [../specs/parity.md](../specs/parity.md)) adds four tables on the tenant convention.
+  `parity_plans`: two sides, each a project and a folder of its feature tree, with their last names, and what the feature
+  documents looked like when the items were last compared with them. `parity_items`: one row for each old feature and rule
+  (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
+  proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
+  rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

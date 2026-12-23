@@ -46,6 +46,9 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list' }), en)).toBe('New feature document: Shopping list')
     expect(proposalLine(document({ sourceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 source')
     expect(proposalLine(document({ sourceCount: 12 }), en)).toBe('New system design document: Billing service · with 12 sources')
+    // RUL-1: lines of code
+    expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
+    expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
     expect(proposalLine(top, en)).toBe('Move AGT-7 Lock after five tries to the top level')

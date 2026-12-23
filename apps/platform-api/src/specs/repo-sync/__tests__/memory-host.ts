@@ -2,7 +2,7 @@
  * A Git host in memory for the repo-sync unit tests (SPC-13 step 12): one repository with blobs, flat trees, commits,
  * branches and pull requests, counters of what was called, and faults to throw once.
  */
-import type { GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
+import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
 import { gitBlobSha } from '../git-host.ts'
 
 interface Commit {
@@ -35,6 +35,10 @@ export class InMemoryGitHostClient implements GitHostClient {
   readonly pulls: MemoryPullRequest[] = []
   /** Calls per operation. */
   readonly calls = new Map<Op, number>()
+  /** RUL-1: what `readFileAt` read, `<commit>:<path>`, in order. */
+  readonly fileReads: string[] = []
+  /** RUL-1: each `readFileAt` answers after this many milliseconds. */
+  fileReadDelayMs = 0
   /** Blob shas read. */
   readonly blobReads: string[] = []
   private faults: Array<{ op: Op; error: Error }> = []
@@ -158,6 +162,17 @@ export class InMemoryGitHostClient implements GitHostClient {
     const b = this.blobs.get(sha)
     if (!b) throw new Error(`no blob ${sha}`)
     return b
+  }
+
+  async readFileAt(_repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    this.fileReads.push(`${commitSha}:${path}`)
+    if (this.fileReadDelayMs > 0) await Bun.sleep(this.fileReadDelayMs)
+    this.enter('readFileAt')
+    const commit = this.commits.get(commitSha)
+    const entry = commit ? this.trees.get(commit.treeSha)!.get(path) : undefined
+    if (!entry || entry.type !== 'blob' || entry.mode === '120000') return null
+    const bytes = this.blobs.get(entry.sha)!
+    return { sha: entry.sha, bytes: bytes.byteLength > maxBytes ? null : bytes }
   }
 
   async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }) {

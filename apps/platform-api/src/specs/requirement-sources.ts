@@ -11,11 +11,15 @@
  *   person made; the source then waits with it (`proposed`).
  * - `removeSource`: the row stays with `removed_at`, for the versions that list it. A proposed one is deleted.
  * - `listSources`, `versionSources`: every read checks the reader's rights on what is named, not on what was stored:
- *   a file (`knowledge.read` where it lives now), a work item or comment (a role on the project), an attachment (the
- *   chat's owner). Without them only the place, the kind and the date are answered.
+ *   a file (`knowledge.read` where it lives now), a work item, a comment or lines of code (a role on the project), an
+ *   attachment (the chat's owner). Without them only the place, the kind and the date are answered.
  * - `followSourcesInTx` runs in `materializeInTx`: when a document's Markdown changes, each source follows its place
  *   (`followRememberedAnchors`); one whose place is gone keeps its row (`anchor_gone_at`) and comes back with it.
  * - `activateSourcesInTx`, `dropSourcesInTx`: a suggestion's sources in the transaction of its decision.
+ *
+ * RUL-1: a source of the kind `code` names lines of a connected repository. The host is asked before the transaction
+ * (rule-evidence/check.ts), and what the row stores beside its place is in `requirement_source_code`
+ * (rule-evidence/rows.ts). Kill switch `specs.rule_evidence`.
  *
  * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
@@ -26,6 +30,7 @@ import {
   REQUIREMENT_SOURCE_LIMITS,
   type CreateRequirementSourceBody,
   type RequirementSource,
+  type RequirementSourceCode,
   type RequirementSourceKind,
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
@@ -65,6 +70,10 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { checkCodeSources, codeRefusalText, type CodeCheckEnv, type CodeOutcome, type CodeRefusal } from './rule-evidence/check.ts'
+import { codeCheckEnv } from './rule-evidence/env.ts'
+import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
+import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode } from './rule-evidence/rows.ts'
 import { lockSourceDocument } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -86,10 +95,17 @@ const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.rep
 
 /** 422 `source_refused`: why a source cannot be attached, for a person and for a program. */
 export class SourceRefused extends ApiError {
-  constructor(readonly problem: RequirementSourceProblem) {
-    super('source_refused', PROBLEM_TEXT[problem], { details: { problem } })
+  constructor(
+    readonly problem: RequirementSourceProblem,
+    /** RUL-1: where the words of a piece of code stand, and how many lines its file has. */
+    readonly where: Omit<CodeRefusal, 'problem'> = {},
+  ) {
+    super('source_refused', problemText({ problem, ...where }), { details: { problem, ...where } })
   }
 }
+
+/** Why a source was refused, in plain words; of lines of code with where they stand. */
+export const problemText = (refusal: CodeRefusal): string => ((refusal.places || refusal.lines !== undefined) && codeRefusalText(refusal)) || PROBLEM_TEXT[refusal.problem]
 
 /** Each problem in plain words (the API's message and the agent's tools; the web app has its own strings). */
 export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = {
@@ -104,6 +120,14 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   quote_too_long: `The quote is longer than ${L.quoteChars} characters: take the sentence the requirement rests on.`,
   quote_missing: 'The source needs a quote.',
   already_there: 'This place has this source already.',
+  repository_not_connected: 'No repository of that name is connected to the project: name it as owner/name.',
+  commit_not_found: 'The repository has no such commit. Name one that was pushed, or none for the newest of the default branch.',
+  file_not_found: 'The repository has no such file at that commit.',
+  file_too_large: 'The file is too large to be compared.',
+  lines_outside: 'The file has fewer lines.',
+  lines_wrong: 'These lines hold other code: the words are elsewhere in the file.',
+  too_many_lines: `One piece of evidence has at most ${L.codeLines} lines: name the lines that decide the rule.`,
+  lines_too_long: `The lines have more than ${L.codeChars} characters: name fewer of them.`,
 }
 
 /** What a quote that was not found, or that cannot be looked for, is refused as. */
@@ -143,9 +167,17 @@ export interface CheckedSource {
   label: string | null
   headingPath: string[]
   quote: string | null
+  /** RUL-1: the lines of a source of the kind `code`. */
+  code: CheckedCode | null
 }
 
-const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null }
+const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null }
+
+/** RUL-1: lines of code as a source stores them. */
+export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kind: 'code', label: codeLabel(code), code })
+
+/** What a new source can name that the database alone can check: lines of code are read from their host (`checkCodeSources`). */
+export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' }>
 
 const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
 
@@ -197,7 +229,7 @@ function attachmentPassages(markdown: string): QuotePassage[] {
  * Checks what a new source names with the reader's rights, and finds its words. Throws `SourceRefused`: a thing that is
  * not there, one of another project and one the reader may not open are all `not_found`.
  */
-export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: RequirementSourceTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource> {
+export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: StoredTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource> {
   switch (target.kind) {
     case 'knowledge': {
       const file = await files.file(target.fileId)
@@ -264,9 +296,8 @@ export interface NamedSource {
 }
 
 /** One that was refused: which (its place in the list), and why. */
-export interface RefusedSource {
+export interface RefusedSource extends CodeRefusal {
   index: number
-  problem: RequirementSourceProblem
 }
 
 /** 422 `source_refused` for a call that names several: `details.sources` says which, by their place in the list. */
@@ -438,13 +469,14 @@ export async function insertSources(
     if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) keys.add(keyOf(h.anchor, h, h.sha))
   }
   const out: InsertedSource[] = []
+  let unchecked = false
   for (const s of sources) {
     const c = s.checked
     if (c.fileId && !files.has(c.fileId)) {
       out.push({ problem: 'not_found' })
       continue
     }
-    const sha = c.quote === null ? null : sha256Hex(c.quote)
+    const sha = c.code ? codeIdentity(c.code) : c.quote === null ? null : sha256Hex(c.quote)
     const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha)
     if (keys.has(key)) {
       out.push({ problem: 'already_there' })
@@ -462,11 +494,14 @@ export async function insertSources(
       values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
               ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
               ${proposed(s) ? null : now})`
+    if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
+    if (c.code?.state === 'unchecked') unchecked = true
     keys.add(key)
     total++
     perAnchor.set(s.anchor.id, (perAnchor.get(s.anchor.id) ?? 0) + 1)
     out.push({ id })
   }
+  if (unchecked) await enqueueEvidenceCheck(tx, doc.id, now.getTime())
   return out
 }
 
@@ -504,6 +539,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       select id from spec_agent_chat_attachments where org_id = ${tx.orgId} and user_id = ${reader.userId} and id = any(${uuidArray(attachmentIds)}::uuid[])`
     for (const a of found) attachments.add(a.id)
   }
+  // code is shown to people of the project only, as snippets are, and not to those a document was shared with
+  const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
 
   return rows.map((r) => {
     const base = {
@@ -535,6 +572,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       createdByName: r.createdByName,
       source: r.source,
       sourceRef: r.sourceRef ?? {},
+      code: null,
       ...over,
     })
     switch (r.kind) {
@@ -567,6 +605,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'attachment':
         if (r.refId && attachments.has(r.refId)) return full({})
         break
+      case 'code': {
+        const lines = code.get(r.id)
+        if (lines) return full({ code: lines, url: lines.url })
+        break
+      }
     }
     return { ...HIDDEN, ...base }
   })
@@ -591,6 +634,7 @@ const HIDDEN = {
   createdByName: null,
   source: null,
   sourceRef: null,
+  code: null,
 } as const
 
 const invalidCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
@@ -677,11 +721,16 @@ export interface RequirementSourcesEnv {
   now: () => number
   flagEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   readLiveDocument?: typeof readLiveDocument
+  /** RUL-1: how lines of code are checked, and whether they can be named (`specs.rule_evidence`). */
+  code: CodeCheckEnv
+  codeEnabled?: (ctx: { orgId: string; userId: string }) => boolean
 }
 
 export function requirementSourcesEnv(deps: AppDeps): RequirementSourcesEnv {
   return {
     db: deps.db,
+    code: codeCheckEnv(deps),
+    codeEnabled: (ctx) => deps.flags.isEnabled('specs.rule_evidence', ctx),
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
     now: deps.now,
     flagEnabled: (ctx) => deps.flags.isEnabled('specs.requirement_sources', ctx),
@@ -741,23 +790,35 @@ export async function recordSourcesAdded(tx: OrgTx, events: SpecsEventContext, a
   for (const a of added) await recordSpecsEvent(tx, events, { ...sourceEvent('specs.source.added', a.id, doc, a), ...eventActor(actor), meta: actor.meta })
 }
 
+/** The lines of code one source names, or its refusal. */
+function codeOr([outcome]: readonly CodeOutcome[]): CheckedSource {
+  if (!outcome) throw new SourceRefused('not_found')
+  if (!('refused' in outcome)) return codeSource(outcome.code)
+  const { problem, ...where } = outcome.refused
+  throw new SourceRefused(problem, where)
+}
+
 /** A person's (or their token's) new source. */
 export async function addSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, body: CreateRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
   if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
   const suggestionId = body.suggestionId ?? null
-  await env.db.withOrg(orgId, (tx) => checkWrite(tx, principal, documentId, suggestionId), { userId: actor.userId, name: 'specs.sources.check' })
+  const target = body.target
+  if (target.kind === 'code' && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+  const { projectId } = await env.db.withOrg(orgId, (tx) => checkWrite(tx, principal, documentId, suggestionId), { userId: actor.userId, name: 'specs.sources.check' })
   const places = await livePlaces(env, orgId, documentId, suggestionId)
   if (!places) throw new ApiError('not_found')
   const anchor = resolveSourceAnchor(body.anchor, places)
   if (!anchor) throw new SourceRefused('anchor_not_found')
   if (isAmbiguousAnchor(body.anchor, anchor)) throw new SourceRefused('anchor_repeated')
+  // the host is asked outside a transaction: it may take seconds
+  const code = target.kind === 'code' ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target])) : null
   return env.db.withOrg(
     orgId,
     async (tx) => {
       // the rights again, in the transaction that writes
       const doc = await checkWrite(tx, principal, documentId, suggestionId)
       const reader = readerOf(principal)
-      const checked = await checkSourceTarget(tx, reader, doc.projectId, body.target)
+      const checked = code ?? (await checkSourceTarget(tx, reader, doc.projectId, target as StoredTarget))
       const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId }], new Date(env.now()))
       if (!made || 'problem' in made) {
         if (made?.problem === 'limit') throw new ApiError('limit_reached', 'This document has as many sources as it may have here.', { details: { limit: 'requirement_sources', max: made.max ?? L.perDocument } })

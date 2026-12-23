@@ -46,7 +46,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../specs/agent-jobs/
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
-import { gitlabHost } from '../../specs/repo-sync/routes.ts'
+import { gitlabHost } from '../../specs/repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { DRIFT_FINISHED_SUBSCRIBER } from '../drift-check-kind.ts'
 import { driftEnv, type DriftEnv } from '../env.ts'

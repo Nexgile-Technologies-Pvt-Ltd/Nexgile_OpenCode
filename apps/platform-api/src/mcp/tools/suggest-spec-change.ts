@@ -20,6 +20,9 @@
  * TRC-1: `sources` names the knowledge files a changed or added criterion, requirement or section rests on, with their
  * words (named-sources.ts): a quote that is not in the file refuses the call `source_refused` and says which. They are
  * stored with the suggestion and count once a person accepts it.
+ * RUL-1: `evidence` names the lines of code a rule rests on, compared with the file at its commit before anything is
+ * written (`source_refused` with where the words stand); it is stored as a source is. On a feature document an id that
+ * another rule had, and a text that leaves out the id of a rule that stays, answer `invalid_input` (rule-ids.ts).
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
@@ -35,8 +38,9 @@ import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
-import { checkedNamedSources, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, uncheckedNote } from './named-sources.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
+import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
 export const suggestSpecChangeTool = defineSpecsTool(
@@ -65,11 +69,19 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const named = input.sources ?? []
     const sourcesKept = named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)
     const checked = sourcesKept ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named)) : []
-    const sources: SuggestedSources | undefined = sourcesKept ? { strict: true, items: named.map((s, i) => ({ anchor: s.anchor, checked: checked[i]! })) } : undefined
-    const make = <T>(run: () => Promise<T>) => withTurnWrite(deps, ctx, write, () => refusingSources(named, () => answeringThread(answers, run)))
+    // RUL-1: and the lines of its evidence, compared with their files
+    const evidence = input.evidence ?? []
+    const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, found.org.id)
+    const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, evidence) : { checked: [], unchecked: 0 }
+    const items = [...checked.map((c, i) => ({ anchor: named[i]!.anchor, checked: c })), ...lines.checked.map((c, i) => ({ anchor: evidence[i]!.rule, checked: c }))]
+    const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
+    const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [] }
+    const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
+    const make = <T>(run: () => Promise<T>) =>
+      refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
     const made =
       input.quote === undefined
-        ? await make(() => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources))
+        ? await make(() => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources, ids))
         : await make(() => {
             const q = input.quote!
             const quote = { exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }
@@ -90,6 +102,8 @@ export const suggestSpecChangeTool = defineSpecsTool(
                   ...(answers !== undefined ? { answersThreadId: answers } : {}),
                 },
                 sources,
+                undefined,
+                ids?.check,
               ),
             )
           })
@@ -97,7 +111,13 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${s.id}`
     const what = input.quote === undefined ? 'an addition at the end' : `a change (${input.kind})`
     const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
-    return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${sourcesKept ? `.${sourcesNote(made.sources)}` : named.length > 0 ? `.${SOURCES_OFF_NOTE}` : ''}` }
+    const said = [
+      sources ? sourcesNote(made.sources, kept.sources.length) : '',
+      uncheckedNote(lines.unchecked),
+      named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
+      evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
+    ].join('')
+    return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
   },
   {
     // SSK-2.2: an automation's call kept for a person (AUTO-1.2) waits for the writing rules too, so that what the person
@@ -112,6 +132,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
         await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
         const named = input.sources ?? []
         if (named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)) await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named))
+        if (evidenceOn(deps, ctx, found.org.id)) await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.evidence ?? [])
       } catch (err) {
         if (!(err instanceof McpToolFailure) || err.code === 'rules_not_read' || err.code === 'source_refused') throw err
       }
@@ -182,13 +203,14 @@ export async function answeringThread<T>(thread: string | undefined, make: () =>
 }
 
 /** KB-4: `at: 'end'`: the text's blocks after the document's last one, as one whole-block suggestion. */
-async function appendAtEnd(deps: Parameters<typeof suggestionsEnvOf>[0], ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string, sources?: SuggestedSources) {
+async function appendAtEnd(deps: Parameters<typeof suggestionsEnvOf>[0], ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string, sources?: SuggestedSources, ids?: SuggestedRuleIds | null) {
   if (Buffer.byteLength(text, 'utf8') > SUGGESTION_LIMITS.textBytes) throw new McpToolFailure('invalid_input', `text: is longer than ${SUGGESTION_LIMITS.textBytes} bytes.`)
   const out = await createBlockSuggestion(suggestionsEnvOf(deps), changeActorOf(ctx), orgId, documentId, {
     place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: text }),
     note,
     ...(answersThreadId !== undefined ? { answersThreadId } : {}),
     ...(sources ? { sources } : {}),
+    ...(ids ? { check: ids.check } : {}),
   })
   if ('skipped' in out) throw new McpToolFailure('invalid_input', SKIPPED[out.skipped])
   return out

@@ -2062,7 +2062,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const problem = problemOf(s)
         return problem ? [{ index, problem }] : []
       })
-      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText(named, refused))
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: named, evidence: [] }, refused))
     }
     refusedAs((s) => {
       const text = texts.get(s.fileId)
@@ -2313,6 +2313,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&
+      // SCP-9: the harness's organisation has no Git connection, so no templates
+      t !== 'list_repository_templates' &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding'),

@@ -85,6 +85,8 @@ export interface GitHubRequest {
   auth: GitHubAuth
   query?: Record<string, string | number | undefined>
   json?: unknown
+  /** Another media type than GitHub's JSON (`application/vnd.github.object+json`). */
+  accept?: string
   /** `web`: the web host (`/login/oauth/access_token`); `api` by default. */
   base?: 'api' | 'web'
   /** Rate-limit gauge label (GitHub's installation id, or `app`). */
@@ -159,7 +161,7 @@ export class GitHubClient {
     if (url.origin !== new URL(base).origin) throw new GitHubRequestError(req.endpoint, null, `refusing to follow a link to another host (${url.origin})`, false)
     for (const [k, v] of Object.entries(req.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v))
     const headers: Record<string, string> = {
-      accept: req.base === 'web' ? 'application/json' : 'application/vnd.github+json',
+      accept: req.accept ?? (req.base === 'web' ? 'application/json' : 'application/vnd.github+json'),
       'user-agent': GITHUB_USER_AGENT,
       'x-github-api-version': GITHUB_API_VERSION,
     }

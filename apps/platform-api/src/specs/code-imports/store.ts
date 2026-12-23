@@ -1,5 +1,5 @@
 /**
- * The rows of code imports (DBR-1.2, migration 0192): the imports of a project, their versions, their Git objects and the
+ * The rows of code imports (DBR-1.2, migration 0198): the imports of a project, their versions, their Git objects and the
  * repository each one is. Every function takes the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'

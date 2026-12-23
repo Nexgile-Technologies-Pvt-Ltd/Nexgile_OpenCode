@@ -107,8 +107,8 @@ tests:
           - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
             exp_annotations:
               title: Knowledge jobs dead
-              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index or knowledge.reconvert job failed its last attempt in the last hour.'
-              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter. The job_dead lines of the worker name the job and the error.'
+              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index, knowledge.reconvert or knowledge.recognise job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter; a dead text recognition (DRD-5) leaves scanned pages unread for 10 minutes, until the next look. The job_dead lines of the worker name the job and the error.'
               runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
       - { eval_time: 100m, alertname: SpecsKnowledgeJobsDead, exp_alerts: [] }
 
@@ -125,8 +125,8 @@ tests:
           - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
             exp_annotations:
               title: Knowledge jobs dead
-              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index or knowledge.reconvert job failed its last attempt in the last hour.'
-              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter. The job_dead lines of the worker name the job and the error.'
+              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index, knowledge.reconvert or knowledge.recognise job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter; a dead text recognition (DRD-5) leaves scanned pages unread for 10 minutes, until the next look. The job_dead lines of the worker name the job and the error.'
               runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
 
   # DRD-1: the job that reads files again dies once: the same ticket.
@@ -142,6 +142,35 @@ tests:
           - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
             exp_annotations:
               title: Knowledge jobs dead
-              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index or knowledge.reconvert job failed its last attempt in the last hour.'
-              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter. The job_dead lines of the worker name the job and the error.'
+              summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index, knowledge.reconvert or knowledge.recognise job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter; a dead text recognition (DRD-5) leaves scanned pages unread for 10 minutes, until the next look. The job_dead lines of the worker name the job and the error.'
               runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
+
+  # SRC-5: a source that was due 23 hours ago gets later by a minute a minute: nothing for the first 24 hours, then a
+  # ticket, and none any more once a sync ended well. A second instance that samples nothing (0) does not hide it.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_sync_late_seconds{job="nexgile-platform-api",instance="a"}'
+        values: '82800+60x120 0x60'
+      - series: 'knowledge_sync_late_seconds{job="nexgile-platform-api",instance="b"}'
+        values: '0x180'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsKnowledgeSyncLate, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: SpecsKnowledgeSyncLate
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SRC-5, service: nexgile-platform-api }
+            exp_annotations:
+              title: A connected document source is a day late
+              summary: 'No sync of at least one connected source ended well for 24 hours after its next one was due.'
+              description: 'Its files here are older than their originals, and people may not know it. Paused sources, sources of a suspended organisation and those whose sync is switched off do not count. The runbook has the query that finds the source.'
+              runbook_url: docs/runbooks/knowledge-sync.md
+      - { eval_time: 150m, alertname: SpecsKnowledgeSyncLate, exp_alerts: [] }
+
+  # SRC-5: a paused source is not late, so platform-api answers 0 for it however long ago its last sync was: nothing fires.
+  - interval: 1h
+    input_series:
+      - series: 'knowledge_sync_late_seconds{job="nexgile-platform-api",instance="a"}'
+        values: '0x72'
+    alert_rule_test:
+      - { eval_time: 72h, alertname: SpecsKnowledgeSyncLate, exp_alerts: [] }

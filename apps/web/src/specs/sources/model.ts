@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { RequirementSource, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
+import type { CodeSourceState, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -101,7 +101,20 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   work_item: 'specs.sources.kind.workItem',
   comment: 'specs.sources.kind.comment',
   statement: 'specs.sources.kind.statement',
+  code: 'specs.sources.kind.code',
 }
+
+/** RUL-1: what is said of lines of code beside them; nothing while they are as they were named. */
+export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
+  unchecked: 'specs.sources.code.unchecked',
+  checked: null,
+  wrong: 'specs.sources.code.wrong',
+  changed: 'specs.sources.code.changed',
+  gone: 'specs.sources.code.gone',
+}
+
+/** `src/billing/refund.ts:41-43`. */
+export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>): string => `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
 
 const PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   anchor_not_found: 'specs.sources.errors.anchorNotFound',
@@ -115,6 +128,14 @@ const PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   quote_too_long: 'specs.sources.errors.quoteTooLong',
   quote_missing: 'specs.sources.errors.quoteMissing',
   already_there: 'specs.sources.errors.alreadyThere',
+  repository_not_connected: 'specs.sources.errors.repositoryNotConnected',
+  commit_not_found: 'specs.sources.errors.commitNotFound',
+  file_not_found: 'specs.sources.errors.codeFileNotFound',
+  file_too_large: 'specs.sources.errors.codeFileTooLarge',
+  lines_outside: 'specs.sources.errors.linesOutside',
+  lines_wrong: 'specs.sources.errors.linesWrong',
+  too_many_lines: 'specs.sources.errors.tooManyLines',
+  lines_too_long: 'specs.sources.errors.linesTooLong',
 }
 
 /** The words for a source that could not be added, read or taken away. */
