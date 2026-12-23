@@ -151,6 +151,12 @@ export default function ConnectionsPage() {
           <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/knowledge`} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.chooseNextLink')}</ShellLink>
         </p>
       )}
+      {snapshot.items.some(c => c.fileCount > 0 && KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind)) && (
+        <p className="text-label-sm" data-connection-unread="">
+          {t('web.settings.connections.unreadNext')}{' '}
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/unread-files`} className="font-medium text-accent underline underline-offset-2">{t('web.settings.unreadFiles.title')}</ShellLink>
+        </p>
+      )}
       {snapshot.items.map(connection => (
         <div key={connection.id} className="flex flex-col gap-2">
           <ConnectionCard

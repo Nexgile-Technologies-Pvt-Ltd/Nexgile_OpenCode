@@ -52,9 +52,13 @@ export interface ConfluencePerson {
 export interface ConfluenceGroup {
   id: string
   name: string
-  members: ConfluencePerson[]
+  /** Data Center: also groups. */
+  members: Array<ConfluencePerson | ConfluenceGroup>
 }
-export type Reader = { person: ConfluencePerson } | { group: ConfluenceGroup } | { anonymous: true }
+/** `class`: a class of people of Cloud's roles, such as `all-licensed-users`. `anonymous`: also everybody with an account. */
+export type Reader = { person: ConfluencePerson } | { group: ConfluenceGroup } | { anonymous: true } | { class: string }
+type PageReader = Exclude<Reader, { anonymous: true } | { class: string }>
+const isPerson = (x: ConfluencePerson | ConfluenceGroup): x is ConfluencePerson => 'accountId' in x
 
 interface PageVersion {
   number: number
@@ -89,7 +93,7 @@ interface Page {
   /** Cloud: the coloured word beside its title. */
   state: string | null
   attachments: Attachment[]
-  readers: Array<Exclude<Reader, { anonymous: true }>> | null
+  readers: PageReader[] | null
 }
 interface SpaceState extends ConfluenceSpace {
   type: 'global' | 'personal'
@@ -152,12 +156,14 @@ export interface FakeConfluence extends SourceFake {
   readonly organisationId: string
   /** Data Center: false is one before version 7.18, which has no `content/scan`. */
   hasScan: boolean
+  /** Whether the site as a whole lets people in without an account: then spaces with an `anonymous` reader open for them. */
+  anonymousAccess: boolean
   token(token: string, holder: ConfluenceToken): void
   revoke(token: string): void
   /** Cloud: a key of the organisation, with its scopes (`read:directories:admin`). */
   organisationKey(key: string, holder: { scopes: string[]; expiresAt?: number }): void
   person(name: string, email: string, options?: PersonOptions): ConfluencePerson
-  group(name: string, members: ConfluencePerson[]): ConfluenceGroup
+  group(name: string, members: Array<ConfluencePerson | ConfluenceGroup>): ConfluenceGroup
   space(key: string, name: string, options?: { type?: 'global' | 'personal'; status?: 'current' | 'archived'; readers?: Reader[] }): ConfluenceSpace
   /** Who may see the space (everyone with an account when it was made without readers). */
   spaceReaders(key: string, readers: Reader[]): void
@@ -172,7 +178,7 @@ export interface FakeConfluence extends SourceFake {
   /** Cloud: gives the page a status, or takes it away; either makes a new version of the page. */
   pageState(pageId: string, name: string | null): void
   /** Only these may read the page and the pages below it; `null`: whoever sees the space. */
-  restrict(pageId: string, readers: Array<Exclude<Reader, { anonymous: true }>> | null): void
+  restrict(pageId: string, readers: PageReader[] | null): void
   /** Adds an attachment, or a new version of the one with this name; answers its id. */
   attach(pageId: string, name: string, content: FileContent, options?: { mediaType?: string }): string
   detach(pageId: string, name: string): void
@@ -240,9 +246,14 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   }
   const author = person('Wiki Author', 'wiki-author@fabrikam.test')
 
+  /** Who asks without a sign-in. */
+  const nobody: ConfluencePerson = { ...author, accountId: 'anonymous', userKey: '', name: 'Anonymous', email: '' }
+
   // ── who sees what ────────────────────────────────────────────────────────
 
-  const among = (readers: readonly Reader[], who: ConfluencePerson) => readers.some((r) => 'anonymous' in r || ('person' in r ? r.person.accountId === who.accountId : r.group.members.some((m) => m.accountId === who.accountId)))
+  const isIn = (group: ConfluenceGroup, who: ConfluencePerson, seen = new Set<string>()): boolean =>
+    !seen.has(group.id) && seen.add(group.id) && group.members.some((m) => (isPerson(m) ? m.accountId === who.accountId : isIn(m, who, seen)))
+  const among = (readers: readonly Reader[], who: ConfluencePerson) => readers.some((r) => ('anonymous' in r ? true : 'class' in r ? who !== nobody : 'person' in r ? r.person.accountId === who.accountId : isIn(r.group, who)))
   const mayWrite = (who: ConfluencePerson, space: SpaceState) => who.editor || who.writes.includes(space.key)
   const seesSpace = (space: SpaceState, who: ConfluencePerson) => among(space.readers, who)
   function seesPage(page: Page, who: ConfluencePerson): boolean {
@@ -585,11 +596,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       }
       if (sub === 'permissions') {
         // Not documented: how anonymous access shows here; `role-assignments` names it
-        const rows = space.readers.flatMap((r, i) => ('anonymous' in r ? [] : [{ id: String(i + 1), principal: 'person' in r ? { type: 'user', id: r.person.accountId } : { type: 'group', id: r.group.id }, operation: { key: 'read', targetType: 'space' } }]))
+        const rows = space.readers.flatMap((r, i) => ('anonymous' in r || 'class' in r ? [] : [{ id: String(i + 1), principal: 'person' in r ? { type: 'user', id: r.person.accountId } : { type: 'group', id: r.group.id }, operation: { key: 'read', targetType: 'space' } }]))
         return listV2(request, rows, (r) => r)
       }
       if (sub === 'role-assignments') {
-        const rows = space.readers.map((r, i) => ({ id: String(i + 1), row: { principal: 'anonymous' in r ? { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' } : 'person' in r ? { principalType: 'USER', principalId: r.person.accountId } : { principalType: 'GROUP', principalId: r.group.id }, roleId: guidOf('role:viewer') } }))
+        const rows = space.readers.map((r, i) => ({ id: String(i + 1), row: { principal: 'anonymous' in r ? { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' } : 'class' in r ? { principalType: 'ACCESS_CLASS', principalId: r.class } : 'person' in r ? { principalType: 'USER', principalId: r.person.accountId } : { principalType: 'GROUP', principalId: r.group.id }, roleId: guidOf('role:viewer') } }))
         return listV2(request, rows, (r) => r.row)
       }
       return missing(request)
@@ -708,8 +719,18 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (!may('group')) return outOfScope()
       const group = [...groups.values()].find((g) => (cloud ? g.id === id : g.name === (id === 'member' ? q.get('groupName') : id)))
       if (!cloud && !who.admin) return errorV1(403, 'User not permitted to view group members', 'Forbidden')
-      if (!group || !(cloud ? sub === 'membersByGroupId' : id === 'member' || sub === 'member')) return errorV1(404, 'No group found', 'Not Found')
-      return listV1(request, group.members.map(userV1), 200)
+      if (!group || !(cloud ? sub === 'membersByGroupId' : id === 'member' || sub === 'member' || sub === 'groupmember')) return errorV1(404, 'No group found', 'Not Found')
+      // "Get a collection of child groups of the given group"; `member` has the users in it
+      if (sub === 'groupmember') return listV1(request, group.members.filter((m) => !isPerson(m)).map((g) => groupV1(g as ConfluenceGroup)), 200)
+      return listV1(request, group.members.filter(isPerson).map(userV1), 200)
+    }
+    if (kind === 'search' && id === 'user' && cloud) {
+      if (!may('user')) return outOfScope()
+      if (q.get('cql') !== 'type=user') return errorV1(400, 'Could not parse cql', 'Bad Request')
+      // "cql=type=user will return up to 10k users"
+      const found = [...people.values()].slice(0, 10_000)
+      const answer = listV1(request, found.map((p) => ({ user: userV1(p), title: p.name, excerpt: '', url: `/people/${p.accountId}`, breadcrumbs: [], entityType: 'user', iconCssClass: 'aui-icon content-type-profile', lastModified: iso(now()), score: 0 })), 25)
+      return { ...answer, body: { ...(answer.body as object), totalSize: found.length, cqlQuery: 'type=user', searchDuration: 5 } }
     }
     if (kind === 'content' && id === 'search') {
       if (!may('search')) return outOfScope()
@@ -726,7 +747,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (sub === 'permissions') {
         if (!who.admin) return errorV1(403, 'User not permitted to view the permissions of the space', 'Forbidden')
         const row = (subject: object | null) => ({ operation: { targetType: 'space', operationKey: 'read' }, subject, spaceKey: space.key, spaceId: Number(space.id) })
-        const all = space.readers.map((r) => ('anonymous' in r ? { anonymous: true, row: row(null) } : { anonymous: false, row: row('person' in r ? userV1(r.person) : groupV1(r.group)) }))
+        const all = space.readers.map((r) => ('anonymous' in r ? { anonymous: true, row: row(null) } : 'class' in r ? { anonymous: false, row: row({ type: r.class }) } : { anonymous: false, row: row('person' in r ? userV1(r.person) : groupV1(r.group)) }))
         return { status: 200, body: all.filter((r) => sub2 !== 'anonymous' || r.anonymous).map((r) => r.row) }
       }
       return errorV1(404, 'Not found', 'Not Found')
@@ -789,6 +810,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     cloudId,
     organisationId,
     hasScan: true,
+    anonymousAccess: false,
     answersFor: (host) => host === base.host || (cloud && (host === GATEWAY_HOST || host === 'api.media.atlassian.com')),
     handle(request) {
       const { pathname } = request.url
@@ -812,6 +834,8 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       const text = bearer ?? password
       const holder = text ? tokens.get(text) : undefined
       const unauthorized = (): SourceAnswer => (cloud ? { status: 401, headers: { 'www-authenticate': 'OAuth realm="https%3A%2F%2Ffabrikam.atlassian.net"' }, body: { code: 401, message: 'Unauthorized' } } : errorV1(401, 'Client must be authenticated to access this resource.', 'Unauthorized'))
+      // the site's own address answers whom nobody knows what is open to anybody
+      if (!header && !gateway && fake.anonymousAccess && request.method === 'GET') return cloud ? (rest.startsWith('/api/v2/') ? v2(request, rest.slice('/api/v2'.length), nobody, () => true) : unauthorized()) : rest.startsWith('/rest/api/') ? v1(request, rest.slice('/rest/api'.length), nobody, () => true) : unauthorized()
       if (!holder || (holder.expiresAt !== undefined && holder.expiresAt <= now())) return unauthorized()
       // a token with scopes works at the gateway only, a classic one at the site only and with its account's address
       if (cloud && (gateway !== (holder.scopes !== undefined) || (!gateway && !basic) || (basic && user.toLowerCase() !== holder.account.email.toLowerCase()))) return unauthorized()

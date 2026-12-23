@@ -9,6 +9,7 @@
 import {
   isTrackerKind,
   KNOWLEDGE_CONNECTION_LIMITS,
+  type KnowledgeCompanyRight,
   type KnowledgeConnection,
   type KnowledgeConnectionCreateBody,
   type KnowledgeConnectionCredentialBody,
@@ -230,6 +231,11 @@ export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> =
   'read:space.permission:confluence': 'web.settings.connections.readers.right.spaces',
   'read:group:confluence': 'web.settings.connections.readers.right.groups',
   'read:user:confluence': 'web.settings.connections.readers.right.people',
+}
+/** SRC-7: the same for the rights that tell who the whole company is. */
+export const COMPANY_RIGHT_KEYS: Readonly<Record<KnowledgeCompanyRight, string>> = {
+  'User.Read.All': 'web.settings.connections.readers.right.company',
+  'read:content-details:confluence': 'web.settings.connections.readers.right.siteUsers',
 }
 export const READER_PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeReaderPlaceRight, string>> = {
   fullcontrol: 'web.settings.connections.readers.right.fullControl',

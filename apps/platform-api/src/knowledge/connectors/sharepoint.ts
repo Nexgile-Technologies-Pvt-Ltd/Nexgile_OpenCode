@@ -330,7 +330,7 @@ class Library implements GraphCalls {
   readersOf(siteId: string, places: (calls: PermissionCalls) => PermissionPlaces): Pick<Required<SourceReader>, 'readers'> {
     const calls = permissionCalls(this.reader, this.site(siteId)?.ref, (address, signal) => this.get(address, { siteId, one: true }, signal), this.deps.now)
     const readers = new SharePointReaders(calls, places(calls))
-    return { readers: (items, { signal, known }) => readers.of(items, known, signal) }
+    return { readers: (items, { signal, known, wide }) => readers.of(items, known, signal, wide) }
   }
 
   async download(address: string, about: { siteId: string }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {

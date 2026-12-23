@@ -4493,6 +4493,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.readers.get': countedSourceFixture(),
   'specs.knowledgeConnections.readers.set': countedSourceFixture({ body: { rule: 'everyone', confirmed: true } }),
   'specs.knowledgeConnections.closedFiles': countedSourceFixture(),
+  // of a source with a file that nobody can read: the answer of A names both the source and its project
+  'specs.knowledgeConnections.unreadFiles': {
+    setup: async (ctx) => {
+      const k = await aKnowledgeSource(ctx)
+      const c = await aDocumentConnection(ctx)
+      await ctx.world.t.admin`update knowledge_sources set kind = 'confluence_cloud', connection_id = ${c.id} where id = ${k.sourceId}`
+      await ctx.world.t.admin`update knowledge_files set access_state = 'unknown', access_reason = 'no_right' where source_id = ${k.sourceId}`
+      return { input: { params: { orgId: A(ctx) } }, ids: k.ids }
+    },
+  },
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),
   'specs.knowledgeConnections.owner.set': documentConnectionFixture({ body: { column: 'DocumentOwner' } }),
   'specs.knowledgeConnections.validity.set': documentConnectionFixture({ body: { columns: { from: 'ValidFrom', to: null } } }),

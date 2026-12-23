@@ -707,6 +707,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
   },
   {
+    key: 'specs.knowledge_company_readers',
+    description:
+      'What a whole company, or anybody, may open at the source (SRC-7): while off, a link for people in the company, "Everyone except external users", "Everyone", "All Confluence users" and a Confluence space that is open without an account let nobody in here. The other readers of each file stay, and a file without any is closed. What was let in before ends when the source is asked again: for an answer after 60 minutes, everywhere within 24 hours.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/readers/switch.ts (companyReadersOn: the sync, the daily reading and the check before an answer ask it before they ask a source), per organisation',
+  },
+  {
     key: 'specs.knowledge_connection_care',
     description:
       'Connections that nobody looks after (SRC-9): while off, no connection is checked on its own each day, nobody is told before or after its access ends, and nobody can say that they look after one (403 feature_disabled). Files that are read by whom SharePoint or Confluence names close 24 hours after a connection is let in no more, and not after seven days. Checking by hand, copying and what was stored stay as they are.',

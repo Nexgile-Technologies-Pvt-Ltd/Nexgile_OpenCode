@@ -66,7 +66,7 @@ The answers below are what Microsoft and Atlassian document, read on 23 December
 **Closed when unsure.** Nothing that is missing opens a file:
 
 - A list is believed only when it is complete. SharePoint's short list looks like a whole one, so the connection first asks for the permissions of a library's top folder: an app with full control gets the site's owners back. Without an entry with the role `owner`, the source's files are `unknown`.
-- A group whose people cannot be read, a link that names no people and a kind of permission we do not know add nobody. SRC-7 (#910) gives these their own rules.
+- A group whose people cannot be read and a link that names no people add nobody. A kind of permission we do not know closes the file. What each kind does is a table in the code, which the guide has too: [Who reads the copy](../specs/knowledge-sources.md#who-reads-the-copy) (SRC-7, #910).
 - A person is matched by an address of the source, never by a name.
 
 **What SRC-6.3 found besides**, and how it is built until a real tenant was asked (#1104):
@@ -94,3 +94,9 @@ Nothing waits: the choice is made.
 ## How to revisit
 
 When the steps in #1104 were tried on a real tenant and an answer differs, correct the made-up server first and see which tests fail. If `fullcontrol` with `Sites.Selected` does not show all readers, or IT departments refuse it, write a new record.
+
+**What SRC-7 (#910) decided besides:**
+
+- **Groups in groups** are read level by level with `GET /groups/{id}/members`, not with `transitiveMembers`: the right is the same (`GroupMember.ReadBasic.All`), and only so can a ring, more than 10 levels and a kind of member without a rule be seen. `GET /rest/api/group/{name}/groupmember` is the same of Confluence Data Center.
+- **The whole company** (a link for people in the company, "Everyone except external users") needs a right that lists people: `User.Read.All` of Microsoft Graph, since the filter `userType eq 'Member'` is refused with `User.ReadBasic.All`, and `read:content-details:confluence` for "All Confluence users". Both are asked for apart from the others, for the same reason as above: whoever does not grant them loses these rows of the table and nothing else. Kill switch `specs.knowledge_company_readers`.
+- **A company link here lets in every member of the company.** At Microsoft it [works for members who have the link](https://learn.microsoft.com/en-us/sharepoint/shareable-links-anyone-specific-people-organization), and access is established when they use it. No page we read names a call that says who has used it, so the choice was all or nobody; #910 asks for all, and the guide says so. **Open** (#1104): what a real tenant answers for such a link before and after somebody used it.

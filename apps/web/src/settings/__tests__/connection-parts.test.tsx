@@ -5,7 +5,7 @@
  * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
@@ -257,7 +257,8 @@ describe('what the administrator gives', () => {
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
       const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
       const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
-      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : [])])
+      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
+      expect(html.includes('data-company-rights')).toBe(kind === 'sharepoint' || kind === 'confluence_cloud')
       // SRC-6.3: what only copied permissions need stands apart, and is said to be left out otherwise
       expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind.startsWith('confluence'))
       if (html.includes('data-reader-rights')) expect(html.indexOf('data-reader-rights')).toBeGreaterThan(html.indexOf(`data-right="${KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]}"`))

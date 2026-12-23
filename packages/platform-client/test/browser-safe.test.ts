@@ -918,6 +918,11 @@
  * sessions, four tools of the test agent, the source kind `observation`, the rule state `observed`, the switch):
  * 11,437 bytes minified and 2,484 gzip (882,535 and 206,478 on Linux before them; 893,972 and 208,962 with them). The budget is now
  * 875 KB minified and 205 KB gzip (863 and 202 before).
+ *
+ * SRC-7 (2026-12-23): the files that nobody can read with their reasons, what a connection needs to be told who is in a company,
+ * and the switch `specs.knowledge_company_readers`, which the settings pages read, add 767 bytes minified and 155 gzip
+ * (893,972 and 208,962 on Linux before them; 894,739 and 209,117 with them). The budget of 875 KB minified and 205 KB gzip
+ * holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

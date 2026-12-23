@@ -55,6 +55,8 @@ export interface FakePerson {
   /** A guest's sign-in name differs from their address. */
   signInName: string
   guest: boolean
+  /** False: somebody turned the account off. */
+  enabled: boolean
 }
 export interface FakeGroup {
   id: string
@@ -70,7 +72,8 @@ const isGroup = (x: FakePerson | FakeGroup): x is FakeGroup => 'members' in x
 export interface FakeSiteGroup {
   id: number
   name: string
-  members: Array<FakePerson | FakeGroup | 'everyone-except-external'>
+  /** `{ login }`: what SharePoint knows by a name of its own, such as `c:0(.s|true` for Everyone. */
+  members: Array<FakePerson | FakeGroup | 'everyone-except-external' | { login: string }>
 }
 
 export type ItemGrant =
@@ -78,7 +81,7 @@ export type ItemGrant =
   | { group: FakeGroup; role?: 'read' | 'write' | 'owner' }
   | { siteGroup: string; role?: 'read' | 'write' | 'owner' }
   | { everyoneExceptExternal: true; role?: 'read' | 'write' | 'owner' }
-  | { link: 'anonymous' | 'organization' | 'users'; people?: Array<FakePerson | FakeGroup>; type?: 'view' | 'edit' }
+  | { link: 'anonymous' | 'organization' | 'users' | 'existingAccess'; people?: Array<FakePerson | FakeGroup>; type?: 'view' | 'edit' }
   /** A kind of permission this product does not know yet. */
   | { unknown: Record<string, unknown>; role?: string }
 
@@ -226,7 +229,7 @@ export interface FakeGraph extends SourceFake {
   removeApp(clientId: string): void
   site(path: string, name: string): FakeSite
   removeSite(path: string): void
-  person(name: string, email: string, options?: { guest?: boolean }): FakePerson
+  person(name: string, email: string, options?: { guest?: boolean; enabled?: boolean }): FakePerson
   group(name: string, members: Array<FakePerson | FakeGroup>, options?: { dynamic?: boolean }): FakeGroup
   /** Tokens given so far stop working. */
   revokeTokens(): void
@@ -280,7 +283,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   let tokensFrom = 0
   let tokenCount = 0
 
-  const system: FakePerson = { id: guidOf('person:system'), name: 'System Account', email: `system@${tenantName}`, signInName: `system@${tenantName}`, guest: false }
+  const system: FakePerson = { id: guidOf('person:system'), name: 'System Account', email: `system@${tenantName}`, signInName: `system@${tenantName}`, guest: false, enabled: true }
 
   // ── libraries ────────────────────────────────────────────────────────────
 
@@ -959,6 +962,13 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const [, id = '', sub = ''] = rest.split('/')
     if (kind === 'users') {
       if (!has(app, ...READS_PEOPLE)) return refused()
+      if (!id) {
+        const filter = request.url.searchParams.get('$filter')
+        // "Attempts to filter against unauthorized properties now generate a 403" (documented for `userType`): the basic profile has neither
+        if (filter && !has(app, 'User.Read.All', 'Directory.Read.All')) return refused()
+        if (filter && filter !== "userType eq 'Member' and accountEnabled eq true") return graphError(400, 'Request_UnsupportedQuery', 'Unsupported or invalid query filter clause specified.', now())
+        return listOf(request, 'users', [...people.values()].filter((p) => !filter || (!p.guest && p.enabled)).map(personJson), 999, 100)
+      }
       const wanted = decodeURIComponent(id).toLowerCase()
       const person = [...people.values()].find((p) => p.id === wanted || p.signInName.toLowerCase() === wanted)
       return person ? { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#users/$entity`, ...personJson(person) } } : missing(id)
@@ -1005,8 +1015,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const group = site.siteGroups.find((g) => g.id === id)
     if (!group) return sharePointError(404, '-2146232832, Microsoft.SharePoint.SPException', 'Group cannot be found.')
     const value = group.members.map((m) => {
-      const set: { loginName: string; displayName: string; email?: string } = m === 'everyone-except-external' ? everyone() : (who(m).siteUser as { loginName: string; displayName: string; email?: string })
-      const person = typeof m === 'object' && !isGroup(m)
+      const set: { loginName: string; displayName: string; email?: string } = m === 'everyone-except-external' ? everyone() : 'login' in m ? { loginName: m.login, displayName: m.login } : (who(m).siteUser as { loginName: string; displayName: string; email?: string })
+      const person = typeof m === 'object' && !('login' in m) && !isGroup(m)
       return {
         Id: (Number.parseInt(hex(set.loginName, 6), 16) % 900) + 10, IsHiddenInUI: false, LoginName: set.loginName, Title: set.displayName, PrincipalType: person ? 1 : 4, Email: set.email ?? '', IsSiteAdmin: false,
         UserId: person ? { NameId: hex(set.loginName, 16), NameIdIssuer: 'urn:federation:microsoftonline' } : null,
@@ -1099,7 +1109,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     },
     person(name, email, o = {}) {
       const signInName = o.guest ? `${email.replace('@', '_')}#EXT#@${tenantName}` : email
-      const person: FakePerson = { id: guidOf(`person:${email.toLowerCase()}`), name, email, signInName, guest: o.guest ?? false }
+      const person: FakePerson = { id: guidOf(`person:${email.toLowerCase()}`), name, email, signInName, guest: o.guest ?? false, enabled: o.enabled ?? true }
       people.set(person.id, person)
       return person
     },

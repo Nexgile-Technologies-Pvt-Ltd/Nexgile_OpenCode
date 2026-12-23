@@ -1330,6 +1330,10 @@ The base tables:
   values that were tried, `lost_program_notes` the wishes, the questions and what is set aside, and `lost_program_sessions` the times
   that the agent went through a program, one running in a project at most. `spec_attachments` takes the target `program_screen`
   and `requirement_sources` the kind `observation`. Expand only.
+- `0315_knowledge_reader_rules.sql` and `0316_knowledge_principals_everyone.sql` (SRC-7,
+  [../specs/knowledge-sources.md](../specs/knowledge-sources.md#who-reads-the-copy)) add `members_problem` to `knowledge_principals`: why the
+  people of a group are not known. A principal of the kind `everyone` lets every reader in, whoever sees the place the file is copied to:
+  `knowledge_readable()` and `knowledge_list_people()` count it, and a partial index finds it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

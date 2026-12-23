@@ -1549,6 +1549,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   not told again. Files that closed open again when the connection works.
   Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-whose-access-ends).
 
+### specs.knowledge_company_readers
+
+- **When**: what is open to a whole company at SharePoint or Confluence (SRC-7) lets the wrong people in here, or reading a company's
+  list of people troubles its system.
+- **What people see**: a link for people in the company, "Everyone except external users", "Everyone", "All Confluence users" and a
+  Confluence space that is open without an account let nobody in any more. The people and groups that a file names stay its readers,
+  and a file without any is closed: an Owner or Admin finds it under **Settings**, **Files nobody can read**. Files that were read
+  before close when their source is asked again, for an answer after 60 minutes and everywhere within 24 hours.
+  **Keeps working**: copying, people, groups, guests and links for certain people.
+- **For one organisation that needs its files meanwhile**, an Owner or Admin chooses who reads a source (**Change** on its row).
+- **Command and back on**: `kill specs.knowledge_company_readers` (or `set specs.knowledge_company_readers --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_company_readers --enabled true`. The files open with the next daily reading; the check of the
+  connection (**Check**) starts one at once. Runbook: [specs-knowledge.md](specs-knowledge.md#who-may-read-a-copied-file).
+
 ### specs.knowledge_source_permissions
 
 - **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or

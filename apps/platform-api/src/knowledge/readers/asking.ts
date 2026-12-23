@@ -14,6 +14,7 @@ import type { ReadersAsked, ReadersFound } from '../connectors/readers.ts'
 import { lockKnowledge } from '../files.ts'
 import { retryAfterAt } from '../sync-rules.ts'
 import { readersKnown, storeFound, type FileAsked } from './reading.ts'
+import { companyReadersOn } from './switch.ts'
 
 export interface ReadersDeps {
   db: Db
@@ -44,12 +45,13 @@ export async function openReader(deps: ReadersDeps, source: AskedSource, signal:
 export async function whoReads(db: Db, reader: SourceReader, source: Pick<AskedSource, 'orgId' | 'id'>, files: readonly ReadersAsked[], signal: AbortSignal): Promise<ReadersFound> {
   // a source without permissions of its own: nobody can say who may read there
   if (!reader.readers) return { files: new Map(files.map((f) => [f.externalId, { reason: 'no_right' as const }])), groups: new Map(), stopped: null }
-  return reader.readers(files, { signal, known: readersKnown(db, source.orgId, source.id) })
+  return reader.readers(files, { signal, known: readersKnown(db, source.orgId, source.id), wide: companyReadersOn(source.orgId) })
 }
 
 /** Stores it, and the time the source asked for. `lockWaitMs`: how long it waits for another change of the organisation's files. */
 export async function keepReaders(deps: ReadersDeps, source: AskedSource, files: readonly FileAsked[], found: ReadersFound, opts: { lockWaitMs?: number } = {}): Promise<{ changed: number; read: number }> {
   const now = new Date(deps.now())
+  noteUnknownKinds(deps.logger, source, found)
   return deps.db.withOrg(
     source.orgId,
     async (tx) => {
@@ -60,6 +62,12 @@ export async function keepReaders(deps: ReadersDeps, source: AskedSource, files:
     },
     { name: 'knowledge.readers.keep', files: 'platform' },
   )
+}
+
+/** A kind of permission without a rule closes files: the log says which kind, so that somebody writes one (`connectors/reader-rules.ts`). */
+export function noteUnknownKinds(logger: Pick<Logger, 'warn'>, source: Pick<AskedSource, 'orgId' | 'id'>, found: ReadersFound): void {
+  if (!found.unknownKinds?.size) return
+  logger.warn('Files closed: a kind of permission has no rule', { event: 'knowledge.permission_kind_unknown', org_id: source.orgId, source_id: source.id, kinds: [...found.unknownKinds].sort().slice(0, 20) })
 }
 
 async function waitForSource(tx: OrgTx, sourceId: string, asked: ConnectorError, now: Date): Promise<void> {

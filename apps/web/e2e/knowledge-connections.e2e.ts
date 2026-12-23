@@ -90,7 +90,10 @@ test('an Admin sends the guide, connects SharePoint, sees which site is closed, 
   const forCopies = [`Sites.Selected${words('right.sitesSelected')}`, `read${words('right.siteRead')}`]
   // and, apart from these, what it takes to be told who may open a file there
   const forReaders = [`GroupMember.ReadBasic.All${words('readers.right.groups')}`, `User.ReadBasic.All${words('readers.right.people')}`, `fullcontrol${words('readers.right.fullControl')}`]
-  await expect(rights.locator('[data-right]')).toHaveText([...forCopies, ...forReaders])
+  // and last the one that tells who is in the company (SRC-7)
+  const forCompany = [`User.Read.All${words('readers.right.company')}`]
+  await expect(rights.locator('[data-right]')).toHaveText([...forCopies, ...forReaders, ...forCompany])
+  await expect(rights.locator('[data-company-rights] [data-right]')).toHaveText(forCompany)
   await expect(rights.locator('[data-reader-rights] [data-right]')).toHaveText(forReaders)
   const guide = await rights.locator('[data-connection-guide]').getAttribute('href')
   const visitor = await browser.newContext()
@@ -208,8 +211,9 @@ test.describe('at 320 px', () => {
     await tabTo(page.locator('[data-choice="kind:sharepoint"]'))
     await press('ArrowDown')
     await press('ArrowDown')
-    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-right]')).toHaveCount(9)
+    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-right]')).toHaveCount(10)
     await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-reader-rights] [data-right]')).toHaveCount(3)
+    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-company-rights] [data-right]')).toHaveCount(1)
     for (const [name, value] of [['name', 'Wiki'], ['address', 'https://fabrikam.atlassian.net'], ['token', 'made-up-confluence-cloud-token'], ['places', 'SHOP']] as const) {
       await tabTo(field(page, name))
       await page.keyboard.insertText(value)

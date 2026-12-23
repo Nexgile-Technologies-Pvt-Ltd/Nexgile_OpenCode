@@ -9,28 +9,42 @@
  *   layer, so a reader of the file may open every row in it.
  * - **People** are in a permission with their id, an address and a sign-in name. An address that is missing is looked up,
  *   when the app may read people.
- * - **Groups:** the people of a group of Entra ID with those of the groups in it; the people and groups of a group that only
- *   the site knows, which SharePoint's own service tells an app with a certificate. A group that cannot be read has nobody.
- * - **Links** let the people in that they name. A link for the organisation or for anybody lets nobody in yet, and neither
- *   does "Everyone except external users" (SRC-7, #910). The owners of a group are not its members, and we do not ask.
+ * - **Groups:** the members of a group of Entra ID, people and groups; those of a group that only the site knows, which
+ *   SharePoint's own service tells an app with a certificate. A group that cannot be read has nobody.
+ * - **Which kind a permission is** (SRC-7): `kindOf` tells it by the parts of the answer and, for what SharePoint knows by a
+ *   name of its own (a claim, such as "Everyone except external users"), by that name. What each kind does here is
+ *   reader-rules.ts. A role, a link or a claim we do not know closes the file.
+ * - **The company** (a link for the organisation, "Everyone …") is the people of the tenant whom Entra ID calls members and
+ *   whose account is on, guests left out. Only an app with `User.Read.All` may ask for them.
  */
 import { GRAPH_HOST } from '../connections/kinds.ts'
 import { listOf, momentOf, recordOf, textOf, type ConnectionReader, type Json } from './connection-reader.ts'
 import { ConnectorError } from './connector.ts'
-import { Once, readersOfEach, type ClosedReason, type FileReaders, type GroupRead, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourceGroup, type SourcePerson, type SourcePrincipal } from './readers.ts'
+import { GROUP_PEOPLE_MAX, type ReaderRuleId } from './reader-rules.ts'
+import { COMPANY, letIn, Once, readersOfEach, readGroups, UnknownKind, type ClosedReason, type FileReaders, type GroupRead, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourceGroup, type SourcePerson, type SourcePrincipal } from './readers.ts'
 
 const GRAPH = `https://${GRAPH_HOST}/v1.0`
-/** The roles that let somebody read; another word is one we do not know. */
+/** The roles that let somebody read. */
 const READS = new Set(['read', 'write', 'owner', 'fullcontrol'])
-/** A longer list of permissions, or a larger group, is cut there: who is not read has no access. */
+/** What SharePoint gives by itself on the way to something that was shared: it opens nothing. Graph's page of roles does not name them. */
+const READS_NOT = new Set(['sp.limited access', 'sp.web-only limited access'])
+/** A longer list of permissions is cut there: who is not read has no access. */
 const PERMISSION_PAGES = 20
-const GROUP_PEOPLE_MAX = 50_000
 const PEOPLE_PER_PAGE = 999
+const COMPANY_PEOPLE = `/users?$filter=${encodeURIComponent("userType eq 'Member' and accountEnabled eq true")}&$select=id,mail,userPrincipalName&$top=${PEOPLE_PER_PAGE}`
 
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** The names SharePoint gives people and groups of Entra ID (claims). */
 const PERSON_LOGIN = /^i:0[^|]*\|membership\|(.+)$/i
-const GROUP_LOGIN = /^c:0(?:o\.c\|federateddirectoryclaimprovider|t\.c\|tenant)\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
+const GROUP_LOGIN = /^c:0(?:o\.c\|federateddirectoryclaimprovider|t\.c\|tenant)\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(_o)?$/i
+/** Those it gives classes of people, and what is nobody. */
+const CLAIMS: ReadonlyArray<readonly [RegExp, ReaderRuleId]> = [
+  [/^c:0-\.f\|rolemanager\|spo-grid-all-users\//i, 'everyone_but_guests'],
+  [/^c:0(?:\(\.s\|true|!\.s\|windows)$/i, 'everyone'],
+  [/^i:0i\.t\|/i, 'app'],
+  [/^sharepoint\\system$/i, 'app'],
+]
+const LINKS: Readonly<Record<string, ReaderRuleId>> = { users: 'link_people', organization: 'link_company', anonymous: 'link_anyone', existingaccess: 'link_existing' }
 
 /** The calls of the library that is read: what went wrong with one is a `ConnectorError`. */
 export interface PermissionCalls {
@@ -66,6 +80,20 @@ export const permissionCalls = (connection: ConnectionReader, site: string | und
 })
 
 const groupOf = (id: string, name: unknown): SourceGroup => ({ kind: 'group', externalId: `group:${id.toLowerCase()}`, name: textOf(name) })
+/** Somebody from outside whom the source knows by the address alone. */
+const byAddress = (address: string): SourcePerson => ({ kind: 'person', externalId: `address:${address.toLowerCase()}`, address, signIn: null })
+
+/** What a claim says: a class of people, a group, a person, or a kind we do not know. Null: it is no claim, but a plain name. */
+function claimOf(login: string): { kind: ReaderRuleId; groupId?: string } | null {
+  const known = CLAIMS.find(([claim]) => claim.test(login))
+  if (known) return { kind: known[1] }
+  const group = GROUP_LOGIN.exec(login)
+  if (group) return group[2] ? { kind: 'group_owners' } : { kind: 'group', groupId: group[1]! }
+  if (/^i:0/i.test(login)) return { kind: 'person' }
+  return /^c:/i.test(login) ? { kind: 'unknown' } : null
+}
+/** The kind of a claim, without whom it is about. */
+const wordOf = (login: string) => `claim ${login.split('|')[0]}`
 
 export class SharePointReaders {
   private readonly whole = new Once<boolean>()
@@ -90,22 +118,27 @@ export class SharePointReaders {
     })
   }
 
-  of(items: readonly ReadersAsked[], known: ReadersKnown, signal: AbortSignal): Promise<ReadersFound> {
+  of(items: readonly ReadersAsked[], known: ReadersKnown, signal: AbortSignal, wide = true): Promise<ReadersFound> {
     return readersOfEach(items, signal, async (item, groups): Promise<FileReaders> => {
       if (!(await this.seesAll(signal))) return { reason: 'no_right' }
       const places = await this.places.of(item.externalId, signal)
       if (typeof places === 'string') return { reason: places }
-      return { layers: await Promise.all(places.map((place) => this.layer(place, known, groups, signal))) }
+      const found = await Promise.all(places.map((place) => this.layer(place, known, signal, wide)))
+      const layers = found.map((layer) => layer.readers)
+      await readGroups(layers.flat().filter((p) => p.kind === 'group'), known, groups, (group) => this.groupOf(group, signal, wide))
+      return { layers, anyoneLink: found.some((layer) => layer.anyoneLink) }
     })
   }
 
-  private async layer(place: string, known: ReadersKnown, groups: Map<string, GroupRead>, signal: AbortSignal): Promise<SourcePrincipal[]> {
+  private async layer(place: string, known: ReadersKnown, signal: AbortSignal, wide: boolean): Promise<{ readers: SourcePrincipal[]; anyoneLink: boolean }> {
     const readers = new Map<string, SourcePrincipal>()
+    let anyoneLink = false
     for (const permission of await this.permissions(place, signal)) {
-      for (const principal of await this.named(permission, known, signal)) readers.set(principal.externalId, principal)
+      const { kind, them } = await this.namedIn(permission, known, signal, wide)
+      if (kind === 'link_anyone') anyoneLink = true
+      for (const principal of them) readers.set(principal.externalId, principal)
     }
-    await Promise.all([...readers.values()].filter((p) => p.kind === 'group').map((group) => this.withPeople(group, known, groups, signal)))
-    return [...readers.values()]
+    return { readers: [...readers.values()], anyoneLink }
   }
 
   private async permissions(place: string, signal: AbortSignal): Promise<Json[]> {
@@ -120,31 +153,53 @@ export class SharePointReaders {
     return found
   }
 
-  /** The people and groups a permission lets in. */
-  private async named(permission: Json, known: ReadersKnown, signal: AbortSignal): Promise<SourcePrincipal[]> {
-    if (!rolesOf(permission).some((role) => READS.has(role))) return []
+  /** The people and groups a permission lets in; `kind`: of a link, which one. */
+  private async namedIn(permission: Json, known: ReadersKnown, signal: AbortSignal, wide: boolean): Promise<{ kind: ReaderRuleId | null; them: readonly SourcePrincipal[] }> {
     const until = momentOf(permission.expirationDateTime)
     // year 1 stands for none
-    if (until && until.getUTCFullYear() > 1 && until.getTime() <= this.calls.now()) return []
-    const sets = permission.link === undefined ? [recordOf(permission.grantedToV2)] : recordOf(permission.link).scope === 'users' ? listOf(permission.grantedToIdentitiesV2) : []
-    return (await Promise.all(sets.map((set) => this.principalOf(set, known, signal)))).filter((p) => p !== null)
+    if (until && until.getUTCFullYear() > 1 && until.getTime() <= this.calls.now()) return { kind: null, them: [] }
+    const roles = rolesOf(permission)
+    if (!roles.some((role) => READS.has(role))) {
+      const strange = roles.find((role) => !READS_NOT.has(role))
+      if (strange !== undefined) throw new UnknownKind(`role ${strange}`)
+      return { kind: null, them: [] }
+    }
+    const each = async (sets: readonly Json[]) => (await Promise.all(sets.map((set) => this.principalsOf(set, known, signal, wide)))).flat()
+    if (permission.link !== undefined && permission.link !== null) {
+      const scope = textOf(recordOf(permission.link).scope) ?? 'none'
+      const kind = LINKS[scope.toLowerCase()] ?? 'unknown'
+      return { kind, them: letIn(kind, kind === 'link_people' ? await each(listOf(permission.grantedToIdentitiesV2)) : [], wide, `link ${scope}`) }
+    }
+    const invited = recordOf(permission.invitation)
+    const address = textOf(invited.email)
+    // who was invited and has not come yet: a link that asks for no sign-in is anybody's
+    if (permission.grantedToV2 === undefined && permission.invitation) return { kind: 'guest', them: address && invited.signInRequired === true ? letIn('guest', [byAddress(address)], wide) : [] }
+    return { kind: null, them: await each([recordOf(permission.grantedToV2)]) }
   }
 
-  private async principalOf(set: Json, known: ReadersKnown, signal: AbortSignal): Promise<SourcePrincipal | null> {
+  /** The one that a permission is for. */
+  private async principalsOf(set: Json, known: ReadersKnown, signal: AbortSignal, wide: boolean): Promise<readonly SourcePrincipal[]> {
     const [siteGroup, group, user, siteUser] = [recordOf(set.siteGroup), recordOf(set.group), recordOf(set.user), recordOf(set.siteUser)]
     const siteGroupId = textOf(siteGroup.id)
-    if (siteGroupId) return /^\d{1,10}$/.test(siteGroupId) ? { kind: 'group', externalId: `site-group:${siteGroupId}`, name: textOf(siteGroup.displayName) } : null
-    const login = textOf(siteUser.loginName)
-    if (group.id !== undefined || (login && /^c:/i.test(login))) {
-      const id = login ? GROUP_LOGIN.exec(login)?.[1] : textOf(group.id)
-      return id && GUID.test(id) ? groupOf(id, group.displayName ?? siteUser.displayName) : null
+    if (siteGroupId) return letIn('group', /^\d{1,10}$/.test(siteGroupId) ? [{ kind: 'group', externalId: `site-group:${siteGroupId}`, name: textOf(siteGroup.displayName) }] : [], wide)
+    const login = [siteUser.loginName, group.loginName, user.loginName, user.id, group.id].map(textOf).find((name) => name !== null && claimOf(name) !== null) ?? null
+    const claim = login ? claimOf(login) : null
+    if (login && claim && claim.kind !== 'person') return letIn(claim.kind, claim.groupId ? [groupOf(claim.groupId, group.displayName ?? siteUser.displayName)] : [], wide, wordOf(login))
+    const groupId = textOf(group.id)
+    if (groupId && GUID.test(groupId)) return letIn('group', [groupOf(groupId, group.displayName)], wide)
+    if (set.group && !set.user && !set.siteUser) throw new UnknownKind('group without an id')
+    if (!set.user && !set.siteUser) {
+      if (set.application || set.device) return letIn('app', [], wide)
+      // the word is the name of the part, such as `agent`
+      throw new UnknownKind(`identity ${Object.keys(set).find((key) => !key.startsWith('@')) ?? 'none'}`)
     }
-    return this.person(textOf(user.id), login, textOf(user.email) ?? textOf(siteUser.email), known, signal)
+    const person = await this.person(textOf(user.id), login, textOf(user.email) ?? textOf(siteUser.email), known, signal)
+    return letIn('person', person ? [person] : [], wide)
   }
 
   private async person(id: string | null, login: string | null, address: string | null, known: ReadersKnown, signal: AbortSignal): Promise<SourcePerson | null> {
     const signIn = PERSON_LOGIN.exec(login ?? '')?.[1] ?? null
-    if (!id || !GUID.test(id)) return signIn ? { kind: 'person', externalId: `login:${signIn.toLowerCase()}`, address, signIn } : null
+    if (!id || !GUID.test(id)) return signIn ? { kind: 'person', externalId: `login:${signIn.toLowerCase()}`, address, signIn } : address ? byAddress(address) : null
     const externalId = `user:${id.toLowerCase()}`
     if (address) return { kind: 'person', externalId, address, signIn }
     if ((await known.people([externalId])).has(externalId)) return { kind: 'person', externalId, address: undefined, signIn: signIn ?? undefined }
@@ -154,45 +209,56 @@ export class SharePointReaders {
     })
   }
 
-  /** Reads the group's people, and those of the groups in it, into `into`. */
-  private async withPeople(group: SourceGroup, known: ReadersKnown, into: Map<string, GroupRead>, signal: AbortSignal): Promise<void> {
-    if (into.has(group.externalId) || (await known.groups([group.externalId])).has(group.externalId)) return
-    const [kind, id] = group.externalId.split(':') as [string, string]
-    const read = await this.groups.get(group.externalId, async () => ({ name: group.name, readAt: new Date(this.calls.now()), members: kind === 'group' ? await this.membersOf(id, signal) : await this.siteGroupMembers(id, signal) }))
-    into.set(group.externalId, read)
-    // only a group of the site names groups: the people of an Entra group come with those of the groups in it
-    await Promise.all(read.members.filter((m) => m.kind === 'group').map((m) => this.withPeople(m, known, into, signal)))
+  /** The members of a group, people and groups. */
+  private groupOf(group: SourceGroup, signal: AbortSignal, wide: boolean): Promise<GroupRead> {
+    return this.groups.get(group.externalId, async () => {
+      const [kind, id] = group.externalId.split(':') as [string, string]
+      const found = await (group.externalId === COMPANY.externalId ? this.members(COMPANY_PEOPLE, signal) : kind === 'group' ? this.members(`/groups/${encodeURIComponent(id)}/members?$select=id,mail,userPrincipalName&$top=${PEOPLE_PER_PAGE}`, signal) : this.siteGroupMembers(id, signal, wide))
+      return { name: group.name, readAt: new Date(this.calls.now()), members: [], ...found }
+    })
   }
 
-  private async membersOf(groupId: string, signal: AbortSignal): Promise<SourcePerson[]> {
-    const found: SourcePerson[] = []
-    let address: string | null = `/groups/${encodeURIComponent(groupId)}/transitiveMembers?$select=id,mail,userPrincipalName&$top=${PEOPLE_PER_PAGE}`
+  private async members(first: string, signal: AbortSignal): Promise<Pick<GroupRead, 'problem'> & { members?: SourcePrincipal[] }> {
+    const members: SourcePrincipal[] = []
+    let withoutNames = 0
+    let address: string | null = first
     while (address) {
       const answer = await this.calls.getIfAllowed(address, signal)
-      if (!answer) return []
+      if (!answer) return { problem: 'unread' }
       for (const member of listOf(answer.value)) {
         const id = textOf(member.id)
+        const type = (textOf(member['@odata.type']) ?? '#microsoft.graph.user').toLowerCase()
+        if (!id || !GUID.test(id)) continue
+        if (type === '#microsoft.graph.group') members.push(groupOf(id, null))
         const [mail, signIn] = [textOf(member.mail), textOf(member.userPrincipalName)]
-        // an app that may not read people gets their ids only, which match nobody
-        if (id && GUID.test(id) && (mail || signIn) && (member['@odata.type'] ?? '#microsoft.graph.user') === '#microsoft.graph.user') found.push({ kind: 'person', externalId: `user:${id.toLowerCase()}`, address: mail, signIn })
+        if (type !== '#microsoft.graph.user') continue
+        if (mail || signIn) members.push({ kind: 'person', externalId: `user:${id.toLowerCase()}`, address: mail, signIn })
+        else withoutNames++
       }
-      if (found.length > GROUP_PEOPLE_MAX) return []
+      if (members.length > GROUP_PEOPLE_MAX) return { problem: 'group_too_large' }
       address = nextOf(answer)
     }
-    return found
+    // an app that may not read people gets their ids only, which match nobody
+    return members.length === 0 && withoutNames > 0 ? { problem: 'unread' } : { members }
   }
 
-  private async siteGroupMembers(groupId: string, signal: AbortSignal): Promise<SourcePrincipal[]> {
+  private async siteGroupMembers(groupId: string, signal: AbortSignal, wide: boolean): Promise<Pick<GroupRead, 'problem' | 'word'> & { members?: SourcePrincipal[] }> {
     const answer = await this.calls.getFromSite(`/_api/web/sitegroups/getbyid(${groupId})/users`, signal)
-    const found: SourcePrincipal[] = []
-    for (const row of listOf(answer?.value)) {
+    if (!answer) return { problem: 'unread' }
+    const members = new Map<string, SourcePrincipal>()
+    for (const row of listOf(answer.value)) {
       const login = textOf(row.LoginName) ?? ''
-      const signIn = PERSON_LOGIN.exec(login)?.[1]
-      const group = GROUP_LOGIN.exec(login)?.[1]
-      if (signIn) found.push({ kind: 'person', externalId: `login:${signIn.toLowerCase()}`, address: textOf(row.Email), signIn })
-      else if (group) found.push(groupOf(group, row.Title))
+      const claim = claimOf(login)
+      const [signIn, address] = [PERSON_LOGIN.exec(login)?.[1] ?? null, textOf(row.Email)]
+      const them: SourcePrincipal[] = claim?.groupId ? [groupOf(claim.groupId, row.Title)] : signIn ? [{ kind: 'person', externalId: `login:${signIn.toLowerCase()}`, address, signIn }] : []
+      try {
+        for (const member of letIn(claim?.kind ?? 'person', them, wide, wordOf(login))) members.set(member.externalId, member)
+      } catch (err) {
+        if (err instanceof UnknownKind) return { problem: 'unknown_kind', word: err.word }
+        throw err
+      }
     }
-    return found.length > GROUP_PEOPLE_MAX ? [] : found
+    return members.size > GROUP_PEOPLE_MAX ? { problem: 'group_too_large' } : { members: [...members.values()] }
   }
 }
 

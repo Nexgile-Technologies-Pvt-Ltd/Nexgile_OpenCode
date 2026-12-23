@@ -22,6 +22,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.get
  * PUT    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.set
  * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files             specs.knowledgeConnections.closedFiles
+ * GET    /api/v1/orgs/:orgId/knowledge-unread-files                              specs.knowledgeConnections.unreadFiles
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity         specs.knowledgeConnections.validity.set
@@ -124,6 +125,24 @@ export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeCon
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
 export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: null, confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
+
+/**
+ * SRC-7: what is needed besides those to read who all the people of a company are, for the files that are shared with all of them.
+ * No check calls it missing: without it these files are read by those whom else they name.
+ */
+export const KNOWLEDGE_COMPANY_RIGHTS = {
+  sharepoint: ['User.Read.All'],
+  google_drive: [],
+  confluence_cloud: ['read:content-details:confluence'],
+  // everybody with an account there is in a group
+  confluence_datacenter: [],
+  notion: [],
+  jira_cloud: [],
+  jira_datacenter: [],
+  azure_devops: [],
+  figma: [],
+} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
+export type KnowledgeCompanyRight = (typeof KNOWLEDGE_COMPANY_RIGHTS)[KnowledgeConnectionKind][number]
 
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
@@ -590,7 +609,30 @@ export const KnowledgeClosedFiles = z.strictObject({
   nextCursor: z.string().nullable(),
 })
 export type KnowledgeClosedFiles = z.infer<typeof KnowledgeClosedFiles>
-export const KnowledgeClosedFilesQuery = PageQuery
+/** `reason`: only the files with it. */
+export const KnowledgeClosedFilesQuery = PageQuery.extend({ reason: Word.optional() })
+
+/**
+ * SRC-7: the files of the whole organisation that nobody here can read, by source and reason, those with the most first. A source
+ * of the organisation's own files has no project. `sourceCount`: how many there are, of which `sources` has the first 100.
+ */
+export const KnowledgeUnreadFiles = z.strictObject({
+  files: PreviewCount,
+  sourceCount: PreviewCount,
+  sources: z
+    .array(
+      z.strictObject({
+        id: Id,
+        name: z.string(),
+        kind: Word,
+        project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable(),
+        files: PreviewCount,
+        reasons: z.array(z.strictObject({ reason: Word, files: PreviewCount })).max(50),
+      }),
+    )
+    .max(100),
+})
+export type KnowledgeUnreadFiles = z.infer<typeof KnowledgeUnreadFiles>
 
 const OrgParams = z.strictObject({ orgId: Id })
 const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
@@ -762,6 +804,14 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     params: SourceParams,
     query: KnowledgeClosedFilesQuery,
     response: KnowledgeClosedFiles,
+    ...session,
+  }),
+  'specs.knowledgeConnections.unreadFiles': defineRoute({
+    id: 'specs.knowledgeConnections.unreadFiles',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-unread-files',
+    params: OrgParams,
+    response: KnowledgeUnreadFiles,
     ...session,
   }),
   'specs.knowledgeConnections.states.get': defineRoute({
