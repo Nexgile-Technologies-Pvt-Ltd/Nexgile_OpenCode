@@ -65,6 +65,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
   'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
+  // RPL-8: the products that become this one, their rows and the choices
+  'specs.product_merge.changed': 'specs.project.activity.productMergeChanged',
   'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
   // RUL-7: somebody looked what changed in the code, or had the agent read it
   'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',

@@ -178,6 +178,8 @@ export interface CreateAgentJobInput {
   openPoint?: number
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
+  /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
+  secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */

@@ -620,6 +620,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   again: each feature is still compared from the same commit. A stopped reading goes on when a person starts it. Guide:
   [../specs/feature-rechecks.md](../specs/feature-rechecks.md).
 
+### specs.second_look
+
+- **When**: **Second look** (RUL-6) misbehaves: the agent's second reading costs more than it should, rules are paired wrongly
+  so that people take wrong suggestions over, or open points about confirmed rules are proposed that nobody needs.
+- **What stops**: nobody has the code of a feature read again, takes a rule over or asks which one is right (403
+  `feature_disabled`); the Rules tab has no link to the page. A look at work ends without a result, with the reason `feature_disabled`.
+- **What stays**: the newest result can be read at its address. Suggestions and open points that were made wait as any
+  others. Turning off `specs.agent_drafting` stops the reading only; turning off `specs.open_points` stops the questions only.
+- **Command and back on**: `kill specs.second_look`, then `set specs.second_look --enabled true`. A look that ended has to be
+  started again. Guide: [../specs/second-look.md](../specs/second-look.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -1717,6 +1728,16 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.closing`, then `set specs.closing --enabled true`; a page shows the change when it is loaded again. The first
   run of the job `specs.closing.due` (every six hours) sends the reminders that waited. Guide:
   [../specs/close-old-system.md](../specs/close-old-system.md).
+
+### specs.product_merge
+
+- **When**: bringing products together (RPL-8) misbehaves: a change fails or loads the service, or features are made wrongly in a target.
+- **What stops**: nobody starts, changes or deletes a merge, chooses for a row or makes the target's features (403 `feature_disabled`), and the
+  agent loses `propose_merge`.
+- **What stays**: the rows, the choices and the proposed tree can be read. Features that were made stay in the target, and the lists of the old
+  products are ordinary parity plans, which `specs.parity` stops. While `specs.parity` is off, no merge is started and no features are made.
+- **Command and back on**: `kill specs.product_merge`, then `set specs.product_merge --enabled true`; a page shows the change when it is loaded again.
+  Guide: [../specs/merge-products.md](../specs/merge-products.md).
 
 ### specs.places
 

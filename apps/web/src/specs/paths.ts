@@ -37,6 +37,7 @@
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
+ *   '<KEY>/features/<name>/second-look'  what an agent finds that reads the feature's code once more (RUL-6)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
@@ -82,6 +83,7 @@
  *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
+ *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -157,6 +159,8 @@ export type SpecsRoute =
   /** DOC-1: the project's feature documents, and one feature by its name. */
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
+  /** RUL-6: the rules of a feature beside those of an agent that read its code once more. */
+  | { page: 'secondLook'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
@@ -230,6 +234,8 @@ export type SpecsRoute =
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
   | { page: 'cutover'; key: string }
+  /** RPL-8: the products that become this one. */
+  | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
@@ -373,7 +379,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'features') {
     if (third === undefined) return { page: 'features', key }
-    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    if (!isProjectDocName(third)) return NOT_FOUND
+    if (fourth === 'second-look') return { page: 'secondLook', key, name: third }
+    if (fourth !== undefined) return NOT_FOUND
     return { page: 'feature', key, name: third }
   }
   if (second === 'items') {
@@ -413,6 +421,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
@@ -701,6 +710,11 @@ export function featurePath(orgSlug: string, key: string, name: string): string 
   return `${projectPath(orgSlug, key)}/features/${enc(name)}`
 }
 
+/** A second look at the code of a feature (RUL-6). */
+export function secondLookPath(orgSlug: string, key: string, name: string): string {
+  return `${featurePath(orgSlug, key, name)}/second-look`
+}
+
 /** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */
 export function designComponentPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/design/components/${enc(name)}`
@@ -830,6 +844,11 @@ export function parityPath(orgSlug: string, key: string): string {
 /** The project's plans for a switch-over (RPL-5); the agent's tool names the same address. */
 export function cutoverPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/switch-over`
+}
+
+/** The products that become this project (RPL-8); the agent's tool names the same address. */
+export function mergePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/merge`
 }
 
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */

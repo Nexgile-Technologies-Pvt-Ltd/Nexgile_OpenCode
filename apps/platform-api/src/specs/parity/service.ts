@@ -41,6 +41,7 @@ import { allowedSpecsActions, findLiveProject, refuseReadOnly } from '../authz.t
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { mergeOfPlan } from '../product-merges/store.ts'
 import { readClosing } from './closing/store.ts'
 import { deleteProposals, readProposals, setProposals, type ProposalRow } from './proposals.ts'
 import { itemsJson, itemsOf, isWaiting, mayAnswer, planJson, targetsOf, viewerOf, type Before, type EventData, type FullItem, type Viewer } from './reads.ts'
@@ -155,6 +156,8 @@ export async function deletePlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   // RPL-9: the old system's project would be open again, and nobody would read its archive in a year
   const closing = await readClosing(tx, planId)
   if (closing?.closedAt && closing.projectId === projectId) throw refused('closing_closed', 'The old system of this plan is closed. Open it again before you delete the plan.')
+  // RPL-8: the features of this side would be gone from the merge with everything that was chosen for them
+  if (await mergeOfPlan(tx, planId)) throw refused('parity_in_merge', 'This is the list of a side of two products that become one. Delete that first.')
   const rows = await tx.named('specs.parity.plan_delete')<{ id: string }>`delete from parity_plans where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${planId} returning id`
   if (rows.length === 0) throw new ApiError('not_found')
   await record(tx, ctx, actor, { id: planId, projectId }, 'specs.parity_plan.deleted', { project_id: projectId })
@@ -395,6 +398,94 @@ async function decideRows(
     })),
     { batch, userId: actor.userId, at },
   )
+}
+
+/** What becomes of a feature of the old side as it was chosen where two products become one (RPL-8). */
+export interface SettledFeature {
+  itemId: string
+  /** Null: it is paired, and stays open. */
+  decision: ParityDecision | null
+  reason: string | null
+  /** The feature of the new side that stands for it; null for a drop. */
+  featureId: string | null
+  /** The new feature has the old one's text, so what its rules say is kept too. */
+  copied: boolean
+}
+
+/**
+ * RPL-8: pairs and decides the features of a side at once, and the rules of those whose text was copied. A decision that is
+ * there already and says the same stays as it is; another one is replaced, and stays in the history.
+ */
+export async function settleFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, settled: readonly SettledFeature[]): Promise<void> {
+  if (settled.length === 0) return
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
+  mayDecide(viewer)
+  const by = new Map(settled.map((s) => [s.itemId, s]))
+  const features = await itemsOf(tx, plan, [...by.keys()])
+  const folder = plan.newFeatureTitle !== null && plan.newFeatureId === null ? '' : plan.newFeatureId
+  const inside = new Map((folderOf(await featuresOf(tx, plan.projectId), folder) ?? []).map((f) => [f.id, f]))
+  const before = new Map<string, Before>()
+  const had = await targetsOf(tx, features.map((i) => i.id))
+  const dropped = features.filter((i) => by.get(i.id)!.decision === 'dropped')
+  for (const [id, rows] of await unpair(tx, dropped.map((item) => ({ item, gone: had.get(item.id) ?? [] })))) if (rows.length > 0) before.set(id, { removed: rows })
+  const pairs = features.flatMap((item): TargetRow[] => {
+    const f = inside.get(by.get(item.id)!.featureId ?? '')
+    if (!f || (had.get(item.id) ?? []).some((t) => t.featureId === f.id)) return []
+    return [{ id: Bun.randomUUIDv7(), itemId: item.id, featureId: f.id, ruleId: null, name: cutTitle(f.title), ref: null, text: null, digest: null, gone: null, goneAt: null }]
+  })
+  const copies = features.filter((i) => by.get(i.id)!.copied)
+  const ruleItems = await copiedRules(tx, plan, copies.map((i) => ({ itemId: i.id, featureId: by.get(i.id)!.featureId! })))
+  pairs.push(...ruleItems)
+  if (pairs.length > 0) await insertTargets(tx, plan, pairs, actor.userId, at)
+  for (const t of pairs) before.set(t.itemId, { ...before.get(t.itemId), added: [...(before.get(t.itemId)?.added ?? []), t.id] })
+  // a person said what becomes of it, whatever the agent proposed for this side alone
+  const answered = await answeredByHand(tx, plan, actor, at, features.map((i) => i.id), (p) => (p.features.some((f) => f.id === by.get(p.itemId)!.featureId) || (p.features.length === 0 && by.get(p.itemId)!.featureId === null) ? 'accepted' : 'rejected'))
+  for (const [id, proposal] of answered) before.set(id, { ...before.get(id), proposal })
+  // what a decision is made on is read with the comparison: the new features were not on the new side a moment ago
+  await syncPlan(tx, projectId, planId, at, { lock: true, force: true })
+
+  const now = await itemsOf(tx, plan, [...by.keys(), ...ruleItems.map((t) => t.itemId)])
+  const targets = await targetsOf(tx, now.map((i) => i.id))
+  const agreed = await isPersonal(tx)
+  const choices = now.flatMap((item): Choice[] => {
+    const s = by.get(item.id)
+    const state = s ? s.decision : 'kept'
+    if (state === null || (item.decision === state && item.lookAgain.length === 0)) return []
+    return [{ item, state, reason: s?.reason ?? null }]
+  })
+  const batch = Bun.randomUUIDv7()
+  const drops = choices.filter((c) => c.state === 'dropped')
+  const others = choices.filter((c) => c.state !== 'dropped')
+  const beforeOf = new Map(choices.map((c) => [c.item.id, before.get(c.item.id) ?? {}]))
+  await decideRows(tx, plan, actor, at, batch, others, { kind: 'decided', before: beforeOf, targets })
+  await decideRows(tx, plan, actor, at, batch, drops, { kind: agreed ? 'decided' : 'drop_asked', agreed, before: beforeOf, targets })
+  const onlyPaired = now.filter((i) => before.has(i.id) && !beforeOf.has(i.id))
+  await insertEvents(tx, plan, onlyPaired.map((i) => ({ itemId: i.id, kind: 'paired', data: { names: (targets.get(i.id) ?? []).map(nameOf), before: before.get(i.id)! } })), { batch, userId: actor.userId, at })
+  await bump(tx, onlyPaired.map((i) => i.id), at)
+  for (const state of ['kept', 'changed', 'dropped'] as const) {
+    const n = choices.filter((c) => c.state === state).length
+    if (n > 0) await record(tx, ctx, actor, plan, 'specs.parity.decided', { project_id: projectId, decision: state, items: n, waiting: state === 'dropped' && !agreed ? n : 0 })
+  }
+  await syncPlan(tx, projectId, planId, at, { lock: true, force: true })
+}
+
+/** The rules of old features with the same words in the copy of their feature. */
+async function copiedRules(tx: OrgTx, plan: PlanRow, copies: ReadonlyArray<{ itemId: string; featureId: string }>): Promise<TargetRow[]> {
+  if (copies.length === 0) return []
+  const old = await tx.named('specs.parity.copied_from')<{ id: string; parentId: string; digest: string }>`
+    select i.id, i.parent_id as "parentId", i.old_digest as digest from parity_items i
+    where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id} and i.parent_id = any(${uuidArray(copies.map((c) => c.itemId))}::uuid[]) and i.level = 'rule' and i.old_name is not null and i.old_gone is null
+      and not exists (select 1 from parity_targets t where t.org_id = i.org_id and t.item_id = i.id) order by i.parent_id, i.position, i.id`
+  const rules = await tx.named('specs.parity.copied_rules')<{ id: string; documentId: string; title: string; ref: string | null; text: string }>`
+    select r.id, r.document_id as "documentId", d.title, r.ref, r.text from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(copies.map((c) => c.featureId))}::uuid[]) and r.gone_at is null order by r.document_id, r.position, r.id`
+  const copyOf = new Map(copies.map((c) => [c.itemId, c.featureId]))
+  const left = Map.groupBy(rules, (r) => `${r.documentId} ${digestOf(r.text)}`)
+  return old.flatMap((i): TargetRow[] => {
+    const r = left.get(`${copyOf.get(i.parentId)} ${i.digest}`)?.shift()
+    if (!r) return []
+    return [{ id: Bun.randomUUIDv7(), itemId: i.id, featureId: r.documentId, ruleId: r.id, name: cutTitle(r.title), ref: r.ref, text: r.text, digest: digestOf(r.text), gone: null, goneAt: null }]
+  })
 }
 
 /** The hashes of what the items and their pairs say now. */

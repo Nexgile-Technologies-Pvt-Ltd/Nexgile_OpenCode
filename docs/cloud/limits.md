@@ -698,6 +698,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.places.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/places/states) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/changes/:changeId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.productMerges.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/choices) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.join` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/join) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.make` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/tree) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.rows` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.split` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.updateRow` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/rows/:rowId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.programmeReleases.create` (POST /api/v1/orgs/:orgId/programmes/:programmeId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.delete` (DELETE /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.export` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
@@ -845,6 +858,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.scope.setPlan` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.scope.setSettings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
+| `specs.secondLook.get` (GET /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
+| `specs.secondLook.start` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
+| `specs.secondLook.take` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.shares.list` (GET /api/v1/orgs/:orgId/documents/:documentId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
@@ -1481,6 +1497,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
+| Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
+| Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |
+| Rows of a merge that are chosen for, and rows that become one | request | 100 and 20 | — | refused (400 `validation_failed`) | RPL-8 |
+| Rows of a merge that the agent proposes for, and the sentences of a difference | call | 20 and 3 | — | refused (`invalid_input`) | RPL-8 |
+| Rules of each side that a second look compares | feature document | 500 | — | those after them are counted on the page | RUL-6 |
+| Rules of a second look that one press takes over | request | 50 | — | 400 `validation_failed` | RUL-6 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |

@@ -26,6 +26,7 @@ import { checkSourceTarget, insertSources } from '../src/specs/requirement-sourc
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createContract } from '../src/specs/contracts/store.ts'
+import { moveFeature } from '../src/specs/feature-tree.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
@@ -36,6 +37,9 @@ import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
 import { closingJson } from '../src/specs/parity/closing/reads.ts'
+import { proposeForRows } from '../src/specs/product-merges/agent.ts'
+import { loadMerge } from '../src/specs/product-merges/load.ts'
+import { chooseRows, createMerge } from '../src/specs/product-merges/service.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
@@ -1358,6 +1362,53 @@ function closingFixture(make: (p: { projectId: string; planId: string; pointId: 
       )
       const input = make({ projectId, planId, ...made }, ctx)
       return { input, ids: [...plan.ids, made.pointId, made.dateId, made.proposalId, 'A secret archive', 'A secret cellar', 'A secret date', 'A secret job', 'A secret question', 'A secret reason to close it'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPL-8: two products of A's (features of one project) that become one below a third feature, with a choice, a proposal of the agent and a row nobody chose for. */
+function productMergeFixture(
+  make: (p: { projectId: string; mergeId: string; version: number; chosen: string; described: string; same: string; feature: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const rule = `The secret rule of a product of A ${crypto.randomUUID()}`
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const feature = async (name: string, parentId?: string) => {
+            const d = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `${name}-${p.key.toLowerCase()}`, title: `A secret ${name.replace(/-\d$/, '')}` })
+            await writeMarkdown(tx, d.id, `# ${name}\n\n## Requirements\n\n- ${rule}\n`)
+            if (parentId) await moveFeature(tx, sctx, actor, d.id, { parentId })
+            return d.id
+          }
+          const [left, right, target] = [await feature('left'), await feature('right'), await feature('target')]
+          await feature('till-1', left)
+          await feature('till-2', right)
+          const mergeId = await createMerge(tx, sctx, actor, p.projectId, {
+            name: 'A secret merger',
+            sides: [
+              { projectId: p.projectId, folderId: left },
+              { projectId: p.projectId, folderId: right },
+            ],
+            targetFolderId: target,
+          })
+          const load = () => loadMerge(tx, actor, p.projectId, mergeId, { enabled: true, now: ctx.world.clock.now })
+          const titled = async (title: string) => (await load()).rows.find((r) => r.features[0]!.title === title)!
+          const till = await titled('A secret till')
+          await chooseRows(tx, sctx, actor, p.projectId, mergeId, { rows: [till], choice: 'side', side: 'a', reason: 'A secret reason to take it' })
+          const [a, b] = [await titled('A secret left'), await titled('A secret right')]
+          await proposeForRows(tx, sctx, actor, p.projectId, mergeId, [{ row: a.id, same: b.id }])
+          return { mergeId, version: (await load()).merge.version, chosen: till.id, described: a.id, same: b.id, feature: till.features[0]!.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, made.mergeId, made.chosen, made.described, made.same, made.feature, 'A secret merger', 'A secret till', 'A secret left', 'A secret reason to take it', rule], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3333,6 +3384,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.closing.deleteDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId } })),
   'specs.closing.doneDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1, worked: true, note: 'B was here' } })),
   'specs.closing.confirmDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1 } })),
+  'specs.productMerges.list': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.productMerges.create': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'B was here', sides: [{ projectId: p.projectId, folderId: p.projectId }, { projectId: p.projectId, folderId: p.mergeId }] } })),
+  'specs.productMerges.get': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId } })),
+  'specs.productMerges.update': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { version: p.version, name: 'B was here' } })),
+  'specs.productMerges.delete': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId } })),
+  'specs.productMerges.rows': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId } })),
+  'specs.productMerges.updateRow': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId, rowId: p.chosen }, body: { version: 2, newName: 'B was here' } })),
+  'specs.productMerges.choose': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { rows: [{ id: p.chosen, version: 2 }], choice: 'drop', reason: 'B was here' } })),
+  'specs.productMerges.join': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { rows: [{ id: p.described, version: 2 }, { id: p.same, version: 1 }] } })),
+  'specs.productMerges.split': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { row: { id: p.chosen, version: 2 }, features: [p.feature] } })),
+  'specs.productMerges.answer': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { rows: [{ id: p.described, version: 2 }], answer: 'accept' } })),
+  'specs.productMerges.tree': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId } })),
+  'specs.productMerges.make': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId }, body: { version: p.version, leaveOpen: true } })),
   'specs.parityRuns.get': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.parityRuns.import': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, query: { day: '2026-12-02', cases: '10' }, body: [{ case: 1, field: 'B was here', old: '1', new: '2' }] })),
   'specs.parityRuns.delete': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
@@ -3666,6 +3730,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // IMP-3: the rules of A's feature and what A's spec does to them
   'specs.ruleWhy.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),
   'specs.ruleWhy.ask': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),
+  'specs.secondLook.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.secondLook.start': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.secondLook.take': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId }, body: { jobId: c.changeId, as: 'suggestion', rules: [0] } })),
   'specs.ruleWhy.keep': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId }, body: { jobId: c.changeId } })),
   'specs.featureRules.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // RUL-2: nobody of another organisation confirms one, or takes that back

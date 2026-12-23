@@ -158,6 +158,11 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into parity_closings (id, org_id, project_id, plan_id) values (${closing}, ${orgId}, ${projectId}, ${plan})`
   await sql`insert into parity_closing_points (id, org_id, project_id, closing_id, kind, made_by, name, owner_id) values (${archive}, ${orgId}, ${projectId}, ${closing}, 'data_keep', 'person', 'The invoices', ${me})`
   add('closing_point', archive)
+  const merger = id()
+  const till = id()
+  await sql`insert into product_merges (id, org_id, project_id, name) values (${merger}, ${orgId}, ${projectId}, 'One shop')`
+  await sql`insert into product_merge_rows (id, org_id, project_id, merge_id, name, choice, reason, decided_at, owner_id) values (${till}, ${orgId}, ${projectId}, ${merger}, 'Till', 'new', 'Fewer steps', now(), ${me})`
+  add('merge_row', till)
   const asks = id()
   const check = id()
   await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${asks}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${++n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`

@@ -34,6 +34,7 @@ import type {
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_RULE_CHECK_ROUTES,
   SPECS_RULE_WHY_ROUTES,
+  SPECS_SECOND_LOOK_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -59,6 +60,7 @@ import type {
   SPECS_PARITY_RUN_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
+  SPECS_PRODUCT_MERGE_ROUTES,
   SPECS_PLACE_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
@@ -126,6 +128,7 @@ import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
+import { secondLookHandlers } from './second-look/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -137,6 +140,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
+import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
@@ -174,6 +178,7 @@ export function specsHandlers(
     typeof SPECS_RULE_ID_ROUTES &
     typeof SPECS_RULE_CHECK_ROUTES &
     typeof SPECS_RULE_WHY_ROUTES &
+    typeof SPECS_SECOND_LOOK_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -201,6 +206,7 @@ export function specsHandlers(
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
+    typeof SPECS_PRODUCT_MERGE_ROUTES &
     typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
@@ -241,6 +247,7 @@ export function specsHandlers(
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
+    ...secondLookHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
@@ -278,6 +285,7 @@ export function specsHandlers(
     ...parityRunHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
+    ...productMergeHandlers(deps),
     ...placeHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),

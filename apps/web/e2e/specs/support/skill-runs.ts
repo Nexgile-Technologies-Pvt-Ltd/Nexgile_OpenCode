@@ -24,6 +24,7 @@ import type { SkillRun, SkillRunAnswer, SkillRunCall, SkillRunDocument, SkillRun
 import type { RecordedRequest } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import type { RealModel } from '../../support/fixtures.ts'
 import { evidenceLine, evidenceReport, judgeEvidence } from './rule-evidence.ts'
+import { writeRulesFile } from './rules-file.ts'
 import { untilIndexed, type BuiltSkillProject } from './skill-projects.ts'
 import { clientOf, expect, type SpecsTeam } from './specs-fixtures.ts'
 
@@ -357,10 +358,13 @@ async function askJudge(realModel: RealModel, system: string, user: string): Pro
  * RUL-1.3: when the run proposed feature documents: the share of their rules with evidence, and the share of the pieces
  * that show their rule as the judge reads them, printed with `[rul-1.3]`; every rule with its lines is attached
  * (`rule-evidence.md`), so that a person reads them by hand. Answers the line, or null without a rule.
+ *
+ * RUL-6.1: the rules also go to a file in `NEXGILE_E2E_RULES_DIR`, to compare runs with each other.
  */
 export async function reportEvidence(testInfo: TestInfo, realModel: RealModel, run: SkillRun): Promise<string | null> {
   const rules = [run.answers, run.second ?? []].flatMap((answers) => proposedRules(answers))
   if (rules.length === 0) return null
+  writeRulesFile(process.env.NEXGILE_E2E_RULES_DIR, { skill: run.skill, model: realModel.upstreamModel, rules })
   const verdicts = await judgeEvidence(async (system, user) => (await askJudge(realModel, `${JUDGE_MARK}\n\n${system}`, user)).content, rules)
   const line = evidenceLine(rules, verdicts)
   console.log(`[rul-1.3] ${run.skill}: ${line}`)

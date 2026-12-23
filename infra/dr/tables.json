@@ -521,6 +521,18 @@
   "platform_settings": {
     "optional": true
   },
+  "product_merge_features": {
+    "optional": true
+  },
+  "product_merge_rows": {
+    "optional": true
+  },
+  "product_merge_sides": {
+    "optional": true
+  },
+  "product_merges": {
+    "optional": true
+  },
   "programme_projects": {
     "optional": true
   },

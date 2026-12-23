@@ -86,9 +86,11 @@ import WorkItemsPage from './views/WorkItemsPage'
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
+const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
+const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
@@ -187,6 +189,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <FeaturesPage key={`${route.key}/features`} projectKey={route.key} />
     case 'feature':
       return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
+    case 'secondLook':
+      return <Suspense fallback={null}><SecondLookPage key={`${route.key}/features/${route.name}/second-look`} projectKey={route.key} name={route.name} /></Suspense>
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'databaseImport':
@@ -251,6 +255,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
+    case 'merge':
+      return <Suspense fallback={null}><MergePage key={`${route.key}/merge`} projectKey={route.key} /></Suspense>
     case 'cutover':
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
     case 'recovery':

@@ -211,6 +211,21 @@ const closingPoint = columnKind({
   set: versioned,
 })
 
+/** Rows of products that become one whose choice this person looks after (RPL-8), until it is carried out in the target. */
+const mergeRow = columnKind({
+  kind: 'merge_row',
+  covers: 'product_merge_rows.owner_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`product_merge_rows`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`x.made_at is null`,
+  // as the row is called on its page: by its own name, else as its feature is on the side that it is taken from
+  title: (tx) => tx.fragment`coalesce(x.name, (
+    select i.old_name from product_merge_features f join parity_items i on i.org_id = f.org_id and i.id = f.item_id where f.org_id = x.org_id and f.row_id = x.id
+    order by f.side is not distinct from x.side desc, f.side, i.old_gone is not null, i.position limit 1), '')`,
+  set: versioned,
+})
+
 /** Rules of a feature that wait for this person's answer (RUL-3). */
 const ruleCheck: OwnedKind = (() => {
   const column = columnKind({
@@ -289,4 +304,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, mergeRow, ruleCheck]

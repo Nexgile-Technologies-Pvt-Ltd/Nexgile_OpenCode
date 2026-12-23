@@ -103,6 +103,14 @@ describe('the tools clients see', () => {
     expect(asks(shortList({ tools: [tool(['item']), tool(['organisation'])] }, true).tools)).toHaveLength(1)
   })
 
+  test('a turn reads once in each tool that it takes no other argument, not again in each object inside', () => {
+    const inner = { type: 'object', properties: { additionalProperties: { type: 'string' } }, additionalProperties: false }
+    const tool = { name: 't', inputSchema: { type: 'object' as const, properties: { one: inner, many: { type: 'array', items: { anyOf: [inner] } }, open: { type: 'object', additionalProperties: { type: 'string' } } }, additionalProperties: false } }
+    const { additionalProperties: _, ...open } = inner
+    expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
+    expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
+  })
+
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
     // past a quarter of the context the runner puts them behind a search, and a skill's text names tools the model does
     // not see (packages/shared/src/mcp-config/tool-settings.ts): shorten descriptions before raising anything here
@@ -113,7 +121,7 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })

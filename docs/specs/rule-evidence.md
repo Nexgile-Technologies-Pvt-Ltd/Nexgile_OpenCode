@@ -132,6 +132,9 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 changed?** on the Features page ([feature-rechecks.md](feature-rechecks.md), RUL-7). It can also make the lines of now the
 evidence of rules that are still right, in one go.
 
+**Rules that were missed or read wrongly** are found by a [second look](second-look.md): an agent that does not see the
+document reads the code once more, and the two are compared (RUL-6).
+
 ### Sources to check
 
 A mark in the text whose code was changed or taken away has an exclamation mark, and says "1 to check" to a screen

@@ -223,6 +223,7 @@ const REASONS: Readonly<Record<string, { key: string; stale?: boolean }>> = {
   parity_no_undo: { key: 'specs.parity.errors.noUndo' },
   parity_changed_since: { key: 'specs.parity.errors.changedSince', stale: true },
   parity_sides_overlap: { key: 'specs.parity.errors.sidesOverlap' },
+  parity_in_merge: { key: 'specs.parity.errors.inMerge', stale: true },
   parity_not_passed: { key: 'specs.parity.errors.notPassed' },
   parity_same_run: { key: 'specs.parity.errors.sameRun' },
   old_side_hidden: { key: 'specs.parity.errors.oldHidden' },

@@ -1396,6 +1396,29 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/parity/closing/routes.ts (the answers say that nothing may be changed), specs/parity/closing/reminders.ts, specs/attachments.ts and mcp/tools/propose-closing.ts',
   },
   {
+    key: 'specs.product_merge',
+    description:
+      'Two or three products become one (RPL-8): their features side by side, what is chosen for each, and the feature tree of the target. While off, everything there is can be read and nothing changes (403 feature_disabled), and the agent describes no differences; the lists of the sides are parity plans, which have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.productMerges.create',
+        'specs.productMerges.update',
+        'specs.productMerges.delete',
+        'specs.productMerges.updateRow',
+        'specs.productMerges.choose',
+        'specs.productMerges.join',
+        'specs.productMerges.split',
+        'specs.productMerges.answer',
+        'specs.productMerges.make',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/product-merges/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-merge.ts',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',
@@ -1809,6 +1832,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.rechecks.create', 'specs.rechecks.start', 'specs.rechecks.stop', 'specs.rechecks.settle', 'specs.rechecks.takeLines'] },
     enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
+  },
+  {
+    key: 'specs.second_look',
+    description:
+      'A second look at the code of a feature (RUL-6): while off, what was found can be read, nobody has the code read again and nothing of it is taken over (403 feature_disabled), and a look at work ends without a result (feature_disabled). Suggestions and open points that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.secondLook.start', 'specs.secondLook.take'] },
+    enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
   },
   {
     key: 'specs.submodules',

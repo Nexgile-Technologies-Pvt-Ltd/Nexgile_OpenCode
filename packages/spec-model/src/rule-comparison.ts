@@ -1,0 +1,332 @@
+/**
+ * RUL-6: the rules of two runs over the same code compared with each other: which rule of one is which of the other, and
+ * whether the two say the same. `compareRules` serves a feature's **Second look** (docs/specs/second-look.md),
+ * `compareRuns` counts over several runs (`scripts/rule-runs.ts`).
+ *
+ * Two rules are the same one
+ * - by the **lines of code** they were read from, first: lines that both name, or the same words of code in the same file
+ *   (a line has another number after a push). Several rules can come from one line, so the wording has the last word
+ *   among them;
+ * - then by what they **say**: the words they share, a rare word counting more than one that every rule has, and
+ *   numbers most, in whatever order and form (`approved`, `approval`; `five`, `5`; `€`, `euros`).
+ *
+ * A pair **says something else** when both name a number that the other does not have, when one says "not" and the rest
+ * is the same, when one word of nearly the same sentence is another one, or when they come from the same lines and share
+ * hardly a word. That is a reading of words, not of meaning: a person reads both wordings. Pure and browser-safe.
+ */
+import { EARS_LANGUAGES, SPEC_LANGUAGES } from './ears-languages.ts';
+import { ruleKey } from './feature-rules.ts';
+
+/** Lines of code that a rule was read from; `text`: the lines, when they are known. */
+export interface ComparedCode {
+  repository: string | null;
+  path: string;
+  from: number;
+  to: number;
+  text?: string | null;
+}
+
+export interface ComparedRule {
+  text: string;
+  code: readonly ComparedCode[];
+}
+
+/**
+ * Why the two rules of a pair do not say the same: another `number`; a "not" on one side; nearly the same sentence with
+ * another `term` in it (owners, admins); the same lines of code in quite other `words`.
+ */
+export const RULE_DIFFERENCES = ['number', 'negation', 'term', 'words'] as const;
+export type RuleDifference = (typeof RULE_DIFFERENCES)[number];
+
+export interface RulePair {
+  /** Places in the two lists; null: the other run has no such rule. */
+  first: number | null;
+  second: number | null;
+  /** What says that they are one rule; null for a rule without a partner. */
+  by: 'code' | 'words' | null;
+  /** Null: they say the same, or there is only one. */
+  difference: RuleDifference | null;
+}
+
+/** Rules of each list that are compared; those after them have no partner. */
+export const COMPARED_RULES_MAX = 500;
+
+/** Two wordings that share this much are one rule. */
+const SAME_WORDS = 0.38;
+/** From the same lines of code, this much is enough. */
+const SAME_LINES = 0.16;
+/** Half of the lines of the shorter piece, at least, are in the other one too. */
+const LINES_SHARED = 0.5;
+/** What the same lines of code add to the likeness of the words. */
+const LINES_COUNT = 0.5;
+/** A rule whose words are this much in a longer one, which has a partner already, is a part of that one. */
+const PART_OF = 0.8;
+/** With a "not" on one side only, this much of the rest is the same: they contradict each other. */
+const SAME_BUT_NOT = 0.75;
+/** So many of all their words, small ones too, are the same: another word in one of them is no accident of style. */
+const SAME_SENTENCE = 0.65;
+/** A rule with a number and one without are less likely to be the same. */
+const NUMBER_ON_ONE_SIDE = 0.75;
+
+// ── words ───────────────────────────────────────────────────────────────────
+
+const NUMBER_WORDS: ReadonlyMap<string, string> = new Map(
+  [
+    ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'],
+    ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf'],
+    ['un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze'],
+  ].flatMap((words) => words.map((w, i): [string, string] => [w, String(i + 1)])),
+);
+
+/** Signs and short forms of units, as the word that stands for them. */
+const UNITS: ReadonlyArray<[RegExp, string]> = [
+  [/€|(?<!\p{L})(?:eur|euros?)(?!\p{L})/gu, ' €uro '],
+  [/\$|(?<!\p{L})(?:usd|dollars?)(?!\p{L})/gu, ' $ollar '],
+  [/£|(?<!\p{L})(?:gbp|pounds?)(?!\p{L})/gu, ' £ound '],
+  [/%|(?<!\p{L})(?:percent|per cent|prozent|pour cent)(?!\p{L})/gu, ' %ercent '],
+];
+
+const NOT = /(?<!\p{L})(?:not|no|never|none|cannot|\p{L}+n['’]t|nicht|nie|niemals|kein\p{L}{0,2}|ne|pas|jamais|aucune?)(?!\p{L})/u;
+/** Words that turn a sentence round or limit it: "until it is shipped" and "no longer once it is shipped" are the same. */
+const LIMITS = /(?<!\p{L})(?:until|unless|except|only|before|without|once|longer|other than|bis|außer|nur|bevor|ohne|sobald|mehr|jusqu'?\p{L}*|sauf|seul\p{L}*|avant|sans)(?!\p{L})/u;
+
+const COMMON: ReadonlySet<string> = new Set([
+  ...SPEC_LANGUAGES.flatMap((l) => EARS_LANGUAGES[l].stopWords),
+  ...'has have had can may must will would should been being not no than them they their there which who whose each every all any some does do done get gets got goes go also other another after once only same at least most more less than'.split(' '),
+  ...'hat haben kann darf muss werden worden als auch jede jeder jedes alle nur nach vor zum zur sich nicht kein keine'.split(' '),
+  ...'peut doit sont été être plus que qui chaque tous toute son sa ses ne pas'.split(' '),
+]);
+
+interface Word {
+  /** Digits and the like are compared as they are, words by their stem. */
+  number: boolean;
+  text: string;
+  stem: string;
+}
+
+/** Endings of forms of one word, in the three languages that specs are written in. */
+const ENDING = /(?:ings?|ed|e?s|ation|ions?|al|ments?|e[nrm]?|es|t|ées?|er|ez)$/u;
+const stemOf = (word: string): string => {
+  const cut = word.replace(ENDING, '');
+  return cut.length >= 4 ? cut : word;
+};
+
+/** `1,000`, `1.000` and `1 000` are the same number, and `2.50` is `2.5`; `6:00` and `06:00` are the same time. */
+function plainNumber(written: string): string {
+  const time = /^0?(\d{1,2}):(\d{2})$/.exec(written);
+  if (time) return `${time[1]}:${time[2]}`;
+  const thousands = /^\d{1,3}(?:([.,'’\u00a0\u202f ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?$/u.exec(written);
+  const digits = thousands ? written.replaceAll(thousands[1]!, '') : written;
+  const value = Number(digits.replace(',', '.'));
+  return Number.isFinite(value) ? String(value) : written;
+}
+
+const TOKENS = /\d{1,2}:\d{2}(?!\d)|\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)|\p{N}+(?:[.,]\p{N}+)*|[€$£%]?\p{L}[\p{L}\p{M}]*/gu;
+
+const numberWord = (text: string): Word => ({ number: true, text, stem: text });
+
+/** The words of a rule that say what it is about, and its numbers. */
+function wordsOf(text: string): Word[] {
+  let plain = ruleKey(text);
+  for (const [sign, word] of UNITS) plain = plain.replace(sign, word);
+  return (plain.match(TOKENS) ?? []).flatMap((token): Word[] => {
+    if (/^\p{N}/u.test(token)) return [numberWord(plainNumber(token))];
+    const number = NUMBER_WORDS.get(token);
+    if (number !== undefined) return number === '1' ? [] : [numberWord(number)];
+    return COMMON.has(token) || (token.length < 2 && !/\p{Script=Han}/u.test(token)) ? [] : [{ number: false, text: token, stem: stemOf(token) }];
+  });
+}
+
+/** Whether two words are forms of one: `approved` and `approval`, `mail` and `email`, `ship` and `shipping`. */
+function sameWord(a: Word, b: Word): boolean {
+  if (a.number || b.number) return a.number === b.number && a.text === b.text;
+  if (a.text === b.text || (a.stem.length >= 3 && a.stem === b.stem)) return true;
+  const [short, long] = a.text.length <= b.text.length ? [a.text, b.text] : [b.text, a.text];
+  if (short.length < 3) return false;
+  if (long.startsWith(short)) return long.length - short.length <= Math.max(3, short.length / 2);
+  if (short.length >= 4 && long.endsWith(short)) return true;
+  let same = 0;
+  while (same < short.length && short[same] === long[same]) same++;
+  return same >= 4 && same >= long.length * 0.55;
+}
+
+interface Read {
+  words: Word[];
+  /** What each word counts, by its place. */
+  weights: number[];
+  total: number;
+  numbers: ReadonlySet<string>;
+  /** Every word, small ones too. */
+  sentence: readonly string[];
+  not: boolean;
+  limited: boolean;
+}
+
+/** The rules of both lists read once. A word that many rules have says little about one of them. */
+function readAll(texts: readonly string[]): Read[] {
+  const all = texts.map(wordsOf);
+  const having = new Map<string, number>();
+  for (const words of all) for (const key of new Set(words.map((w) => w.text.slice(0, 5)))) having.set(key, (having.get(key) ?? 0) + 1);
+  const weight = (w: Word) => (w.number ? 1.5 : 1) * Math.log(1 + (all.length + 4) / (1 + having.get(w.text.slice(0, 5))!));
+  return all.map((words, i) => {
+    const key = ruleKey(texts[i]!);
+    const weights = words.map(weight);
+    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers: new Set(words.flatMap((w) => (w.number ? [w.text] : []))), sentence: key.match(/[\p{L}\p{N}]+/gu) ?? [], not: NOT.test(key), limited: LIMITS.test(key) };
+  });
+}
+
+/** The weight of the words of each that the other has too, a word standing for one only. */
+function shared(a: Read, b: Read): { ofA: number; ofB: number } {
+  const taken = new Set<number>();
+  let ofA = 0;
+  let ofB = 0;
+  a.words.forEach((word, i) => {
+    const at = b.words.findIndex((other, j) => !taken.has(j) && sameWord(word, other));
+    if (at < 0) return;
+    taken.add(at);
+    ofA += a.weights[i]!;
+    ofB += b.weights[at]!;
+  });
+  return { ofA, ofB };
+}
+
+function likeness(a: Read, b: Read): number {
+  if (a.total === 0 || b.total === 0) return 0;
+  const { ofA, ofB } = shared(a, b);
+  const alike = (ofA + ofB) / (a.total + b.total);
+  return (a.numbers.size === 0) === (b.numbers.size === 0) ? alike : alike * NUMBER_ON_ONE_SIDE;
+}
+
+/** The same sentence but for a word or two that each has instead of the other's. */
+function otherTerm(a: Read, b: Read): boolean {
+  const left = [...b.sentence];
+  let same = 0;
+  for (const w of a.sentence) {
+    const at = left.indexOf(w);
+    if (at < 0) continue;
+    left.splice(at, 1);
+    same++;
+  }
+  if ((2 * same) / (a.sentence.length + b.sentence.length) < SAME_SENTENCE) return false;
+  const missing = (x: Read, y: Read) => x.words.some((w) => !y.words.some((o) => sameWord(w, o)));
+  return missing(a, b) && missing(b, a);
+}
+
+// ── lines of code ───────────────────────────────────────────────────────────
+
+const signs = (line: string) => line.replace(/\s+/g, '');
+/** A line that says something: not a brace alone, or `else {`. */
+const linesOf = (text: string | null | undefined): string[] => (text ?? '').split(/\r?\n/).map(signs).filter((l) => l.length >= 8 && /\p{L}/u.test(l));
+
+/** The share of the shorter piece's lines that the other has too, 0 to 1. */
+function linesShared(a: ComparedCode, b: ComparedCode): number {
+  if (a.path !== b.path || (a.repository !== null && b.repository !== null && a.repository.toLowerCase() !== b.repository.toLowerCase())) return 0;
+  const both = Math.min(a.to, b.to) - Math.max(a.from, b.from) + 1;
+  const byNumber = Math.max(0, both) / Math.min(a.to - a.from + 1, b.to - b.from + 1);
+  const [x, y] = [linesOf(a.text), linesOf(b.text)];
+  if (x.length === 0 || y.length === 0) return byNumber;
+  const [few, many] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
+  // what the lines say counts more than their numbers, which another commit moves
+  return few.filter((l) => many.has(l)).length / few.length;
+}
+
+const codeShared = (a: ComparedRule, b: ComparedRule): number => Math.max(0, ...a.code.flatMap((x) => b.code.map((y) => linesShared(x, y))));
+
+// ── the comparison ──────────────────────────────────────────────────────────
+
+function differenceOf(a: Read, b: Read, alike: number): RuleDifference | null {
+  const lacks = (x: Read, y: Read) => [...x.numbers].some((n) => !y.numbers.has(n));
+  if (lacks(a, b) && lacks(b, a)) return 'number';
+  if (a.not !== b.not && !a.limited && !b.limited && alike >= SAME_BUT_NOT) return 'negation';
+  if (otherTerm(a, b)) return 'term';
+  return alike < SAME_LINES ? 'words' : null;
+}
+
+/** Which rule of `first` is which of `second`, in the order of the first list and then of what only the second has. */
+export function compareRules(first: readonly ComparedRule[], second: readonly ComparedRule[]): RulePair[] {
+  const x = first.slice(0, COMPARED_RULES_MAX);
+  const y = second.slice(0, COMPARED_RULES_MAX);
+  const read = readAll([...x, ...y].map((r) => r.text));
+  const [a, b] = [read.slice(0, x.length), read.slice(x.length)];
+  const candidates: Array<{ i: number; j: number; words: number; code: number; score: number }> = [];
+  x.forEach((rule, i) => {
+    y.forEach((other, j) => {
+      const same = ruleKey(rule.text) === ruleKey(other.text);
+      const words = same ? 1 : likeness(a[i]!, b[j]!);
+      const lines = codeShared(rule, other);
+      const code = lines >= LINES_SHARED ? lines : 0;
+      if (words >= SAME_WORDS || code > 0) candidates.push({ i, j, words, code, score: words + code * LINES_COUNT });
+    });
+  });
+  candidates.sort((p, q) => q.score - p.score || p.i - q.i || p.j - q.j);
+  const pairs: RulePair[] = [];
+  const partner = new Map<number, number>();
+  const taken = new Set<number>();
+  const pair = ({ i, j, words, code }: (typeof candidates)[number]) => {
+    partner.set(i, j);
+    taken.add(j);
+    pairs.push({ first: i, second: j, by: code > 0 ? 'code' : 'words', difference: differenceOf(a[i]!, b[j]!, words) });
+  };
+  for (const c of candidates) if (!partner.has(c.i) && !taken.has(c.j) && c.words >= SAME_LINES) pair(c);
+  // one run wrote in two rules what the other wrote in one
+  for (const { i, j } of candidates) {
+    if (partner.has(i) === taken.has(j)) continue;
+    const [part, whole] = partner.has(i) ? [b[j]!, a[i]!] : [a[i]!, b[j]!];
+    if (part.total === 0 || shared(part, whole).ofA / part.total < PART_OF || [...part.numbers].some((n) => !whole.numbers.has(n))) continue;
+    partner.set(i, partner.get(i) ?? j);
+    taken.add(j);
+    pairs.push({ first: i, second: j, by: 'words', difference: null });
+  }
+  // what is left of the same lines says something else
+  for (const c of candidates) if (!partner.has(c.i) && !taken.has(c.j) && c.code > 0) pair(c);
+  first.forEach((_, i) => {
+    if (!partner.has(i)) pairs.push({ first: i, second: null, by: null, difference: null });
+  });
+  pairs.sort((p, q) => p.first! - q.first! || p.second! - q.second!);
+  second.forEach((_, j) => {
+    if (!taken.has(j)) pairs.push({ first: null, second: j, by: null, difference: null });
+  });
+  return pairs;
+}
+
+// ── several runs ────────────────────────────────────────────────────────────
+
+/** `all`: every run has it and none contradicts another; `different`: two of them say something else; else `some`. */
+export type RunsVerdict = 'all' | 'some' | 'different';
+
+export interface RuleOfRuns {
+  /** By run: the places of the rule in its list. More than one where a run wrote it in several, none where it does not have it. */
+  rules: number[][];
+  verdict: RunsVerdict;
+  difference: RuleDifference | null;
+}
+
+/** The rules of several runs over the same code as one list, each with the runs that have it. */
+export function compareRuns(runs: ReadonlyArray<readonly ComparedRule[]>): RuleOfRuns[] {
+  const out: Array<{ rule: ComparedRule; rules: number[][]; difference: RuleDifference | null }> = [];
+  runs.forEach((rules, run) => {
+    const known = out.map((o) => o.rule);
+    for (const { first, second, difference } of compareRules(known, rules)) {
+      if (second === null) continue;
+      const at = first === null ? out.push({ rule: rules[second]!, rules: runs.map(() => []), difference: null }) - 1 : first;
+      const one = out[at]!;
+      one.rules[run]!.push(second);
+      one.difference ??= difference;
+      one.rule = { text: one.rule.text, code: [...one.rule.code, ...rules[second]!.code] };
+    }
+  });
+  return out.map(({ rules, difference }) => ({ rules, difference, verdict: difference !== null ? 'different' : rules.every((r) => r.length > 0) ? 'all' : 'some' }));
+}
+
+export interface RunNumbers {
+  /** Different rules over all runs. */
+  rules: number;
+  all: number;
+  some: number;
+  different: number;
+}
+
+export function runNumbers(found: readonly RuleOfRuns[]): RunNumbers {
+  const count = (v: RunsVerdict) => found.filter((f) => f.verdict === v).length;
+  return { rules: found.length, all: count('all'), some: count('some'), different: count('different') };
+}

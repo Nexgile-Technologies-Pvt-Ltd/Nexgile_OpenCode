@@ -816,10 +816,19 @@
  * (798,343 and 186,401 on Linux before them, with SRC-12; 803,966 and 187,847 with them), past 780 KB by 5,246 bytes
  * and past 183 KB gzip by 455. The budget is now 786 KB minified and 184 KB gzip.
  *
+ * RPL-8 (2026-12-23): the schemas and routes for products that become one (schemas/specs-product-merges.ts: a merge with
+ * its sides and sums, its rows with the choices, and the target's tree) and the flag `specs.product_merge` add 8,613
+ * minified, 2,078 gzip bytes: 812,579 minified, 189,925 gzip. The budget is 795 KiB minified, 186 KiB gzip (from 786 and 184).
+ *
+ * RUL-6 (2026-12-23): a second look at the code of a feature (schemas/specs-second-look.ts: three routes, the pairs of rules
+ * with what became of each), which the page Second look reads, adds 2,865 bytes minified and 706 gzip (812,579 and 189,925 on
+ * Linux before them, with RPL-8; 815,444 and 190,631 with them). The budget is now 798 KB minified and 188 KB gzip (795 and
+ * 186 before).
+ *
  * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds
  * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
- * which the web app reads, add 6,798 bytes minified and 1,711 gzip (803,972 and 187,907 on Linux before them, with
- * SRC-17; 810,770 and 189,618 with them). The budget is now 793 KB minified and 186 KB gzip (786 and 184 before).
+ * which the web app reads, add 6,798 bytes minified and 1,711 gzip (815,449 and 190,672 on Linux before them, with
+ * RUL-6; 822,247 and 192,383 with them). The budget is now 804 KB minified (798 before); 188 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -835,7 +844,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 793 * 1024, gzipBytes: 186 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 804 * 1024, gzipBytes: 188 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

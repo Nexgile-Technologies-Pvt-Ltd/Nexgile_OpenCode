@@ -753,6 +753,8 @@ export interface AgentChatPromptInput {
   cutoverAvailable?: boolean;
   /** RPL-9: a parity plan has a list for closing its old system (and `specs.closing` is on), which `propose_closing` fills. */
   closingAvailable?: boolean;
+  /** RPL-8: products become one in the project and rows have no choice (and `specs.product_merge` is on), of which `propose_merge` says something. */
+  mergeAvailable?: boolean;
   /**
    * RPL-6: differences between both systems wait for a decision in a parity plan (and `specs.parity_runs` is on): with
    * `writesAvailable` the agent suggests their reasons (`propose_difference_reasons`); a person decides on the plan's page.
@@ -939,6 +941,9 @@ export const AGENT_CHAT_PARITY_TOOL_LINE =
 /** RPL-9: the line of the instructions on closing the old system, where its list was started. */
 export const AGENT_CHAT_CLOSING_TOOL_LINE =
   '- propose_closing: what has to be done to close the old system, when the person asks for it. Read the list first (no points), then the documents of both projects: search them for data, how long it is kept, jobs, interfaces with who is on their other side, accounts, certificates, licences and test systems. Propose one point for each thing a document names, with its words, and say in unknown what nobody wrote down; never guess how long data is kept or who may read it. The points wait on the parity page until a person accepts them; people alone give the proofs and close the system.';
+/** RPL-8: the line of the instructions on products that become one, where rows wait for a choice. */
+export const AGENT_CHAT_MERGE_TOOL_LINE =
+  '- propose_merge: products that become one in this project, when the person asks you to compare them. Read the next rows with their rules (no rows), and propose for each row that several products have how they differ, in at most three sentences: the limits, conditions, roles and results that are not the same, with a rule of each product. For a row that one product has, propose the row of another that is the same feature by what its rules ask for, not by its name alone; otherwise leave it. Go on with next until nothing is left or the person asked for less. A person answers on the page; which product a feature is taken from is their choice, so give no points and recommend none unless they ask.';
 /** RPL-6: the line of the instructions on what both systems answered differently, where something waits for a decision. */
 export const AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE =
   "- propose_difference_reasons: what the old and the new system answered differently for the same cases, when the person asks why or what to do about it. Read the differences first (no reasons), then look for the cause in the rules of both sides (list_parity with the feature, read_spec_document) and in the expected differences people wrote down. Suggest a reason only where you can name the rule it comes from, and say of the others that you found none. You never say that a difference is expected or a bug as a fact: a person decides on the parity page.";
@@ -1304,6 +1309,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
       ...(input.closingAvailable === true ? [AGENT_CHAT_CLOSING_TOOL_LINE] : []),
+      ...(input.mergeAvailable === true ? [AGENT_CHAT_MERGE_TOOL_LINE] : []),
       ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),

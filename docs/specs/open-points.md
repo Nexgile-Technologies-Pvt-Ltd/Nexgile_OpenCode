@@ -165,6 +165,7 @@ The agent finds contradictions in four places, and proposes a point for each wit
   concerns the spec. A question whose words are not in its sources is not kept; the text then names it without a number.
 
 For [a rule that looks wrong](#a-rule-that-looks-wrong) it names the rule and what speaks against it, and leaves the document as it is.
+Where a [second look](second-look.md) at the code contradicts a rule that a person confirmed, it proposes such a point at once.
 
 A proposal has its number from the start and waits as **Proposed by the agent**, for a person who may edit the documents
 to accept or dismiss it. The agent cannot do more: it has no tool that accepts, assigns, decides or dismisses, whatever

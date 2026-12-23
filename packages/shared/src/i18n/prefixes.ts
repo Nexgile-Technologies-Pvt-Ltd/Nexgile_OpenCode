@@ -269,8 +269,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
   newRepository: 'specs',
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3;
-  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9).
+  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9;
+  // two or three products that become one, RPL-8).
   closing: 'specs',
+  productMerge: 'specs',
   parity: 'specs',
   parityRuns: 'specs',
   cutover: 'specs',
@@ -343,6 +345,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ruleChecks: 'specs',
   // RUL-7: what changed in the code since the rules of the features were read.
   whatChanged: 'specs',
+  // RUL-6: the rules of a second look at the code beside those of a feature.
+  secondLook: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

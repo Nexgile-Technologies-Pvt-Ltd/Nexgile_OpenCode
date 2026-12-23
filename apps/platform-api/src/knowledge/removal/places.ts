@@ -265,6 +265,16 @@ export const SCANS: readonly Scan[] = [
       from cutover_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
+    kind: 'product_merge',
+    tables: ['product_merges', 'product_merge_rows', 'product_merge_features'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.product_merges')<ScanRow>`
+      select m.id::text as id, m.id::text as object, m.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(m.name,
+        (select jsonb_agg(jsonb_build_array(r.name, r.reason, r.difference, r.proposal)) from product_merge_rows r where r.org_id = m.org_id and r.merge_id = m.id),
+        (select jsonb_agg(f.cost) from product_merge_features f where f.org_id = m.org_id and f.merge_id = m.id and f.cost is not null)) as text
+      from product_merges m where m.org_id = ${tx.orgId} and m.id > ${after}::uuid order by m.id limit ${limit}`,
+  },
+  {
     kind: 'release',
     tables: ['spec_releases', 'spec_release_records', 'spec_release_documents'],
     rows: 10,

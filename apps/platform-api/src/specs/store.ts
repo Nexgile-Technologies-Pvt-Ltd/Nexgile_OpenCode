@@ -95,6 +95,8 @@ export type SpecsLimitName =
   // RPL-9: what has to be done to close the old system of a plan, and its later dates (`CLOSING_LIMITS`)
   | 'closing_points'
   | 'closing_dates'
+  // RPL-8: merges of products in one project (`PRODUCT_MERGE_LIMITS`)
+  | 'product_merges_per_project'
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
   | 'transition_records'

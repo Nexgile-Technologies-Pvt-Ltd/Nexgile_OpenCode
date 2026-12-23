@@ -75,7 +75,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -172,6 +172,7 @@ import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
 import { checkPoints } from '../../src/specs/parity/closing/fill.ts'
 import type { PointRow } from '../../src/specs/parity/closing/store.ts'
+import { checkSaid, mergePage, type CheckedSaying, type ComparedRow, type SaidOfRow } from '../../src/specs/product-merges/compare.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
@@ -234,6 +235,8 @@ export interface SkillChatSwitches {
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
   closing?: boolean
+  /** RPL-8: `specs.product_merge`, `propose_merge`. Absent: off, as in a project where no products become one (`SkillProjectStore.merge`). */
+  merge?: boolean
   /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
@@ -308,6 +311,8 @@ export interface SkillProjectStore {
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
   parity?: SkillParityPlan
+  /** RPL-8: absent, no products become one here. */
+  merge?: SkillMerge
   /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
   places?: SkillPlaces
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
@@ -435,6 +440,15 @@ export interface SkillParityPlan {
   transition?: Transition
   /** RPL-9: the list for closing the old system, and the points that wait for a person. */
   closing?: { points: PointRow[]; proposed: ClosingProposedPoint[] }
+}
+
+/** RPL-8: products that become one in the project, and what was proposed for their rows. */
+export interface SkillMerge {
+  id: string
+  name: string
+  products: Array<{ side: MergeSide; name: string }>
+  rows: ComparedRow[]
+  said: CheckedSaying[]
 }
 
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
@@ -1107,6 +1121,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
+        ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
@@ -2665,6 +2680,29 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
       }
+      case 'propose_merge': {
+        // RPL-8 (mcp/tools/propose-merge.ts): the pages and the checks are the service's own
+        const { merge } = store
+        if (!merge) throw new Refusal('not_found', 'No products become one in this project.')
+        const said = input.rows as SaidOfRow[] | undefined
+        if (said) {
+          const checked = checkSaid(merge.rows, said)
+          if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.slice(0, 10).join(' ')}`)
+          merge.said.push(...checked.said)
+          const by = new Set(checked.said.map((x) => x.row))
+          merge.rows = merge.rows.map((r) => (by.has(r.id) ? { ...r, toLookAt: false } : r))
+        }
+        const page = mergePage(merge.rows, said || !input.after ? {} : { after: input.after as string })
+        if (!page) throw new Refusal('not_found', 'after: there is no such row any more. Leave it out to begin with the first.')
+        return {
+          merge: { id: merge.id, name: merge.name, products: merge.products },
+          rows: said ? [] : page.rows,
+          next: said ? null : page.next,
+          left: said ? page.left + page.rows.length : page.left,
+          proposed: said?.length ?? null,
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/merge?merge=${merge.id}`,
+        }
+      }
       default:
         return NOT_SIMULATED
     }
@@ -3241,6 +3279,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&
+      (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&

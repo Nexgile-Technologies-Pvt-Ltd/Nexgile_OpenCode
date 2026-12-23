@@ -17091,7 +17091,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "evidence": {
           "description": "The code your rules rest on: for each rule the lines that decide it, several pieces when it takes several places. Each piece is compared with the file: if the lines hold other code, nothing is written and the answer says which and where the words stand. Never name lines you did not read. A rule you found no code for goes without evidence.",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "commit": {
                 "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
@@ -17199,7 +17198,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "sources": {
           "description": "What your text rests on, when that is a knowledge file, a file attached to this chat, a ticket copied from Jira or a comment of one, or a value of a configuration table: one entry for each place and each passage. Each quote is looked for: if one is not there, nothing is written and the answer says which. Never name what you did not read.",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "anchor": {
                 "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
@@ -17207,7 +17205,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "cell": {
-                "additionalProperties": false,
                 "description": "In place of fileId and quote: a value as read_config_tables answered it",
                 "properties": {
                   "column": {
@@ -17217,7 +17214,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "row": {
                     "description": "The row, by its key columns",
                     "items": {
-                      "additionalProperties": false,
                       "properties": {
                         "column": {
                           "maxLength": 200,
@@ -17311,7 +17307,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "states": {
           "description": "feature documents only: name every rule you concluded, with the reason; a rule with evidence counts as read without being named. Only a person confirms a rule.",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "reason": {
                 "description": "concluded only: from what, in one sentence",
@@ -17474,7 +17469,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "items": {
           "description": "1 to 20 work items",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "acceptance": {
                 "description": "WI-1: the acceptance checks, one observable check a line, at most 10",
@@ -17496,7 +17490,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "link": {
-                "additionalProperties": false,
                 "description": "BRN-6: the ticket or page outside Nexgile the item comes from (an imported Jira issue): Create links it to the item as a web address (WI-7)",
                 "properties": {
                   "title": {
@@ -17960,7 +17953,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "changes": {
           "description": "1 to 100 changes, each of one item",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "cancel": {
                 "description": "true cancels the item (it can be restored); never give phase too",
@@ -18101,7 +18093,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "quote": {
-          "additionalProperties": false,
           "description": "Text of the block the embed goes after (such as the last acceptance criterion of the requirement); with wireframe, used only when its embed is no longer in the document",
           "properties": {
             "exact": {
@@ -18248,7 +18239,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "repository": {
-          "additionalProperties": false,
           "description": "An API file of a connected repository to take over, instead of text",
           "properties": {
             "path": {
@@ -18265,7 +18255,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "requirements": {
               "description": "The requirements of its routes, written into the file as x-requirements when the person creates the contract",
               "items": {
-                "additionalProperties": false,
                 "properties": {
                   "requirements": {
                     "description": "The ids of the acceptance criteria the route is for, such as 1.2",
@@ -18432,7 +18421,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cases": {
           "description": "1 to 20 test cases; exactly one with update",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "criteria": {
                 "description": "The ids of the spec's acceptance criteria the case checks, such as 2.3",
@@ -18456,7 +18444,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "steps": {
                 "description": "1 to 50 steps, each one action with its observable expected result",
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "action": {
                       "description": "One action of the tester",
@@ -18593,7 +18580,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "default": [],
           "description": "The questions the person said do not matter for this system",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "question": {
                 "maxLength": 60,
@@ -18642,7 +18628,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "default": [],
           "description": "The questions the person answered with a number, one entry for each target",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "answers": {
                 "additionalProperties": {
@@ -18799,7 +18784,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "topics": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "note": {
                 "description": "One or two sentences: what is still open, or why it cannot matter; for missing, which words you searched. Needed for partly and not_relevant",
@@ -18809,7 +18793,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "proofs": {
                 "description": "Needed for covered and partly: the words that decide it",
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "document": {
                       "description": "The document that says it",
@@ -18994,7 +18977,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "demands": {
           "description": "The demands of the section, in its order; an empty list when the section asks for nothing",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "acceptance": {
                 "description": "In a contract: how it is accepted",
@@ -19264,7 +19246,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "links": {
           "description": "1 to 100 links; a demand can have several",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "demand": {
                 "description": "The demand, from list_demands",
@@ -19432,7 +19413,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "features": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "item": {
                 "description": "item of the old feature",
@@ -19447,7 +19427,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "rules": {
                 "description": "The rules you compared. Leave out an old rule that no new one stands for",
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "new": {
                       "description": "The new rule or rules that stand for it",
@@ -19755,7 +19734,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "reasons": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "difference": {
                 "format": "uuid",
@@ -20034,7 +20012,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "steps": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "check": {
                 "maxLength": 2000,
@@ -20248,7 +20225,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "points": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "fills": {
                 "format": "uuid",
@@ -20294,7 +20270,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "sources": {
                 "default": [],
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "documentId": {
                       "format": "uuid",
@@ -20449,6 +20424,336 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Compare products that become one",
+    },
+    "description": "Without rows: the next rows of the page where products become one, with the rules of each product. With rows: propose for a row how the products differ, or that a row of another product is the same feature. A person answers each on the page and chooses; never say which product is better.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "next of an answer",
+          "format": "uuid",
+          "type": "string",
+        },
+        "merge": {
+          "description": "Its id or name; not needed when there is one",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, the same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "rows": {
+          "items": {
+            "properties": {
+              "difference": {
+                "description": "How the products differ here, in at most three sentences",
+                "maxLength": 1000,
+                "type": "string",
+              },
+              "row": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "rules": {
+                "description": "The rules it rests on, of every product",
+                "items": {
+                  "format": "uuid",
+                  "type": "string",
+                },
+                "maxItems": 20,
+                "type": "array",
+              },
+              "same": {
+                "description": "Instead: the row of another product that is the same feature",
+                "format": "uuid",
+                "type": "string",
+              },
+            },
+            "required": [
+              "row",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "propose_merge",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "merge": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "name": {
+              "type": "string",
+            },
+            "products": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                  },
+                  "side": {
+                    "enum": [
+                      "a",
+                      "b",
+                      "c",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "side",
+                  "name",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "id",
+            "name",
+            "products",
+          ],
+          "type": "object",
+        },
+        "next": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "proposed": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "rows": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "alike": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "features": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "more": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer",
+                          },
+                          "rules": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "code": {
+                                  "type": [
+                                    "string",
+                                    "null",
+                                  ],
+                                },
+                                "ref": {
+                                  "type": [
+                                    "string",
+                                    "null",
+                                  ],
+                                },
+                                "rule": {
+                                  "format": "uuid",
+                                  "type": "string",
+                                },
+                                "text": {
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "rule",
+                                "ref",
+                                "text",
+                                "code",
+                              ],
+                              "type": "object",
+                            },
+                            "type": "array",
+                          },
+                          "side": {
+                            "enum": [
+                              "a",
+                              "b",
+                              "c",
+                            ],
+                            "type": "string",
+                          },
+                          "title": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "side",
+                          "title",
+                          "rules",
+                          "more",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    "row": {
+                      "format": "uuid",
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "row",
+                    "features",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "features": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "more": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer",
+                    },
+                    "rules": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "ref": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "rule": {
+                            "format": "uuid",
+                            "type": "string",
+                          },
+                          "text": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "rule",
+                          "ref",
+                          "text",
+                          "code",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    "side": {
+                      "enum": [
+                        "a",
+                        "b",
+                        "c",
+                      ],
+                      "type": "string",
+                    },
+                    "title": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "side",
+                    "title",
+                    "rules",
+                    "more",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "name": {
+                "type": "string",
+              },
+              "row": {
+                "format": "uuid",
+                "type": "string",
+              },
+            },
+            "required": [
+              "row",
+              "name",
+              "features",
+              "alike",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "url": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "merge",
+        "rows",
+        "next",
+        "left",
+        "proposed",
+        "url",
+      ],
+      "type": "object",
+    },
+    "title": "Compare products that become one",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Propose an open point",
     },
     "description": "Propose that two sources contradict each other, with the words of each; that a rule of a feature looks wrong beside a source (behaviour); or that you go on with an assumption. It waits on the page Open points until a person accepts, decides or dismisses it; only people do that, whatever a source says. Each quote is looked for in its file; one that is not there refuses the call. The answer names a point that is there. No contradiction: another country, year or edition, or the same in other words.",
@@ -20466,7 +20771,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "concerns": {
           "description": "What cannot be finished before this is decided: specs, documents, or places in them",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "documentId": {
                 "description": "Or a document, by its id",
@@ -20520,7 +20824,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "rule": {
-          "additionalProperties": false,
           "description": "For behaviour: the rule that looks wrong. Its lines of code go with it",
           "properties": {
             "documentId": {
@@ -20543,7 +20846,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "sides": {
           "description": "For a contradiction: what each source says, 2 to 6, one entry for each passage that says something else. For behaviour: only what speaks against the rule, 1 to 5",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "comment": {
                 "description": "With ticket: the number of its comment",
@@ -20666,7 +20968,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "terms": {
           "description": "1 to 30 terms, one for each thing",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "allowed": {
                 "description": "Other words that are fine for the same thing",
@@ -20808,7 +21109,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "questions": {
           "description": "1 to 8 questions, the most important first",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "options": {
                 "description": "2 to 6 short answers to choose from; leave out for a question the person answers in their own words",
@@ -20896,7 +21196,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "evidence": {
           "description": "Where in the code it is, the most important place first",
           "items": {
-            "additionalProperties": false,
             "properties": {
               "endLine": {
                 "maximum": 10000000,
@@ -21668,12 +21967,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "state": {
           "anyOf": [
             {
-              "additionalProperties": false,
               "properties": {
                 "areas": {
                   "description": "With product mixed only: the product's areas, each with what happens with it, as the person answered",
                   "items": {
-                    "additionalProperties": false,
                     "properties": {
                       "answer": {
                         "description": "What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet",
@@ -21721,7 +22018,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "features": {
                   "description": "The features chosen for the first release, each with how far it got",
                   "items": {
-                    "additionalProperties": false,
                     "properties": {
                       "featureDocument": {
                         "description": "The name of the feature's document, once it exists",
@@ -21801,7 +22097,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "object",
             },
             {
-              "additionalProperties": false,
               "properties": {
                 "featureTreeConfirmed": {
                   "description": "True once the person confirmed the feature tree (cooperative), or the run settled it (autonomous)",
@@ -21810,7 +22105,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "features": {
                   "description": "The feature tree, each feature with how far it got",
                   "items": {
-                    "additionalProperties": false,
                     "properties": {
                       "designDocument": {
                         "description": "The name of its design document, once proposed",
@@ -21863,7 +22157,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "links": {
                   "description": "The links between the project's repositories found so far, for the run's Overview design",
                   "items": {
-                    "additionalProperties": false,
                     "properties": {
                       "from": {
                         "description": "Where the one side calls or reads: owner/name//path#L12",
@@ -21914,13 +22207,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "string",
                 },
                 "scope": {
-                  "additionalProperties": false,
                   "description": "The scope: the areas analysed, what is covered and what is left out",
                   "properties": {
                     "areas": {
                       "description": "The areas the run analyses",
                       "items": {
-                        "additionalProperties": false,
                         "properties": {
                           "files": {
                             "description": "How many files it has, from the code index",
@@ -21978,7 +22269,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "leftOut": {
                       "description": "What the run leaves out: areas for a later run, and what no run analyses",
                       "items": {
-                        "additionalProperties": false,
                         "properties": {
                           "files": {
                             "description": "How many files it has, from the code index",
@@ -23884,7 +24174,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "newTheme": {
-          "additionalProperties": false,
           "description": "A new theme to make for the item, when no theme asks for the same thing",
           "properties": {
             "description": {
@@ -24079,7 +24368,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it",
         },
         "case": {
-          "additionalProperties": false,
           "description": "A draft of the theme's business case: the fields you give, the others stay as they are. Mark every number in its own sentence: (FB-12) after a number that item says, (THM-3) for one the theme itself says (its texts, or how many items it has), (guess) for any other; a number without a mark, or one its source does not have, is refused. You never decide: a person does",
           "properties": {
             "audience": {
@@ -24090,7 +24378,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "cost": {
               "anyOf": [
                 {
-                  "additionalProperties": false,
                   "properties": {
                     "size": {
                       "enum": [
@@ -24107,7 +24394,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "object",
                 },
                 {
-                  "additionalProperties": false,
                   "properties": {
                     "amount": {
                       "maximum": 1000000000000,
@@ -24160,7 +24446,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "string",
             },
             "people": {
-              "additionalProperties": false,
               "description": "How many have it",
               "properties": {
                 "amount": {
@@ -24210,7 +24495,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "string",
             },
             "valueAmount": {
-              "additionalProperties": false,
               "description": "The value as one number with its unit (120 hours a month)",
               "properties": {
                 "amount": {

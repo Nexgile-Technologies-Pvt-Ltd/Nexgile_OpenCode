@@ -1222,7 +1222,16 @@ The base tables:
   published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
   stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
   pages out by it. Expand only.
-- `0286_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+- `0286_product_merges.sql` (RPL-8, [../specs/merge-products.md](../specs/merge-products.md)) adds four tables on the tenant
+  convention for two or three products that become one. `product_merges`: one in the project of the target. `product_merge_sides`: its
+  old products, each with a parity plan of its own against that project. `product_merge_rows`: what the products do, with the choice for
+  it, its reason, the difference between the products and its feature in the target. `product_merge_features`: the old features of a row,
+  each an item of its side's plan, with what people typed about them. Expand only.
+- `0287_release_record_sections.sql` lets a frozen release record `controlLists` and `controls` again: the check of
+  `spec_release_records` that `0284_requirement_scope.sql` set had left out the two sections of `0276_control_matrix.sql`.
+- `0288_second_look_index.sql` (RUL-6, [../specs/second-look.md](../specs/second-look.md)) builds, concurrently, the index that
+  finds the newest second look at a feature. What it found is in `agent_jobs.result`.
+- `0289_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
   convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
   columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
   and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.

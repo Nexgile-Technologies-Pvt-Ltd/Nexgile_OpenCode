@@ -1044,6 +1044,25 @@ people read about it: [docs/specs/feature-rechecks.md](../../docs/specs/feature-
 - **Events** `specs.feature_recheck.changed`: ids, counts and what happened. Kill switch `specs.feature_rechecks`. Tests:
   `feature-rechecks/__tests__/`.
 
+**A second look at the code of a feature (RUL-6, `src/specs/second-look/`, migration `0288_second_look_index.sql`).** What people
+read about it: [docs/specs/second-look.md](../../docs/specs/second-look.md). All paths are under `/documents/:documentId/second-look`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.secondLook.get` | `specs.document.read`, with a role on the project |
+| `POST …` | `specs.secondLook.start` | `specs.document.suggest` |
+| `POST …/take` | `specs.secondLook.take` | `specs.document.suggest` |
+
+- **The reading** is the agent job `feature_second_look` (`kind.ts`), one for a document at a time, as the person who started it. The
+  prompt (`packages/spec-model/src/second-look.ts`) names files to begin with (`places.ts`) and not that there are rules. The
+  answer's lines are compared with the files before anything is kept.
+- **The result** is the job's report (`agent_jobs.result`, cleared after 90 days): pairs of rules from `compareRules`
+  (`packages/spec-model/src/rule-comparison.ts`). The job routes answer its counts only, for the report can hold what a person
+  may not have the agent read (BRN-4); `service.ts` reads it after that check.
+- **Taking over** claims the pairs under the job's row lock, then writes suggestions with `feature-rechecks/findings.ts`
+  `writeFindings`. A contradiction with a confirmed rule becomes a proposed open point at once (`points.ts`).
+- Kill switch `specs.second_look`. Tests: `second-look/__tests__/`, `packages/spec-model/src/__tests__/rule-comparison.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -3546,6 +3565,26 @@ managing who sees the project and taking back what is one's own go by the role p
 `version_conflict`). What does not fit the state is a 409 with one of `CLOSING_REFUSALS`. The reminder looks up who has the role on the day it is sent.
 At most 200 points and 500 dates a list (422 `limit_reached`). Kill switch `specs.closing`.
 
+**Products that become one (RPL-8, #1044; migration `0286_product_merges.sql`; guide
+[docs/specs/merge-products.md](../../docs/specs/merge-products.md)).** `src/specs/product-merges/`: `service.ts` (the merge and its rows), `load.ts` (its
+sides are ordinary parity plans; what is new in a side gets a row), `place.ts` and `tree.ts` (pure: which features stand in one row, and the
+target's tree), `make.ts` (makes the features and settles the sides' plans), `reads.ts` (the page), `store.ts` (the rows), `compare.ts` and
+`agent.ts` (what `propose_merge` reads and brings).
+
+| Route below `…/spec-projects/:projectId/product-merges` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:mergeId`, `GET /:mergeId/rows`, `GET /:mergeId/tree` | `specs.document.read` | The merges, one with its sums, its rows by page (`show`, `q`), the target's tree; also while the kill switch is off |
+| `POST`, `PATCH /:mergeId` | `specs.document.edit` (starting: `specs.document.read` on the old projects) | Two or three old projects, or folders of them; the name |
+| `DELETE /:mergeId` | `specs.project.manage` | The rows and choices; the sides' parity plans stay |
+| `POST /:mergeId/choices`, `/join`, `/split`, `/proposals`, `PATCH /:mergeId/rows/:rowId` | `specs.document.edit`, and `specs.document.read` on every side in the rows (403 `old_side_hidden`) | A choice for up to 100 rows; one row of several; two of one; the agent's proposals; what people type |
+| `POST /:mergeId/tree` | `specs.document.edit`, and `specs.document.read` on every side | Makes the features (`version` of the merge; `leaveOpen` while rows have no choice) |
+
+A read brings the merge up to date as it does its sides' plans: a feature that is new in a side gets its row, and a row without features goes; only
+then it holds the merge's row, as every change does. A change answers the changed
+rows with the merge's sums; rows and merge have versions (409 `version_conflict`). What does not fit is a 409 with one of
+`PRODUCT_MERGE_REFUSALS`. A side's plan cannot be deleted (409 `parity_in_merge`). At most 5 merges a project (422 `limit_reached`). Kill switch
+`specs.product_merge`; starting and making also need `specs.parity`.
+
 **The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
 [docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
 agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).
@@ -4986,7 +5025,7 @@ PDFs in one folder of SharePoint. It is the only code here that writes documents
 
 ## Configuration tables
 
-DBR-2 (#1009): `src/specs/config-tables`, migration `0286_config_tables.sql`. A cell of a small table that a person exported from
+DBR-2 (#1009): `src/specs/config-tables`, migration `0289_config_tables.sql`. A cell of a small table that a person exported from
 a database can be the source of a requirement. Nexgile never opens a database. For people:
 [docs/specs/config-tables.md](../../docs/specs/config-tables.md).
 

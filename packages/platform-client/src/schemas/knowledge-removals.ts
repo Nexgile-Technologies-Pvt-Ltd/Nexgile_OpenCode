@@ -43,6 +43,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'template',
   'parity_plan',
   'cutover_plan',
+  'product_merge',
   'release',
   'automation',
   'project',
