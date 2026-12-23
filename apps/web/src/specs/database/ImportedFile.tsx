@@ -25,7 +25,7 @@ import type { ImportsClient } from './parts'
 const LINE = 20
 const LINK = 'font-medium text-accent underline underline-offset-4'
 
-export function ImportedCode({ text, marked }: { text: string; marked: { from: number; to: number } | null }) {
+export function ImportedCode({ text, marked, truncated = false }: { text: string; marked: { from: number; to: number } | null; truncated?: boolean }) {
   const { t } = useTranslation()
   const mark = useRef<HTMLDivElement>(null)
   const lines = useMemo(() => {
@@ -41,6 +41,7 @@ export function ImportedCode({ text, marked }: { text: string; marked: { from: n
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {from !== null && <p className="text-label-sm" data-database-marked={`${from}-${to}`}>{from === to ? t('specs.database.file.line', { line: formatNumber(from) }) : t('specs.database.file.lines', { from: formatNumber(from), to: formatNumber(to!) })}</p>}
+      {marked && from === null && <p className="text-label-sm" data-database-not-marked={marked.from}>{t(truncated ? 'specs.database.file.lineCut' : 'specs.database.file.lineMissing', { line: formatNumber(marked.from), lines: formatNumber(lines.count) })}</p>}
       <div dir="ltr" className="relative flex min-w-0 overflow-hidden rounded-md border border-border bg-background font-mono text-label-sm" style={{ lineHeight: `${LINE}px` }}>
         {from !== null && <div ref={mark} aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-s-2 border-accent bg-accent/10" style={{ top: (from - 1) * LINE + 8, height: (to! - from + 1) * LINE }} />}
         <pre aria-hidden="true" className="shrink-0 border-e border-border px-2 py-2 text-end text-foreground/60 select-none" style={{ lineHeight: 'inherit' }}>{numbers}</pre>
@@ -131,7 +132,7 @@ export function ImportedFile({ orgId, orgSlug, projectId, projectKey, item, path
                   <ImportedChanges before={state.value.earlier.text} after={state.value.text} />
                 </>
               )
-            : <ImportedCode text={state.value.text} marked={marked} />}
+            : <ImportedCode text={state.value.text} marked={marked} truncated={state.value.truncated} />}
         </>
       )}
     </section>

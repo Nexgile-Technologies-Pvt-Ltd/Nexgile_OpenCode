@@ -265,7 +265,11 @@ describe('a file', () => {
     expect(html).toContain('create trigger &lt;script&gt;\n\tbegin\nend;\n')
     expect(html).toContain('>1\n2\n3</pre>')
     expect(html).toContain('Lines 2 to 3 are marked.')
-    expect(render(<ImportedCode text="one" marked={{ from: 5, to: 6 }} />)).not.toContain('marked')
+    // a line that is not there, and one of a part that is not shown
+    const past = render(<ImportedCode text="one" marked={{ from: 5, to: 6 }} />)
+    expect(past).not.toContain('data-database-marked')
+    expect(past).toContain(en('specs.database.file.lineMissing', { line: '5', lines: '1' }))
+    expect(render(<ImportedCode text="one" marked={{ from: 5, to: 6 }} truncated />)).toContain(en('specs.database.file.lineCut', { line: '5' }))
     expect(render(<ImportedCode text="one" marked={null} />)).toContain('>1</pre>')
   })
 

@@ -37,7 +37,7 @@ export const CODE_IMPORT_LIMITS = {
   /** Entries of each list of an answer; the totals count all of them. */
   listed: 1_000,
   /** Bytes of a file that are shown. */
-  shownBytes: 1 * MiB,
+  shownBytes: 4 * MiB,
   /** Files of another repository that a comparison reads. */
   comparedFiles: 2_000,
   /** Uploads one person starts in an hour. */

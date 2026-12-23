@@ -9897,6 +9897,8 @@
   "specs.database.file.facts": "Version {{version}}, {{size}}.",
   "specs.database.file.gone": "This version of the import has no such file.",
   "specs.database.file.line": "Line {{line}} is marked.",
+  "specs.database.file.lineCut": "Line {{line}} is in the part that is not shown.",
+  "specs.database.file.lineMissing": "The file has only {{lines}} lines, so line {{line}} is not in it.",
   "specs.database.file.lines": "Lines {{from}} to {{to}} are marked.",
   "specs.database.file.loading": "Loading the file…",
   "specs.database.file.newest": "Open it in the newest version",

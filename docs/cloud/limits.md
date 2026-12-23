@@ -1284,7 +1284,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading an export | upload | 5 min | — | the version is marked `failed` (`too_slow`); the version before stays | DBR-1.2 |
 | SQL files read of each other repository of the project for a comparison, and the size of one | comparison | 2,000, 2 MiB | — | the rest are left out; the comparison says so | DBR-1.2 |
 | Entries of each list of an import or a comparison (changed files, hidden places, routines) | answer | 1,000 | — | the rest are counted | DBR-1.2 |
-| A file of an imported database shown in the web app | file | 1 MiB | — | cut there; the page says so | DBR-1.2 |
+| A file of an imported database shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2 |
 | Frozen releases (not deleted) | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `frozen_releases_per_project`) | SCP-4 |
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |
