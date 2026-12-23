@@ -1,8 +1,10 @@
 /** Forty components of two made-up systems, each with the files it is made of and what it is. No line is from a real system. */
+import type { InventoryWay } from '../ways.ts'
+
 interface Known {
   object: string
   class: 'standard' | 'configured' | 'custom'
-  way: string
+  way: InventoryWay
   of?: string
   files: Record<string, string>
 }
