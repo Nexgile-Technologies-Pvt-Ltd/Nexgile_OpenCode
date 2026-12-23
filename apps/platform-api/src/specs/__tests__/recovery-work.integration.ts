@@ -882,6 +882,7 @@ describe('pausing, stopping and who the agent works for (RPO-7.2)', () => {
     await work(ids)
     expect(working()).toHaveLength(2)
     finish()
+    await until(async () => working().length === 0)
     await work(ids)
     expect(await run(ids)).toMatchObject({ state: 'paused', pause: 'person', areas: { done: 2, waiting: 2, running: 0 }, spentUsd: 2 })
     await pass(ids, 3)
