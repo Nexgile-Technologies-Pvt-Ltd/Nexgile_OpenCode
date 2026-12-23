@@ -231,10 +231,10 @@ export type TrackerGrouping = (typeof TRACKER_GROUPINGS)[number]
 const FieldName = z.strictObject({ id: FieldId, name: Name }).nullable()
 /** Kept with the names, so that a set fits a project of another Jira too, whose ids differ. */
 export const TrackerMapping = z.strictObject({
-  types: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_TYPE_TARGETS) })).max(500),
-  statuses: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_STATUS_TARGETS) })).max(1000),
+  types: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_TYPE_TARGETS) })).max(1000),
+  statuses: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_STATUS_TARGETS) })).max(2000),
   /** `dropped`: a ticket closed this way was not built, and is left out. */
-  resolutions: z.array(z.strictObject({ name: Name, dropped: z.boolean() })).max(200),
+  resolutions: z.array(z.strictObject({ name: Name, dropped: z.boolean() })).max(1000),
   /** The copied own fields that hold these. */
   fields: z.strictObject({ acceptance: FieldName, estimate: FieldName, requirement: FieldName }),
   /** Tickets that nobody changed since this day are left out; null: the age does not matter. */

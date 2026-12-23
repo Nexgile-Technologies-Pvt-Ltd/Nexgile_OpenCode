@@ -18,26 +18,27 @@ import { groupsOf, linkedTickets, ticketCounts, type GroupQuery } from './groups
 import { keptOf, resolveMapping, type Found, type ResolvedMapping } from './mapping.ts'
 import { copiedFieldsOf, findTracker, isUuid, lockTracker, type TrackerRow } from './store.ts'
 
+/** One of `typeId`, `statusId` and `resolution` is set: the row counts the tickets that have it. */
 interface UsedName {
   typeId: string | null
-  type: string | null
+  type: string
   statusId: string | null
-  status: string | null
+  status: string
   category: ResolvedMapping['statuses'][number]['category']
   resolution: string | null
   tickets: number
 }
 
-/** What the project has: the names its Jira lists, and with the tickets of each those that only tickets still have. */
+/** What the project has: the names its Jira lists, then those that only its tickets have, the most used first; and the tickets of each. */
 async function foundOf(tx: OrgTx, tracker: TrackerRow): Promise<{ found: Found; tickets: { types: Map<string, number>; statuses: Map<string, number>; resolutions: Map<string, number> } }> {
   const used = await tx.named('trackers.used_names')<UsedName>`
-    select type_id as "typeId", max(type) filter (where type_id is not null) as type, status_id as "statusId", max(status) filter (where status_id is not null) as status,
-      max(category) filter (where status_id is not null) as category, facts->>'resolution' as resolution, count(*)::int as tickets
+    select type_id as "typeId", max(type) as type, status_id as "statusId", max(status) as status, max(category) as category, facts->>'resolution' as resolution, count(*)::int as tickets
     from tracker_items where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here'
     group by grouping sets ((type_id), (status_id), (facts->>'resolution'))`
-  const types = used.flatMap((u) => (u.typeId !== null ? [{ id: u.typeId, name: u.type!, tickets: u.tickets }] : []))
-  const statuses = used.flatMap((u) => (u.statusId !== null ? [{ id: u.statusId, name: u.status!, category: u.category, tickets: u.tickets }] : []))
-  const resolutions = used.flatMap((u) => (u.resolution !== null ? [{ name: u.resolution, tickets: u.tickets }] : [])).sort((a, b) => b.tickets - a.tickets || (a.name < b.name ? -1 : 1))
+  const mostUsed = (a: { name: string; tickets: number }, b: { name: string; tickets: number }) => b.tickets - a.tickets || (a.name < b.name ? -1 : 1)
+  const types = used.flatMap((u) => (u.typeId !== null ? [{ id: u.typeId, name: u.type, tickets: u.tickets }] : [])).sort(mostUsed)
+  const statuses = used.flatMap((u) => (u.statusId !== null ? [{ id: u.statusId, name: u.status, category: u.category, tickets: u.tickets }] : [])).sort(mostUsed)
+  const resolutions = used.flatMap((u) => (u.resolution !== null ? [{ name: u.resolution, tickets: u.tickets }] : [])).sort(mostUsed)
   const [listedTypes, listedStatuses] = [tracker.shape.types ?? [], tracker.shape.statuses ?? []]
   return {
     found: {
