@@ -17,6 +17,9 @@ import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, 
 import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
+import { VariantSpan } from './variant-checks.ts';
+import { variantKey, type ProjectVariants, type VariantValue } from './variant-marks.ts';
+import { placeholdersIn } from './variant-view.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
 export type FindingSeverity = 'error' | 'warning' | 'info';
@@ -369,8 +372,12 @@ export function compareCriteria(a: string, b: string, language: SpecLanguage = '
  * finding; tests use it to check that the pick leaves no finding out. `earsIssues`: `lintEarsRequirements` of this
  * same parsed document, when the caller has it already (SPC-08's checks), so it is not worked out twice.
  * `language` (LNG-3): the project's, for a document given as text that does not show its own.
+ * `variants` (SCP-10): the project's. Two criteria are compared only where both hold, each with the values it has there.
  */
-export function analyzeRequirements(input: string | ParsedRequirementsMd, options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[]; language?: SpecLanguage } = {}): RequirementsAnalysis {
+export function analyzeRequirements(
+  input: string | ParsedRequirementsMd,
+  options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[]; language?: SpecLanguage; variants?: ProjectVariants } = {},
+): RequirementsAnalysis {
   const doc = typeof input === 'string' ? parseRequirementsMd(input, { language: options.language }) : input;
   // LNG-3: what the checks look for comes from the document's language; the sentences about it are English
   const documentLanguage = doc.language ?? 'en';
@@ -477,16 +484,30 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   // --- inconsistencies across criteria ---
   // Each pair of criteria is still judged as below, but only the pairs that can give a finding are looked at
   // (`inconsistencyPairs`): a document of 1,600 criteria took 13 s pair by pair (SPC-08's checks run on every edit).
-  const prepared = allCriteria.map(({ c }) => prepareCriterion(c, documentLanguage));
+  const { compared, span } = criteriaByVariant(allCriteria, options.variants, documentLanguage);
+  const prepared = compared.map(({ c }) => prepareCriterion(c, documentLanguage));
+  /** SCP-10: the variants in which two criteria say this about each other, for the whole pair. */
+  const found = new Map<string, { a: number; b: number; relation: CriteriaRelation; where: Set<number> }>();
   for (const [i, j] of inconsistencyPairs(prepared, { exhaustive: options.allPairs })) {
+    const [first, second] = [compared[i]!, compared[j]!];
+    if (first.of === second.of) continue;
+    const where = first.where && second.where ? [...first.where].filter((v) => second.where!.has(v)) : [];
+    if (span && where.length === 0) continue;
+    const relation = judgePair({ criterion: first.c, prepared: prepared[i]! }, { criterion: second.c, prepared: prepared[j]! }, documentLanguage);
+    if (!relation) continue;
+    const key = `${first.of} ${second.of} ${relation}`;
+    const known = found.get(key);
+    if (known) for (const v of where) known.where.add(v);
+    else found.set(key, { a: first.of, b: second.of, relation, where: new Set(where) });
+  }
+  for (const { a: i, b: j, relation, where } of found.values()) {
     const a = allCriteria[i]!.c;
     const b = allCriteria[j]!.c;
-    const pa = prepared[i]!;
-    const pb = prepared[j]!;
     const reqId = allCriteria[i]!.req.id === allCriteria[j]!.req.id ? allCriteria[i]!.req.id : undefined;
-    const relation = judgePair({ criterion: a, prepared: pa }, { criterion: b, prepared: pb }, documentLanguage);
+    // not where it is so for every variant: then it is as in any document
+    const inVariants = span && where.size > 0 && where.size < span.combinations.length ? ` (in ${span.names([...where].sort((x, y) => x - y))})` : '';
     if (relation === 'same') {
-      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing.` });
+      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing${inVariants}.` });
     } else if (relation === 'contradiction') {
       const { shall, shallNot } = EARS_LANGUAGES[b.language ?? documentLanguage].keywords;
       add({
@@ -495,7 +516,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: reqId,
         criterionId: b.id,
         line: b.line,
-        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears!.response}".`,
+        message: `Criteria ${a.id} and ${b.id} contradict each other${inVariants}: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears!.response}".`,
       });
     } else if (relation === 'limits') {
       add({
@@ -504,11 +525,11 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: reqId,
         criterionId: b.id,
         line: b.line,
-        message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour.`,
+        message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour${inVariants}.`,
         suggestion: 'keep one value',
       });
     } else if (relation === 'merge') {
-      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely; merge them.` });
+      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely${inVariants}; merge them.` });
     }
   }
 
@@ -578,6 +599,50 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     ...(doc.language ? { language: doc.language } : {}),
     ...(unavailable ? { unavailable } : {}),
   };
+}
+
+interface ComparedCriterion {
+  /** Its place among the document's criteria. */
+  of: number;
+  c: AcceptanceCriterion;
+  /** The combinations of variants it holds for with this text; absent: all of them. */
+  where?: ReadonlySet<number>;
+}
+
+/**
+ * SCP-10: the criteria as they are compared: each once, or once for each text it has in the project's variants, with
+ * the variants that have it. Without variants, or without a mark in the document, each once and for all.
+ */
+function criteriaByVariant(
+  all: ReadonlyArray<{ req: Requirement; c: AcceptanceCriterion }>,
+  variants: ProjectVariants | undefined,
+  language: SpecLanguage,
+): { compared: ComparedCriterion[]; span?: VariantSpan } {
+  const marked = variants && variants.length > 0 && all.some(({ req, c }) => req.variants || req.values || c.variants || c.values);
+  if (!marked) return { compared: all.map(({ c }, of) => ({ of, c })) };
+  const span = new VariantSpan(variants);
+  const byName = new Map<string, VariantValue | null>();
+  for (const owner of new Set(all.flatMap(({ req, c }) => [req, c]))) for (const v of owner.values ?? []) byName.set(variantKey(v.name), byName.has(variantKey(v.name)) ? null : v);
+  const compared = all.flatMap(({ req, c }, of): ComparedCriterion[] => {
+    const where = req.variants || c.variants ? span.holding([req.variants, c.variants]) : span.all();
+    if (where.length === 0) return [];
+    const values = new Map<string, VariantValue>();
+    for (const name of placeholdersIn(c.text).map(variantKey)) {
+      const value = [...(c.values ?? []), ...(req.values ?? [])].find((v) => variantKey(v.name) === name) ?? byName.get(name);
+      if (value) values.set(name, value);
+    }
+    if (values.size === 0) return [{ of, c, where: new Set(where) }];
+    const texts = new Map<string, Set<number>>();
+    for (const i of where) {
+      const text = c.text.replace(/\{([^{}]+)\}/g, (whole, name: string) => {
+        const value = values.get(variantKey(name));
+        return value ? (span.value(value, i) ?? whole) : whole;
+      });
+      texts.set(text, (texts.get(text) ?? new Set()).add(i));
+    }
+    return [...texts].map(([text, at]) => ({ of, c: { ...c, text, ears: parseEarsStatement(text, c.language ?? language) }, where: at }));
+  });
+  return { compared, span };
 }
 
 /** The numbers of a target that are not amounts with a unit: how many people, how many of 100. */
