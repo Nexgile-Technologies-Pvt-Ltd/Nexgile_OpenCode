@@ -32,8 +32,8 @@ import { CutPanel, PlanPanel } from './ScopePlanPanel'
 
 type PlannedRelease = Pick<Release, 'id' | 'name'>
 
-/** What can change a board: what is decided, the text it is decided about, what a release takes, and the items made of it. */
-const BOARD_EVENTS: ReadonlySet<string> = new Set(['scope.changed', 'document.changed', 'document.restored', 'spec.changed', 'release.changed', 'work_item.changed', 'work_items.bulk_updated'])
+/** What can change a board: what is decided (on the page Goals too), the text it is decided about, what a release takes, and the items made of it. */
+const BOARD_EVENTS: ReadonlySet<string> = new Set(['scope.changed', 'goals.changed', 'document.changed', 'document.restored', 'spec.changed', 'release.changed', 'work_item.changed', 'work_items.bulk_updated'])
 
 /** The project's planned releases; an empty list while releases are switched off. Null while they are read. */
 function usePlannedReleases(orgId: string, projectId: string, client: SpecsClient): { items: readonly PlannedRelease[] | null; reload(): void } {

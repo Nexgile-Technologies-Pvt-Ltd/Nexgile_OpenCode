@@ -1404,6 +1404,12 @@ The base tables:
   JSON that the API checks, and a `version` for two people who change it at once. What holds for which variant is in the
   documents, not here. `test_cases.variant_mark` says for which variants a case is and `test_runs.variant` for which one a
   run was made; both are null for all others, and their checks are added `not valid`, then validated. Expand only.
+- `0332_goals.sql` (SCP-14, [../specs/goals.md](../specs/goals.md)) adds three tables on the tenant convention. `project_goals`:
+  a goal that a product document writes with an ID, as it was read last; it stays with its last words when no document has it
+  any more. `goal_changes`: what became of a goal, with the date, who wrote it and why. `requirement_goals`: which requirement
+  serves which goal, beside the text as `requirement_scope` is, with the words of the goal when a person last said so; when the
+  goal has others now, the requirement is listed until somebody decides. They go with their project and document; people are
+  set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
