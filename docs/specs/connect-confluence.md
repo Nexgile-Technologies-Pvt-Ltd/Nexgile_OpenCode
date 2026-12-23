@@ -107,7 +107,7 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 
 **Who can read the copies:** your colleague says it for each space or page they connect. Either the same people as in
 Confluence, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
-confirmed and is written to the audit log. See [Who reads the copies](knowledge.md#who-reads-the-copies). Keep the account
+confirmed and is written to the audit log. Keep the account
 out of restricted pages that nobody needs here.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile

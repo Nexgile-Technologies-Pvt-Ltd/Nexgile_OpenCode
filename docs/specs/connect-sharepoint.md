@@ -157,7 +157,7 @@ signed in for each sync. Nexgile names them as left out. To have one here, expor
 
 **Who can read the copies:** your colleague says it for each library or folder they connect. Either the same people as in
 SharePoint, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
-confirmed and is written to the audit log. See [Who reads the copies](knowledge.md#who-reads-the-copies).
+confirmed and is written to the audit log.
 
 A list whose rows not everybody may open: each copy has all the rows that the app can read. So name the people yourself for
 such a list.
