@@ -18919,6 +18919,7 @@
   "specs.questionSets.mine.noteHint": "Anything that belongs to your answer, such as an exception.",
   "specs.questionSets.mine.number": "Your answer",
   "specs.questionSets.mine.numberOf": "Your answer ({{unit}})",
+  "specs.questionSets.mine.open": "Answer your questions",
   "specs.questionSets.mine.other": "Something else",
   "specs.questionSets.mine.otherWhat": "What is it?",
   "specs.questionSets.mine.overview": "Your answers",

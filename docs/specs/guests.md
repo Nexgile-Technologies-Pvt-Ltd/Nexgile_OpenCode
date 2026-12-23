@@ -1,7 +1,7 @@
 # Guests
 
 A customer has to read and approve the requirements of the work they pay for. A guest (SGN-2) is somebody outside your
-organisation who gets chosen documents, or one spec, and nothing else: no list of projects, no list of people, no search
+organisation who gets chosen documents, one spec, or [questions to answer](question-sets.md), and nothing else: no list of projects, no list of people, no search
 over the rest. Their approval shows their name, their mail domain and that they are a guest. A guest costs no seat.
 
 This page is for people who use the app, for project Owners and Admins, for the organisation's owners and admins, for
@@ -17,6 +17,9 @@ guests, and for developers. Why guests are built the way they are is in
 | Comment, answer, correct and delete their own, close a thread they began | | yes | yes |
 | Approve the phase of the document, take the approval back, send it back where the phase has steps | | | yes |
 | Decide a [change request](change-requests.md#who-decides) they were asked to decide | | | yes |
+
+A guest who was asked something (SCP-6) reads and answers their own questions and sees the introduction to them, not one
+word of the project's documents ([question-sets.md](question-sets.md#answering)).
 
 A guest never changes the text, and never sees the project, the other documents of a spec they were given one document
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's

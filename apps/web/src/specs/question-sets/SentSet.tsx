@@ -7,6 +7,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AskedPerson, QuestionSet, QuestionSetList } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
+import { memberQuestionsPath } from '../../guest/paths'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
@@ -30,6 +31,8 @@ type Dialog = { kind: 'ask'; questionIds: string[] } | { kind: 'until' } | { kin
 
 export interface SentSetProps {
   set: QuestionSet
+  /** Who looks at it: they may be among those who are asked. */
+  me: string | null
   around: QuestionSetList
   at: Place
   orgId: string
@@ -40,7 +43,7 @@ export interface SentSetProps {
   onStale(): void
 }
 
-export function SentSet({ set, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
+export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
@@ -121,6 +124,7 @@ export function SentSet({ set, around, at, orgId, projectId, client, onSet, onSa
                   <span dir="auto">{nameOf(p)}</span>
                   {p.outside && <span className="block font-normal text-foreground/70 break-all">{p.name && p.email ? t('specs.questionSets.people.outsideAt', { email: p.email }) : t('specs.questionSets.people.outside')}</span>}
                   {p.passedByName && <span className="block font-normal text-foreground/70">{t('specs.questionSets.passedBy', { name: p.passedByName })}</span>}
+                  {open && p.state !== 'gone' && me !== null && p.userId === me && <ShellLink href={memberQuestionsPath(at.orgSlug, set.id)} className="block w-fit font-normal underline underline-offset-2" data-set-mine="">{t('specs.questionSets.mine.open')}</ShellLink>}
                 </th>
                 <td className={CELL}>
                   {t(ASKED_WORDS[p.state])}

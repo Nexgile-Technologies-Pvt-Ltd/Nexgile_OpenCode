@@ -99,7 +99,7 @@ describe('the form', () => {
 })
 
 describe('a set that was sent', () => {
-  const sent = (over: Partial<QuestionSet> = {}) => render(<SentSet set={set({ ...SENT, asked: 8, answers: 3, ...over })} around={around} at={PLACE} orgId={ID(80)} projectId={ID(81)} client={client} onSet={noop} onSaid={noop} onStale={noop} />)
+  const sent = (over: Partial<QuestionSet> = {}) => render(<SentSet set={set({ ...SENT, asked: 8, answers: 3, ...over })} me={ID(102)} around={around} at={PLACE} orgId={ID(80)} projectId={ID(81)} client={client} onSet={noop} onSaid={noop} onStale={noop} />)
 
   test('each person with how far they are; who is done or gone is not reminded', () => {
     const html = sent({
@@ -111,6 +111,9 @@ describe('a set that was sent', () => {
     const row = (n: number) => html.split('<tr ').find((r) => r.includes(n === 5 ? 'data-asked="dana@client.test"' : `data-asked="${ID(100 + n)}"`))!
     expect([1, 2, 3, 4, 5, 6].map((n) => [row(n).includes('data-asked-remind'), row(n).includes('data-asked-remove')])).toEqual([[true, true], [true, true], [false, true], [false, false], [true, true], [false, true]])
     expect(textOf(row(2))).toContain('1 of 2')
+    // whoever sent them can be among those who are asked: nobody writes to them, so their way there is here
+    expect(html.match(/data-set-mine/g)).toHaveLength(1)
+    expect(row(2)).toContain(`href="/answer/acme/${ID(1)}"`)
     expect(textOf(row(2))).toContain('Reminded on Dec 1, 2026')
     expect(textOf(row(5))).toContain('Has not opened the link')
     expect(textOf(row(5))).toContain('Person 1 named this person.')
