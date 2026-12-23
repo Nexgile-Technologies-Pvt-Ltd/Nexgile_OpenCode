@@ -2,7 +2,7 @@
 name: detect-code-drift
 description: "Use in the Detect code drift automation, or when the person asks whether a push or the current code still matches the documents: reads what changed and the documents whose code links point at it, and comments on each passage the code now contradicts, in technical words on design documents and product words on feature documents. Changes no document."
 category: design
-version: 2
+version: 3
 ---
 
 # Detect code drift
@@ -25,8 +25,9 @@ The run's first message says what started it.
 
 1. Call `get_push_changes` with `repository` set to the `repositoryId`, `before`, and `after` set to the `commit`. Note each changed file: its path, its path before a rename, and its diff. When `complete` is false, or a file's diff is left out, read that file in the repository where you can, and say in your summary which files you could not read.
 2. Call `list_linked_documents` with the project, the same `repository` and the changed paths (for a renamed file, its old path too). When it lists no document, end your answer with "No document links the files this push changed." and do nothing else.
-3. For each document it lists, call `read_spec_document`. Find the passages its links point at (the paragraph or section that holds the link; a link may name its repository before the path, as in `#[[file:acme/api//src/orders.ts]]`: one that names another repository than the push's points at other code, also when the path is the same) and the passages nearby that describe the same thing. Call `list_document_comments` to see the open comments.
-4. Compare what each of those passages says with what the code does after the push (step 4).
+3. Look at the `rules` of each document first. They are the rules whose own code lies in the changed files: each has its `id`, its `text`, and under `code` the file and the lines it came from. A `state` of `changed` means that a push changed those lines since the rule was written (`now` says where they are today), and `gone` that they are no longer in the file. Compare each of these rules, one by one, with what the code does after the push. When `ruleCount` is higher than the number of rules listed, compare the listed ones and say in your summary how many are left. A document without `rules` is checked by its links alone.
+4. For each document it lists, call `read_spec_document`. Find the passages its links point at (the paragraph or section that holds the link; a link may name its repository before the path, as in `#[[file:acme/api//src/orders.ts]]`: one that names another repository than the push's points at other code, also when the path is the same) and the passages nearby that describe the same thing. Call `list_document_comments` to see the open comments.
+5. Compare what each of those passages says with what the code does after the push (step 4).
 
 ## 3. The first run
 
@@ -37,11 +38,13 @@ The run's first message says what started it.
 
 A passage drifted when the code makes it wrong: a number, a limit, a name, a rule, a step, an error, an order or a behaviour it states is no longer what the code does. It has not drifted when the change only adds something the document does not mention, moves or renames code without changing what it does, or changes only tests, comments or formatting. When you are not sure, do not comment.
 
+A rule's `state` is a reason to look, not an answer: lines can change while the rule still holds, and a rule can break through a change elsewhere in the file. Read the code and decide.
+
 ## 5. Comment on each passage that drifted
 
 Call `comment_on_document` once for each passage that drifted:
 
-- `quote`: the passage exactly as the document writes it, the shortest part that appears only once.
+- `quote`: the passage exactly as the document writes it, the shortest part that appears only once. For a rule from `rules`, quote from the rule's own line, not from another passage that says something like it.
 - `body`: first, in one sentence, what no longer matches. Then what the document says and what the code does now. End with a line `Source: commit <the first 7 characters of the commit>, <file path>` (with the line when you know it; on the first run, the file alone).
 - **A design document** (kind `design` or `system_design`): technical words. Name the values, functions and files.
 - **A feature document** (kind `feature`), a product document or requirements: product words. Say what a person using the product now sees or can do, without code names or file names outside the Source line.

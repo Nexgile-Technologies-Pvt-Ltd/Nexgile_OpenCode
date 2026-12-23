@@ -44,7 +44,7 @@ import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, Specs
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_KINDS, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS, OPEN_POINT_STATES } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS } from './schemas/specs-releases.ts'
-import { CodePath, CommitSha as SourceCommit, REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
+import { CODE_SOURCE_STATES, CodePath, CommitSha as SourceCommit, REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
 import { RuleChangeActionSchema } from './schemas/specs-feature-rules.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
@@ -188,13 +188,17 @@ export const SPECS_MCP_LIMITS = {
   pushPathChars: 4096,
   /**
    * SYNC-1.1's `list_linked_documents`: the paths of one call, the characters of one path, the documents answered, the
-   * links of one document and the paths named under one link (`pathCount` counts them all).
+   * links of one document and the paths named under one link (`pathCount` counts them all). RUL-1.2: the rules of one
+   * document whose code is in the files (`ruleCount` counts them all), the characters of a rule and its places in the code.
    */
   linkingPaths: 500,
   linkingPathChars: 1024,
   linkingDocuments: 200,
   linkingLinksPerDocument: 50,
   linkingPathsPerLink: 20,
+  linkingRulesPerDocument: 100,
+  linkingRuleChars: 300,
+  linkingCodePerRule: 10,
   /**
    * SYNC-3's `get_document_changes`: the hunks one answer lists and the bytes of their diff lines in all (UTF-8); past
    * either, the rest are left out (`complete` false). `list_backlinks`: the documents answered, and the links,
@@ -2828,10 +2832,37 @@ const ListLinkedDocumentsOutput = z.strictObject({
             }),
           )
           .max(SPECS_MCP_LIMITS.linkingLinksPerDocument),
+        /** RUL-1.2: the rules (or other places of the document) that rest on lines of the given files; none without paths. */
+        rules: z
+          .array(
+            z.strictObject({
+              /** The rule's id (`REQ-BIL-014`), or the criterion's number or heading that the code is named for. */
+              id: z.string().max(200),
+              text: z.string().max(SPECS_MCP_LIMITS.linkingRuleChars),
+              code: z
+                .array(
+                  z.strictObject({
+                    repository: z.string().max(512),
+                    path: z.string().max(SPECS_MCP_LIMITS.linkingPathChars),
+                    from: z.number().int().min(1),
+                    to: z.number().int().min(1),
+                    /** `changed`: other lines stand there since a push; `gone`: nothing does; `checked`: right at `commit`. */
+                    state: z.enum(CODE_SOURCE_STATES),
+                    /** The commit the state is of; null while the lines were not compared with the repository yet. */
+                    commit: z.string().max(64).nullable(),
+                    /** Of `changed` lines: where what stands in their place is. */
+                    now: z.strictObject({ path: z.string().max(SPECS_MCP_LIMITS.linkingPathChars), from: z.number().int().min(1), to: z.number().int().min(1) }).nullable(),
+                  }),
+                )
+                .max(SPECS_MCP_LIMITS.linkingCodePerRule),
+            }),
+          )
+          .max(SPECS_MCP_LIMITS.linkingRulesPerDocument),
+        ruleCount: z.number().int().min(0),
       }),
     )
     .max(SPECS_MCP_LIMITS.linkingDocuments),
-  /** Given paths no listed document's code links cover. */
+  /** Given paths that no listed document's code links cover and no rule rests on. */
   unlinkedPaths: z.array(z.string().max(SPECS_MCP_LIMITS.linkingPathChars)).max(SPECS_MCP_LIMITS.linkingPaths),
   /** More documents link the paths than are listed. */
   truncated: z.boolean(),
@@ -3241,7 +3272,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Find the documents that link files',
     description:
-      "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
+      "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, and the rules that rest on lines of those files by name (id, words, lines, and whether a push changed them), then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
     input: ListLinkedDocumentsInput,
     output: ListLinkedDocumentsOutput,
   }),

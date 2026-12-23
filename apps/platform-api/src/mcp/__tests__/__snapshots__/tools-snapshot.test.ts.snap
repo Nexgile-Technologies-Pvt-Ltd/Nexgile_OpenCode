@@ -8761,7 +8761,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Find the documents that link files",
     },
-    "description": "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
+    "description": "The documents of a project whose code links point at the given files, or at folders the files are in: each document with the links that matched and the paths they cover, and the rules that rest on lines of those files by name (id, words, lines, and whether a push changed them), then the paths no document links. Call it with the paths from get_push_changes to find the documents a change may contradict; without paths it lists every document that has code links, with its links.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -8922,6 +8922,124 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxItems": 50,
                 "type": "array",
               },
+              "ruleCount": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer",
+              },
+              "rules": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "commit": {
+                            "anyOf": [
+                              {
+                                "maxLength": 64,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "from": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          "now": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "from": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 1,
+                                    "type": "integer",
+                                  },
+                                  "path": {
+                                    "maxLength": 1024,
+                                    "type": "string",
+                                  },
+                                  "to": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 1,
+                                    "type": "integer",
+                                  },
+                                },
+                                "required": [
+                                  "path",
+                                  "from",
+                                  "to",
+                                ],
+                                "type": "object",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "path": {
+                            "maxLength": 1024,
+                            "type": "string",
+                          },
+                          "repository": {
+                            "maxLength": 512,
+                            "type": "string",
+                          },
+                          "state": {
+                            "enum": [
+                              "unchecked",
+                              "checked",
+                              "wrong",
+                              "changed",
+                              "gone",
+                            ],
+                            "type": "string",
+                          },
+                          "to": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                        },
+                        "required": [
+                          "repository",
+                          "path",
+                          "from",
+                          "to",
+                          "state",
+                          "commit",
+                          "now",
+                        ],
+                        "type": "object",
+                      },
+                      "maxItems": 10,
+                      "type": "array",
+                    },
+                    "id": {
+                      "maxLength": 200,
+                      "type": "string",
+                    },
+                    "text": {
+                      "maxLength": 300,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "code",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 100,
+                "type": "array",
+              },
               "spec": {
                 "anyOf": [
                   {
@@ -8963,6 +9081,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "spec",
               "url",
               "links",
+              "rules",
+              "ruleCount",
             ],
             "type": "object",
           },

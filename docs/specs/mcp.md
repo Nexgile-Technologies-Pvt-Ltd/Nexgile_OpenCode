@@ -661,21 +661,27 @@ installation, a token GitLab refuses or one without the scope, a generic Git ser
 Read (SYNC-1.1). The documents of a `project` (key or id) whose code links point at the given `paths` (1 to 500
 repository paths from its root, such as those `get_push_changes` lists), or at folders the paths are in, from the links
 the documents hold now ([design documents](design-documents.md)): `src/api` covers `src/api/limits.ts` and
-`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only links that point
-into that repository count: the repository a link names (`#[[file:owner/name//path]]`,
-[design documents](design-documents.md#links)), else a system design document's own or the project's first connected one.
-Only links to code count: not links to other documents, outside addresses or paths outside the repository; deleted
-documents and documents of a deleted spec do not count. Each document has `id`, `kind`, `title`, `spec` (null for a
-project document), `url` and its `links` that matched: the `target` path, the `repository` when
-the link names one (left out for a link into the document's own repository), `match` (`file`, or `folder` when given
-paths are inside it), `lines` (a line anchor), the `status` of the link's last check, the given `paths` it covers (at
-most 20) and `pathCount`. `unlinkedPaths` lists the given paths no listed document links; `truncated` says more than
-200 documents link them. Needs a role on the project, and lists only documents the person may read. It reads the
-database only (no GitHub call). Errors: `not_found`, `ambiguous_item`, `invalid_input`, `repository_not_connected`
-(the repository is not connected to the project).
+`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only links that point into that
+repository count: the repository a link names (`#[[file:owner/name//path]]`, [design
+documents](design-documents.md#links)), else a system design document's own or the project's first connected one. Only
+links to code count: not links to other documents, outside addresses or paths outside the repository; deleted documents
+and documents of a deleted spec do not count. Each document has `id`, `kind`, `title`, `spec` (null for a project
+document), `url` and its `links` that matched: the `target` path, the `repository` when the link names one (left out for
+a link into the document's own repository), `match` (`file`, or `folder` when given paths are inside it), `lines` (a
+line anchor), the `status` of the link's last check, the given `paths` it covers (at most 20) and `pathCount`.
+`unlinkedPaths` lists the given paths no listed document links; `truncated` says more than 200 documents link them.
+RUL-1.2: `rules` are the rules of the document whose own code lies in the given files
+([rule-evidence.md](rule-evidence.md)), at most 100 (`ruleCount` counts them all): the `id` and the `text` (300
+characters) of each, and under `code` up to 10 places (`repository`, `path`, `from`, `to`, `commit`), their `state`
+(`changed` when a push changed those lines since the rule was written, `gone` when it took them away) and `now`, where
+changed lines are today; never the code itself. A document with such a rule and no link that covers the files comes
+after the others with empty `links`, and its files are not in `unlinkedPaths`. While `specs.rule_evidence` is off no
+rules are named. Needs a role on the project, and lists only documents the person may read. It reads the database only
+(no GitHub call). Errors: `not_found`, `ambiguous_item`, `invalid_input`, `repository_not_connected` (the repository is
+not connected to the project).
 
 Without `paths` (SYNC-1.2), it lists every document of the project with code links (into `repository` when given),
-each with all its code links (`match` `link`, no `paths`, `pathCount` 0) and no `unlinkedPaths`: the first run of
+each with all its code links (`match` `link`, no `paths`, `pathCount` 0), no `rules` and no `unlinkedPaths`: the first run of
 Detect code drift reads it to find every design document to check. An empty list of paths is still refused.
 
 ### `get_document_changes`
@@ -1431,6 +1437,7 @@ retries; pass `organisation` when asked.
 | Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
+| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
 
@@ -1464,6 +1471,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
   regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
   or in its exact words; each demand waits for a person).
+- **2026-12 (RUL-1.2):** `list_linked_documents` with `paths` names the `rules` of each document whose code lies in the
+  given files, with their `ruleCount`, and lists documents that only such a rule ties to the files. Its description says
+  so.
 - **2026-12 (RPO-2.1):** `get_code_coverage` counts GitLab repositories too, also for `lastChanged`: `provider` names the host of a repository
   that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
   `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files

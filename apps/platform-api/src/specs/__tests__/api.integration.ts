@@ -575,6 +575,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
+  'specs.sources.codeFiles': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/code-files`) },
+  // RUL-1.2: the source is a statement, which no push changes: who may confirm gets as far as that (rule-evidence/__tests__/pushes.integration.ts)
+  'specs.sources.confirm': { action: 'document.edit', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/confirm`, { changedAt: new Date().toISOString() }) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },

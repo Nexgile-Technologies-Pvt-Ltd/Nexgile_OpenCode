@@ -8,6 +8,10 @@
  * - Lines of code that a rule rests on are in the **Sources** tab: file, lines, repository, routine, commit and the code,
  *   with a link to the host at the commit; wrong lines are refused by the API. Rewording the rule keeps them. Somebody
  *   the document is only shared with sees "A source you cannot open" and none of the code.
+ * - Code that a push changed: the mark in the text says that a source is to check, the tab has old and new lines beside
+ *   each other with both links and lists only those on a press; an Editor says **Still right** by keyboard and the mark is
+ *   as before, on a Viewer's page too, who has no such button. Lines that a push took away. How many of the feature's files
+ *   hold evidence. The tab opens within a second.
  * - axe, and 320 px.
  */
 import { randomUUID } from 'node:crypto'
@@ -107,7 +111,7 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await expect(shown).toContainText('billed at once')
   await expect(shown.locator('[data-source-code-place]')).toHaveText(`${repositories[0]!.fullName} · closeAccount · lines ${FROM} to ${TO} · commit ${source.code!.commit!.slice(0, 7)}`)
   await expect(shown.locator('[data-source-code-text]')).toContainText('account.closedAt = new Date().toISOString()')
-  const link = shown.getByRole('link')
+  const link = shown.getByRole('link', { name: 'Open on GitHub' })
   await expect(link).toHaveAttribute('href', new RegExp(`/${repositories[0]!.fullName}/blob/${source.code!.commit}/${ACCOUNTS}#L${FROM}-L${TO}$`))
   await expect(link).toHaveAttribute('target', '_blank')
   await expectNoSeriousViolations(viewer, { include: '[data-sources-panel]' })
@@ -148,4 +152,142 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await sideTab(editor, 'feature-rules').click()
   await numberButton(editor).click()
   await expect(pendingIds(editor)).toHaveText(['REQ-ACN-004: '])
+})
+
+const REFUND = 'src/refunds/refund.ts'
+const refund = (limit: number, first = '') =>
+  `${first}export function refund(amountInEuros: number): string {\n  const limitInEuros = ${limit}\n  if (amountInEuros > limitInEuros) return 'a second person has to approve'\n  return 'paid'\n}\n\nexport const freeDays = 14\n`
+const RULES = ['# Refunds', '', '## Overview', '', 'The code is in #[[folder:src/refunds]].', '', '## Requirements', '', '- REQ-REF-001: Refunds over 500 euros need a second person.', '- REQ-REF-002: Late fees start after 14 days.', '- REQ-REF-003: A gift is paid to the giver.', ''].join('\n')
+const refundsUrl = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, 'REFU')}/features/refunds`
+const mark = (page: Page, rule: string) => editorContent(page).locator(`[data-source-mark="${rule}"]`)
+
+test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lines, only those to check, Still right by keyboard on two pages, lines that are gone, the files with evidence, the switch off, 320 px', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { orgId } = team
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['billing-demo'] })
+  const repo = repositories[0]!
+  const project = await createProject(team, { name: 'Refunds', key: 'REFU', visibility: 'private' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const owner = clientOf(team)
+  await owner.call('specs.repositories.connect', { params: { orgId, projectId: project.id }, body: { gitRepositoryId: repo.id } })
+  const feature = await owner.call('specs.projectDocs.create', { params: { orgId, projectId: project.id }, body: { kind: 'feature', name: 'refunds', title: 'Refunds' } })
+  const first = await fakeGithub.pushCommit(repo.fullName, { [REFUND]: refund(500), 'src/refunds/gift.ts': "export const giftGoesTo = 'the giver'\n" }, 'Refunds')
+  await seedDocument(team, feature.id, RULES)
+  const editor = team.people[EDITOR]!.page
+  const viewer = team.people[VIEWER]!.page
+  const add = (anchor: string, lineFrom: number, lineTo: number, part: string) =>
+    clientOf(team, editor).call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor, target: { kind: 'code', path: REFUND, lineFrom, lineTo, part } } }, { idempotencyKey: randomUUID() })
+  const limit = await add('REQ-REF-001', 2, 3, 'the limit')
+  const days = await add('REQ-REF-002', 7, 7, 'the free days')
+  const sources = async () => new Map((await owner.call('specs.sources.list', { params: { orgId, documentId: feature.id }, query: {} })).items.map((s) => [s.id, s]))
+  const push = async (files: Record<string, string>, message: string, options: { replace?: boolean } = {}) => {
+    const commit = await fakeGithub.pushCommit(repo.fullName, files, message, options)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+    return commit
+  }
+
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await expect(mark(editor, 'REQ-REF-001')).toHaveAccessibleName('1 source: Requirement REQ-REF-001')
+  // the links of a text are read when somebody wrote it (a seeded one was written by nobody)
+  await editorContent(editor).getByText('A gift is paid').click()
+  await editor.keyboard.press('End')
+  await editor.keyboard.type(' Always.')
+  const text = RULES.replace('to the giver.', 'to the giver. Always.')
+  await expect.poll(() => storedMarkdown(team, feature.id), { timeout: 15_000 }).toBe(text)
+  await expect.poll(async () => (await owner.call('specs.designDocs.links', { params: { orgId, documentId: feature.id } })).items.length, { timeout: 20_000 }).toBe(1)
+  await sideTab(editor, 'sources').click()
+  await expect(editor.locator('[data-source-kind="code"]')).toHaveCount(2)
+  await expect(editor.locator('[data-sources-to-check]')).toHaveCount(0)
+  // the feature links a folder with two files, and its rules rest on one of them
+  await expect(editor.locator('[data-evidence-files]')).toContainText('1 of 2 linked files hold code that a rule rests on.', { timeout: 20_000 })
+
+  // the limit is another one, two lines further down; the free days only moved
+  const second = await push({ [REFUND]: refund(300, '// Refunds\n\n') }, 'Another limit')
+  await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('changed')
+  expect((await sources()).get(days.id)?.code).toMatchObject({ state: 'checked', lineFrom: 9, lineTo: 9, commit: second })
+
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await openShown(viewer, team, refundsUrl(team), ready(viewer))
+  for (const page of [editor, viewer]) {
+    await expect(mark(page, 'REQ-REF-001')).toHaveAccessibleName('1 source: Requirement REQ-REF-001. 1 to check')
+    await expect(mark(page, 'REQ-REF-002')).toHaveAccessibleName('1 source: Requirement REQ-REF-002')
+  }
+  // the mark opens the tab at its place, within a second (the best of three: the machine has other work)
+  const took: number[] = []
+  for (let i = 0; i < 3; i++) {
+    await sideTab(editor, 'comments').click()
+    await expect(editor.locator('[data-sources-panel]')).toHaveCount(0)
+    const t0 = Date.now()
+    await mark(editor, 'REQ-REF-001').focus()
+    await editor.keyboard.press('Enter')
+    await expect(editor.locator('[data-source-code="now"]')).toBeVisible()
+    took.push(Date.now() - t0)
+  }
+  expect(Math.min(...took)).toBeLessThan(1_000)
+  await expect(editor.locator('[data-source-group="REQ-REF-001"]')).toBeFocused()
+
+  const changed = editor.locator(`[data-source="${limit.id}"]`)
+  await expect(changed.locator('[data-source-code="named"] [data-source-code-place]')).toHaveText(`As it was named · ${repo.fullName} · lines 2 to 3 · commit ${first.slice(0, 7)}`)
+  await expect(changed.locator('[data-source-code="now"] [data-source-code-place]')).toHaveText(`As it is now · lines 4 to 5 · commit ${second.slice(0, 7)}`)
+  await expect(changed.locator('[data-source-code="named"] [data-source-code-differs]')).toHaveText(['−   const limitInEuros = 500'])
+  await expect(changed.locator('[data-source-code="now"] [data-source-code-differs]')).toHaveText(['+   const limitInEuros = 300'])
+  await expect(changed.locator('[data-source-open="named"]')).toHaveAttribute('href', new RegExp(`/blob/${first}/${REFUND}#L2-L3$`))
+  await expect(changed.locator('[data-source-open="now"]')).toHaveAttribute('href', new RegExp(`/blob/${second}/${REFUND}#L4-L5$`))
+  await expect(editor.locator('[data-sources-to-check="1"]')).toContainText('1 source to check: a push changed its code.')
+  const only = editor.locator('[data-sources-only-to-check]')
+  await only.focus()
+  await editor.keyboard.press('Space')
+  await expect(only).toHaveAttribute('aria-pressed', 'true')
+  await expect(editor.locator('[data-source]')).toHaveCount(1)
+  await expectNoSeriousViolations(editor, { include: '[data-sources-panel]' })
+  // the mark of a place without anything to check lists every source again
+  await mark(editor, 'REQ-REF-002').click()
+  await expect(editor.locator('[data-source-group="REQ-REF-002"]')).toBeFocused()
+  await expect(only).toHaveAttribute('aria-pressed', 'false')
+
+  // at 320 px the two stand one above the other, and nothing is cut off
+  await editor.setViewportSize({ width: 320, height: 700 })
+  await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
+  const [above, below] = [await changed.locator('[data-source-code="named"]').boundingBox(), await changed.locator('[data-source-code="now"]').boundingBox()]
+  expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height)
+  await editor.setViewportSize({ width: 1280, height: 800 })
+
+  // a Viewer sees what changed and has nothing to say; the Editor's word reaches their page
+  await sideTab(viewer, 'sources').click()
+  await expect(viewer.locator('[data-source-code="now"]')).toBeVisible()
+  await expect(viewer.locator('[data-source-still-right]')).toHaveCount(0)
+  await changed.locator('[data-source-still-right]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(changed.locator('[data-source-code="now"]')).toHaveCount(0)
+  await expect(editor.locator('[data-sources-notice]')).toHaveText(en('specs.sources.code.confirmed'))
+  await expect(editor.locator('[data-source-group="REQ-REF-001"]')).toBeFocused()
+  await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 300')
+  await expect(editor.locator('[data-sources-to-check]')).toHaveCount(0)
+  for (const page of [editor, viewer]) await expect(mark(page, 'REQ-REF-001')).toHaveAccessibleName('1 source: Requirement REQ-REF-001', { timeout: 15_000 })
+  expect(await storedMarkdown(team, feature.id)).toBe(text)
+
+  // the file is taken away: its lines are kept, and there is nothing to take over
+  await push({ 'README.md': '# Nothing is left\n' }, 'No refunds', { replace: true })
+  await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('gone')
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await sideTab(editor, 'sources').click()
+  await expect(editor.locator('[data-sources-to-check="2"]')).toBeVisible()
+  await expect(changed.locator('[data-source-code-state="gone"]')).toContainText('A push took these lines away (')
+  await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 300')
+  await expect(editor.locator('[data-source-still-right]')).toHaveCount(0)
+
+  // the lines are back with another limit; with the switch off what is known stays, and nobody is asked
+  await push({ [REFUND]: refund(300).replace('14', '30') }, 'Refunds again')
+  await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('checked')
+  await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
+  try {
+    await openShown(editor, team, refundsUrl(team), ready(editor))
+    await sideTab(editor, 'sources').click()
+    await expect(editor.locator('[data-source-kind="code"]')).toHaveCount(2)
+    await expect(editor.locator('[data-evidence-files], [data-source-still-right]')).toHaveCount(0)
+  } finally {
+    await setFlag('specs.rule_evidence', '--remove-deny-org', team.orgSlug)
+  }
 })

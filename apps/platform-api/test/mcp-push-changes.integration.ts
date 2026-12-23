@@ -44,6 +44,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { AutomationRestrictions, AutomationRun, CodeDriftOfferAnswer, RecommendedAutomationList, TurnOnCodeDriftAnswer, type OAuthScope } from '@nexgile/platform-client'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
+import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { signAppJwt } from '../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { RUN_JOB } from '../src/automations/actions/queue.ts'
@@ -57,6 +58,9 @@ import { runWebhookJob, WEBHOOK_JOB } from '../src/modules/git/github/webhooks.t
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { materializeInTx, runMaterializedHandlers } from '../src/specs/collab/materialize.ts'
 import { startDesignDocs } from '../src/specs/design-docs/index.ts'
+import { anyDocumentLinks } from '../src/specs/design-docs/linking.ts'
+import { codeSource, insertSources, type InsertedSource } from '../src/specs/requirement-sources.ts'
+import type { CheckedCode } from '../src/specs/rule-evidence/rows.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { auditRows } from './helpers/audit-rows.ts'
 import { githubConfigOf } from './helpers/github.ts'
@@ -648,6 +652,98 @@ describe('list_linked_documents', () => {
       expect(linksOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: BETA }))).toEqual([there])
     } finally {
       expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${pay}`)).status).toBe(204)
+    }
+  })
+
+  test('RUL-1.2: the rules that rest on lines of the files come by name, with what became of the lines; a document with evidence alone is found; what does not count is left out', async () => {
+    const SHA = 'c'.repeat(40)
+    const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/documents`, { kind: 'feature', name: 'refunds', title: 'Refunds' })
+    expect(res.status).toBe(201)
+    const feature: string = res.body.id
+    const long = `Refunds over 500 need a second person${' and a reason'.repeat(30)}.`
+    await write(feature, `# Refunds\n\n## Requirements\n\n- REQ-REF-001: ${long}\n- REQ-REF-002: Late fees start after 14 days.\n- REQ-REF-003: A gift is paid to the giver.\n`)
+    const at = (path: string, from: number, over: Partial<CheckedCode> = {}): CheckedCode => ({ repositoryId: conn.alpha, repository: REPO, path, lineFrom: from, lineTo: from + 1, commit: SHA, blob: null, routine: null, part: null, text: `line ${from} of ${path}`, state: 'checked', checkedAt: new Date(), seen: true, ...over })
+    const [inDocs, inBilling] = await w.t.db.withOrg(A, async (tx) => {
+      const place = (id: string, text: string) => ({ anchor: { id, text } as SourceAnchor, suggestionId: null })
+      const by = { userId: P.editor.userId, source: 'person' as const }
+      const ids = (made: InsertedSource[]) => made.map((m) => ('id' in m ? m.id : ''))
+      return [
+        ids(await insertSources(tx, by, { id: feature, projectId: project.id }, [
+          { ...place('REQ-REF-001', long), checked: codeSource(at('src/refund.ts', 4)) },
+          { ...place('REQ-REF-001', long), checked: codeSource(at('src/refund.ts', 20)) },
+          { ...place('REQ-REF-002', 'Late fees start after 14 days.'), checked: codeSource(at('src/fee.ts', 7)) },
+          { ...place('REQ-REF-003', 'A gift is paid to the giver.'), checked: codeSource(at('src/refund.ts', 40)) },
+          { ...place('REQ-REF-003', 'A gift is paid to the giver.'), checked: codeSource(at('src/todo.ts', 1, { repositoryId: conn.beta, repository: BETA })) },
+          { ...place('REQ-REF-002', 'Late fees start after 14 days.'), checked: codeSource(at('src/new.ts', 2, { state: 'unchecked', commit: null, checkedAt: null, text: null, seen: false })) },
+        ], new Date())),
+        ids(await insertSources(tx, by, { id: docs.billing, projectId: project.id }, [{ ...place('#limits', 'Limits'), checked: codeSource(at('src/todo.ts', 2)) }], new Date())),
+      ] as const
+    }, { userId: P.editor.userId })
+    try {
+      await w.t.admin`update requirement_source_code set state = 'changed', changed_at = now(), now_path = 'src/moved.ts', now_commit_sha = ${'d'.repeat(40)}, now_line_from = 9, now_line_to = 10, now_lines = 'other lines', seen_commit_sha = ${'d'.repeat(40)} where source_id = ${inDocs[1]!}`
+      await w.t.admin`update requirement_source_code set state = 'gone', changed_at = now() where source_id = ${inDocs[2]!}`
+      const paths = ['src/refund.ts', './src/fee.ts', 'src/todo.ts', 'README.md', 'src/new.ts']
+      const r = await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: REPO, paths })
+      expect(codeOf(r)).toBeNull()
+      const byId = new Map((r.structuredContent.documents as Array<Record<string, any>>).map((d) => [d.id, d]))
+      // a document without a link to the files comes after those that link them
+      expect([...byId.keys()]).toEqual([docs.billing, docs.requirements, feature])
+      const checked = { state: 'checked', commit: SHA, now: null }
+      const cut = `${long.slice(0, 299)}…`
+      expect(byId.get(feature)).toMatchObject({ kind: 'feature', title: 'Refunds', spec: null, links: [], ruleCount: 3 })
+      expect(byId.get(feature)!.rules).toEqual([
+        {
+          id: 'REQ-REF-001',
+          text: cut,
+          code: [
+            { repository: REPO, path: 'src/refund.ts', from: 4, to: 5, ...checked },
+            { repository: REPO, path: 'src/refund.ts', from: 20, to: 21, state: 'changed', commit: 'd'.repeat(40), now: { path: 'src/moved.ts', from: 9, to: 10 } },
+          ],
+        },
+        {
+          id: 'REQ-REF-002',
+          text: 'Late fees start after 14 days.',
+          code: [
+            { repository: REPO, path: 'src/fee.ts', from: 7, to: 8, state: 'gone', commit: SHA, now: null },
+            { repository: REPO, path: 'src/new.ts', from: 2, to: 3, state: 'unchecked', commit: null, now: null },
+          ],
+        },
+        { id: 'REQ-REF-003', text: 'A gift is paid to the giver.', code: [{ repository: REPO, path: 'src/refund.ts', from: 40, to: 41, ...checked }] },
+      ])
+      expect(byId.get(docs.billing)).toMatchObject({ rules: [{ id: '#limits', text: 'Limits', code: [{ path: 'src/todo.ts', from: 2, to: 3 }] }], ruleCount: 1 })
+      expect(byId.get(docs.requirements)).toMatchObject({ rules: [], ruleCount: 0 })
+      expect(r.structuredContent.unlinkedPaths).toEqual(['README.md'])
+      expect(textOf(r)).toContain(`(${feature}): rules on these lines: REQ-REF-001 (code changed), REQ-REF-002 (code gone), REQ-REF-003`)
+      // the code itself is not in the answer
+      expect(JSON.stringify(r)).not.toContain('other lines')
+      expect(JSON.stringify(r)).not.toContain('line 4 of')
+      // by the place where the changed lines are now; and in the other repository
+      const rulesOf = async (args: Record<string, unknown>) => ((await callAs(P.viewer, 'list_linked_documents', { project: project.key, ...args })).structuredContent.documents as Array<{ id: string; rules: Array<{ id: string }> }>).find((d) => d.id === feature)?.rules.map((x) => x.id)
+      expect(await rulesOf({ repository: REPO, paths: ['src/moved.ts'] })).toEqual(['REQ-REF-001'])
+      expect(await rulesOf({ repository: BETA, paths: ['src/todo.ts', 'src/refund.ts'] })).toEqual(['REQ-REF-003'])
+      expect(await rulesOf({ paths: ['src/todo.ts'] })).toEqual(['REQ-REF-003'])
+      // a folder is no file, and without paths no rule is named
+      expect(await rulesOf({ paths: ['src'] })).toBeUndefined()
+      const all = await callAs(P.viewer, 'list_linked_documents', { project: project.key })
+      expect((all.structuredContent.documents as Array<{ ruleCount: number }>).map((d) => d.ruleCount)).toEqual([0, 0, 0])
+      // the short cut of a push: a file that only a rule rests on is worth a run
+      const any = (path: string) => w.t.db.withOrg(A, (tx) => anyDocumentLinks(tx, { projectId: project.id, repositoryId: conn.alpha, paths: [path] }))
+      expect([await any('src/refund.ts'), await any('/src/moved.ts'), await any('src/nobody.ts')]).toEqual([true, true, false])
+      // removed, waiting with a suggestion, its rule gone from the text: none of these counts
+      await w.t.admin`update requirement_sources set removed_at = now() where id = ${inDocs[0]!}`
+      await w.t.admin`update requirement_sources set anchor_gone_at = now() where id = ${inDocs[3]!}`
+      expect(await rulesOf({ repository: REPO, paths: ['src/refund.ts'] })).toEqual(['REQ-REF-001'])
+      await w.t.admin`update requirement_sources set removed_at = now() where id = ${inDocs[1]!}`
+      expect(await any('src/refund.ts')).toBe(false)
+      // the switch off: as before
+      await setFlag('specs.rule_evidence', { enabled: false })
+      const off = await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: REPO, paths })
+      expect((off.structuredContent.documents as Array<{ id: string; ruleCount: number }>).map((d) => [d.id, d.ruleCount])).toEqual([[docs.billing, 0], [docs.requirements, 0]])
+      expect(off.structuredContent.unlinkedPaths).toEqual(['src/refund.ts', 'src/fee.ts', 'README.md', 'src/new.ts'])
+    } finally {
+      await setFlag('specs.rule_evidence', null)
+      await w.t.admin`delete from requirement_sources where id = any(${`{${[...inDocs, ...inBilling].join(',')}}`}::uuid[])`
+      expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${feature}`)).status).toBe(204)
     }
   })
 

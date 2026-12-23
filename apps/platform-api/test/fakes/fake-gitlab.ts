@@ -244,6 +244,8 @@ export interface FakeGitLab {
    * file only with its new path under `added`, and nothing of a rewritten history.
    */
   pushHook(projectId: number, ref: string, before: string | null, after: string | null): { event: 'Push Hook' | 'Tag Push Hook'; body: Record<string, unknown> }
+  /** RUL-1.2: a forced push: the branch (a new one too) is at this commit, whatever it was at. */
+  resetBranch(projectId: number, branch: string, sha: string): void
   /** SYNC-6: the commit statuses written through the API, oldest first. */
   statuses(projectId: number): FakeGitLabCommitStatus[]
   /** SYNC-6: a merge request's notes, oldest first (the discussions' notes in order). */
@@ -1369,6 +1371,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
           push_options: {},
         },
       }
+    },
+    resetBranch(projectId, branch, sha) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId) || git(['update-ref', `refs/heads/${branch}`, sha], { cwd: repoDir(p) }).code !== 0) throw new Error(`fake GitLab: ${branch} could not be moved`)
+      syncBranches(p)
     },
     statuses(projectId) {
       return [...statusList(projectId)]

@@ -18,7 +18,9 @@ export interface SourceMark {
   anchor: string
   pos: number
   count: number
-  /** What a screen reader hears: "2 sources of criterion 1.2". */
+  /** RUL-1.2: how many of them have to be looked at; the mark then has a sign and another colour. */
+  toCheck: number
+  /** What a screen reader hears: "2 sources of criterion 1.2", and how many are to check. */
   label: string
 }
 
@@ -41,6 +43,7 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   button.className = 'spec-source-mark'
   button.setAttribute('data-source-mark', mark.anchor)
   button.setAttribute('data-count', String(mark.count))
+  if (mark.toCheck > 0) button.setAttribute('data-to-check', String(mark.toCheck))
   button.setAttribute('aria-label', mark.label)
   button.title = mark.label
   const icon = doc.createElementNS(SVG, 'svg')
@@ -52,6 +55,13 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   const count = doc.createElement('span')
   count.textContent = String(mark.count)
   button.append(icon, count)
+  if (mark.toCheck > 0) {
+    const sign = doc.createElement('span')
+    sign.setAttribute('aria-hidden', 'true')
+    sign.className = 'spec-source-mark-sign'
+    sign.textContent = '!'
+    button.append(sign)
+  }
   // a click keeps the caret where it was
   button.addEventListener('mousedown', (event) => event.preventDefault())
   button.addEventListener('click', (event) => {

@@ -1633,6 +1633,12 @@ export const AUDIT_ACTIONS = {
     description: 'A source was taken away from a place of a document; the versions that had it still show it.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
+  'specs.source.confirmed': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A person looked at lines of code that a push had changed and said that the place of the document rests on them still.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'code', proposed: false },
+  },
 
   // REG-1: the open points of a project (ids, the point's key, codes and counts; never its title, a decision or a quote).
   'specs.open_point.created': {

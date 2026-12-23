@@ -13,9 +13,15 @@
  *
  * SYNC-1.2: without `paths`, every document of the project with code links (into `repository` when given), each with
  * its links (`match: 'link'`, no paths), for the first run of Detect code drift.
+ *
+ * RUL-1.2: with `paths`, each document names the rules whose evidence lies in the files (`rules`, from
+ * specs/rule-evidence/touched.ts; never the code itself), so that nobody has to find them. A document with evidence and
+ * no link that covers the files is listed too, after the others. None while `specs.rule_evidence` is off. At most 100
+ * rules per document (`ruleCount` counts them all) and 10 places in the code per rule.
  */
-import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { allCodeLinks, linkCovers, linksCovering, normaliseRepoPath, type CoveringLink } from '../../specs/design-docs/linking.ts'
+import { evidenceTouching, type TouchedEvidence } from '../../specs/rule-evidence/touched.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { canSee, documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
@@ -32,10 +38,18 @@ interface LinkOut {
   pathCount: number
 }
 
+type DocumentOut = SpecsMcpToolOutput<'list_linked_documents'>['documents'][number]
+type RuleOut = DocumentOut['rules'][number]
+/** What says which document a link or a piece of evidence is of. */
+type InDocument = Pick<CoveringLink, 'documentId' | 'kind' | 'title' | 'specSlug' | 'specTitle'>
+
 /** What makes two links one entry: written differently to the same place (`../../src/a.ts` and `/src/a.ts`), in one repository. */
 const entryKey = (l: CoveringLink) => `${l.repository?.toLowerCase() ?? ''}//${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
 
 const placeOf = (l: CoveringLink): Pick<LinkOut, 'target' | 'repository'> => ({ target: l.target, ...(l.repository ? { repository: l.repository } : {}) })
+
+/** The given paths as links and evidence keep them, each once; ones that are not paths are left out. Pure. */
+const normalised = (paths: readonly string[]): string[] => [...new Set(paths.map((p) => normaliseRepoPath(p)).filter((p): p is string => p !== null))]
 
 /**
  * The paths each link covers, grouped by document in the links' order: at most `documents` documents, `links` links
@@ -50,7 +64,7 @@ export function groupCovering(
     pathsPerLink: SPECS_MCP_LIMITS.linkingPathsPerLink,
   },
 ): { documents: Array<{ link: CoveringLink; links: LinkOut[] }>; unlinkedPaths: string[]; truncated: boolean } {
-  const given = [...new Set(paths.map((p) => normaliseRepoPath(p)).filter((p): p is string => p !== null))]
+  const given = normalised(paths)
   const docs = new Map<string, { link: CoveringLink; links: LinkOut[]; seen: Set<string> }>()
   const covered = new Set<string>()
   let truncated = false
@@ -111,6 +125,32 @@ export function groupAll(
   return { documents: [...docs.values()].map(({ link, links }) => ({ link, links })), truncated }
 }
 
+/** The rules that evidence is of, by document, each once with its places in the code; `ruleCount` counts those past the limit too. Pure. */
+export function groupRules(evidence: readonly TouchedEvidence[]): Map<string, { of: InDocument; rules: RuleOut[]; ruleCount: number }> {
+  const docs = new Map<string, { of: InDocument; rules: Map<string, RuleOut> }>()
+  for (const e of evidence) {
+    let doc = docs.get(e.documentId)
+    if (!doc) docs.set(e.documentId, (doc = { of: e, rules: new Map() }))
+    let rule = doc.rules.get(e.anchor)
+    if (!rule) doc.rules.set(e.anchor, (rule = { id: e.anchor, text: cut(e.anchorText, SPECS_MCP_LIMITS.linkingRuleChars), code: [] }))
+    if (rule.code.length >= SPECS_MCP_LIMITS.linkingCodePerRule) continue
+    const now = e.nowPath !== null && e.nowFrom !== null && e.nowTo !== null ? { path: e.nowPath, from: e.nowFrom, to: e.nowTo } : null
+    rule.code.push({ repository: e.repository, path: e.path, from: e.lineFrom, to: e.lineTo, state: e.state, commit: e.commit, now })
+  }
+  return new Map([...docs].map(([id, d]) => [id, { of: d.of, rules: [...d.rules.values()].slice(0, SPECS_MCP_LIMITS.linkingRulesPerDocument), ruleCount: d.rules.size }]))
+}
+
+/** What the answer's text says of a document's rules: their ids, and which of them a push changed. */
+function rulesLine(d: DocumentOut): string {
+  if (d.rules.length === 0) return ''
+  const names = d.rules.map((r) => `${r.id}${r.code.some((c) => c.state === 'changed') ? ' (code changed)' : r.code.some((c) => c.state === 'gone') ? ' (code gone)' : ''}`)
+  const more = d.ruleCount - d.rules.length
+  return `${d.links.length > 0 ? '; ' : ''}rules on these lines: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** At most `max` UTF-16 units, as the schema counts them, without half an emoji at the end. */
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : text)
+
 /** The most links read without paths: enough for every listed document's links, and one more document to know it is cut. */
 const ALL_LINKS_READ = (SPECS_MCP_LIMITS.linkingDocuments + 1) * SPECS_MCP_LIMITS.linkingLinksPerDocument
 
@@ -131,32 +171,45 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
       input.paths === undefined
         ? await allCodeLinks(tx, { projectId: project.id, repositoryId, limit: ALL_LINKS_READ })
         : await linksCovering(tx, { projectId: project.id, repositoryId, paths: input.paths })
+    const evidence =
+      input.paths !== undefined && deps.app.flags.isEnabled('specs.rule_evidence', { orgId: found.org.id, userId: ctx.principal.userId })
+        ? await evidenceTouching(tx, { projectId: project.id, repositoryId, paths: normalised(input.paths) })
+        : []
     // documents the person may read (every project role reads the project's documents; a check per document keeps it so)
     const readable = new Set<string>()
-    for (const id of new Set(links.map((l) => l.documentId))) {
+    for (const id of new Set([...links, ...evidence].map((l) => l.documentId))) {
       if (await canSee(deps, tx, ctx.actor, 'document.read', { projectId: project.id, documentId: id })) readable.add(id)
     }
-    return { repository, links: links.filter((l) => readable.has(l.documentId)) }
+    return { repository, links: links.filter((l) => readable.has(l.documentId)), evidence: evidence.filter((e) => readable.has(e.documentId)) }
   })
   const grouped = input.paths === undefined ? { ...groupAll(out.links), unlinkedPaths: [] } : groupCovering(out.links, input.paths)
-  const documents = grouped.documents.map(({ link, links }) => ({
+  const byRule = groupRules(out.evidence)
+  const linked = new Set(out.links.map((l) => l.documentId))
+  const byRuleOnly = [...byRule].flatMap(([id, { of }]) => (linked.has(id) ? [] : [{ link: of, links: [] as LinkOut[] }]))
+  const all = [...grouped.documents, ...byRuleOnly]
+  const documents = all.slice(0, SPECS_MCP_LIMITS.linkingDocuments).map(({ link, links }: { link: InDocument; links: LinkOut[] }): DocumentOut => ({
     id: link.documentId,
     kind: link.kind,
     title: link.title,
     spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
     url: documentUrl(deps, found.org.slug, project.key, link.specSlug, link.kind),
     links,
+    rules: byRule.get(link.documentId)?.rules ?? [],
+    ruleCount: byRule.get(link.documentId)?.ruleCount ?? 0,
   }))
+  // a path a rule rests on is no path that no document speaks of
+  const ruled = new Set(out.evidence.flatMap((e) => (e.nowPath === null ? [e.path] : [e.path, e.nowPath])))
+  const unlinkedPaths = grouped.unlinkedPaths.filter((p) => !ruled.has(p))
   const result = {
     project: { id: project.id, key: project.key, name: project.name },
     repository: out.repository ? { id: out.repository.id, fullName: out.repository.fullName } : null,
     documents,
-    unlinkedPaths: grouped.unlinkedPaths,
-    truncated: grouped.truncated,
+    unlinkedPaths,
+    truncated: grouped.truncated || all.length > documents.length,
   }
-  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.repository ? `${l.repository}//` : ''}${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}`)
-  const unlinked = grouped.unlinkedPaths.length
-  const count = `${documents.length}${grouped.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key}`
+  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.repository ? `${l.repository}//` : ''}${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}${rulesLine(d)}`)
+  const unlinked = unlinkedPaths.length
+  const count = `${documents.length}${result.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key}`
   const text =
     input.paths === undefined
       ? documents.length === 0

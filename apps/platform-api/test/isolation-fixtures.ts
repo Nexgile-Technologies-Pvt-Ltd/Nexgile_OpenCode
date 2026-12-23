@@ -2809,6 +2809,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
+  'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
+  'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
   'specs.openPoints.list': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { state: 'all' } })),

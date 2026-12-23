@@ -364,6 +364,8 @@ describe('the specs module sources', () => {
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
         // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion
+        'specs.sources.codeFiles specs.document.read spec_document',
+        'specs.sources.confirm specs.document.read spec_document_shared',
         'specs.sources.create specs.document.suggest spec_document_shared',
         'specs.sources.list specs.document.read spec_document_shared',
         'specs.sources.remove specs.document.suggest spec_document_shared',

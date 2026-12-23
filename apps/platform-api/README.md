@@ -896,11 +896,13 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_states`.
 
 **Ids of rules and evidence from code (RUL-1, `src/specs/rule-ids.ts`, `src/specs/rule-evidence/`, migration
-`0196_rule_evidence.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
+`0196_rule_evidence.sql`, `0212_rule_evidence_pushes.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
+| `POST /documents/:documentId/sources/:sourceId/confirm` | `specs.sources.confirm` | `specs.document.edit` |
+| `GET /documents/:documentId/code-files` | `specs.sources.codeFiles` | `specs.document.read` and a role on the project |
 
 - **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;
   `noteRuleIds` raises the counters to ids people wrote, after each revision of a feature. Whatever an agent writes goes
@@ -912,7 +914,16 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
 - **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
   the repository connected to the project and, for an agent, the person's own access to it (BRN-4).
-- **Logs** say counts and ids (`specs.rule_evidence.checked`), never a path or a line. Kill switch
+- **Pushes** (`rule-evidence/pushes.ts`, worker role). The subscriber `specs.rule_evidence.pushes` of the Git event bus
+  queues `specs.evidence.push` (one per connection and commit, 12 attempts) for a push to a default branch. The job
+  compares the commit each piece was last right at (`seen_commit_sha`) with the branch's head in one call per commit,
+  reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
+  `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
+  lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
+  do not undo each other.
+- **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
+  `coverage.ts` counts a document's linked files with evidence.
+- **Logs** say counts and ids (`specs.rule_evidence.checked`, `specs.rule_evidence.followed`), never a path or a line. Kill switch
   `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
   `repo-sync/__tests__/sources-file.integration.ts`.
 

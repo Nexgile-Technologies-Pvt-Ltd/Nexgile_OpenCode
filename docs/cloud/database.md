@@ -912,6 +912,11 @@ The base tables:
   `guest_documents_of` (security definer, not granted to `nexgile_app`), and the granted ones answer only about the
   transaction's own organisation or person. A trigger on `memberships` ends the stay of whoever becomes a member. The
   `default` plan gets `guests.max`. Expand only.
+- `0212_rule_evidence_pushes.sql` (RUL-1, [../specs/rule-evidence.md](../specs/rule-evidence.md#after-a-push)) adds to
+  `requirement_source_code` what follows its lines through pushes: the newest commit they were compared with
+  (`seen_commit_sha`), what stands in their place when a push changed them (`now_path`, `now_commit_sha`,
+  `now_line_from`, `now_line_to`, `now_lines`), when (`changed_at`), and whether a forced push took their commit away
+  (`commit_gone`). Its check is added `not valid` and then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

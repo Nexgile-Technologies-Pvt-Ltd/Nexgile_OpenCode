@@ -4,7 +4,9 @@
  * test/mcp-push-changes.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { groupCovering } from '../../../mcp/tools/list-linked-documents.ts'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { groupCovering, groupRules } from '../../../mcp/tools/list-linked-documents.ts'
+import type { TouchedEvidence } from '../../rule-evidence/touched.ts'
 import { linkCovers, normaliseRepoPath, targetsCovering, type CoveringLink } from '../linking.ts'
 
 describe('normaliseRepoPath', () => {
@@ -111,5 +113,30 @@ describe('groupCovering', () => {
 
   test('no links, or paths that are not paths: nothing listed, every real path unlinked', () => {
     expect(groupCovering([], ['a.ts', '../b.ts', ''])).toEqual({ documents: [], unlinkedPaths: ['a.ts'], truncated: false })
+  })
+})
+
+describe('groupRules (RUL-1.2)', () => {
+  const piece = (documentId: string, anchor: string, over: Partial<TouchedEvidence> = {}): TouchedEvidence => ({
+    documentId, kind: 'feature', title: `Title of ${documentId}`, specSlug: null, specTitle: null, anchor, anchorText: `Words of ${anchor}`, repository: 'acme/app', path: 'src/a.ts', lineFrom: 3, lineTo: 4, state: 'checked', commit: 'a'.repeat(40), nowPath: null, nowFrom: null, nowTo: null, ...over,
+  })
+
+  test('each rule once with its places in the code, by document; what stands in the place of changed lines beside them', () => {
+    const out = groupRules([piece('d1', 'REQ-A-001'), piece('d1', 'REQ-A-001', { lineFrom: 9, lineTo: 9, state: 'changed', nowPath: 'src/b.ts', nowFrom: 1, nowTo: 2 }), piece('d1', 'REQ-A-002', { state: 'gone' }), piece('d2', 'REQ-A-001')])
+    expect([...out.keys()]).toEqual(['d1', 'd2'])
+    expect(out.get('d1')!.ruleCount).toBe(2)
+    expect(out.get('d1')!.rules.map((r) => [r.id, r.text, r.code.map((c) => [c.from, c.to, c.state, c.now])])).toEqual([
+      ['REQ-A-001', 'Words of REQ-A-001', [[3, 4, 'checked', null], [9, 9, 'changed', { path: 'src/b.ts', from: 1, to: 2 }]]],
+      ['REQ-A-002', 'Words of REQ-A-002', [[3, 4, 'gone', null]]],
+    ])
+  })
+
+  test('limits: the rules of a document with the count of all, the places of a rule, the words of a rule by whole characters', () => {
+    const many = Array.from({ length: SPECS_MCP_LIMITS.linkingRulesPerDocument + 5 }, (_, i) => piece('d1', `REQ-A-${i}`))
+    const out = groupRules([...many, ...Array.from({ length: SPECS_MCP_LIMITS.linkingCodePerRule + 3 }, () => piece('d2', 'REQ-B-1', { anchorText: '😀'.repeat(SPECS_MCP_LIMITS.linkingRuleChars + 1) }))])
+    expect([out.get('d1')!.rules.length, out.get('d1')!.ruleCount]).toEqual([SPECS_MCP_LIMITS.linkingRulesPerDocument, SPECS_MCP_LIMITS.linkingRulesPerDocument + 5])
+    const [rule] = out.get('d2')!.rules
+    expect(rule!.code.length).toBe(SPECS_MCP_LIMITS.linkingCodePerRule)
+    expect(rule!.text).toBe(`${'😀'.repeat(SPECS_MCP_LIMITS.linkingRuleChars / 2 - 1)}…`)
   })
 })

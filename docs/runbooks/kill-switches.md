@@ -870,9 +870,13 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: **Number the rules** is gone and its route (`POST .../documents/:id/rule-ids`) answers 403
   `feature_disabled`; a source of the kind `code` is refused. Agents are not asked for evidence, and what they name is
   left out, which their answer says. The update of a feature after a finished spec takes the agent's ids as they are.
+  Pushes are not followed: lines of code that a push changes are not marked, **Still right** and the count of files with
+  evidence are gone (`POST .../sources/:sourceId/confirm`, `GET .../documents/:id/code-files` answer 403), and Detect
+  code drift finds documents by their links alone.
   **Keeps working**: every other source; ids and evidence that are there are shown, follow their rules and are exported.
 - **Command and back on**: `kill specs.rule_evidence`, then `set specs.rule_evidence --enabled true`. Evidence that was
-  waiting for a host when it was turned off stays not checked yet. Per organisation with a rule. Guide:
+  waiting for a host when it was turned off stays not checked yet. Pushes that arrived while it was off are caught up
+  with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
 ### specs.urgent_fixes

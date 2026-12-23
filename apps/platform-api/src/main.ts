@@ -97,6 +97,7 @@ import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { codeCheckEnv } from './specs/rule-evidence/env.ts'
 import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
+import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -840,6 +841,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
     // RUL-1: evidence from code that the host could not confirm when it was named
     registerEvidenceJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    // RUL-1.2: a push to a connected repository's default branch is followed by the evidence that rests on its lines
+    registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))

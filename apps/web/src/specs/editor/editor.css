@@ -927,6 +927,8 @@
   cursor: pointer;
 }
 .spec-editor .spec-source-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.spec-editor .spec-source-mark[data-to-check] { border-color: var(--info-solid); background: var(--info-tint); color: var(--info-text); }
+.spec-editor .spec-source-mark-sign { font-weight: 700; }
 .spec-editor .spec-source-mark:hover { background: var(--foreground-5, transparent); }
 .spec-editor .spec-source-mark:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 
