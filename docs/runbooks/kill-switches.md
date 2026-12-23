@@ -1384,6 +1384,21 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
   its ticket has then, once, with the next change or question of its project. Runbook:
   [specs-trackers.md](specs-trackers.md). Guide: [../specs/jira.md](../specs/jira.md#work-items-that-follow-their-tickets).
 
+### specs.tracker_sending
+
+- **When**: changes that Nexgile sends to Jira (JSY-2) are wrong, go round in circles, or are too many for somebody's Jira.
+- **What stops**: from the next call on, nothing is changed in any Jira, whichever organisation it belongs to. No ticket is made
+  of a work item, and the sending of a project cannot be started (403 `feature_disabled`). An Owner or Admin can still stop it
+  and delete the token that may write.
+- **What people see**: the settings of a Jira project say that sending is turned off and go on listing what waits. The page of a
+  work item says that nothing is sent at the moment; it has no **Try again** and no **Make a ticket**.
+- **What stays**: what Jira says is applied to work items as before (`specs.tracker_sync`), new tickets become work items where a
+  project's rule says so, and tickets are read (`specs.trackers`). Turning `specs.tracker_sync` off stops the sending too.
+- **Command and back on**: `kill specs.tracker_sending`, then `set specs.tracker_sending --enabled true`. Within a minute each ticket
+  gets the values that its work item has by then, once. What was changed in Jira meanwhile in a field that Nexgile sets is put
+  right, with a comment on the ticket: say so to the organisation when it was off for long. Runbook:
+  [specs-trackers.md](specs-trackers.md#changes-that-are-not-sent). Guide: [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira).
+
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database

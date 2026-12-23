@@ -13,6 +13,7 @@
  * - **Jira asks to wait, or is away**: nothing is sent before the time it named, or for 2 seconds, 4 seconds and so on up to
  *   5 minutes, as the reading does; the changes stay due. What only a person can mend, such as a token that has ended,
  *   ends the job with its reason on the page; it is tried again a quarter of an hour later, or once the token is replaced.
+ * - **A fault of ours** with one ticket (`broken`) keeps no other back: it stays due, and each later job tries it again.
  * - **A value on its way** is noted before it is sent (`noteOnItsWay`): when this process ends in between, the next look
  *   takes the ticket's value for what it is and blames nobody in Jira for it.
  *
@@ -44,7 +45,7 @@ import { compare, meantBy, ticketNow, type Compared, type Meant } from './compar
 import { deliver, type Delivered } from './deliver.ts'
 import { enqueueSend, TRACKER_SEND_JOB } from './queue.ts'
 import { knownAfter } from './rules.ts'
-import { endTurn, keepTurn, moreToSend, noteOnItsWay, pairsToSend, settleSent, takeTurn, writerCredential } from './store.ts'
+import { endTurn, keepTurn, moreToSend, noteOnItsWay, pairsToSend, settleSent, takeTurn, writerCredential, type PairToSend } from './store.ts'
 
 export const TRACKER_SENDING_FLAG = 'specs.tracker_sending'
 const SEND_TURN_MS = 20_000
@@ -193,7 +194,11 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
         let stopped = false
         for (const { pair } of wanting) {
           if (!there.has(pair.externalId) || over()) continue
-          const delivered = await one(writer, pair.id)
+          const delivered = await one(writer, pair.id).catch((error: unknown) => {
+            if (ctx.signal.aborted || connectionProblem(error) || sqlState(error)) throw error
+            broken(pair, error)
+            return null
+          })
           if (delivered === 'stopped') {
             stopped = true
             break
@@ -224,12 +229,18 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
         const pairs = await pairsToSend(tx, tracker.id, { limit: COMPARED, except: [...passed] })
         if (pairs.length === 0) return null
         const wanting: Compared[] = []
-        for (const one of await compare(tx, pairs, owners, meant, ctx.now())) {
+        for (const one of await compare(tx, pairs, owners, meant, ctx.now(), broken)) {
           if (one.plan.steps.length > 0) wanting.push(one)
           else await nothingToSend(tx, one)
         }
         return wanting.slice(0, RECONCILED)
       })
+    }
+    /** A fault of ours with one ticket: it stays due for a later job, and the others go on. */
+    function broken(pair: Pick<PairToSend, 'id'>, error: unknown): void {
+      passed.add(pair.id)
+      results.failed++
+      ctx.log.warn('A ticket could not be told what changed', { event: 'trackers.send_error', org_id: orgId, tracker_id: trackerId, pair_id: pair.id, error: error instanceof Error ? error.name : 'error' })
     }
     async function nothingToSend(tx: OrgTx, compared: Compared): Promise<void> {
       await keep(tx, deps, ctx, compared, owners, compared.plan)
@@ -238,7 +249,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     /** One ticket, as both sides are now. Null: it needs nothing any more, or Jira does not show it. */
     async function one(to: TicketWriter, pairId: string): Promise<Sent | 'stopped' | null> {
       const found = await inTx('send_one', async (tx) => {
-        const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), owners, meant, ctx.now())
+        const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), owners, meant, ctx.now(), broken)
         if (!now) {
           passed.add(pairId)
           return null

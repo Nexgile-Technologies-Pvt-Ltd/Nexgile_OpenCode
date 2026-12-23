@@ -125,6 +125,8 @@ export interface WorkItemViewProps {
   onComment(body: string): void
   /** JSY-2.2: tries again to send to the ticket what Jira refused. */
   onRetryTicket?: () => void
+  /** Whether anything is sent to tickets at all (the switch `specs.tracker_sending`). */
+  ticketsSent?: boolean
   /** JSY-2.2: makes a ticket in Jira of an item that has none, shown at the end of the links. */
   makeTicket?: ReactNode
   /** SPC-17: the Attachments section, shown after the links. */
@@ -353,7 +355,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         </p>
       )}
 
-      <TicketNotice item={item} saving={saving} {...(edit && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
+      <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(edit && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
 
       <section aria-label={t('specs.workItems.page.fields')} className="flex flex-col gap-3">
         <Row id={id('title')} name={t('specs.workItems.field.title')}>
@@ -757,6 +759,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const item = state.item
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  // JSY-2: with one of the two switches off, what is changed here waits
+  const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
   // AGT-1: the agent drawer's chip names this item
   useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}`, itemKey: item.key } : null)
   // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
@@ -922,6 +926,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
             return load()
           })}
+          ticketsSent={syncOn && sendingOn}
           onRetryTicket={() => void run(async () => {
             await client.call('specs.workItems.retryTicket', { params })
             return load()

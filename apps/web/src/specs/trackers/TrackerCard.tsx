@@ -32,7 +32,7 @@ export interface TrackerCardProps {
   detail: TrackerDetail | 'loading' | SpecsProblem | null
   /** JSY-1.2: the page **What the tickets become**. */
   mappingHref: string
-  /** JSY-2: the page **Work items follow the tickets**. */
+  /** JSY-2: the page **Work items and tickets in step**. */
   syncHref: string
   /** JSY-1.2: **Import with the agent**, for whom it is. */
   importButton?: ReactNode

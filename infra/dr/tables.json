@@ -717,6 +717,9 @@
   "tracker_sync": {
     "optional": true
   },
+  "tracker_writers": {
+    "optional": true
+  },
   "urgent_fixes": {
     "optional": true
   },

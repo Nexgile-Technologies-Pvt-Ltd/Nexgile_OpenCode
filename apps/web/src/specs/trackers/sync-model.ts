@@ -1,5 +1,5 @@
 /**
- * The words and rules of the page **Work items follow the tickets** (JSY-2, docs/specs/jira.md), without React: what a
+ * The words and rules of the page **Work items and tickets in step** (JSY-2, docs/specs/jira.md), without React: what a
  * person changes before they save it, what is sent, how a webhook is doing, and the sentence of a failed call. Who may be
  * chosen, and what a ticket makes of its work item, is decided by the server.
  */

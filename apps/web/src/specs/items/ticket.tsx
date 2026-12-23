@@ -65,21 +65,22 @@ export function SetInJira({ item, field, id, inline = false }: { item: Ticketed;
   return inline ? said : <span className="block min-w-0 pt-1">{said}</span>
 }
 
-/** At the top of the item's page: its ticket, whether Jira still shows it, which side sets what, and what did not get through. `onRetry`: for who may change the item. */
-export function TicketNotice({ item, saving = false, onRetry }: { item: Ticketed; saving?: boolean; onRetry?: () => void }) {
+/** At the top of the item's page: its ticket, whether Jira still shows it, which side sets what, and what did not get through. `on`: the switch of the sending; `onRetry`: for who may change the item. */
+export function TicketNotice({ item, on = true, saving = false, onRetry }: { item: Ticketed; on?: boolean; saving?: boolean; onRetry?: () => void }) {
   const { t, i18n } = useTranslation()
   const { ticket } = item
   if (!ticket) return null
   const locale = i18n.language || 'en'
   const fields = (names: readonly WorkItemTicketField[]) => formatList(names.map((field) => t(FIELD_KEYS[field] ?? field)), { locale })
-  const again = onRetry && ticket.there && ticket.sending && ticket.problems.some((p) => ticket.sends.includes(p.field))
+  const sending = ticket.sending && on
+  const again = onRetry && ticket.there && sending && ticket.problems.some((p) => ticket.sends.includes(p.field))
   return (
     <section aria-label={t('specs.workItems.ticket.label')} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-item-ticket={ticket.key} data-item-ticket-there={ticket.there ? 'yes' : 'no'}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2">
         <TicketLink ticket={ticket}>{t(!ticket.there ? 'specs.workItems.ticket.gone' : ticket.sends.length > 0 ? 'specs.workItems.ticket.inStep' : 'specs.workItems.ticket.follows', { key: ticket.key })}</TicketLink>
       </p>
       {ticket.sets.length > 0 && <p>{t('specs.workItems.ticket.sets', { fields: fields(ticket.sets) })}</p>}
-      {ticket.there && ticket.sends.length > 0 && <p data-item-ticket-sends={ticket.sending ? 'yes' : 'no'}>{t('specs.workItems.ticket.sends', { fields: fields(ticket.sends) })}{!ticket.sending && <> {t('specs.workItems.ticket.notSending')}</>}</p>}
+      {ticket.there && ticket.sends.length > 0 && <p data-item-ticket-sends={sending ? 'yes' : 'no'}>{t('specs.workItems.ticket.sends', { fields: fields(ticket.sends) })}{!sending && <> {t('specs.workItems.ticket.notSending')}</>}</p>}
       {ticket.problems.length > 0 && (
         <ul className="flex list-disc flex-col gap-1 ps-5" data-item-ticket-problems="">
           {ticket.problems.map((problem) => {

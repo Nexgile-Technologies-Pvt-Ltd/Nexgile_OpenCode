@@ -76,7 +76,7 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, lo
   const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
   const stuck = view.on && sending.on ? sendingProblem(sending) : null
   const button = (name: string, label: string, press: () => void, danger = false) => (
-    <SecondaryButton className={`min-h-9 ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`} disabled={busy} onClick={press} data-sync-sending-action={name}>{label}</SecondaryButton>
+    <SecondaryButton className={`min-h-9 w-fit ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`} disabled={busy} onClick={press} data-sync-sending-action={name}>{label}</SecondaryButton>
   )
   const itemLink = (item: { key: string; title: string }) => <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="underline underline-offset-2 wrap-anywhere">{t('specs.trackers.sync.sending.item', { key: item.key, title: item.title })}</ShellLink>
 
@@ -122,7 +122,7 @@ export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, lo
                   const words = ticketProblemWords(p.ticket, p, locale, t)
                   return { id: `${p.ticket.key} ${p.field} ${p.code}`, about: <>{itemLink(p.item)} <TicketLink ticket={p.ticket}>{p.ticket.key}</TicketLink></>, words: t(words.key, words.values) }
                 })}>
-                  {usable && sending.on && sending.enabled && button('retry', t('specs.trackers.sync.sending.tryAll'), onRetry)}
+                  {usable && sending.on && sending.enabled && lists.problems.some((p) => sends.includes(p.field)) && button('retry', t('specs.trackers.sync.sending.tryAll'), onRetry)}
                 </List>
               )}
             </>

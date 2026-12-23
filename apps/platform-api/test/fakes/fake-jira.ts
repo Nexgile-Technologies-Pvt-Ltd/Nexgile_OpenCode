@@ -244,8 +244,8 @@ export interface FakeJira extends SourceFake {
   workflow(ways: JiraWay[]): void
   /** The names of the priorities, instead of Jira's five. */
   priorities(names: string[]): void
-  /** A field that nobody can change from now on, with what Jira says; null: again. */
-  refuse(field: string, words: string | null): void
+  /** A field, or `status`, that nobody can change from now on, in one project or in all, with what Jira says; null: again. */
+  refuse(field: string, words: string | null, project?: string): void
   readonly writes: JiraWrite[]
   /** The messages that wait to be sent, which are then gone. */
   messages(): JiraMessage[]
@@ -341,6 +341,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   let ways: JiraWay[] | null = null
   let priorities = ['Highest', 'High', 'Medium', 'Low', 'Lowest']
   const refused = new Map<string, string>()
+  const refusal = (field: string, project: string) => refused.get(`${project}/${field}`) ?? refused.get(`/${field}`)
 
   const person: FakeJira['person'] = (name, email, o = {}) => {
     const p = personOf(name, email, o)
@@ -579,12 +580,13 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   }
 
   /** What an edit changes, and what is wrong with it, by field. */
-  function edited(input: Record<string, unknown>, who: JiraPerson): { change: ChangeTicket; wrong: Record<string, string> } {
+  function edited(input: Record<string, unknown>, who: JiraPerson, project: string): { change: ChangeTicket; wrong: Record<string, string> } {
     const change: ChangeTicket = {}
     const wrong: Record<string, string> = {}
     for (const [id, value] of Object.entries(input)) {
       const need = id === 'assignee' ? 'ASSIGN_ISSUES' : id === 'duedate' ? 'SCHEDULE_ISSUES' : 'EDIT_ISSUES'
-      if (refused.has(id)) wrong[id] = refused.get(id)!
+      const no = refusal(id, project)
+      if (no !== undefined) wrong[id] = no
       else if (!may(who, need) || !['summary', 'description', 'priority', 'duedate', 'labels', 'assignee'].includes(id)) wrong[id] = `Field '${id}' cannot be set. It is not on the appropriate screen, or unknown.`
       else if (id === 'summary') {
         if (typeof value !== 'string' || !value.trim()) wrong[id] = 'You must specify a summary of the issue.'
@@ -632,7 +634,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const type = input.issuetype && project.types.map((n) => types.get(n)!).find((t) => t.id === input.issuetype!.id || t.name === input.issuetype!.name)
       if (!type) return fieldErrors({ issuetype: input.issuetype ? 'The issue type selected is invalid.' : 'Specify an issue type' })
       const { project: _project, issuetype: _type, ...rest } = input
-      const { change, wrong } = edited(rest, who)
+      const { change, wrong } = edited(rest, who, project.key)
       if (!change.title && !wrong.summary) wrong.summary = 'You must specify a summary of the issue.'
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
       const key = project.addTicket({ ...(change as AddTicket), type: type.name, by: who })
@@ -659,7 +661,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     if (method === 'PUT' && below === '') {
       const input = (bodyOf(request).fields ?? {}) as Record<string, unknown>
       if (!may(who, 'EDIT_ISSUES')) return errors(403, 'You do not have permission to edit issues in this project.')
-      const { change, wrong } = edited(input, who)
+      const { change, wrong } = edited(input, who, t.project.key)
       if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
       fake.change(t.key, { ...change, by: who })
       writes.push({ key: t.key, what: 'edit', said: Object.keys(input).join(' '), by: who.name })
@@ -669,7 +671,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const input = bodyOf(request) as { transition?: { id?: string }; fields?: { resolution?: { id?: string; name?: string } } & Record<string, unknown> }
       const way = may(who, 'TRANSITION_ISSUES') ? waysFrom(t).find((x) => x.id === input.transition?.id) : undefined
       if (!way) return errors(400, 'It seems that you have tried to perform a workflow operation (transition) that is not valid for the current state of this issue.')
-      if (way.refuses) return errors(400, way.refuses)
+      const no = way.refuses ?? refusal('status', t.project.key)
+      if (no !== undefined) return errors(400, no)
       const given = input.fields?.resolution
       const resolution = given && RESOLUTIONS.find((n) => n === given.name || named('resolution', n).id === given.id)
       if (given && !way.resolution) return fieldErrors({ resolution: "Field 'resolution' cannot be set. It is not on the appropriate screen, or unknown." })
@@ -951,7 +954,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     },
     workflow: (given) => void (ways = given),
     priorities: (given) => void (priorities = given),
-    refuse: (id, words) => void (words === null ? refused.delete(id) : refused.set(id, words)),
+    refuse: (id, words, project = '') => void (words === null ? refused.delete(`${project}/${id}`) : refused.set(`${project}/${id}`, words)),
     messages() {
       const sent = waiting
       waiting = []

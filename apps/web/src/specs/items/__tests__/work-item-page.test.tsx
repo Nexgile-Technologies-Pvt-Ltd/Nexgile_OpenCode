@@ -300,12 +300,13 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     const without = (over: Partial<WorkItemTicket>, props: Partial<WorkItemViewProps> = {}) => page({ item: own({ sets: [], sends: ['status'], sending: true, problems: refused, ...over }), onRetryTicket: noop, ...props })
     for (const [why, shown] of [
       ['stopped', without({ sending: false })],
+      ['the switch', without({}, { ticketsSent: false })],
       ['gone', without({ there: false })],
       ['nothing refused', without({ problems: [] })],
       ['not about what goes there', without({ problems: [{ field: 'priority', code: 'priority_unknown', value: 'P7' }] })],
       ['who may not change it', without({}, { project: project({ allowed: ['project.view'] }) })],
     ] as const) expect([why, shown.includes('data-item-ticket-retry')]).toEqual([why, false])
-    expect(textOf(without({ sending: false }))).toContain(en('specs.workItems.ticket.notSending'))
+    for (const html of [without({ sending: false }), without({}, { ticketsSent: false })]) expect(textOf(html)).toContain(en('specs.workItems.ticket.notSending'))
     expect(textOf(without({}))).not.toContain(en('specs.workItems.ticket.notSending'))
   })
 

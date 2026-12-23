@@ -735,7 +735,10 @@ curl -d '{"product":"cloud","space":"SHOP","pages":300,"levels":6}' http://127.0
 # a Jira project of 5,000 tickets, and a change of one
 curl -d '{"product":"cloud","project":"BIG","tickets":5000}' http://127.0.0.1:4140/_dev/jira
 curl -d '{"product":"cloud","key":"SHOP-3","status":"To Do"}' http://127.0.0.1:4140/_dev/ticket
-# a webhook made by hand, with the address and secret that the page **Work items follow the tickets** shows: each change of a
+curl -d '{"product":"cloud","key":"SHOP-3"}' http://127.0.0.1:4140/_dev/ticket   # what the ticket says now
+# a rule of that project: no ticket of it changes its status (a field by its id, or "status"); null takes it back
+curl -d '{"product":"cloud","project":"SHOP","refuse":{"status":"Only the lead can start work."}}' http://127.0.0.1:4140/_dev/jira
+# a webhook made by hand, with the address and secret that the page **Work items and tickets in step** shows: each change of a
 # ticket is then brought to the local API, signed (addresses of this machine only)
 curl -d '{"product":"cloud","project":"SHOP","url":"http://localhost:5180/api/v1/webhooks/jira/<id>","secret":"<secret>"}' http://127.0.0.1:4140/_dev/webhook
 # the next request for a file waits, is refused with 429, or is cut off

@@ -10,7 +10,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { A, app, clear, closeWorld, cloud, openWorld, own, P, server, w } from '../../__tests__/trackers-world.ts'
+import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, server, w } from '../../__tests__/trackers-world.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
 import { clearItems, history, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
 import { changesOf, HERE, minutes, runJob, sending, sends, settle, shop, start, started, stop, ticketPath, told, writerIn, writerTokens } from './send-world.ts'
@@ -359,6 +359,27 @@ describe('limited, and away', () => {
     expect(cloud.see(keys[0]!).comments).toEqual([])
     expect(await history(items[0]!, 'tracker')).toEqual([])
     expect((await settings(id)).sending.waiting).toBe(0)
+  })
+
+  test('a fault of ours with one ticket keeps no other back, is counted and logged without words, and is over once it is mended', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }, { title: 'Two' }, { title: 'Three' }], { title: 'nexgile' })
+    await started(id)
+    await settle()
+    await w.t.admin`update tracker_links set known = '{"title": null}'::jsonb where tracker_id = ${id} and key = ${keys[0]!}`
+    await Promise.all(items.map((key) => patch(key, { title: `${key} now` })))
+    const [before, lines] = [sends.get({ result: 'failed' }), capture.lines.length]
+    await minutes(id, 5)
+    expect(keys.map((k) => cloud.see(k).title)).toEqual(['One', `${items[1]} now`, `${items[2]} now`])
+    expect(sends.get({ result: 'failed' })).toBeGreaterThan(before)
+    const said = capture.lines.slice(lines).filter((l) => JSON.stringify(l).includes('trackers.send_error'))
+    expect(said.length).toBeGreaterThan(0)
+    expect(JSON.stringify(said)).not.toMatch(new RegExp(`${keys[0]}|One|${items[0]} now`))
+    // the page still answers
+    expect(await told(id)).toEqual([])
+    await w.t.admin`update tracker_links set known = '{}'::jsonb where tracker_id = ${id}`
+    await minutes(id, 1)
+    expect(cloud.see(keys[0]!).title).toBe(`${items[0]} now`)
   })
 
   test('two jobs at once: one sends, the other leaves', async () => {

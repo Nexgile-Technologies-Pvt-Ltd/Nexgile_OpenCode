@@ -69,13 +69,22 @@ export interface Compared {
   item: WorkItemRow
   plan: Plan
 }
-/** Each of these pairs with what its ticket needs; one whose item is gone meanwhile is left out. A ticket that starts gets each field that one side sets. */
-export async function compare(tx: OrgTx, pairs: readonly PairToSend[], owners: TrackerOwners, meant: Meant, now: Date): Promise<Compared[]> {
+/**
+ * Each of these pairs with what its ticket needs; one whose item is gone meanwhile is left out. A ticket that starts gets each
+ * field that one side sets. A pair that cannot be compared, which is a fault of ours, is told to `broken` and keeps no other back.
+ */
+export async function compare(tx: OrgTx, pairs: readonly PairToSend[], owners: TrackerOwners, meant: Meant, now: Date, broken: (pair: PairToSend, error: unknown) => void = () => {}): Promise<Compared[]> {
   const [sends, all] = [sendsOf(owners), WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] !== 'none')]
   const items = new Map((await readItemsByIds(tx, pairs.map((p) => p.itemId))).map((item) => [item.id, item]))
   return pairs.flatMap((pair) => {
     const item = items.get(pair.itemId)
-    return item ? [{ pair: { ...pair, version: item.version }, item, plan: planFor(pair.starts ? all : sends, ticketNow(pair, meant), itemNow(item), pair.known, meant.there, now) }] : []
+    if (!item) return []
+    try {
+      return [{ pair: { ...pair, version: item.version }, item, plan: planFor(pair.starts ? all : sends, ticketNow(pair, meant), itemNow(item), pair.known, meant.there, now) }]
+    } catch (error) {
+      broken(pair, error)
+      return []
+    }
   })
 }
 
