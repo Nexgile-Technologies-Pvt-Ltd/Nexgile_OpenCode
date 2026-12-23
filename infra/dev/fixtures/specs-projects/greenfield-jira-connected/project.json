@@ -1,0 +1,6 @@
+{
+  "name": "Garden shop",
+  "key": "GRN",
+  "description": "A shop's team whose Jira project GARD is copied through the connection: no feature documents or work items yet, and nothing attached to the question.",
+  "kind": "greenfield"
+}
