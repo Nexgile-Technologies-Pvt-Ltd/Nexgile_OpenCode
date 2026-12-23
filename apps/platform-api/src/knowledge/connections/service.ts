@@ -46,6 +46,7 @@ import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../fi
 import { recordSource } from '../sources.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { stopOpenRuns } from '../sync.ts'
+import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { checkConnection, type CheckResult } from './check.ts'
 import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
@@ -355,6 +356,38 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
   return connectionJson(after, deps.now())
 }
 
+/**
+ * SRC-3.2: a place that is not in the connection's list, by its address. One that can be read joins the list; of another the
+ * person is told what is missing, and the list stays as it is.
+ */
+export async function findPlace(deps: ConnectionDeps, caller: ConnectionCaller, id: string, address: string): Promise<{ kind: KnowledgeConnectionKind; place: StoredPlace; missingRights: string[] }> {
+  const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (row.state === 'paused') throw paused()
+  const [wanted] = await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => placesOf(row.kind, [address]))
+  const isWanted = (p: StoredPlace) => p.ref.toLowerCase() === wanted!.ref.toLowerCase()
+  const found = await look(deps, { ...row, config: { ...row.config, places: [wanted!] } }, credential)
+  if (!found.places) throw new ApiError('conflict', 'The connection could not look for this place.', { details: { reason: found.problem } })
+  const place = found.places[0]!
+  if (place.access === 'read' || row.config.places.some(isWanted)) {
+    await deps.db.withOrg(
+      caller.orgId,
+      async (tx) => {
+        const now = await requireConnection(tx, id, { lock: true })
+        if (!(await isSameCredential(tx, id, mark))) return
+        const known = now.config.places.some(isWanted)
+        if (!known && now.config.places.length >= KNOWLEDGE_CONNECTION_LIMITS.places) {
+          throw new ApiError('limit_reached', `The limit knowledge_connection_places (${KNOWLEDGE_CONNECTION_LIMITS.places}) is reached.`, { details: { limit: 'knowledge_connection_places', max: KNOWLEDGE_CONNECTION_LIMITS.places } })
+        }
+        const places = known ? mergePlaces(now.config.places, [place]) : [...now.config.places, place]
+        await storeSettings(tx, id, { name: now.name, config: { ...now.config, places } })
+        if (!known) await record(deps, caller, 'specs.knowledge.connection_updated', id, { kind: now.kind, changed: ['places'], places: places.length }, tx)
+      },
+      { name: 'knowledge.connections.find_place' },
+    )
+  }
+  return { kind: row.kind, place, missingRights: found.missingRights }
+}
+
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
   const { row } = await loaded(deps, caller.orgId, id)
   requireCredentialOf(row.kind, body.credential)
@@ -427,25 +460,39 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
   return connectionJson(after, deps.now())
 }
 
-/** Takes the connection and its credential away at once; its sources and files as `copies` says. */
-export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: KnowledgeContext, caller: ConnectionCaller, id: string, copies: KnowledgeConnectionDeleteQuery['copies']): Promise<{ kind: KnowledgeConnectionKind; sources: number; files: number }> {
-  await lockKnowledge(tx)
-  const row = await requireConnection(tx, id, { lock: true })
-  const sources = await lockSourcesOf(tx, id)
-  const state = copies === 'keep' ? SOURCE_DISCONNECTED : SOURCE_BEING_REMOVED
+/**
+ * Ends the reading of these locked sources: their files stay without a connection (`disconnected`), or a job takes them away
+ * with the source. A source that nobody confirmed yet (SRC-3.2) has none, and goes at once.
+ */
+export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, caller: KnowledgeActor, all: Awaited<ReturnType<typeof lockSourcesOf>>, copies: KnowledgeConnectionDeleteQuery['copies'], now: Date): Promise<void> {
+  const idsOf = (list: typeof all) => `{${list.map((s) => s.id).join(',')}}`
+  const begun = (source: (typeof all)[number]) => source.state !== SOURCE_PREVIEW
+  const sources = all.filter(begun)
+  await stopOpenRuns(tx, all.map((s) => s.id), now)
   await tx.named('knowledge.connections.let_go')`
-    update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
-    where org_id = ${tx.orgId} and connection_id = ${id}`
+    update knowledge_sources set state = ${copies === 'keep' ? SOURCE_DISCONNECTED : SOURCE_BEING_REMOVED}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
+    where org_id = ${tx.orgId} and id = any(${idsOf(sources)}::uuid[])`
   // the titles of a whole space and the folders of a whole library, of which the source may have copied a few files only
-  const ids = `{${sources.map((s) => s.id).join(',')}}`
-  await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[])`
-  await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[])`
-  await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${idsOf(sources)}::uuid[])`
+  await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${idsOf(sources)}::uuid[])`
   await dropWithdrawals(tx, sources.map((s) => s.id))
   for (const source of sources) {
     await recordSource(tx, ctx, caller, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
     if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
   }
+  for (const source of all) {
+    if (begun(source)) continue
+    await recordSource(tx, ctx, caller, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files: 0 })
+    await tx.named('knowledge.connections.drop_unconfirmed')`delete from knowledge_sources where id = ${source.id} and org_id = ${tx.orgId}`
+  }
+}
+
+/** Takes the connection and its credential away at once; its sources and files as `copies` says. */
+export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: KnowledgeContext, caller: ConnectionCaller, id: string, copies: KnowledgeConnectionDeleteQuery['copies']): Promise<{ kind: KnowledgeConnectionKind; sources: number; files: number }> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  const sources = await lockSourcesOf(tx, id)
+  await letSourcesGo(tx, ctx, caller, sources, copies, new Date(deps.now()))
   const trackers = await letTrackersGo(tx, id, copies, new Date(deps.now()))
   await deleteConnectionRow(tx, id)
   const counts = { sources: sources.length + trackers.projects, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets }

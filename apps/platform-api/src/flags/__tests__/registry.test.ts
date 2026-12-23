@@ -25,9 +25,10 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4), specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_places (SRC-3, off until SRC-6)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
+      ['specs.knowledge_places', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
@@ -114,6 +115,12 @@ describe('the registry', () => {
       'specs.knowledgeConnections.check': 'specs.knowledge_connections',
       'specs.knowledgeConnections.setCredential': 'specs.knowledge_connections',
       'specs.knowledgeConnections.resume': 'specs.knowledge_connections',
+      // SRC-3: choosing what is copied (reading a choice, discarding a count and stopping a copy are not behind it)
+      'specs.knowledgePlaces.list': ['specs.knowledge_connections', 'specs.knowledge_places'],
+      'specs.knowledgePlaces.find': ['specs.knowledge_connections', 'specs.knowledge_places'],
+      'specs.knowledgePlaces.connect': ['specs.knowledge_connections', 'specs.knowledge_places'],
+      'specs.knowledgePlaces.change': 'specs.knowledge_places',
+      'specs.knowledgePlaces.confirm': 'specs.knowledge_places',
       // JSY-1.1: what calls Jira or starts a reading (the list and removing are not behind it; the jobs check the flag themselves)
       'specs.trackers.choices': 'specs.trackers',
       'specs.trackers.add': 'specs.trackers',
