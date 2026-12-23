@@ -2531,7 +2531,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `GET /spec-projects/:projectId/work-item-statuses` (WI-4) | `specs.workItemStatuses.list` → `{ projectId, custom, revision, items }` | `specs.project.view` |
 | `PUT /spec-projects/:projectId/work-item-statuses` `{ revision?, statuses: [{ id?, name, category, isDefault?, builtin? }] }`, `DELETE …` (back to the built-in ones) | `specs.workItemStatuses.replace`, `.reset` (both answer the list) | `specs.project.manage` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
-| `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked }` | `specs.workItem.write` |
+| `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked, notNow }` | `specs.workItem.write` |
 
 - **The item** (`WorkItemDetail`): its fields, `labels`, the description (`purpose`, the item's own `acceptance`
   lines, `outOfScope`), `requirementIds` and `criteria` (each linked criterion with its text in the spec's requirements
@@ -3915,6 +3915,35 @@ and read through `@nexgile/spec-editor/quality-section`, as the app does.
   words are not in the document, one that a person took out, and one that is none of the project's kind.
 - **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
   as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
+
+## Value and effort of requirements
+
+`src/specs/scope/` (SCP-11, #1062; migration `0284_requirement_scope.sql`): what people say about each requirement
+(importance, value, effort, who said so, what it needs), the days there are, and the cut that fits into them
+([docs/specs/scope.md](../../docs/specs/scope.md)). The order and the line are `@nexgile/spec-model/scope`, without a
+database, which the web app uses too. Kill switch `specs.scope`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/scope?specId=` or `?releaseId=` | `specs.document.read` | The board of a spec or of a planned release, with the cut and its `digest`; a frozen release answers 409 |
+| `PATCH …/scope/requirements` | `specs.document.edit` | One requirement: `set` and `was`; 409 `stale_revision` when one of these fields is another one now, 422 `scope_need_invalid` for a circle |
+| `PUT …/scope/plan` | `specs.document.edit` | The days there are, and a spec's date |
+| `POST …/scope/cut` | `specs.document.edit` | `take` the cut with that `digest`, or `undo` |
+| `PUT …/scope/settings` | `specs.project.manage` | Days for S, M and L; the share of "must" that is warned at |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/scope` | `specs.document.read` | What was decided about the requirements of the document's spec; a share of the document is not enough |
+
+- **One requirement, one row** (`requirement_scope`): made when somebody says something first, found by its ID and followed when
+  the text changes (`placeAnchors`, the same as the sources). A row whose requirement is gone keeps `anchor_gone_at` and
+  comes back with it.
+- `store.ts` changes one project's scope one after another (an advisory lock), and holds the documents' rows, so that no
+  requirement moves meanwhile. A cut leaves `cut_from`, the importance from before the first cut; sorting by hand clears it.
+- `not-now.ts` is asked by everything that plans work: the work items made of `tasks.md` (`planGeneration`), a new item
+  (409 `requirement_not_now`), the checks (`runSpecChecks` with `notNow`) and `read_spec_document`. **New code that makes work of
+  a requirement must ask it too.**
+- `decisions.ts` writes what was decided into a frozen release (section `requirementScope`) and into the effect of a change
+  request, and compares two of them.
+- **Events**: `specs.scope.changed` (which fields, from which column to which), `.plan_set`, `.cut_taken`, `.cut_undone` (counts) and
+  `.settings_changed`, all sent as `scope.changed`; never a title or who said so. Log line `specs.scope.cut`.
 
 ## Terms
 

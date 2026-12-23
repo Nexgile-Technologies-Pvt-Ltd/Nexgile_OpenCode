@@ -3,7 +3,8 @@
  *
  * - `CreateWorkItemsBar`: on the tasks document's toolbar row, "3 new task lines" and **Create work items** for people
  *   allowed `workItem.write`, when lines have no item yet (generation runs on its own when the tasks phase is approved;
- *   this is for lines added since, and for Quick specs). It calls step 6's generate route; the `_Item:` lines then come
+ *   this is for lines added since, and for Quick specs). Lines that are only for requirements that are "not now"
+ *   (SCP-11) get none: the bar says how many. It calls step 6's generate route; the `_Item:` lines then come
  *   back through the live document.
  * - `WorkItemsInDocument`: reads the document's task lines (300 ms after it changes) and the spec's items (again when
  *   SPC-02's project event stream says something changed), shows the bar, and puts a `TaskItemChip` into each linked
@@ -24,9 +25,10 @@ import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
+import { useNotNow } from '../scope/document-scope'
 import { onProjectEvent } from '../versions/store'
 import { workItemProblem, type WorkItemProblem } from './errors'
-import { itemRights, newTaskLineCount, type TaskLineKey } from './model'
+import { itemRights, newTaskLines, type TaskLine } from './model'
 import { TaskItemChip } from './TaskItemChip'
 
 /** The most items of a spec the document reads (100 a page). */
@@ -36,15 +38,17 @@ const EVENTS_SETTLE_MS = 250
 
 export interface CreateWorkItemsBarProps {
   count: number
+  /** The lines left out because their requirements are "not now". */
+  notNow?: number
   busy: boolean
   problem: WorkItemProblem | null
   done: { created: number } | null
   onCreate(): void
 }
 
-export function CreateWorkItemsBar({ count, busy, problem, done, onCreate }: CreateWorkItemsBarProps) {
+export function CreateWorkItemsBar({ count, notNow = 0, busy, problem, done, onCreate }: CreateWorkItemsBarProps) {
   const { t } = useTranslation()
-  if (count === 0 && !problem && !done) return null
+  if (count === 0 && notNow === 0 && !problem && !done) return null
   return (
     <div className="flex flex-col gap-2" data-create-work-items="">
       {count > 0 && (
@@ -55,15 +59,16 @@ export function CreateWorkItemsBar({ count, busy, problem, done, onCreate }: Cre
           </SecondaryButton>
         </div>
       )}
+      {notNow > 0 && <p className="px-1 text-label-sm text-foreground/70" data-task-lines-not-now={notNow}>{t('specs.workItems.bar.notNow', { count: notNow })}</p>}
       {problem && <RequestError problem={problem} />}
       <div className="sr-only" aria-live="polite">{done ? t('specs.workItems.bar.created', { count: done.created }) : ''}</div>
     </div>
   )
 }
 
-/** The task lines of the editor's document, with the key of each `_Item:` line. */
-export function taskLinesOf(doc: ProseMirrorNode | JSONContent): TaskLineKey[] {
-  return readSpecTasks(doc).map(task => ({ id: task.id, itemKey: task.itemKey ?? null }))
+/** The task lines of the editor's document, with the key of each `_Item:` line and what each is for. */
+export function taskLinesOf(doc: ProseMirrorNode | JSONContent): TaskLine[] {
+  return readSpecTasks(doc).map(task => ({ id: task.id, itemKey: task.itemKey ?? null, parentId: task.parentId, requirements: task.requirements }))
 }
 
 async function readItems(client: SpecsClient, orgId: string, projectId: string, specId: string): Promise<WorkItem[]> {
@@ -82,11 +87,12 @@ async function readItems(client: SpecsClient, orgId: string, projectId: string, 
 export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }: { ctx: SpecDocumentContext; editor: Editor | null; orgSlug: string; client?: SpecsClient }) {
   const specId = ctx.kind === 'tasks' ? ctx.specId : null
   const [items, setItems] = useState<WorkItem[] | null>(null)
-  const [lines, setLines] = useState<TaskLineKey[]>([])
+  const [lines, setLines] = useState<TaskLine[]>([])
   const [slots, setSlots] = useState<Array<{ el: HTMLElement; key: string }>>([])
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const [done, setDone] = useState<{ created: number } | null>(null)
+  const notNow = useNotNow({ orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, specId }, client)
   const latest = useRef({ orgId: ctx.orgId, projectId: ctx.projectId, specId })
   latest.current = { orgId: ctx.orgId, projectId: ctx.projectId, specId }
 
@@ -151,7 +157,7 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
 
   if (!specId || items === null) return null
   const byKey = new Map(items.map(i => [i.key, i]))
-  const count = itemRights(ctx.allowed).edit ? newTaskLineCount(lines, new Set(byKey.keys())) : 0
+  const fresh = itemRights(ctx.allowed).edit ? newTaskLines(lines, new Set(byKey.keys()), notNow) : { count: 0, notNow: 0 }
 
   const create = async () => {
     setBusy(true)
@@ -172,7 +178,7 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
   const seen = new Set<string>()
   return (
     <>
-      <CreateWorkItemsBar count={count} busy={busy} problem={problem} done={done} onCreate={() => void create()} />
+      <CreateWorkItemsBar count={fresh.count} notNow={fresh.notNow} busy={busy} problem={problem} done={done} onCreate={() => void create()} />
       {slots.map(({ el, key }) => {
         const item = byKey.get(key)
         if (!item || seen.has(key) || !el.isConnected) return null

@@ -1777,6 +1777,29 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxLength": 100000,
           "type": "string",
         },
+        "notNow": {
+          "additionalProperties": false,
+          "properties": {
+            "requirements": {
+              "items": {
+                "maxLength": 200,
+                "type": "string",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "total": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "requirements",
+            "total",
+          ],
+          "type": "object",
+        },
         "offset": {
           "maximum": 9007199254740991,
           "minimum": 0,

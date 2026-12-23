@@ -1872,6 +1872,20 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.missing_topics`, then `set specs.missing_topics --enabled true`. An open page reads
   it again within 30 seconds of the next change. Guide: [../specs/missing-topics.md](../specs/missing-topics.md).
 
+### specs.scope
+
+- **When**: the Scope board (SCP-11) misbehaves: the tab **Scope** fails or is slow, the proposed cut is wrong, or task lines
+  get no work item although their requirements are wanted.
+- **What people see**: no project has the tab **Scope**, no requirement has its mark, and a planned release has no
+  **Scope** button. The board's address still shows what was decided and says that it is turned off; every change answers 403
+  `feature_disabled`. "Not now" keeps nothing out any more: **Create work items** makes an item of every new line, the
+  checks list criteria that no task covers for all requirements, and `read_spec_document` has no note about them.
+  **Keeps working**: everything else. What was decided is kept, follows its requirement while the text changes, and is
+  recorded when a release is frozen.
+- **Command and back on**: `kill specs.scope`, then `set specs.scope --enabled true`. Look first which items were made
+  meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
+  next change. Guide: [../specs/scope.md](../specs/scope.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

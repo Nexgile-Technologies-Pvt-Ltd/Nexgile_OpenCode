@@ -2,6 +2,7 @@
  * SCP-3: what a change request touches, worked out from the places a person named and the suggestions it would accept
  * (docs/specs/change-requests.md#the-effect). Nothing is changed by it.
  *
+ * - **Decisions**: a touched requirement's importance, value and effort (SCP-11).
  * - **Requirements**: for suggestions, the document's text with them accepted is compared with the text as it is
  *   (`compareRequirements`, as a release's comparison does); a place names its requirement or criterion itself. Each says
  *   how it stood in the frozen version the request is measured against.
@@ -22,6 +23,7 @@ import type { SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { readLiveDocument } from '../collab/index.ts'
 import { textWithAccepted } from '../requirement-sources.ts'
+import { decisionOf, decisionsNow } from '../scope/decisions.ts'
 import { phasesToReopen } from './phases.ts'
 import { uuidArray } from './store.ts'
 
@@ -253,13 +255,14 @@ export async function workOutEffect(env: EffectEnv, orgId: string, userId: strin
     const { touched } = changes.get(d.id)!
     return { id: d.id, all: touched === 'all', ids: touched === 'all' ? [] : [...touched] }
   })
-  const { parts, features } = await env.db.withOrg(
+  const { parts, features, decided } = await env.db.withOrg(
     orgId,
     async (tx) => ({
       parts: await linked(tx, projectId, touchedSpecs, touchedDocuments),
       features: await tx.named('specs.change_requests.effect_features')<{ id: string; slug: string; title: string }>`
         select distinct s.id, s.slug, left(s.title, 1000) as title from spec_feature_links l join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null
         where l.org_id = ${tx.orgId} and l.document_id = any(${uuidArray(documents.filter((d) => d.specId === null).map((d) => d.id))}::uuid[]) order by s.slug`,
+      decided: new Map((await decisionsNow(tx, documents.filter((d) => d.kind === 'requirements').map((d) => d.id))).map((d) => [`${d.documentId} ${d.anchor}`, decisionOf(d)])),
     }),
     scope,
   )
@@ -275,7 +278,10 @@ export async function workOutEffect(env: EffectEnv, orgId: string, userId: strin
     baseline: found.release ? { name: found.release.name, frozenAt: new Date(found.release.frozenAt).toISOString() } : null,
     documents: documents.slice(0, L.effectEntries).map((d) => {
       const c = changes.get(d.id)!
-      const listed = c.requirements.slice(0, room)
+      const listed = c.requirements.slice(0, room).map((r) => {
+        const decision = r.anchor === null ? undefined : decided.get(`${d.id} ${r.anchor}`)
+        return decision ? { ...r, decision } : r
+      })
       room -= listed.length
       const document: OpenPointDocument = { id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle }
       return { document, specId: d.specId, whole: c.whole, requirements: listed }
@@ -298,10 +304,11 @@ export async function workOutEffect(env: EffectEnv, orgId: string, userId: strin
   }
 }
 
-/** What two effects are compared by: what is touched, not when it was worked out, nor titles and states that moved on. */
+/** What two effects are compared by: what is touched, not when it was worked out, nor titles and states that moved on.
+ * What people decided about a touched requirement (SCP-11) counts: it says what the change is worth and takes. */
 export function effectSignature(e: ChangeEffect): string {
   return JSON.stringify([
-    e.documents.map((d) => [d.document.id, d.whole, d.requirements.map((r) => [r.change, r.anchor, r.criteria.map((c) => [c.change, c.id]), r.anchor === null ? r.title : null])]),
+    e.documents.map((d) => [d.document.id, d.whole, d.requirements.map((r) => [r.change, r.anchor, r.criteria.map((c) => [c.change, c.id]), r.anchor === null ? r.title : null, r.decision ?? null])]),
     e.specs.map((s) => [s.id, s.phases]),
     e.workItems.map((w) => w.id),
     e.tests.map((t) => t.id),

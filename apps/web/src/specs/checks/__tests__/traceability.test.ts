@@ -88,6 +88,18 @@ describe('the traceability section', () => {
     expect(textOf(render(createElement(TraceabilityPanel, { trace: { criteria: [{ id: '1.1', file: 'requirements', line: 13, tasks: [] }], covered: 0, tasks: 3 }, findings: [], openKind: 'requirements', onGo: () => {} })))).toContain('0 of 1 criterion covered')
   })
 
+  test('SCP-11: the criteria of what is "not now" are said in one line, and count nowhere', () => {
+    const result = runSpecChecks([{ kind: 'requirements', markdown: REQUIREMENTS }, { kind: 'tasks', markdown: tasks(['1.5', '2.7']) }], { name: 'auth', notNow: ['2'] })
+    const markup = render(createElement(TraceabilityPanel, { trace: result.traceability!, findings: shown(result, 'requirements'), openKind: 'requirements', onGo: () => {} }))
+    expect(markup).toContain('data-covered="6" data-total="7"')
+    expect(textOf(markup)).toContain('6 of 7 criteria covered')
+    expect(textOf(markup)).toContain('7 criteria are “not now” on the Scope board, so nothing has to cover them.')
+    expect([...markup.matchAll(/data-trace-uncovered="([^"]+)"/g)].map((m) => m[1])).toEqual(['1.5'])
+    expect(markup).not.toContain('data-trace-covered="2.')
+    const all = runSpecChecks([{ kind: 'requirements', markdown: REQUIREMENTS }, { kind: 'tasks', markdown: tasks([]) }], { name: 'auth', notNow: ['1', '2'] })
+    expect(textOf(render(createElement(TraceabilityPanel, { trace: all.traceability!, findings: [], openKind: 'requirements', onGo: () => {} })))).not.toContain(en('specs.productDocs.traceability.noCriteria'))
+  })
+
   test('the Checks tab shows it after the findings of a spec document, never while the checks are unavailable or on a product document', () => {
     const result = runSpecChecks([{ kind: 'requirements', markdown: REQUIREMENTS }, { kind: 'tasks', markdown: tasks(['1.5', '2.7']) }], { name: 'auth' })
     checksStore.update('trace-doc', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'requirements', findings: shown(result, 'requirements'), traceability: result.traceability })

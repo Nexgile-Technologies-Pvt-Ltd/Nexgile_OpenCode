@@ -187,6 +187,8 @@ const TemplateType = z.enum(TEMPLATE_TYPES)
 
 const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
 const TermState = z.enum(SPEC_TERM_STATES)
+/** SCP-11: where a requirement stands on the Scope board. */
+const ScopeColumn = z.enum(['must', 'should', 'could', 'not_now', 'unsorted'])
 /** SCP-12: the product's name of a topic, or the id of one of the organisation's own. */
 const TopicName = z.string().max(60).regex(/^[a-z0-9][a-z0-9_-]{0,59}$/)
 const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'question', 'sentence', 'blanks', 'usual', 'proof', 'words'])
@@ -2471,6 +2473,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, topic: TopicName, point: z.number().int().min(1).optional() }),
     description: 'An open point was linked to a topic of a project, or taken away from it (no `point`).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'audit', point: 12 },
+  },
+
+  // SCP-11: what fits before a date (ids, importances and counts; never a requirement's words or who said so).
+  'specs.scope.changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({
+      project_id: Uuid,
+      fields: z.array(z.enum(['importance', 'value', 'effort', 'saidBy', 'needs'])).min(1).max(5),
+      from: ScopeColumn.optional(),
+      to: ScopeColumn.optional(),
+    }),
+    description: 'A person changed what stands beside a requirement: its importance (from which to which), value, effort, who said so, or what it needs.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['importance'], from: 'must', to: 'not_now' },
+  },
+  'specs.scope.plan_set': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid.optional(), release_id: Uuid.optional(), capacity_days: z.number().min(0).optional(), until: z.iso.date().optional() }),
+    description: 'A person said how many days there are for a spec or a release, or by when a spec has to be ready.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', capacity_days: 40, until: '2027-03-31' },
+  },
+  'specs.scope.cut_taken': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid.optional(), release_id: Uuid.optional(), left_out: Count, returned: Count, capacity_days: z.number().min(0) }),
+    description: 'A person took the proposed cut of a spec or a release: how many requirements became "not now", and how many came back because others need them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c91', left_out: 10, returned: 1, capacity_days: 40 },
+  },
+  'specs.scope.cut_undone': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid.optional(), release_id: Uuid.optional(), restored: Count }),
+    description: 'A person took back the cuts of a spec or a release: how many requirements are as important as before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c91', restored: 11 },
+  },
+  'specs.scope.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, small_days: z.number().positive(), medium_days: z.number().positive(), large_days: z.number().positive(), must_share: z.number().int().min(1).max(100) }),
+    description: 'A project changed the days that S, M and L stand for, or the share of "must" its Scope boards warn at.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
   },
 
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).

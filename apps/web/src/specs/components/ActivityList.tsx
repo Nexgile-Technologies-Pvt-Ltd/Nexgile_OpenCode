@@ -165,6 +165,12 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
+  // SCP-11: the Scope board (which requirement is not in the entry)
+  'specs.scope.changed': 'specs.project.activity.scopeChanged',
+  'specs.scope.plan_set': 'specs.project.activity.scopePlanSet',
+  'specs.scope.cut_taken': 'specs.project.activity.scopeCutTaken',
+  'specs.scope.cut_undone': 'specs.project.activity.scopeCutUndone',
+  'specs.scope.settings_changed': 'specs.project.activity.scopeSettingsChanged',
   // REG-1: open points, by their key
   // SCP-12: the topics of a project; the entry has the topic's id, not its name
   'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',

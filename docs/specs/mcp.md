@@ -224,6 +224,10 @@ which requirements nobody named a source for: `requirements`, at most the first 
 whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
 `specs.requirement_sources` is off.
 
+`notNow` (SCP-11, [scope.md](scope.md)) says on the first page of a requirements document which requirements the team left out for
+now: `requirements`, at most the first 200 by their IDs, and `total` of them. They stay in the text as they are; no design, task
+or test is planned for them. Absent when there is none, and while `specs.scope` is off.
+
 `frames` (DSI-5, [figma-frames.md](figma-frames.md)) says on the first page that places of the document rest on frames in
 Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
 is gone. `read_frames` says what they show. Absent when there is none, and while `specs.figma_frames` or
@@ -2029,6 +2033,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-11):** `read_spec_document` answers `notNow`: the requirements that the team left out for now, and plans nothing for.
 - **2026-12 (RPO-3.2):** `get_push_changes` reads repositories on Azure DevOps too, and takes a full name with spaces and letters
   of any language after the organisation (`contoso/Rückgaben & Zahlung/Order service`).
 - **2026-12 (TRC-4):** a hit of `search_knowledge` and the answer of `read_knowledge_file` have `validity` (`from`, `to`, `holds`) when the file holds

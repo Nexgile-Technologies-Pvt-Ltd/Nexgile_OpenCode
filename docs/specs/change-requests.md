@@ -34,7 +34,8 @@ does its effect or its decision: the server refuses it, and the database does to
 shows it before the request is sent:
 
 - **Requirements**, each changed, new or dropped, with the criteria that change. For suggestions the text with them accepted is
-  compared with the text as it is. Each says whether it is as it was in the frozen version, changed since, or not in it.
+  compared with the text as it is. Each says whether it is as it was in the frozen version, changed since, or not in it, and
+  [how important it is and what it takes](scope.md), when somebody said so.
 - **Specs** of those documents, with the approved phases that have to be opened again: the document's own and every later
   one. Specs that are linked to a touched [feature](features.md) are named too, and nothing of them is reopened.
 - **Work items**, **tests**, and **demands and clauses** ([demands.md](demands.md)) linked to a touched requirement or criterion.

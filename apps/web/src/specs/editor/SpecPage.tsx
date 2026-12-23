@@ -55,7 +55,7 @@ import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
+import { isDocumentKind, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -197,6 +197,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   }, [loadContracts])
   const contractsOn = useFlag('specs.contracts', org.orgId)
   const impactOn = useFlag('specs.impact', org.orgId)
+  const scopeOn = useFlag('specs.scope', org.orgId)
   const listed = contracts.status === 'ready' ? contracts.value.items : []
   const contract = contractId ? listed.find((c) => c.id === contractId) ?? null : null
   /** Puts a contract a request answered in the list at once; the list itself is read again after it. */
@@ -341,6 +342,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           <li>
                             <ShellLink href={specImpactPath(org.slug, project.key, ready.slug)} aria-current={impact ? 'page' : undefined} data-impact-tab-link="" className={tabClass(impact).replace('font-mono ', '')}>
                               {t('specs.impact.title')}
+                            </ShellLink>
+                          </li>
+                        )}
+                        {scopeOn && specDocumentKinds(ready).includes('requirements') && (
+                          <li>
+                            <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="" className={tabClass(false).replace('font-mono ', '')}>
+                              {t('specs.scope.title')}
                             </ShellLink>
                           </li>
                         )}

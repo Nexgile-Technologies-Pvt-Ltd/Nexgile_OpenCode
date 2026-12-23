@@ -8,6 +8,7 @@
 import { specCriteria, specOwnCriterionId } from './grammar/spec/criteria.ts';
 import type { SpecDocument, SpecTaskState } from './grammar/spec/schema.ts';
 import { specIdList } from './grammar/spec/tasks.ts';
+import { isNotNow } from './scope.ts';
 
 /** A task that names a criterion. */
 export interface SpecTraceTask {
@@ -26,12 +27,14 @@ export interface SpecTraceCriterion {
   line: number;
   /** The tasks that name it, in the order of `tasks.md`; none: uncovered (`SPEC104`). */
   tasks: SpecTraceTask[];
+  /** SCP-11: its requirement is "not now": no task has to cover it, and it is not counted. */
+  notNow?: true;
 }
 
 export interface SpecTraceability {
   /** The criteria to cover, in document order. */
   criteria: SpecTraceCriterion[];
-  /** Criteria at least one task names. */
+  /** Criteria at least one task names (of those that are not "not now"). */
   covered: number;
   /** The tasks of `tasks.md` (0: no tasks yet, so nothing is reported as uncovered). */
   tasks: number;
@@ -39,9 +42,9 @@ export interface SpecTraceability {
 
 /**
  * The criteria of `doc` and the tasks that name them, or null when the spec has no `requirements.md` or `bugfix.md`
- * (a design-first spec before its requirements).
+ * (a design-first spec before its requirements). `notNow`: the requirements left out for now, by ID.
  */
-export function traceSpec(doc: SpecDocument): SpecTraceability | null {
+export function traceSpec(doc: SpecDocument, notNow: ReadonlySet<string> = new Set()): SpecTraceability | null {
   if (!doc.requirements && !doc.bugfix) return null;
   const tasks = doc.tasks?.tasks ?? [];
   const byCriterion = new Map<string, SpecTraceTask[]>();
@@ -62,8 +65,9 @@ export function traceSpec(doc: SpecDocument): SpecTraceability | null {
   for (const { criterion, file } of specCriteria(doc)) {
     if (criterion.kind === 'current') continue;
     const naming = byCriterion.get(criterion.id) ?? [];
-    if (naming.length) covered++;
-    criteria.push({ id: criterion.id, file, line: criterion.line, tasks: naming });
+    const left = file === 'requirements' && isNotNow(notNow, [criterion.id], '');
+    if (naming.length && !left) covered++;
+    criteria.push({ id: criterion.id, file, line: criterion.line, tasks: naming, ...(left ? { notNow: true as const } : {}) });
   }
   return { criteria, covered, tasks: tasks.length };
 }
