@@ -517,6 +517,12 @@
  * tool `list_parity`, the audit actions and the kill switch's key), which the parity page and the agent's tool read, add
  * 7,628 bytes minified and 1,874 gzip (535,809 and 125,020 on Linux before them, 543,437 and 126,894 with them). The
  * budget is now 550 KB minified and 128 KB gzip.
+ *
+ * JSY-1.1 (2026-12-23): tickets read from the organisation's Jira (the seven `specs.trackers` routes with their answers
+ * and bodies, `TRACKER_LIMITS`, the reasons a reading waits or fails, the two kinds of connection to Jira with their
+ * rights, the audit actions and the kill switch's key), which a project's settings and the Connections page read, add
+ * 4,504 bytes minified and 1,193 gzip (548,332 and 127,997 on Linux before them, with RPL-1; 552,836 and 129,190 with
+ * them). The budget of 550 KB minified and 128 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection } from '@nexgile/platform-client'
+import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
@@ -111,6 +112,18 @@ describe('a connection', () => {
     expect(usable(card({ state: 'paused' }, { enabled: false }))).toEqual(['remove'])
   })
 
+  test('a Jira: its projects and tickets, and where the projects to copy are chosen', () => {
+    const jira = { kind: 'jira_cloud' as const, tenant: null, clientId: null, address: 'https://fabrikam.atlassian.net', credential: 'token' as const }
+    const named = card({ ...jira, fileCount: 38_412, places: [{ ref: 'SHOP', name: 'Shop', access: 'read', writable: true }, { ref: 'HR', name: null, access: 'none', writable: false }] })
+    for (const part of ['Jira Cloud', 'Projects', '38,412 tickets', 'No access to project HR', 'The account can also change tickets in: Shop.', 'Nothing is copied until somebody chooses it']) expect(textOf(named)).toContain(part)
+    // without named projects each one the account sees can be chosen, and there is no empty list
+    const every = card({ ...jira, kind: 'jira_datacenter', places: [], fileCount: 1 })
+    for (const part of ['Jira Data Center', 'You can choose from every project that the account sees.', '1 ticket']) expect(textOf(every)).toContain(part)
+    expect(textOf(every)).not.toContain('Nothing is chosen, so nothing is read.')
+    expect(every).not.toMatch(/<ul[^>]*><\/ul>/)
+    expect(textOf(card({ ...jira, state: 'failing', lastErrorCode: 'not_jira' }))).toContain('What answers at this address is not Jira.')
+  })
+
   test('names that try to be markup are text', () => {
     const html = card({ name: '<img src=x onerror=alert(1)>', places: [{ ref: 'https://fabrikam.sharepoint.com/sites/a', name: '<script>alert(1)</script>', access: 'none', writable: false }] })
     expect(html).not.toMatch(/<img|<script/)
@@ -128,7 +141,7 @@ describe('what the administrator gives', () => {
         expect(name).toBe(right)
         expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
       }
-      expect(html).toContain(`href="/guides/${kind === 'sharepoint' ? 'connect-sharepoint' : 'connect-confluence'}" target="_blank" rel="noopener"`)
+      expect(html).toContain(`href="/guides/${CONNECTION_GUIDES[kind]}" target="_blank" rel="noopener"`)
       expect(textOf(html)).toContain('Send your IT the guide.')
       expect(textOf(html)).toContain('Copy its address')
     }
@@ -143,7 +156,7 @@ describe('the form', () => {
   test('asks for what the kind needs, and for a certificate not when it ends', () => {
     expect(fields(all(props({})))).toEqual(['name', 'tenant', 'clientId', 'secret', 'ends', 'places'])
     expect(fields(all(props({ proof: 'certificate' })))).toEqual(['name', 'tenant', 'clientId', 'certificate', 'privateKey', 'places'])
-    for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    for (const kind of ['confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
     expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
@@ -190,13 +203,17 @@ describe('the questions', () => {
   })
 
   test('removing asks what happens to the copies with their number, and picks nothing for the person', () => {
-    const html = render(<CopiesQuestion files={128} value={null} busy={false} onPick={nothing} />)
+    const html = render(<CopiesQuestion kind="sharepoint" files={128} value={null} busy={false} onPick={nothing} />)
     for (const part of ['What happens to the 128 files that were copied from it?', 'Keep the copies', '“No longer connected”', 'Delete 128 files', 'cannot be undone']) expect(textOf(html)).toContain(part)
     expect(html.match(/type="radio"/g)).toHaveLength(2)
     expect(html).not.toContain('checked=""')
-    expect(textOf(render(<CopiesQuestion files={1} value="keep" busy={false} onPick={nothing} />))).toContain('What happens to the 1 file that was copied from it?')
+    expect(textOf(render(<CopiesQuestion kind="sharepoint" files={1} value="keep" busy={false} onPick={nothing} />))).toContain('What happens to the 1 file that was copied from it?')
+    // of a Jira these are tickets, and there can be many
+    const tickets = render(<CopiesQuestion kind="jira_cloud" files={40_000} value={null} busy={false} onPick={nothing} />)
+    for (const part of ['What happens to the 40,000 tickets that were copied from it?', 'Delete 40,000 tickets']) expect(textOf(tickets)).toContain(part)
+    expect(textOf(render(<CopiesQuestion kind="jira_datacenter" files={0} value="keep" busy={false} onPick={nothing} />))).toContain('No tickets came through this connection')
     // without a copy there is no question
-    const none = render(<CopiesQuestion files={0} value="keep" busy={false} onPick={nothing} />)
+    const none = render(<CopiesQuestion kind="sharepoint" files={0} value="keep" busy={false} onPick={nothing} />)
     expect(none).not.toContain('type="radio"')
     expect(textOf(none)).toContain('No files came through this connection')
   })

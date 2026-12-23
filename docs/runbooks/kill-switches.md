@@ -1159,6 +1159,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
   again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
 
+### specs.trackers
+
+- **When**: reading tickets from customers' Jira (JSY-1) misbehaves: it loads a customer's Jira or our database, copies
+  tickets it should not, or fills the queue with jobs.
+- **What stops**: nobody chooses, changes, pauses or reads a Jira project (403 `feature_disabled`), no reading starts on its
+  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Jira tickets** is gone.
+- **What stays**: the copied tickets, the last readings and the connection. A Jira project can still be removed over the API,
+  and a connection to Jira can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
+  calls to Jira too, and those to SharePoint and Confluence.
+- **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
+  within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+
 ### specs.quality_targets
 
 - **When**: quality targets (SCP-5) misbehave: **Choose quality targets** breaks or damages a document, the Checks tab

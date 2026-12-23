@@ -145,12 +145,12 @@ goes on by itself after that.
 
 ### Connections to SharePoint and Confluence
 
-An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Nobody at Nexgile
-gets access by itself: your own IT makes an app or an account that only reads, chooses its sites or spaces, and can take
-it back at any time.
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
+on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
+an app or an account that only reads, chooses its sites or spaces, and can take it back at any time.
 
-1. **Connect a document system** says in one sentence what each right is for. **Open the guide** or **Copy its address**
-   and send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
+1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
+   send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
    account.
 2. Enter what they send you, and the sites or spaces. Nexgile signs in at once. What is refused is said at its field, and
    nothing is stored then.

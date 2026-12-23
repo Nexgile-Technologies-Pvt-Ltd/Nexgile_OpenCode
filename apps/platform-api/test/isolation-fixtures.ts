@@ -42,6 +42,7 @@ import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowled
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { insertConnection as insertDocumentConnection } from '../src/knowledge/connections/store.ts'
+import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -1832,6 +1833,41 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
+async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
+  const f = await aKnowledgeFile(ctx)
+  const [id, connectionId, ticketId, k] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), ++n]
+  const made = { address: `https://a-secret-jira-${k}.atlassian.net`, key: `ASECRET${k}`, name: `A secret Jira project ${k}`, connection: `a-secret-jira-connection-${k}`, field: `A secret own field ${k}` }
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      await insertDocumentConnection(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+        id: connectionId, kind: 'jira_cloud', name: made.connection, credential: { token: `a-secret-jira-token-${k}` }, expiresAt: null, problem: null, checkedAt: now, createdBy: ctx.members.A.owner.userId,
+        config: { address: made.address, credential: 'token', places: [] },
+      })
+      await insertTracker(tx, { id, projectId: f.projectId, connectionId, kind: 'jira_cloud', address: made.address, project: { externalId: String(10_000 + k), key: made.key, name: made.name }, createdBy: ctx.members.A.owner.userId, now })
+      const shape = JSON.stringify({ types: [], statuses: [], fields: [{ id: 'customfield_1', name: made.field, kind: 'text' }], linkTypes: [], epicField: null })
+      await tx.named('test.trackers.shape')`update tracker_projects set shape = ${shape}::text::jsonb where id = ${id} and org_id = ${tx.orgId}`
+      await tx.named('test.trackers.ticket')`
+        insert into tracker_items (id, org_id, tracker_id, external_id, key, title, type_id, status_id, type, status, created_on, changed_on, digest, read_at)
+        values (${ticketId}, ${tx.orgId}, ${id}, ${k}, ${`${made.key}-1`}, 'A secret ticket', '1', '1', 'Story', 'Open', ${now}, ${now}, decode(md5('x'), 'hex'), ${now})`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, projectId: f.projectId, connectionId, ids: [id, f.projectId, connectionId, ticketId, ...Object.values(made)] }
+}
+
+/** A fixture of a route that names A's Jira project. */
+function trackerFixture(more: { query?: Record<string, string>; body?: unknown } = {}, make: (t: { id: string; projectId: string; connectionId: string }) => Record<string, string> = (t) => ({ trackerId: t.id })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const t = await aTracker(ctx)
+      return { input: { params: { orgId: A(ctx), ...make(t) }, ...more }, ids: t.ids, mixed: { params: { orgId: B(ctx), ...make(t) }, ...more } }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -3206,6 +3242,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
   // JSY-5: the history a document had before Nexgile
+  'specs.trackers.choices': trackerFixture({}, (t) => ({ connectionId: t.connectionId })),
+  'specs.trackers.list': trackerFixture({}, (t) => ({ projectId: t.projectId })),
+  'specs.trackers.add': {
+    setup: async (ctx) => {
+      const t = await aTracker(ctx)
+      const body = { connectionId: t.connectionId, externalId: '10001' }
+      return { input: { params: { orgId: A(ctx), projectId: t.projectId }, body }, ids: t.ids, mixed: { params: { orgId: B(ctx), projectId: t.projectId }, body } }
+    },
+  },
+  'specs.trackers.get': trackerFixture(),
+  'specs.trackers.update': trackerFixture({ body: { paused: true } }),
+  'specs.trackers.read': trackerFixture(),
+  'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
   'specs.pastVersions.list': pastVersionFixture((v, orgId) => ({ params: { orgId, documentId: v.documentId } })),
   'specs.pastVersions.add': pastVersionFixture((v, orgId) => ({
     params: { orgId, documentId: v.documentId },
