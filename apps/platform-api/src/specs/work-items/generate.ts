@@ -13,11 +13,14 @@
  * 3. one server change writes every new `_Item:` line (`setTaskMeta`, source `work_items`);
  * 4. a last transaction clears `pending_link`, detaches pending items whose line is gone, and resolves the `_Depends:_`
  *    lines to `tasks` dependencies.
+ * SCP-11: a line that is only for requirements that are "not now" gets no item (`notNow` says how many); once one of them
+ * is sorted again, the next run makes it.
  * Running it twice makes nothing new. A run that stops between 2 and 3 (a crash, a failed server change) leaves pending
  * items that the job's retry, or the next click, links instead of making new ones, so no item is made twice.
  */
 import { ApiError } from '../../http/errors.ts'
 import { lockCircles } from '../project-requests/links.ts'
+import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { keyOf } from './records.ts'
 import { applyFromTasks, createWorkItem, setTaskRef, type WorkItemActor } from './service.ts'
@@ -29,6 +32,8 @@ export interface GenerateResult {
   created: string[]
   /** Lines linked to items a stopped run had made. */
   linked: number
+  /** Lines left out, because everything they are for is "not now". */
+  notNow: number
 }
 
 /** See the file comment. 404 when the spec, its project or its `tasks.md` is gone. */
@@ -38,7 +43,9 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
       orgId,
       async (tx) => {
         const spec = await specTasksOf(tx, specId)
-        return spec ? { spec, items: await planItemsOf(tx, spec) } : null
+        if (!spec) return null
+        const notNow = (env.scopeOn?.(orgId, actor.userId) ?? true) ? await notNowOfSpec(tx, specId) : NOTHING_NOT_NOW
+        return { spec, items: await planItemsOf(tx, spec), notNow }
       },
       { userId: actor.userId },
     )
@@ -46,7 +53,7 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
     const { spec } = found
     const tasks = await liveTasks(env, orgId, spec.documentId)
     if (!tasks) throw new ApiError('not_found', 'This spec has no tasks document.')
-    const plan = planGeneration(tasks, found.items)
+    const plan = planGeneration(tasks, found.items, found.notNow)
     const links = linkLines(tasks, found.items)
 
     // 2. the items, committed before the document names them
@@ -119,9 +126,9 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
       },
       { userId: actor.userId },
     )
-    return { created: made.map((m) => m.key), linked: plan.relink.filter(({ item }) => written.has(item.key)).length }
+    return { created: made.map((m) => m.key), linked: plan.relink.filter(({ item }) => written.has(item.key)).length, notNow: plan.notNow }
   })
   if (result.created.length) env.metrics?.generated?.inc({}, result.created.length)
-  env.logger.info('Work items generated from tasks.md', { event: 'specs.work_items.generated', spec_id: specId, created: result.created.length, linked: result.linked })
+  env.logger.info('Work items generated from tasks.md', { event: 'specs.work_items.generated', spec_id: specId, created: result.created.length, linked: result.linked, not_now: result.notNow })
   return result
 }

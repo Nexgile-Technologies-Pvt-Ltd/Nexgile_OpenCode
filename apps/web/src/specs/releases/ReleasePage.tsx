@@ -6,6 +6,7 @@
  *   since. One opens at `…/:documentId`, beside the list; its links stay in the release (`links.ts`), and one that leads
  *   to something the release does not hold says so and offers it as it is now.
  * - **Approvals**, **Work items**, **Test cases** and **Open points** (`?view=…`): the states it recorded.
+ * - **Scope** (SCP-11): what was decided about its requirements, when something was.
  * - **Compare** and **Download**.
  *
  * Nothing on this page writes: there is no editor bound to a document, no suggestion, no comment and no status to change.
@@ -29,6 +30,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
+import { FrozenScope } from '../scope/frozen'
 import { useVersionTimes } from '../versions/parts'
 import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
@@ -46,6 +48,7 @@ const VIEW_KEYS: Readonly<Record<ReleaseView, string>> = {
   items: 'specs.releases.view.items',
   tests: 'specs.releases.view.tests',
   points: 'specs.releases.view.points',
+  scope: 'specs.scope.title',
 }
 const SECTIONS = { items: 'workItems', tests: 'testCases', points: 'openPoints' } as const
 
@@ -130,6 +133,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
     { view: 'items', count: counts.workItems },
     { view: 'tests', count: counts.testCases },
     { view: 'points', count: counts.openPoints },
+    ...(contents.requirementScope?.length || view === 'scope' ? [{ view: 'scope' as const, count: contents.requirementScope?.length ?? 0 }] : []),
   ]
   const documentPath = (id: string) => releaseDocumentPath(org.slug, project.key, releaseId, id)
   // the page's own heading takes the focus when the page shows; a document opened from here takes it after that
@@ -154,6 +158,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
       </nav>
       {view === 'documents' && <Documents org={org} project={project} releaseId={releaseId} documentId={documentId} client={client} contents={contents} settled={settled} />}
       {view === 'approvals' && <Approvals contents={contents} />}
+      {view === 'scope' && <FrozenScope contents={contents} documentPath={documentPath} />}
       {(view === 'items' || view === 'tests' || view === 'points') && (
         <section aria-label={t(VIEW_KEYS[view])}>
           <ReleaseStates key={`${releaseId}:${view}:${mark ?? ''}`} orgId={org.orgId} releaseId={releaseId} section={SECTIONS[view]} client={client} mark={mark} documents={byId} documentPath={documentPath} />

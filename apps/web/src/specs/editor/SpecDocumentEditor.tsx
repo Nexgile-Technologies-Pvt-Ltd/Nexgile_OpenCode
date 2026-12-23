@@ -64,6 +64,7 @@ import { TermsToggle } from '../terms/TermsToggle'
 import { useTermMeanings } from '../terms/useTermMeanings'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { useDocumentDemands } from '../demands/useDocumentDemands'
+import { useDocumentScope } from '../scope/useDocumentScope'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
@@ -286,6 +287,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   // SCP-1: a mark after each requirement that answers a demand of a tender or a contract; not on a shared one
   useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
+
+  // SCP-11: a mark with the importance and the effort of each requirement somebody sorted; not on a shared one
+  useDocumentScope(checkedEditor === editor ? editor : null, { orgId, orgSlug, projectId, projectKey, specId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
 
   const source = kindIsSource(documentInfo.kind)
   const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }

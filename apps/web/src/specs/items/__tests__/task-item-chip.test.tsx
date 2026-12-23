@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseSpecMarkdown } from '@nexgile/spec-editor'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CreateWorkItemsBar, taskLinesOf } from '../CreateWorkItemsBar'
-import { chipParts, initialsOf, newTaskLineCount } from '../model'
+import { chipParts, initialsOf, newTaskLines } from '../model'
 import { TaskItemChip } from '../TaskItemChip'
 import { ME, workItem } from './fixtures'
 
@@ -46,7 +46,7 @@ describe('TaskItemChip', () => {
 describe('Create work items', () => {
   test('the task lines of a tasks.md with their keys, and how many get a new item', () => {
     const lines = taskLinesOf(parseSpecMarkdown(PLAN, 'tasks').doc)
-    expect(lines).toEqual([
+    expect(lines.map(({ id, itemKey }) => ({ id, itemKey }))).toEqual([
       { id: '1', itemKey: 'NEX-1' },
       { id: '2', itemKey: 'NEX-2' },
       { id: '2.1', itemKey: 'NEX-3' },
@@ -54,8 +54,10 @@ describe('Create work items', () => {
       { id: '3', itemKey: null },
       { id: '4', itemKey: null },
     ])
+    expect(lines.map((l) => l.parentId)).toEqual([null, null, '2', '2', null, null])
     // 2.2 is a pasted copy of NEX-2's key; 3 and 4 have none
-    expect(newTaskLineCount(lines, new Set(['NEX-1', 'NEX-2', 'NEX-3']))).toBe(3)
+    const known = new Set(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(newTaskLines(lines, known)).toEqual({ count: 3, notNow: 0 })
   })
 
   test('the bar says how many lines are new and offers the button; with none it is not shown', () => {

@@ -1017,10 +1017,14 @@ export const WorkItemStateBody = z.strictObject({ version: z.number().int().min(
  */
 export const CancelWorkItemBody = z.strictObject({ version: z.number().int().min(1).optional(), children: z.boolean().optional() })
 
-/** `POST …/specs/:specId/work-items/generate`: the keys of the items made and how many lines were linked to items a stopped run had made. */
+/**
+ * `POST …/specs/:specId/work-items/generate`: the keys of the items made, how many lines were linked to items a stopped run
+ * had made, and how many were left out because everything they are for is "not now" (SCP-11).
+ */
 export const GenerateWorkItemsResult = z.strictObject({
   created: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.itemsPerProject),
   linked: z.number().int().min(0),
+  notNow: z.number().int().min(0),
 })
 export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
 

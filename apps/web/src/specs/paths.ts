@@ -70,9 +70,10 @@
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
+ *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
- *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
+ *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals|scope`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
  *   '<KEY>/changes'                      the project's change requests (SCP-3), `?state=in_review`
@@ -206,6 +207,8 @@ export type SpecsRoute =
   | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
+  /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
+  | { page: 'scope'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -396,6 +399,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -807,6 +811,11 @@ export function topicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/topics`
 }
 
+/** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */
+export function scopePath(orgSlug: string, key: string, of: { type: 'spec' | 'release'; id: string } | null = null): string {
+  return `${projectPath(orgSlug, key)}/scope${of ? `?${of.type}=${encodeURIComponent(of.id)}` : ''}`
+}
+
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */
 export function demandsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/demands${search}`
@@ -818,7 +827,7 @@ export function releasesPath(orgSlug: string, key: string): string {
 }
 
 /** What a frozen release's page shows beside its documents (`?view=`). */
-export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points'] as const
+export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points', 'scope'] as const
 export type ReleaseView = (typeof RELEASE_VIEWS)[number]
 
 /** A frozen release (SCP-4), on one of its views; `item` marks a work item of it (`NEX-12`). */

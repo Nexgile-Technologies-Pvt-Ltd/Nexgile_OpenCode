@@ -7,7 +7,8 @@
  * change; between two times they are mapped through every edit.
  *
  * A `MarkLook` says which marks these are: SCP-1's marks of the demands a requirement answers
- * (`demands/useDocumentDemands.ts`) are the same buttons with another picture.
+ * (`demands/useDocumentDemands.ts`) and SCP-11's of what a requirement is worth and takes (`scope/useDocumentScope.ts`)
+ * are the same buttons with another picture.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
@@ -29,6 +30,8 @@ export interface SourceMark {
   doubtful?: boolean
   /** TRC-4: "from 1 July 2027", at a place whose source does not hold yet. */
   from?: string
+  /** SCP-11: words in place of the number. */
+  text?: string
 }
 
 interface MarksState {
@@ -74,7 +77,7 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   path.setAttribute('d', look.icon)
   icon.appendChild(path)
   const count = doc.createElement('span')
-  count.textContent = String(mark.count)
+  count.textContent = mark.text ?? String(mark.count)
   button.append(icon, count)
   if (mark.toCheck > 0) {
     const sign = doc.createElement('span')

@@ -3,7 +3,8 @@
  * criteria no task names (the `SPEC104` findings; choosing one in the open document selects it), and each covered
  * criterion with the tasks of `tasks.md` that name it and their state. It reads the checks' own run
  * (`runSpecChecks`'s `traceability`), so it follows typing in either document like the findings do; agents read the
- * same answer from `GET .../specs/:specId/traceability`. SPC-10's work items join each task once they exist.
+ * same answer from `GET .../specs/:specId/traceability`. The criteria of a requirement that is "not now" (SCP-11) are not
+ * among them: nothing has to cover them. SPC-10's work items join each task once they exist.
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecTraceability, SpecTraceCriterion, SpecTraceTask } from '@nexgile/spec-model/traceability'
@@ -29,14 +30,17 @@ export function TraceabilityPanel({ trace, findings, openKind, onGo }: {
   onGo(findingId: string): void
 }) {
   const { t } = useTranslation()
-  const total = trace.criteria.length
-  const uncovered = trace.criteria.filter((c) => c.tasks.length === 0)
-  const covered = trace.criteria.filter((c) => c.tasks.length > 0)
+  const criteria = trace.criteria.filter((c) => !c.notNow)
+  const total = criteria.length
+  const notNow = trace.criteria.length - total
+  const uncovered = criteria.filter((c) => c.tasks.length === 0)
+  const covered = criteria.filter((c) => c.tasks.length > 0)
   return (
     <section aria-labelledby="checks-traceability" className="flex flex-col gap-2 border-t border-border pt-3" data-traceability="" data-covered={trace.covered} data-total={total}>
       <h3 id="checks-traceability" className="text-label-sm font-medium">{t('specs.productDocs.traceability.title')}</h3>
       <p className="text-label-sm" data-traceability-header="">{t('specs.productDocs.traceability.header', { covered: trace.covered, count: total })}</p>
-      {total === 0 && <p className="text-label-sm text-foreground/70">{t('specs.productDocs.traceability.noCriteria')}</p>}
+      {total === 0 && notNow === 0 && <p className="text-label-sm text-foreground/70">{t('specs.productDocs.traceability.noCriteria')}</p>}
+      {notNow > 0 && <p className="text-label-sm text-foreground/70" data-traceability-not-now={notNow}>{t('specs.productDocs.traceability.notNow', { count: notNow })}</p>}
       {total > 0 && trace.tasks === 0 && <p className="text-label-sm text-foreground/70" data-traceability-no-tasks="">{t('specs.productDocs.traceability.noTasks')}</p>}
       {trace.tasks > 0 && uncovered.length > 0 && (
         <div>
