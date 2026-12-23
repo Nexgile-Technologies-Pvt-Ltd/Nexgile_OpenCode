@@ -158,7 +158,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), and version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), and version 19 (RPO-7.3, #981: offers a long recovery run for a large product) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
@@ -1305,7 +1305,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    `read_code_file_as_rules`, and each row and each condition is a rule of its own, with its own lines (CIX-8, version 18);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
-   ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17);
+   ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that
+   no document covers it offers a [long recovery run](recovery-runs.md) before the scope, with the address of its page, and
+   says when one is going on (RPO-7.3, version 19);
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
    "Reverse engineering report <date>, <area>" with the documents, the open points and comments, the coverage counts, how
    many rules were read, concluded and confirmed (RUL-2, the numbers of `get_code_coverage`), what is not covered by

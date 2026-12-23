@@ -1186,6 +1186,10 @@ The base tables:
   library's column for it. `source_questions` has a row for each question about a source: its comment thread, whom it went to
   and why, and how often they were reminded. `requirement_sources` gets who said a statement and when. The foreign keys on the older
   tables are added `not valid` and then validated. `0278_knowledge_owners_index.sql` builds four indexes concurrently. Expand only.
+- `0279_recovery_review.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds what the page of a long recovery run
+  needs: `recovery_documents` gets the document that a person created from a proposal, filled for those that were
+  created already, and `recovery_runs` what the person it works for was told (areas that are ready, most of the budget, the limit of the
+  day). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

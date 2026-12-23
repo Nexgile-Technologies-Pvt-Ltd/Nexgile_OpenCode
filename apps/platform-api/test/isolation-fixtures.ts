@@ -3162,6 +3162,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
   'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.areas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.documents': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId } })),
   'specs.recovery.setBudget': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { budgetUsd: 9 } })),
   'specs.recovery.start': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.pause': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),

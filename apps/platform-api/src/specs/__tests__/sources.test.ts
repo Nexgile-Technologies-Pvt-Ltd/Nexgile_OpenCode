@@ -580,6 +580,7 @@ describe('the specs module sources', () => {
         // RPO-7 (#978): what a run may cost is for who manages the project
         'specs.recovery.list specs.document.read spec_project',
         'specs.recovery.create specs.document.edit spec_project',
+        'specs.recovery.documents specs.document.read spec_project',
         'specs.recovery.get specs.document.read spec_project',
         'specs.recovery.areas specs.document.read spec_project',
         'specs.recovery.setBudget specs.project.manage spec_project',

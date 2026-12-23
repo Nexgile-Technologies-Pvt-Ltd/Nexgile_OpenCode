@@ -84,6 +84,7 @@ import WorkItemsPage from './views/WorkItemsPage'
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
+const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
@@ -244,6 +245,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
     case 'cutover':
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
+    case 'recovery':
+      return <Suspense fallback={null}><RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} /></Suspense>
     case 'places':
       return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
     case 'topics':

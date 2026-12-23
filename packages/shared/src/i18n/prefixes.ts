@@ -275,6 +275,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   cutover: 'specs',
   places: 'specs',
   transition: 'specs',
+  // Specs product: RPO epic (the page of a long recovery run, RPO-7).
+  recovery: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
   // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',

@@ -3501,15 +3501,16 @@ record of a real run is written as a locked `system_design` document in the same
 (`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
 2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
 
-**Long recovery runs (RPO-7, #978; migrations `0251_recovery_runs.sql` and `0264_recovery_work.sql`; guide
+**Long recovery runs (RPO-7, #978; migrations `0251_recovery_runs.sql`, `0264_recovery_work.sql` and `0279_recovery_review.sql`; guide
 [docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md)).** `src/specs/recovery/`: `plan.ts` (pure: the areas of a list of
-files), `estimate.ts` (pure: the range of the cost), `service.ts` (the run, its states and the changes of its areas), `jobs.ts`
-(what reads the Git hosts), `store.ts` (the rows), `work.ts` (the work on the areas), `work-store.ts` (its rows and the common
+files), `estimate.ts` (pure: the ranges of the cost and of the time that is left), `service.ts` (the run, its states and the changes of its areas), `jobs.ts`
+(what reads the Git hosts), `store.ts` (the rows), `work.ts` (the work on the areas), `notices.ts` (what the person it works for is told), `work-store.ts` (its rows and the common
 list), `prompt.ts` (pure: what the agent is told, and the pairs the last answer named).
 
 | Route below `…/spec-projects/:projectId/recovery-runs` | Who | |
 | --- | --- | --- |
 | `GET`, `GET /:runId`, `GET /:runId/areas` | `specs.document.read` | Runs, one run, its areas (200 an answer); also while the kill switch is off |
+| `GET /:runId/areas/:areaId/documents` | `specs.document.read` | What an area proposed, a feature before those that go under it, each with the chat and the proposal to apply |
 | `POST` | `specs.document.edit` | Plans a run (201); with `budgetUsd` also `specs.project.manage`. 409 `recovery_active` with the run that has not ended |
 | `PUT /:runId/budget` | `specs.project.manage` | What the run may cost; not less than what is spent |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | `specs.document.edit` | Its states; start and continue need a budget with something left, an area that waits and an agent that can work |
@@ -3530,6 +3531,12 @@ lets it read (`packages/shared/src/agent/core/read-scope.ts`). Whoever holds the
 is over is stopped on its runner and its area tried again. `propose_document` writes `recovery_documents` in the transaction of
 the proposal, whose unique indexes keep two areas from the same name or title. Such chats are not listed and do not count
 as answers of the person, nor in the organisation's daily agent cost, but on Nexgile's own model.
+
+The page of a run (`apps/web/src/specs/recovery`) reads the run every five seconds and its areas only when `areasMark` is another value.
+It creates what an area proposed through `specs.agentChats.apply`, one proposal after another; that notes the document
+in `recovery_documents.document_id` and moves features that were created earlier under it. The notification types are
+`specs.recovery_run.areas_ready` (at most one an hour), `.budget_low` (once for each budget), `.paused` and `.ended`; what was told
+already is on the run's row, written in the transaction of the change.
 
 **Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
 [docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and

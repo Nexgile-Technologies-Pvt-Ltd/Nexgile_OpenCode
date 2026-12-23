@@ -1,0 +1,343 @@
+/**
+ * RPO-7.3: one long recovery run: where it is, what it cost and will cost, how long it takes, the buttons of who edits the
+ * project, its areas with what each proposed, and once it ended a report. The run is read again every few seconds while
+ * the agent works, the areas only when one of them changed (`areasMark`).
+ */
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatDate, formatNumber } from '../../format'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { askPath, featuresPath } from '../paths'
+import { projectAllows } from '../permissions'
+import { ProgressBar } from '../rule-checks/ProgressBar'
+import { AreaList, areaRowId, type AreaAsk } from './AreaList'
+import { CreateAreaDialog } from './CreateArea'
+import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
+import { areasOf, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { Boxed, RunBadge, usePersonName, useSend } from './parts'
+
+/** How often a run is read again while the agent works, and otherwise. */
+export const WORKING_REFRESH_MS = 5_000
+export const RESTING_REFRESH_MS = 60_000
+
+/** Every area of a run, in its order. */
+export async function readAreas(client: SpecsClient, params: RunParams): Promise<RecoveryArea[]> {
+  const all: RecoveryArea[] = []
+  for (let after: number | undefined; ; ) {
+    const { items, next } = await client.call('specs.recovery.areas', { params, query: after === undefined ? {} : { after } })
+    all.push(...items)
+    if (next === null || (after !== undefined && next <= after)) return all
+    after = next
+  }
+}
+
+/** The run as it is now, and its areas; `read` reads them again, `show` takes an answer that a button got. */
+export function useRun(client: SpecsClient, { orgId, projectId, runId }: RunParams) {
+  const [run, setRun] = useState<RecoveryRun | null>(null)
+  const [areas, setAreas] = useState<readonly RecoveryArea[] | null>(null)
+  const [problem, setProblem] = useState<RecoveryProblem | null>(null)
+  const round = useRef(0)
+  const reading = useRef(false)
+  /** The mark of the areas that are shown. */
+  const mark = useRef<string | null>(null)
+
+  const take = useCallback(
+    async (mine: number, now: RecoveryRun) => {
+      setRun(now)
+      if (now.areasMark === mark.current) return
+      const list = await readAreas(client, { orgId, projectId, runId })
+      if (mine !== round.current) return
+      mark.current = now.areasMark
+      setAreas((before) => kept(before, list))
+    },
+    [client, orgId, projectId, runId],
+  )
+  const work = useCallback(
+    async (get: () => Promise<RecoveryRun>) => {
+      const mine = ++round.current
+      reading.current = true
+      try {
+        const now = await get()
+        if (mine !== round.current) return
+        await take(mine, now)
+        if (mine === round.current) setProblem(null)
+      } catch (error) {
+        if (mine === round.current) setProblem(recoveryProblem(error))
+      } finally {
+        if (mine === round.current) reading.current = false
+      }
+    },
+    [take],
+  )
+  const read = useCallback(() => work(() => client.call('specs.recovery.get', { params: { orgId, projectId, runId } })), [work, client, orgId, projectId, runId])
+  const show = useCallback((now: RecoveryRun) => void work(() => Promise.resolve(now)), [work])
+  useEffect(() => {
+    void read()
+    return () => {
+      // an answer after the page is left is nobody's
+      round.current += 1
+    }
+  }, [read])
+  // a slow answer is waited for, not asked for again
+  usePeriodicRefresh(() => void (reading.current || read()), run && (run.state === 'planning' || run.state === 'running') ? WORKING_REFRESH_MS : RESTING_REFRESH_MS)
+  return { run, areas, problem, read, show }
+}
+
+function Fact({ label, children, ...data }: { label: string; children: ReactNode; [data: `data-${string}`]: string | number | undefined }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-label-sm font-medium">{label}</dt>
+      <dd className="min-w-0 text-label-sm text-foreground/80 wrap-anywhere" {...data}>{children}</dd>
+    </div>
+  )
+}
+
+/** What the run is doing, or waits for, in a sentence or two; the person it works for is told what it is ready with. */
+export function useStateText(userId: string) {
+  const { t } = useTranslation()
+  return (run: RecoveryRun): string => {
+    const { state, areas, allowed } = run
+    if (state === 'planning') return t('specs.recovery.now.planning')
+    if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
+    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (state === 'running') return isComparing(run) ? t('specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t('specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
+    if (state === 'done') return t('specs.recovery.now.done')
+    if (state === 'stopped') return t('specs.recovery.now.stopped')
+    return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
+  }
+}
+
+export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+  const { t } = useTranslation()
+  const person = usePersonName()
+  const { estimate, timeLeft, toReview } = run
+  const over = isOver(run)
+  const worked = run.startedAt !== null
+  const took = run.startedAt && run.endedAt ? tookWords(run.startedAt, run.endedAt) : null
+  const left = timeLeft && timeWords(timeLeft)
+  const changed = over ? (areas ?? []).reduce((n, a) => n + (a.changedFiles ?? 0), 0) : 0
+  return (
+    <dl className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-recovery-facts="">
+      <Fact label={t(over ? 'specs.recovery.facts.cost' : 'specs.recovery.facts.costNow')} data-recovery-spent={run.spentUsd}>
+        {run.budgetUsd === null ? t('specs.recovery.facts.spent', { spent: usd(run.spentUsd) }) : t('specs.recovery.facts.spentOf', { spent: usd(run.spentUsd), budget: usd(run.budgetUsd) })}
+        {withoutPrice(run) && <span className="block" data-recovery-no-price="">{t('specs.recovery.facts.noPrice')}</span>}
+      </Fact>
+      {estimate && !withoutPrice(run) && (
+        <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
+          {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
+          <span className="block">{estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
+        </Fact>
+      )}
+      {left && timeLeft && (
+        <Fact label={t('specs.recovery.facts.timeLeft')} data-recovery-time-left={`${timeLeft.lowMinutes}-${timeLeft.highMinutes}`}>
+          {t(left.key, { count: left.high, low: formatNumber(left.low), high: formatNumber(left.high) })}
+          <span className="block">{[t('specs.recovery.facts.measured', { count: timeLeft.areas, areas: formatNumber(timeLeft.areas) }), ...(run.state === 'paused' ? [t('specs.recovery.facts.fromContinue')] : []), ...(timeLeft.dailyLimitUsd !== null ? [t('specs.recovery.facts.dailyLimit', { limit: usd(timeLeft.dailyLimitUsd) })] : [])].join(' ')}</span>
+        </Fact>
+      )}
+      {took && <Fact label={t('specs.recovery.facts.took')} data-recovery-took="">{t(took.key, { count: took.count, high: formatNumber(took.count) })}</Fact>}
+      {worked && <Fact label={t(over ? 'specs.recovery.facts.workedFor' : 'specs.recovery.facts.worksFor')} data-recovery-works-for="">{person(run.startedBy)}</Fact>}
+      {worked && (
+        <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
+          {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
+          {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+        </Fact>
+      )}
+      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t('specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
+      {changed > 0 && <Fact label={t('specs.recovery.facts.changed')} data-recovery-changed={changed}>{t('specs.recovery.facts.changedFiles', { count: changed, files: formatNumber(changed) })}</Fact>}
+    </dl>
+  )
+}
+
+/** For each repository: the files of its areas, and why the others are in none. */
+export function LeftOut({ repositories }: { repositories: readonly RecoveryRepository[] }) {
+  const { t } = useTranslation()
+  if (repositories.length === 0) return null
+  return (
+    <details className="min-w-0 text-label-sm" data-recovery-left-out="">
+      <summary className="cursor-pointer py-2.5 font-medium">{t('specs.recovery.leftOut.title')}</summary>
+      <ul className="flex min-w-0 flex-col gap-3">
+        {repositories.map((r) => (
+          <li key={r.id} className="flex min-w-0 flex-col gap-1" data-recovery-repository-of={r.fullName}>
+            <p className="break-all font-mono">{r.fullName}</p>
+            {r.error ? <p>{t(REPOSITORY_ERROR_KEYS[r.error])}</p> : r.files !== null && r.planned !== null && <p className="text-foreground/80">{t('specs.recovery.leftOut.planned', { count: r.files, files: formatNumber(r.files), planned: formatNumber(r.planned) })}</p>}
+            {r.truncated && <p>{t('specs.recovery.leftOut.truncated')}</p>}
+            {r.leftOut.length > 0 && (
+              <ul className="list-disc ps-5 text-foreground/80">
+                {r.leftOut.map((l) => {
+                  const { key, values } = leftOutWords(l)
+                  return (
+                    <li key={l.reason} className="wrap-anywhere" data-recovery-left-reason={l.reason}>
+                      {t(key, values)}
+                      {l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.join(', ')}</span></>}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/** The features that are the same under two names, as the last answer of the run found: a person puts them together. */
+export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']; featuresHref: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (merges.length === 0) return null
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 px-4 py-3`} data-recovery-merges={merges.length}>
+      <h2 id={id} className="text-xl font-semibold tracking-tight">{t('specs.recovery.merges.title')}</h2>
+      <p className="max-w-3xl text-label-sm text-foreground/80">{t('specs.recovery.merges.text')} <ShellLink href={featuresHref} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.merges.open')}</ShellLink></p>
+      <ul className="flex min-w-0 flex-col divide-y divide-border">
+        {merges.map((m) => (
+          <li key={`${m.keep.name}:${m.drop.name}`} className="flex min-w-0 flex-col gap-0.5 py-2 text-label-sm" data-recovery-merge={m.drop.name}>
+            <p className="font-medium wrap-anywhere">{t('specs.recovery.merges.pair', { keep: m.keep.title, drop: m.drop.title })}</p>
+            <p className="text-foreground/80 wrap-anywhere">{m.reason}</p>
+            <p className="text-foreground/70">{t(m.drop.created ? (m.keep.created ? 'specs.recovery.merges.both' : 'specs.recovery.merges.onlyDrop') : 'specs.recovery.merges.notCreated')}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<AreaAsk, 'take_back'>; area: RecoveryArea }
+
+export function RunView({ org, project, client, runId, userId, seq, query, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
+  const { t } = useTranslation()
+  const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
+  const { run, areas, problem, read, show } = useRun(client, params)
+  const readAgain = useCallback(() => void read(), [read])
+  const { busy, problem: refused, send } = useSend(readAgain)
+  const [open, setOpen] = useState<Open | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const stateText = useStateText(userId)
+  const state = run?.state
+
+  const seen = useRef(seq)
+  useEffect(() => {
+    if (seen.current !== seq) readAgain()
+    seen.current = seq
+  }, [seq, readAgain])
+  const was = useRef(state)
+  useEffect(() => {
+    if (was.current !== undefined && was.current !== state) {
+      onChanged()
+      // the button that was pressed went with the state it was for
+      if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+    }
+    was.current = state
+  }, [state, onChanged])
+
+  // A button of an area can be gone with what it did: then the caret goes on from the area, or from the list without it
+  const pressed = useRef<string | null>(null)
+  useEffect(() => {
+    if (open || pressed.current === null) return
+    if (document.activeElement === document.body) (document.getElementById(areaRowId(pressed.current)) ?? list.current)?.focus({ preventScroll: true })
+    else if (!list.current?.contains(document.activeElement)) pressed.current = null
+  }, [open, areas])
+
+  const { orgId, projectId } = params
+  const onAsk = useCallback(
+    (area: RecoveryArea, what: AreaAsk) => {
+      pressed.current = area.id
+      if (what !== 'take_back') return setOpen({ dialog: 'area', what, area })
+      void send(async () => {
+        await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: area.id }, body: { version: area.version, leftOut: false } })
+        await read()
+      })
+    },
+    [send, client, orgId, projectId, runId, read],
+  )
+
+  if (!run) return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={4} label={t('specs.recovery.loading')} />
+  const may = (action: RecoveryRun['allowed'][number]) => run.allowed.includes(action)
+  const saved = (now: RecoveryRun) => {
+    setOpen(null)
+    show(now)
+  }
+  const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
+  const total = areasOf(run)
+  const ended = run.areas.done + run.areas.failed
+  const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
+  const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
+  // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
+  const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
+  return (
+    <>
+      <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{t('specs.recovery.runOf', { date: formatDate(run.createdAt) })}</h2>
+            <RunBadge state={run.state} />
+          </div>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {may('start') && run.budgetUsd !== null && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
+            {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
+            {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
+            {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}
+            {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(run.startedAt === null ? 'specs.recovery.stop.discard' : 'specs.recovery.stop.save')}</DangerButton>}
+          </div>
+        </div>
+        {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
+        <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+        {run.state !== 'planning' && total > 0 && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
+            <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
+          </div>
+        )}
+        {run.state !== 'planning' && run.state !== 'failed' && (
+          <RunFacts
+            run={run}
+            areas={areas}
+            onReview={() => {
+              onQuery({ show: 'review' })
+              list.current?.focus({ preventScroll: true })
+              list.current?.scrollIntoView({ block: 'start' })
+            }}
+          />
+        )}
+        {run.state !== 'planning' && <LeftOut repositories={run.repositories} />}
+      </section>
+      <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
+      {run.state !== 'planning' && run.state !== 'failed' && (
+        <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
+          {areas ? (
+            <AreaList run={run} areas={areas} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />
+          ) : (
+            !problem && <SkeletonRows rows={4} label={t('specs.recovery.areas.loading')} />
+          )}
+        </div>
+      )}
+      {open?.dialog === 'budget' && <BudgetDialog {...common} />}
+      {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} />}
+      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} onClose={() => setOpen(null)} onChanged={readAgain} />}
+      {open?.dialog === 'area' && asked && open.what !== 'create' && (
+        <AreaDialog
+          change={open.what}
+          client={client}
+          params={params}
+          area={asked}
+          areas={areas ?? []}
+          onClose={() => setOpen(null)}
+          onStale={readAgain}
+          onSaved={() => {
+            setOpen(null)
+            readAgain()
+          }}
+        />
+      )}
+    </>
+  )
+}

@@ -1,0 +1,409 @@
+/**
+ * RPO-7.3: the dialogs of a long recovery run: its plan, what it may cost, the steps that somebody confirms, and what
+ * changes in one of its areas.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createIdempotencyKey, RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_FIELD } from '../components/SpecsScreen'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { describedBy, Field } from '../parity/parts'
+import { amountOf, canJoin, recoveryProblem, usd, wholeOf, type RecoveryProblem } from './model'
+import { useSend } from './parts'
+
+export interface ProjectParams {
+  orgId: string
+  projectId: string
+}
+export interface RunParams extends ProjectParams {
+  runId: string
+}
+interface DialogProps {
+  client: SpecsClient
+  onClose(): void
+  /** What the page shows is no longer what is there: it reads the run again, and the dialog stays with what was typed. */
+  onStale(): void
+}
+
+function Buttons({ busy, onClose, save, danger = false }: { busy: boolean; onClose(): void; save: string; danger?: boolean }) {
+  const { t } = useTranslation()
+  const Save = danger ? DangerButton : PrimaryButton
+  return (
+    <>
+      <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+      <Save type="submit" disabled={busy} aria-disabled={busy} data-recovery-save="">{busy ? t('specs.parity.form.saving') : save}</Save>
+    </>
+  )
+}
+
+function Tick({ checked, busy, onChange, children, ...data }: { checked: boolean; busy: boolean; onChange(checked: boolean): void; children: ReactNode; [data: `data-${string}`]: string | undefined }) {
+  return (
+    <label className="flex min-h-11 min-w-0 items-start gap-2 py-1.5 text-label-sm">
+      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" checked={checked} disabled={busy} onChange={(event) => onChange(event.target.checked)} {...data} />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </label>
+  )
+}
+
+/** The fault of an amount of money that a run may cost; `spent`: it can be no less than that. */
+function useAmountFault() {
+  const { t } = useTranslation()
+  return (typed: string, spent = 0): string | null => {
+    const amount = amountOf(typed)
+    if (amount === null || amount < RECOVERY_LIMITS.budgetMinUsd || amount > RECOVERY_LIMITS.budgetMaxUsd) return t('specs.recovery.budget.wrong', { min: usd(RECOVERY_LIMITS.budgetMinUsd), max: usd(RECOVERY_LIMITS.budgetMaxUsd) })
+    return amount < spent ? t('specs.recovery.budget.belowSpent', { spent: usd(spent) }) : null
+  }
+}
+
+function AmountInput({ id, value, busy, fault, hint, onChange }: { id: string; value: string; busy: boolean; fault: string | null; hint: boolean; onChange(value: string): void }) {
+  return <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={value} disabled={busy} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, hint, fault !== null)} data-recovery-amount="" />
+}
+
+// ---- a plan ----
+
+export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [key] = useState(createIdempotencyKey)
+  const [repositories, setRepositories] = useState<readonly UsesRepository[] | null>(null)
+  const [unread, setUnread] = useState<RecoveryProblem | null>(null)
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
+  const [files, setFiles] = useState(String(RECOVERY_LIMITS.filesPerArea))
+  const [withTests, setWithTests] = useState(false)
+  const [withCovered, setWithCovered] = useState(false)
+  const [budget, setBudget] = useState('')
+  const [touched, setTouched] = useState(false)
+  const amountFault = useAmountFault()
+  const { orgId, projectId } = params
+  useEffect(() => {
+    let open = true
+    usesRepositories(client, orgId, projectId).then(
+      (found) => open && setRepositories(found),
+      (error: unknown) => open && setUnread(recoveryProblem(error)),
+    )
+    return () => {
+      open = false
+    }
+  }, [client, orgId, projectId])
+
+  const chosen = (repositories ?? []).filter((r) => !left.has(r.id))
+  const size = wholeOf(files)
+  const faults = {
+    files: size === null || size < RECOVERY_LIMITS.filesPerAreaMin || size > RECOVERY_LIMITS.filesPerAreaMax ? t('specs.recovery.plan.filesWrong', { min: RECOVERY_LIMITS.filesPerAreaMin, max: RECOVERY_LIMITS.filesPerAreaMax }) : null,
+    repositories: repositories && repositories.length > 0 && chosen.length === 0 ? t('specs.recovery.plan.repositoryMissing') : null,
+    budget: budget.trim() === '' ? null : amountFault(budget),
+  }
+  const wrong = (['files', 'repositories', 'budget'] as const).find((f) => faults[f] !== null)
+  const shown = (f: keyof typeof faults) => (touched ? faults[f] : null)
+  const plan = () =>
+    send(async () => {
+      const body = {
+        filesPerArea: size!,
+        withTests,
+        withCovered,
+        ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
+        ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
+      }
+      onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: key }))
+    })
+  const none = repositories?.length === 0
+  return (
+    <SettingsDialog
+      name="recovery-plan"
+      title={t('specs.recovery.plan.title')}
+      description={<p>{t('specs.recovery.plan.text')}</p>}
+      wide
+      scrollBody
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()
+        if (repositories && !none) void plan()
+      }}
+      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.plan.save')} />}
+    >
+      {!repositories && !unread && <SkeletonRows rows={3} label={t('specs.recovery.plan.reading')} />}
+      <SpecsProblemNotice problem={unread} />
+      {none && <p className="text-label-sm" data-recovery-no-repository="">{t('specs.recovery.errors.noRepository')}</p>}
+      {repositories && !none && (
+        <>
+          {repositories.length > 1 && (
+            <fieldset id={`${id}-repositories`} tabIndex={-1} className="flex min-w-0 flex-col outline-none" aria-describedby={describedBy(`${id}-repositories`, false, shown('repositories') !== null)}>
+              <legend className="text-label-sm font-medium">{t('specs.recovery.plan.repositories')}</legend>
+              {repositories.map((r) => (
+                <Tick key={r.id} checked={!left.has(r.id)} busy={busy} data-recovery-repository={r.fullName} onChange={(on) => setLeft((now) => { const next = new Set(now); if (on) next.delete(r.id); else next.add(r.id); return next })}>
+                  {r.fullName}
+                </Tick>
+              ))}
+              {shown('repositories') && <p id={`${id}-repositories-fault`} className="text-label-sm text-destructive">{faults.repositories}</p>}
+            </fieldset>
+          )}
+          <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
+            <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
+          </Field>
+          <div className="flex min-w-0 flex-col">
+            <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
+            <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
+          </div>
+          {may.maySetBudget && (
+            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
+              <AmountInput id={`${id}-budget`} value={budget} busy={busy} fault={shown('budget')} hint onChange={setBudget} />
+            </Field>
+          )}
+        </>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+// ---- the run ----
+
+export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [typed, setTyped] = useState(run.budgetUsd === null ? '' : String(run.budgetUsd))
+  const [touched, setTouched] = useState(false)
+  const fault = useAmountFault()(typed, run.spentUsd)
+  const shown = touched ? fault : null
+  return (
+    <SettingsDialog
+      name="recovery-budget"
+      title={t('specs.recovery.budget.title')}
+      description={<p>{t('specs.recovery.budget.text')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => onSaved(await client.call('specs.recovery.setBudget', { params, body: { budgetUsd: amountOf(typed)! } })))
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.budget.save')} />}
+    >
+      <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
+        <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null} onChange={setTyped} />
+      </Field>
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+export type RunStep = 'start' | 'continue' | 'stop'
+const STEP_ROUTES = { start: 'specs.recovery.start', continue: 'specs.recovery.continue', stop: 'specs.recovery.stop' } as const
+
+/** Start, continue for another person, and stop: what it means, before it happens. */
+export function StepDialog({ client, params, step, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; step: RunStep; run: Pick<RecoveryRun, 'areas' | 'budgetUsd' | 'state'>; onSaved(run: RecoveryRun): void }) {
+  const { t } = useTranslation()
+  const { busy, problem, send } = useSend(onStale)
+  const words = {
+    start: { title: t('specs.recovery.start.title'), text: t('specs.recovery.start.text', { count: run.areas.waiting, areas: formatNumber(run.areas.waiting), budget: usd(run.budgetUsd ?? 0) }), save: t('specs.recovery.start.save') },
+    continue: { title: t('specs.recovery.continue.title'), text: t('specs.recovery.continue.text'), save: t('specs.recovery.continue.save') },
+    stop: { title: t('specs.recovery.stop.title'), text: t(run.state === 'planned' || run.state === 'planning' ? 'specs.recovery.stop.textPlanned' : 'specs.recovery.stop.text'), save: t('specs.recovery.stop.save') },
+  }[step]
+  return (
+    <SettingsDialog
+      name={`recovery-${step}`}
+      title={words.title}
+      description={
+        <>
+          <p>{words.text}</p>
+          {step !== 'stop' && <p>{t('specs.recovery.start.yours')}</p>}
+        </>
+      }
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void send(async () => onSaved(await client.call(STEP_ROUTES[step], { params })))}
+      actions={<Buttons busy={busy} onClose={onClose} save={words.save} danger={step === 'stop'} />}
+    >
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+// ---- an area ----
+
+export type AreaChange = 'change' | 'leave_out' | 'split' | 'join'
+interface AreaDialogProps extends DialogProps {
+  params: RunParams
+  area: RecoveryArea
+  areas: readonly RecoveryArea[]
+  onSaved(): void
+}
+
+/** Not a place of the list: the area stays where it is. */
+const STAYS = '-'
+
+function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved }: AreaDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const first = useRef(area)
+  const [name, setName] = useState(area.name)
+  const [after, setAfter] = useState(STAYS)
+  const [touched, setTouched] = useState(false)
+  const fault = name.trim() === '' ? t('specs.recovery.change.nameMissing') : name.trim().length > RECOVERY_LIMITS.nameChars ? t('specs.cutover.form.tooLong', { max: formatNumber(RECOVERY_LIMITS.nameChars) }) : null
+  const shown = touched ? fault : null
+  const others = areas.filter((a) => a.id !== area.id && a.state === 'waiting')
+  const save = () =>
+    send(async () => {
+      const body = { ...(name.trim() !== first.current.name ? { name: name.trim() } : {}), ...(after === STAYS ? {} : { after: after || null }) }
+      if (Object.keys(body).length > 0) await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: area.version, ...body } })
+      onSaved()
+    })
+  return (
+    <SettingsDialog
+      name="recovery-area"
+      title={t('specs.recovery.change.title')}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(`${id}-name`)?.focus()
+        void save()
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.change.save')} />}
+    >
+      <Field id={`${id}-name`} label={t('specs.recovery.change.name')} fault={shown}>
+        <input id={`${id}-name`} className={SPECS_FIELD} value={name} disabled={busy} onChange={(event) => setName(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(`${id}-name`, false, shown !== null)} data-recovery-area-name="" />
+      </Field>
+      {area.state === 'waiting' && others.length > 0 && (
+        <Field id={`${id}-after`} label={t('specs.recovery.change.place')}>
+          <select id={`${id}-after`} className={`${SPECS_FIELD} max-w-full truncate`} value={after} disabled={busy} onChange={(event) => setAfter(event.target.value)} data-recovery-area-after="">
+            <option value={STAYS}>{t('specs.recovery.change.stays')}</option>
+            <option value="">{t('specs.recovery.change.first')}</option>
+            {others.map((a) => <option key={a.id} value={a.id}>{t('specs.recovery.change.after', { number: formatNumber(a.position), name: a.name })}</option>)}
+          </select>
+        </Field>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+function LeaveOut({ client, params, area, onClose, onStale, onSaved }: AreaDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [reason, setReason] = useState('')
+  const typed = reason.trim()
+  const fault = typed.length > RECOVERY_LIMITS.reasonChars ? t('specs.cutover.form.tooLong', { max: formatNumber(RECOVERY_LIMITS.reasonChars) }) : null
+  return (
+    <SettingsDialog
+      name="recovery-leave-out"
+      title={t('specs.recovery.leave.title', { name: area.name })}
+      description={<p>{t('specs.recovery.leave.text')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: area.version, leftOut: true, ...(typed ? { reason: typed } : {}) } })
+          onSaved()
+        })
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.leave.save')} />}
+    >
+      <Field id={id} label={t('specs.recovery.leave.reason')} fault={fault}>
+        <input id={id} className={SPECS_FIELD} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, false, fault !== null)} data-recovery-reason="" />
+      </Field>
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+function Split({ client, params, area, onClose, onStale, onSaved }: AreaDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [taken, setTaken] = useState<ReadonlySet<string>>(new Set())
+  const [touched, setTouched] = useState(false)
+  const paths = area.paths.filter((p) => taken.has(p.path)).map((p) => p.path)
+  const fault = paths.length === 0 ? t('specs.recovery.split.none') : paths.length === area.paths.length ? t('specs.recovery.split.all') : null
+  return (
+    <SettingsDialog
+      name="recovery-split"
+      title={t('specs.recovery.split.title', { name: area.name })}
+      description={<p>{t('specs.recovery.split.text')}</p>}
+      wide
+      scrollBody
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (fault) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          await client.call('specs.recovery.splitArea', { params: { ...params, areaId: area.id }, body: { version: area.version, paths } })
+          onSaved()
+        })
+      }}
+      actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.split.save')} />}
+    >
+      <fieldset id={id} tabIndex={-1} className="flex min-w-0 flex-col outline-none" aria-describedby={describedBy(id, false, touched && fault !== null)}>
+        <legend className="text-label-sm font-medium">{t('specs.recovery.split.places')}</legend>
+        {area.paths.map((p) => (
+          <Tick key={p.path} checked={taken.has(p.path)} busy={busy} data-recovery-path={p.path} onChange={(on) => setTaken((now) => { const next = new Set(now); if (on) next.add(p.path); else next.delete(p.path); return next })}>
+            <span className="break-all font-mono">{p.path}</span> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}</span>
+          </Tick>
+        ))}
+      </fieldset>
+      {touched && fault && <p id={`${id}-fault`} className="text-label-sm text-destructive">{fault}</p>}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+function Join({ client, params, area, areas, onClose, onStale, onSaved }: AreaDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { busy, problem, send } = useSend(onStale)
+  const [chosen, setChosen] = useState('')
+  const [touched, setTouched] = useState(false)
+  const others = canJoin(area, areas)
+  const other = others.find((a) => a.id === chosen)
+  const shown = touched && !other ? t('specs.recovery.join.missing') : null
+  return (
+    <SettingsDialog
+      name="recovery-join"
+      title={t('specs.recovery.join.title', { name: area.name })}
+      description={<p>{t('specs.recovery.join.text', { max: RECOVERY_LIMITS.filesPerAreaMax })}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => {
+        setTouched(true)
+        if (!other) return void document.getElementById(id)?.focus()
+        void send(async () => {
+          await client.call('specs.recovery.mergeAreas', { params: { ...params, areaId: area.id }, body: { version: area.version, areaId: other.id, areaVersion: other.version } })
+          onSaved()
+        })
+      }}
+      actions={others.length === 0 ? <SecondaryButton onClick={onClose}>{t('specs.recovery.close')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.join.save')} />}
+    >
+      {others.length === 0 ? (
+        <p className="text-label-sm" data-recovery-join-none="">{t('specs.recovery.join.none')}</p>
+      ) : (
+        <Field id={id} label={t('specs.recovery.join.other')} fault={shown}>
+          <select id={id} className={`${SPECS_FIELD} max-w-full truncate`} value={other ? chosen : ''} disabled={busy} onChange={(event) => setChosen(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, false, shown !== null)} data-recovery-join="">
+            <option value="" disabled>{t('specs.recovery.join.choose')}</option>
+            {others.map((a) => <option key={a.id} value={a.id}>{t('specs.recovery.join.option', { number: formatNumber(a.position), name: a.name, count: a.files, files: formatNumber(a.files) })}</option>)}
+          </select>
+        </Field>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join } as const satisfies Record<AreaChange, unknown>
+
+export function AreaDialog({ change, ...props }: AreaDialogProps & { change: AreaChange }) {
+  const Dialog = AREA_DIALOGS[change]
+  return <Dialog {...props} />
+}

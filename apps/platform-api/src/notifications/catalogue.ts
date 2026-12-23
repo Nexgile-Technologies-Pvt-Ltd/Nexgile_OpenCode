@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -121,6 +121,17 @@ export const ParityAskedPayload = z.strictObject({
   level: z.enum(PARITY_LEVELS),
   actorName: z.string().max(200).nullable(),
 })
+
+/** RPO-7.3: a long recovery run, for the link `/o/:orgSlug/specs/:projectKey/recovery?run=…`. */
+const RecoveryRunRef = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), runId: Id })
+const Many = z.number().int().min(0).max(1_000_000)
+const Money = z.number().min(0).max(1_000_000)
+/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. */
+export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
+export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
+export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
+/** `documents`: those that nobody created yet. */
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many })
 
 /** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
 const HandoverPayload = z.strictObject({
@@ -631,6 +642,36 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RPL-1',
     payload: ParityAskedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RPO-7.3: a long recovery run, to the person it works for (specs/recovery/notices.ts). `areas_ready`: at most one an
+  // hour; `budget_low`: once for each budget; `paused`: with its reason; `ended`: done, or stopped by somebody else.
+  'specs.recovery_run.areas_ready': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryAreasReadyPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.budget_low': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryBudgetPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.paused': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryPausedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.ended': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryEndedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

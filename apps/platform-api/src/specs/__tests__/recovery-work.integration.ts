@@ -11,13 +11,15 @@
  * - The common list: one name and one title for one feature, also at the same moment; the pairs that a run proposes.
  * - What of one area reaches the prompt of another: inside the data tags only.
  * - Pause, stop, the kill switches, a person who may no longer edit, a repository and a project that are gone.
+ * - What the page of a run needs (RPO-7.3): the time left, the documents of an area in the order to create them, and who
+ *   is told what.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, type RecoveryArea, type RecoveryAreaPage, type RecoveryRun } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, type RecoveryArea, type RecoveryAreaPage, type RecoveryDocuments, type RecoveryRun } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatUsage } from '@nexgile/shared/specs/agent-chat-runner'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
@@ -166,17 +168,19 @@ function sendHandler(args: unknown[]): unknown {
     },
   }
   turns.push(t)
+  // (an answer of the test before, whose run is over by now, says nothing about this one)
+  const wrong = (what: string) => void (turns.includes(t) && problems.push(`${t.place}: ${what}`))
   void (async () => {
     try {
       const act = await script(t)
       for (const doc of act.docs ?? []) {
         const made = await t.propose(doc)
-        if (made.isError) problems.push(`${t.place}: ${doc.title}: ${made.content?.[0]?.text}`)
+        if (made.isError) wrong(`${doc.title}: ${made.content?.[0]?.text}`)
       }
       if (act.end === 'never') t.usage.costUsd = act.costUsd ?? 1
       else await t.end(act)
     } catch (err) {
-      problems.push(`${t.place}: ${(err as Error).message}`)
+      wrong((err as Error).message)
       await t.end({ end: 'turn_failed' })
     }
   })()
@@ -1026,5 +1030,217 @@ describe('what an answer of a run may do (RPO-7.2)', () => {
     await work(ids)
     expect(problems).toEqual([])
     expect(await area(ids, 'src/area-01/')).toMatchObject({ state: 'done', documents: 1, questions: 2 })
+  })
+})
+
+describe('the page of a run (RPO-7.3)', () => {
+  test('the time left is said once three areas are done, and its range holds what the rest took', async () => {
+    const minutes = (place: string) => 4 + (Number(place.slice(9, 11)) % 4)
+    script = (t) => ({ ...(usual(t) as Act), minutes: minutes(t.place), costUsd: 0.2 })
+    const ids = await started(areasOf(16, 'alpha'))
+    const notes: Array<{ at: number; done: number; time: RecoveryRun['timeLeft'] }> = []
+    const note = async () => {
+      const { areas: counts, timeLeft } = await run(ids)
+      if (notes.at(-1)?.done !== counts.done) notes.push({ at: w.clock.now, done: counts.done, time: timeLeft })
+      return false
+    }
+    await work(ids, note)
+    const end = w.clock.now
+    expect(await run(ids)).toMatchObject({ state: 'done', areas: { done: 16 }, timeLeft: null, documents: 32, created: 0, questions: 0, toReview: { areas: 16, documents: 32 } })
+    expect(notes.filter((n) => n.done < 3).every((n) => n.time === null)).toBe(true)
+    const said = notes.filter((n) => n.done >= 3 && n.done < 15)
+    expect(said.length).toBeGreaterThan(8)
+    for (const { at, done, time } of said) {
+      const took = (end - at) / MINUTE
+      expect({ done, holds: time!.lowMinutes <= took && took <= time!.highMinutes + 3 }).toEqual({ done, holds: true })
+      expect(time).toMatchObject({ areas: done, dailyLimitUsd: null })
+    }
+    expect(problems).toEqual([])
+  })
+
+  test('a run that costs more than a day may says that it waits for another day', async () => {
+    script = (t) => ({ ...(usual(t) as Act), costUsd: 4 })
+    const ids = await started(areasOf(12, 'alpha'))
+    await work(ids, async () => (await run(ids)).areas.done === 3)
+    // 36 more at 4 each, of which 25 a day may be spent
+    const { timeLeft, estimate } = await run(ids)
+    expect(estimate).toMatchObject({ basis: 'measured' })
+    expect(timeLeft!.dailyLimitUsd).toBe(25)
+    expect(timeLeft!.lowMinutes).toBeGreaterThan(12 * 60)
+    ok(await call(P.editor, 'specs.recovery.pause', ids))
+    // paused: how long it takes from when it goes on
+    expect((await run(ids)).timeLeft).not.toBeNull()
+    ok(await call(P.editor, 'specs.recovery.stop', ids))
+    expect((await run(ids)).timeLeft).toBeNull()
+  })
+
+  test('a model without a known price is held back by no limit of the day, so the time has no nights in it', async () => {
+    script = (t) => ({ ...(usual(t) as Act), costUsd: 0 })
+    const ids = await started(areasOf(150, 'alpha'))
+    await work(ids, async () => (await run(ids)).areas.done === 3)
+    const { timeLeft, estimate, spentUsd } = await run(ids)
+    expect(spentUsd).toBe(0)
+    expect(estimate!.highUsd).toBeGreaterThan(25)
+    expect(timeLeft!.dailyLimitUsd).toBeNull()
+    ok(await call(P.editor, 'specs.recovery.stop', ids))
+  })
+
+  /** Two areas: the first one writes features that go under one that the second writes. */
+  async function twoAreas() {
+    script = (t) => {
+      if (t.place === 'merge') return { text: `\`\`\`json\n${JSON.stringify({ merges: [{ keep: 'billing', drop: 'late-fees', reason: 'Both say when a fee is due.' }] })}\n\`\`\`` }
+      return t.place === 'src/area-01/'
+        ? { docs: [{ title: 'Invoice lines', name: 'invoice-lines', parent: 'invoices' }, { title: 'Invoice lines design', name: 'invoice-lines-design', type: 'system_design' }, { title: 'Invoices', name: 'invoices', parent: 'billing' }, { title: 'Late fees', name: 'late-fees' }] }
+        : { docs: [{ title: 'Billing', name: 'billing' }] }
+    }
+    const ids = await started(areasOf(2, 'alpha'))
+    await work(ids)
+    expect(problems).toEqual([])
+    return ids
+  }
+  const list = async (ids: Ids, place: string, who: Person = P.editor) => ok<RecoveryDocuments>(await call(who, 'specs.recovery.documents', { ...ids, areaId: (await area(ids, place)).id })).items
+  const create = (who: Person, d: RecoveryDocuments['items'][number]) => w.call(who, 'POST', `/api/v1/orgs/${A}/agent-chats/${d.chatId}/messages/${d.messageId}/apply`, { proposalId: d.proposalId })
+  const tree = async (ids: Ids) =>
+    Object.fromEntries(((await w.t.admin`select d.name, p.name as parent from spec_documents d left join spec_documents p on p.id = d.parent_id where d.project_id = ${ids.projectId} and d.kind = 'feature' and d.deleted_at is null`) as Array<{ name: string; parent: string | null }>).map((d) => [d.name, d.parent]))
+
+  test('the documents of an area come in the order to create them, with whose they are and what is created', async () => {
+    const ids = await twoAreas()
+    const docs = await list(ids, 'src/area-01/')
+    expect(docs.map((d) => [d.name, d.parent, d.created, d.sameAs])).toEqual([
+      ['invoices', 'billing', false, null],
+      ['invoice-lines', 'invoices', false, null],
+      ['invoice-lines-design', null, false, null],
+      ['late-fees', null, false, 'Billing'],
+    ])
+    for (const d of docs) expect(d.chatOf).toEqual({ id: P.editor.userId, name: expect.any(String) })
+    // who reads the project reads the list; the chat stays that of the person it works for
+    expect(await list(ids, 'src/area-01/', P.viewer)).toEqual(docs)
+    expect((await create(P.second, docs[0]!)).status).toBe(404)
+    expect((await call(P.outsider, 'specs.recovery.documents', { ...ids, areaId: (await area(ids, 'src/area-01/')).id })).status).toBe(404)
+    expect((await call(P.editor, 'specs.recovery.documents', { ...ids, areaId: Bun.randomUUIDv7() })).status).toBe(404)
+
+    const before = await run(ids)
+    expect(before).toMatchObject({ documents: 5, created: 0, toReview: { areas: 2, documents: 5 }, merges: [{ keep: { name: 'billing', created: false }, drop: { name: 'late-fees', created: false } }] })
+    for (const d of docs.slice(0, 3)) expect((await create(P.editor, d)).status).toBe(200)
+    expect((await create(P.editor, docs[0]!)).body.error).toMatchObject({ code: 'proposal_applied' })
+    // the one they all go under is of the other area and not there yet
+    expect(await tree(ids)).toEqual({ invoices: null, 'invoice-lines': 'invoices' })
+    expect((await list(ids, 'src/area-01/')).map((d) => d.created)).toEqual([true, true, true, false])
+    expect(await area(ids, 'src/area-01/')).toMatchObject({ documents: 4, created: 3, chatOf: { id: P.editor.userId } })
+    expect((await create(P.editor, (await list(ids, 'src/area-02/'))[0]!)).status).toBe(200)
+    expect(await tree(ids)).toEqual({ billing: null, invoices: 'billing', 'invoice-lines': 'invoices' })
+    const after = await run(ids)
+    expect(after).toMatchObject({ documents: 5, created: 4, toReview: { areas: 1, documents: 1 }, merges: [{ keep: { created: true }, drop: { created: false } }] })
+    expect(after.areasMark).not.toBe(before.areasMark)
+    expect((await run(ids)).areasMark).toBe(after.areasMark)
+  })
+
+  test('a feature that a person moved stays there when the one it was to go under is created', async () => {
+    const ids = await twoAreas()
+    const docs = await list(ids, 'src/area-01/')
+    expect((await create(P.editor, docs[0]!)).status).toBe(200)
+    expect((await create(P.editor, docs[3]!)).status).toBe(200)
+    await w.t.admin`update spec_documents d set parent_id = (select id from spec_documents p where p.project_id = d.project_id and p.name = 'late-fees') where d.project_id = ${ids.projectId} and d.name = 'invoices'`
+    expect((await create(P.editor, (await list(ids, 'src/area-02/'))[0]!)).status).toBe(200)
+    expect(await tree(ids)).toEqual({ billing: null, 'late-fees': null, invoices: 'late-fees' })
+  })
+
+  test('the documents of a chat that was deleted are still listed, without a way to create them', async () => {
+    const ids = await twoAreas()
+    const { chatId } = await area(ids, 'src/area-02/')
+    expect((await w.call(P.editor, 'DELETE', `/api/v1/orgs/${A}/agent-chats/${chatId}`)).status).toBe(204)
+    expect(await list(ids, 'src/area-02/')).toMatchObject([{ name: 'billing', chatId: null, chatOf: null, created: false }])
+    expect(await area(ids, 'src/area-02/')).toMatchObject({ documents: 1, chatId: null, chatOf: null })
+  })
+
+  // ---- who is told ----
+
+  const told = async (ids: Ids, who: Person = P.editor) =>
+    ((await w.t.admin`select type, payload from notifications where user_id = ${who.userId} and payload->>'runId' = ${ids.runId} order by created_at, id`) as Array<{ type: string; payload: Record<string, unknown> }>).map(({ type, payload: { projectId, projectKey, runId, ...rest } }) => {
+      expect([projectId, runId, /^RW\d+$/.test(String(projectKey))]).toEqual([ids.projectId, ids.runId, true])
+      return [type.replace('specs.recovery_run.', ''), rest]
+    })
+
+  test('areas that are ready are told at once, then at most once an hour, and the end of the run once', async () => {
+    script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), minutes: 10 })
+    const ids = await started(areasOf(9, 'alpha'))
+    await pass(ids, 200, isOver(ids))
+    const all = await told(ids)
+    expect(all[0]).toEqual(['areas_ready', { areas: 1, documents: 2, questions: 0, name: 'src/area-01/' }])
+    expect(all.at(-1)).toEqual(['ended', { state: 'done', done: 9, failed: 0, documents: 18 }])
+    const ready = all.filter(([type]) => type === 'areas_ready') as Array<[string, { areas: number; documents: number; name: string | null }]>
+    // some ten minutes an area: the second notification is of those of the hour after the first
+    expect(ready).toHaveLength(2)
+    expect(ready[1]![1]).toMatchObject({ name: null, documents: ready[1]![1].areas * 2 })
+    expect(ready[1]![1].areas).toBeGreaterThan(3)
+    expect(all).toHaveLength(3)
+    // nobody else, and no email for what is ready
+    for (const who of [P.second, P.owner, P.viewer]) expect(await told(ids, who)).toEqual([])
+    const mails = (await w.t.admin`select template as type from email_outbox where user_id = ${P.editor.userId} and template like 'specs.recovery_run%'`) as Array<{ type: string }>
+    expect(new Set(mails.map((m) => m.type))).not.toContain('specs.recovery_run.areas_ready')
+    expect(mails.map((m) => m.type)).toContain('specs.recovery_run.ended')
+  })
+
+  test('an area that ended after a pause is told when the hour is over, though nothing works', async () => {
+    script = (t) => (t.place === 'merge' ? noMerge : { ...(usual(t) as Act), minutes: 2 })
+    const ids = await started(areasOf(6, 'alpha'))
+    await work(ids, async () => (await run(ids)).areas.done >= 2)
+    ok(await call(P.second, 'specs.recovery.pause', ids))
+    await work(ids)
+    const { done } = (await run(ids)).areas
+    expect((await told(ids)).map(([type]) => type)).toEqual(['areas_ready', 'paused'])
+    await pass(ids, 70)
+    expect((await run(ids)).areas.done).toBe(done)
+    expect((await told(ids)).slice(2)).toMatchObject([['areas_ready', { areas: done - 1 }]])
+  })
+
+  test('the budget: at 80 % once, when it is spent, and again for a larger one', async () => {
+    const ids = await started(areasOf(14, 'alpha'), { budgetUsd: 5 })
+    await pass(ids, 60, isOver(ids))
+    const money = async () => (await told(ids)).filter(([type]) => type === 'budget_low' || type === 'paused')
+    expect(await run(ids)).toMatchObject({ state: 'paused', pause: 'budget' })
+    expect(await money()).toEqual([['budget_low', { spentUsd: 4, budgetUsd: 5 }], ['paused', { reason: 'budget' }]])
+    ok(await call(P.editor, 'specs.recovery.setBudget', ids, { budgetUsd: 10 }))
+    ok(await call(P.editor, 'specs.recovery.continue', ids))
+    await pass(ids, 60, isOver(ids))
+    expect((await money()).slice(2)).toEqual([['budget_low', { spentUsd: 8, budgetUsd: 10 }], ['paused', { reason: 'budget' }]])
+  })
+
+  test('the limit of a day is told once for a run, not every day', async () => {
+    Object.assign(limits, { orgDailyCostUsd: 3, areaMaxCostUsd: 1 })
+    const ids = await started(areasOf(10, 'alpha'))
+    for (let day = 0; day < 4; day++) {
+      await pass(ids, 10, async () => (await run(ids)).state !== 'running')
+      w.clock.now = (Math.floor(w.clock.now / 86_400_000) + 1) * 86_400_000 + MINUTE
+      await w.t.admin`update user_sessions set last_seen_at = ${new Date(w.clock.now)}`
+      await work(ids)
+    }
+    await pass(ids, 30, isOver(ids))
+    expect((await run(ids)).state).toBe('done')
+    expect((await told(ids)).filter(([type]) => type === 'paused')).toEqual([['paused', { reason: 'daily_limit' }]])
+  })
+
+  test('a pause or a stop is told when somebody else did it, and other reasons with them', async () => {
+    script = async (t) => (t.place === 'src/area-01/' ? { end: 'turn_failed' } : (usual(t) as Act))
+    const own = await started(areasOf(3, 'alpha'))
+    ok(await call(P.editor, 'specs.recovery.pause', own))
+    ok(await call(P.editor, 'specs.recovery.stop', own))
+    await work(own)
+    expect(await told(own)).toEqual([])
+    const others = await started(areasOf(3, 'alpha'))
+    ok(await call(P.second, 'specs.recovery.pause', others))
+    ok(await call(P.second, 'specs.recovery.stop', others))
+    await work(others)
+    expect(await told(others)).toEqual([['paused', { reason: 'person' }], ['ended', { state: 'stopped', done: 0, failed: 0, documents: 0 }]])
+    expect(await told(others, P.second)).toEqual([])
+    const off1 = await started(areasOf(3, 'alpha'))
+    off.add('specs.agent_chat')
+    await work(off1)
+    expect(await told(off1)).toEqual([['paused', { reason: 'agent_unavailable' }]])
+    off.clear()
+    const failing = await started(areasOf(2, 'alpha'))
+    script = () => ({ end: 'turn_failed' })
+    await pass(failing, 60, isOver(failing))
+    expect((await told(failing)).at(-1)).toEqual(['paused', { reason: 'failures' }])
   })
 })

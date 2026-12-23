@@ -6,8 +6,8 @@ recovery run** (RPO-7) plans all of them at once, with what they may cost, so th
 somebody who says "continue". Nothing it makes becomes part of your documents by itself: everything is a proposal that a
 person accepts.
 
-> The plan, its areas, the states of a run (RPO-7.1, #979) and the work on the areas (RPO-7.2, #980) are there, for programs that
-> use the routes below. The page of a run (RPO-7.3, #981) follows.
+You find it on the project's **Design** page, under the code coverage, or when you ask the agent for the documents of a large
+product: when 500 files or more have none, it offers a long run before it starts on one area.
 
 ## Who
 
@@ -16,6 +16,7 @@ person accepts.
 | Reads runs and their areas | everyone who reads the project's documents |
 | Plans a run, starts, pauses, continues and stops it, changes its areas | Editors and above |
 | Says what a run may cost | the project's owners and admins |
+| Opens the chat of an area and creates what it proposed | the person the agent worked for, while they may edit the project |
 
 A project has **one run at a time** that has not ended.
 
@@ -126,6 +127,56 @@ from the daily limit of the agent's other work, and no run takes away from anybo
 Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
 proposed until then stays in its chats.
 
+## The page
+
+`/o/<organisation>/specs/<KEY>/recovery` shows the run that goes on, or the last one; `?run=<id>` another one. It is read again every
+five seconds while the agent works, and as soon as something happens in the project, so nobody has to reload it. The areas are
+read again only when one of them changed.
+
+- **Where it is:** its state in a sentence, with what it waits for; how many areas and files are finished; what it cost of its budget.
+- **What the whole run will cost**, as a range. Before three areas are done that is a guess from the number of files; after
+  that it is worked out from what each file of the finished areas cost. The page says which of the two it is.
+- **The time that is left**, as a range, once three areas are done: from how long each file of them took, with at most two areas at
+  a time and one in each repository. When the limit of the day makes the run wait for another day, that is in it, and the page
+  says so. For a paused run the time counts from when it goes on.
+- **The areas** in their order, a hundred at a time, by state and by repository. **To look at** has those that ended with documents
+  that nobody created yet. An area that waits, failed or was left out can be renamed, moved, split, put together with another one of
+  its repository, left out with a reason, taken back in, or tried again.
+- **What is in no area:** for each repository, how many files and why.
+
+### Look through what an area proposed
+
+**Create all of this area** shows once what the area proposed, in the order in which it is created: a feature before the ones that go
+under it. Everything is ticked but what is there already and a feature that is the same as one of another area. One press creates
+what is ticked, one document after another. The words of the agent arrive in each as suggestions that somebody accepts, as always when you
+create a document from a chat. A name that is in use by now is named, and the others are created; another refusal ends it, and
+pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
+
+Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and
+moves under it when that one is created, unless somebody moved it meanwhile.
+
+A project has at most 200 features and 200 system designs ([limits.md](../cloud/limits.md)). The run does not stop at that; creating does,
+and the rest stays proposed.
+
+### When it is over
+
+The page is then a report: the areas that are done, failed and left out, the documents that were proposed and created, the questions,
+what it cost and how long it took, how many files changed since, and **the same under two names**: the features that the agent would put
+together, with the reason. Nothing is put together by itself.
+
+### Notifications
+
+The person the agent works for is told, in the app and by email as they [chose](../cloud/notifications.md):
+
+| | |
+| --- | --- |
+| areas are ready | documents to create or questions to answer; at most one an hour, by email only for who turns that on |
+| most of the budget is spent | at 80 %, once for each budget |
+| the run is paused | with the reason; the limit of the day only the first time |
+| the run ended | done, or stopped |
+
+Nobody is told of what they did themselves.
+
 ## For programs
 
 Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
@@ -135,12 +186,13 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | --- | --- |
 | `GET /`, `POST /` | the newest 50 runs; plan a run (201, `Idempotency-Key`) |
 | `GET /:runId`, `GET /:runId/areas?state=&repositoryId=&after=&limit=` | one run; its areas in their order, at most 200 an answer |
+| `GET /:runId/areas/:areaId/documents` | what the area proposed, in the order to create it; each names the chat, the answer and the proposal to [apply](ask-the-agent.md) |
 | `PUT /:runId/budget` | what it may cost |
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
-(`chatId`) of the person the agent worked for.
+(`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
 
 What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409

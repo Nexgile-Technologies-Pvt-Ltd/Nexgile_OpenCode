@@ -17,6 +17,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import {
   PROJECT_REPOSITORIES_MAX,
+  RECOVERY_ENDED,
   RECOVERY_LIMITS,
   type CreateRecoveryRunBody,
   type MergeRecoveryAreasBody,
@@ -25,9 +26,13 @@ import {
   type RecoveryAreaPage,
   type RecoveryAreaState,
   type RecoveryChange,
+  type RecoveryDocuments,
+  type RecoveryEstimate,
   type RecoveryRefusal,
   type RecoveryRun,
   type RecoveryRunSummary,
+  type RecoveryShownMerge,
+  type RecoveryTimeLeft,
   type SplitRecoveryAreaBody,
   type UpdateRecoveryAreaBody,
 } from '@nexgile/platform-client'
@@ -36,10 +41,11 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activit
 import { projectRepositories } from '../design-docs/coverage.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
-import { estimateOf } from './estimate.ts'
+import { estimateOf, MEASURED_FROM, timeLeftOf } from './estimate.ts'
+import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
-import { enqueueWork, moveDocuments, readAreaChats, readMerges } from './work-store.ts'
-import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
+import { countCreated, enqueueWork, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readMerges, sumDocuments, type DocumentRow } from './work-store.ts'
+import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
@@ -71,14 +77,12 @@ const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
   budget: ['planning', 'planned', 'running', 'paused'],
 }
 
+const personJson = (p: { id: string; name: string | null } | null) => (p ? { id: p.id, name: p.name } : null)
+
 type Counts = Awaited<ReturnType<typeof countAreas>>
 
 function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>): RecoveryRunSummary {
   const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state) ?? { areas: 0, files: 0 }
-  const person = (id: string | null) => {
-    const p = names(id)
-    return p ? { id: p.id, name: p.name } : null
-  }
   return {
     id: run.id,
     state: run.state,
@@ -89,8 +93,8 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
     filesDone: of('done').files,
     budgetUsd: run.budgetUsd,
     spentUsd: run.spentUsd,
-    createdBy: person(run.createdBy),
-    startedBy: person(run.startedBy),
+    createdBy: personJson(names(run.createdBy)),
+    startedBy: personJson(names(run.startedBy)),
     createdAt: run.createdAt.toISOString(),
     startedAt: iso(run.startedAt),
     endedAt: iso(run.endedAt),
@@ -103,31 +107,68 @@ export async function runList(tx: OrgTx, runs: readonly RunRow[]): Promise<Recov
   return runs.map((r) => summaryOf(r, counts, names))
 }
 
-export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer): Promise<RecoveryRun> {
+/** What the organisation's long runs may cost in a day (`limitUsd`), what of it is left today, and what one area may (work.ts). */
+export interface DayLimit {
+  limitUsd: number
+  leftUsd: number
+  areaUsd: number
+}
+
+/** The time that the areas left will take. An area starts only with its whole limit left of the day, so a day holds a little less than its limit. */
+async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, areasLeft: number, at: Date, day: DayLimit): Promise<RecoveryTimeLeft | null> {
+  // areas are done and cost nothing: the model has no known price, so no limit of the day holds the run back
+  const free = run.spentUsd === 0
+  const money = { lowUsd: free ? 0 : Math.max(0, estimate.lowUsd - run.spentUsd), highUsd: free ? 0 : Math.max(0, estimate.highUsd - run.spentUsd) }
+  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / areasLeft)
+  const usable = (usd: number) => usd - day.areaUsd + usual
+  return timeLeftOf({ now: at.getTime(), areas: await readAreaWork(tx, run.id, at), money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) } })
+}
+
+/** `day`: asked only for a run that works or is paused. */
+export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>): Promise<RecoveryRun> {
   const [summary] = await runList(tx, [run])
   const { areas, files, filesDone } = summary!
   const counts = await countAreas(tx, [run.id])
   const failedFiles = counts.find((c) => c.state === 'failed')?.files ?? 0
   const going = run.state === 'planned' || run.state === 'running' || run.state === 'paused'
+  const left = areas.waiting + areas.running
+  const estimate = going ? estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }) : null
+  const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state))
+  const { questions, mark } = await sumAreas(tx, run.id)
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
     withCovered: run.withCovered,
     withTests: run.withTests,
     repositories: await readRepositories(tx, run.id),
-    merges: run.state === 'done' ? await readMerges(tx, run.id) : [],
-    estimate: going ? estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: areas.waiting + areas.running, files: files - filesDone - failedFiles } }) : null,
+    merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
+    estimate,
+    timeLeft: estimate && run.state !== 'planned' && left > 0 && areas.done >= MEASURED_FROM ? await timeLeft(tx, run, estimate, left, at, await day()) : null,
+    ...proposed,
+    questions,
+    areasMark: `${mark}.${proposed.created}`,
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }
 }
 
+async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
+  const merges = await readMerges(tx, runId)
+  if (merges.length === 0) return []
+  const created = new Set((await readDocuments(tx, runId)).filter((d) => d.kind === 'feature' && d.documentId !== null).map((d) => d.name))
+  return merges.map(({ keep, drop, reason }) => ({ keep: { ...keep, created: created.has(keep.name) }, drop: { ...drop, created: created.has(drop.name) }, reason }))
+}
+
 export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRow[]): Promise<RecoveryArea[]> {
   const chats = await readAreaChats(tx, runId)
+  const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
+  const created = await countCreated(tx, runId)
   return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, ...rest }) => ({
     ...rest,
     repository: { id: repositoryId, fullName: repositoryName },
-    chatId: chats.get(rest.id) ?? null,
+    created: created.get(rest.id) ?? 0,
+    chatId: chats.get(rest.id)?.chatId ?? null,
+    chatOf: personJson(names(chats.get(rest.id)?.userId)),
     startedAt: iso(startedAt),
     finishedAt: iso(finishedAt),
   }))
@@ -138,6 +179,44 @@ export async function areaPage(tx: OrgTx, runId: string, query: { state?: Recove
   const rows = await readAreas(tx, runId, { ...query, limit: limit + 1 })
   const items = rows.slice(0, limit)
   return { items: await areasJson(tx, runId, items), next: rows.length > limit ? items.at(-1)!.position : null }
+}
+
+/** A feature after the one it goes under, wherever both are in the list; otherwise in the order they were proposed. */
+export function parentsFirst<T extends Pick<DocumentRow, 'kind' | 'name' | 'parent'>>(documents: readonly T[]): T[] {
+  const features = new Map(documents.filter((d) => d.kind === 'feature').map((d) => [d.name, d]))
+  const out = new Set<T>()
+  const add = (doc: T, above: ReadonlySet<T>) => {
+    if (out.has(doc) || above.has(doc)) return
+    const parent = doc.kind === 'feature' && doc.parent !== null ? features.get(doc.parent) : undefined
+    if (parent) add(parent, new Set([...above, doc]))
+    out.add(doc)
+  }
+  for (const doc of documents) add(doc, new Set())
+  return [...out]
+}
+
+/** What an area proposed, in the order in which it is created. */
+export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): Promise<RecoveryDocuments> {
+  const own = (await readDocuments(tx, runId)).filter((d) => d.areaId === areaId)
+  const chats = await readAnswerChats(tx, [...new Set(own.map((d) => d.messageId))])
+  const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
+  const keep = new Map((await readMerges(tx, runId)).map((m) => [m.drop.name, m.keep.title]))
+  return {
+    items: parentsFirst(own)
+      .slice(0, RECOVERY_LIMITS.areaDocuments)
+      .map(({ kind, name, title, parent, messageId, proposalId, documentId }) => ({
+        kind,
+        name,
+        title,
+        parent,
+        created: documentId !== null,
+        sameAs: kind === 'feature' ? (keep.get(name) ?? null) : null,
+        chatId: chats.get(messageId)?.chatId ?? null,
+        chatOf: personJson(names(chats.get(messageId)?.userId)),
+        messageId,
+        proposalId,
+      })),
+  }
 }
 
 // ---- the run ----
@@ -228,13 +307,14 @@ export async function startRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   return next
 }
 
-export async function pauseRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
+export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'pause')
+  const at = new Date(ctx.now())
   const next: RunRow = { ...run, state: 'paused', pause: 'person' }
-  await writeRun(tx, next, new Date(ctx.now()))
+  await writeRun(tx, next, at)
   await said(tx, ctx, actor, run, 'paused')
-  return next
+  return tellPaused(tx, ctx, next, 'person', at, actor.userId)
 }
 
 export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
@@ -251,17 +331,18 @@ export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
 }
 
 /** Ends a run that a person stopped, or whose last area ended, and has its areas compared with the code of now. */
-export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: RunRow, state: 'done' | 'stopped', at: Date): Promise<RunRow> {
+export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & RecoveryNoticeEnv, actor: SpecsChangeActor | null, run: RunRow, state: 'done' | 'stopped', at: Date): Promise<RunRow> {
   const next: RunRow = { ...run, state, pause: null, endedAt: at }
   await writeRun(tx, next, at)
   const counts = await countAreas(tx, [run.id])
   const done = counts.find((c) => c.state === 'done')
   if (done) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
   await said(tx, ctx, actor, run, state, { areas: done?.areas ?? 0 })
+  await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
   return next
 }
 
-export async function stopRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
+export async function stopRun(db: Db, tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'stop')
   const at = new Date(ctx.now())

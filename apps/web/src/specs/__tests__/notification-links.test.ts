@@ -68,6 +68,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
   })
 
+  test('RPO-7.3: what a long recovery run says opens the run', () => {
+    const runId = '01A2273D-97A2-7000-9E62-918F72541CB0'
+    for (const type of ['areas_ready', 'budget_low', 'paused', 'ended']) expect(link(`specs.recovery_run.${type}`, { projectKey: 'NEX', runId })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x' })).toBe('/o/acme-dev/specs/NEX/recovery')
+    expect(link('specs.recovery_run.ended', { projectKey: '../NEX', runId })).toBe('/o/acme-dev/specs')
+  })
+
   test('TRC-2: sources that changed open the list of sources to check', () => {
     expect(link('specs.source.changed', { projectKey: 'NEX', count: 3 })).toBe('/o/acme-dev/specs/NEX/sources-to-check')
     expect(link('specs.source.changed', { projectKey: '../NEX', count: 3 })).toBe('/o/acme-dev/specs')

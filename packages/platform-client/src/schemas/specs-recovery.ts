@@ -7,6 +7,7 @@
  * POST   /                                 specs.recovery.create       specs.document.edit (201): plans the areas
  * GET    /:runId                           specs.recovery.get          specs.document.read
  * GET    /:runId/areas                     specs.recovery.areas        specs.document.read
+ * GET    /:runId/areas/:areaId/documents   specs.recovery.documents    specs.document.read: what it proposed, in the order to create it
  * PUT    /:runId/budget                    specs.recovery.setBudget    specs.project.manage
  * POST   /:runId/start, /pause, /continue, /stop                       specs.document.edit
  * PATCH  /:runId/areas/:areaId             specs.recovery.updateArea   specs.document.edit
@@ -41,6 +42,8 @@ export const RECOVERY_LIMITS = {
   /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
   leftOutFolders: 10,
   leftOutFolderBytes: 200,
+  /** What the documents of one area list at most. */
+  areaDocuments: 500,
   /** Areas that are worked on at the same time, each in another repository. */
   areasAtOnce: 2,
   /** Tries of an area before it counts as failed. */
@@ -50,6 +53,8 @@ export const RECOVERY_LIMITS = {
   /** Features that the last job of a run may propose to put together. */
   merges: 60,
   mergeReasonChars: 200,
+  /** The part of the budget that is spent when somebody is told of it. */
+  budgetTold: 0.8,
 } as const
 
 export const RECOVERY_RUN_STATES = [
@@ -126,6 +131,7 @@ export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
 const Usd = z.number().min(0)
+const Person = z.strictObject({ id: Id, name: z.string().nullable() }).nullable()
 const Version = z.number().int().min(1)
 const oneLine = (max: number) =>
   z
@@ -160,11 +166,13 @@ export const RecoveryArea = z.strictObject({
   tries: Count,
   /** Why the last try failed: a code. */
   lastError: z.string().nullable(),
-  /** The documents it proposed, and the questions it asked. */
+  /** The documents it proposed, how many of them a person created, and the questions it asked. */
   documents: Count,
+  created: Count,
   questions: Count,
-  /** The chat that has them: of the person the agent worked for (`startedBy` of the run). */
+  /** The chat that has them, and whose it is: only the person the agent worked for can open it and create what it proposes. */
   chatId: Id.nullable(),
+  chatOf: Person,
   /** The commit its files were read at; of the plan while it waits. */
   commitSha: z.string().nullable(),
   /** Once the run ended: how many of its files changed since; null while that is not known. */
@@ -209,6 +217,19 @@ export const RecoveryEstimate = z.strictObject({
 })
 export type RecoveryEstimate = z.infer<typeof RecoveryEstimate>
 
+/**
+ * How long the areas that are left will take, as a range, measured from the areas that ended (`areas` of them). For a run
+ * that is paused: from when it goes on.
+ */
+export const RecoveryTimeLeft = z.strictObject({
+  lowMinutes: Count,
+  highMinutes: Count,
+  areas: Count,
+  /** The organisation's limit for the long runs of a day, when it makes the run wait for another day. */
+  dailyLimitUsd: Usd.nullable(),
+})
+export type RecoveryTimeLeft = z.infer<typeof RecoveryTimeLeft>
+
 /** What a person may do with a run now; the web app hides the rest. */
 export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget'] as const
 export type RecoveryAction = (typeof RECOVERY_ACTIONS)[number]
@@ -217,8 +238,11 @@ const Feature = z.strictObject({ name: z.string(), title: z.string() })
 /** Two features of different areas that describe the same thing, as the last job of the run found: a person puts them together. */
 export const RecoveryMerge = z.strictObject({ keep: Feature, drop: Feature, reason: z.string() })
 export type RecoveryMerge = z.infer<typeof RecoveryMerge>
+/** `created`: a person created the feature. */
+const ShownFeature = Feature.extend({ created: z.boolean() })
+export const RecoveryShownMerge = z.strictObject({ keep: ShownFeature, drop: ShownFeature, reason: z.string() })
+export type RecoveryShownMerge = z.infer<typeof RecoveryShownMerge>
 
-const Person = z.strictObject({ id: Id, name: z.string().nullable() }).nullable()
 const Head = {
   id: Id,
   state: z.enum(RECOVERY_RUN_STATES),
@@ -253,8 +277,18 @@ export const RecoveryRun = z.strictObject({
   repositories: z.array(RecoveryRepository),
   /** Null while the areas are being listed, and once the run ended. */
   estimate: RecoveryEstimate.nullable(),
+  /** Of a run that works or is paused, once three of its areas are done. */
+  timeLeft: RecoveryTimeLeft.nullable(),
+  /** What its areas proposed and asked, and how many of the documents a person created. */
+  documents: Count,
+  created: Count,
+  questions: Count,
+  /** The areas that ended with documents that nobody created yet, and how many documents that is. */
+  toReview: z.strictObject({ areas: Count, documents: Count }),
   /** Empty until the areas are done, and when none is needed. */
-  merges: z.array(RecoveryMerge).max(RECOVERY_LIMITS.merges),
+  merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
+  /** Another value whenever one of its areas changed, so that a page reads them again only then. */
+  areasMark: z.string(),
   allowed: z.array(z.enum(RECOVERY_ACTIONS)),
   enabled: z.boolean(),
 })
@@ -271,6 +305,27 @@ export type RecoveryRunList = z.infer<typeof RecoveryRunList>
 
 export const RecoveryAreaPage = z.strictObject({ items: z.array(RecoveryArea).max(RECOVERY_LIMITS.areasPage), next: z.number().int().min(1).nullable() })
 export type RecoveryAreaPage = z.infer<typeof RecoveryAreaPage>
+
+/** A document that an area proposed: the page creates it from its proposal (`specs.agentChats.apply`). */
+export const RecoveryDocument = z.strictObject({
+  kind: z.enum(['feature', 'system_design']),
+  name: z.string(),
+  title: z.string(),
+  /** The name of the feature it goes under. */
+  parent: z.string().nullable(),
+  created: z.boolean(),
+  /** The title of the feature that the last job of the run would keep in place of it. */
+  sameAs: z.string().nullable(),
+  /** Where its proposal is; null: the chat was deleted. */
+  chatId: Id.nullable(),
+  chatOf: Person,
+  messageId: Id,
+  proposalId: z.string(),
+})
+export type RecoveryDocument = z.infer<typeof RecoveryDocument>
+/** Every feature after the one it goes under. */
+export const RecoveryDocuments = z.strictObject({ items: z.array(RecoveryDocument).max(RECOVERY_LIMITS.areaDocuments) })
+export type RecoveryDocuments = z.infer<typeof RecoveryDocuments>
 
 const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
 
@@ -337,6 +392,7 @@ export const SPECS_RECOVERY_ROUTES = {
   'specs.recovery.create': defineRoute({ id: 'specs.recovery.create', method: 'POST', path: RUNS, params: ProjectParams, body: CreateRecoveryRunBody, response: RecoveryRun, status: 201, idempotency: 'supported', ...session }),
   'specs.recovery.get': defineRoute({ id: 'specs.recovery.get', method: 'GET', path: RUN, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.areas': defineRoute({ id: 'specs.recovery.areas', method: 'GET', path: `${RUN}/areas`, params: RunParams, query: RecoveryAreasQuery, response: RecoveryAreaPage, ...session }),
+  'specs.recovery.documents': defineRoute({ id: 'specs.recovery.documents', method: 'GET', path: `${AREA}/documents`, params: AreaParams, response: RecoveryDocuments, ...session }),
   'specs.recovery.setBudget': defineRoute({ id: 'specs.recovery.setBudget', method: 'PUT', path: `${RUN}/budget`, params: RunParams, body: SetRecoveryBudgetBody, response: RecoveryRun, ...session }),
   'specs.recovery.start': defineRoute({ id: 'specs.recovery.start', method: 'POST', path: `${RUN}/start`, params: RunParams, response: RecoveryRun, ...session }),
   'specs.recovery.pause': defineRoute({ id: 'specs.recovery.pause', method: 'POST', path: `${RUN}/pause`, params: RunParams, response: RecoveryRun, ...session }),

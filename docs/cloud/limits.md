@@ -735,6 +735,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.areas` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.continue` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/continue) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.documents` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.mergeAreas` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/merge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
@@ -1421,6 +1422,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Differences of a compared run | run | 90 days | — | deleted (`specs.parity_runs.sweep`); the numbers of the run stay | RPL-6 |
 | Expected differences of a parity plan | plan | 200 | — | 422 `limit_reached` (`details.limit`: `parity_run_rules`) | RPL-6 |
 | Kinds of differences one parity plan keeps | plan | 5,000 | — | new ones go by their kind (more, less, to zero) and not by their values | RPL-6 |
+| Documents of one area of a long recovery run that its page lists | area | 500 | — | the first are listed; the others are in the chat of the area | RPO-7 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
@@ -1508,6 +1510,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Areas of a long recovery run that are worked on, each in another repository | run | 2 | at once | the others wait | RPO-7 |
 | Tries of an area of a long recovery run; tries that fail one after another | area; run | 3; 5 | — | the area failed, with the reason; the run pauses, `failures` | RPO-7 |
 | An answer that works on an area; answers of one try | answer; try | 15 min; 6 | — | it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout` | RPO-7 |
+| Notifications that areas of a long recovery run are ready | run | 1 | 1 h | the next one has them too | RPO-7 |
 | Features a long recovery run proposes to put together | run | 60 | — | the clearest are kept | RPO-7 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead) | SAG-09 |

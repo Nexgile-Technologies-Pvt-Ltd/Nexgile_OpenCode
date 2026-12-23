@@ -12,16 +12,18 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
-import type { RecoveryWorkEnv } from './work.ts'
+import type { RecoveryNoticeEnv } from './notices.ts'
+import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
-import { readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES
 
@@ -35,6 +37,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   config: deps.config.specsRecovery,
   flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
+  notifier: createSpecsNotifier(deps.notifier),
 })
 
 export function recoveryHandlers(deps: AppDeps): Handlers<R> {
@@ -53,10 +56,12 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
-    return runJson(orgScope(ctx).tx, row, await viewer(ctx, projectId))
+    const { tx } = orgScope(ctx)
+    const at = new Date(deps.now())
+    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at))
   }
-  type Change<T> = (tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor) => Promise<T>
-  const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
+  type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
+  const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
   const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
   /** Refuses while the project's agent has no AI connection. */
   const ready = (ctx: RequestContext, projectId: string) => () => refuseWhenNotReady(orgScope(ctx).tx, projectId, hostedModelGate(deps))
@@ -84,6 +89,16 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         const row = await readRun(tx, params.runId, { projectId: params.projectId })
         if (!row) throw new ApiError('not_found')
         return areaPage(tx, row.id, query)
+      },
+    },
+    'specs.recovery.documents': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        const area = row && (await readArea(tx, row.id, params.areaId))
+        if (!area) throw new ApiError('not_found')
+        return areaDocuments(tx, row.id, area.id)
       },
     },
     'specs.recovery.setBudget': { ...manage, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => setBudget(tx, sctx, actor, params.projectId, params.runId, body.budgetUsd)) },

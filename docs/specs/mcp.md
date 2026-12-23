@@ -967,6 +967,11 @@ have rules and the `counts`, the same as on the project's home and, for one feat
 and `more` for those that are not listed. Folders a person left out are not in it. It is absent while no document of the
 project links code and while the kill switch `specs.new_code` is off.
 
+`longRun` (RPO-7.3) has the address of the project's [long recovery runs](recovery-runs.md#the-page) (`url`) and the `state` of the
+one that has not ended, null without one, so that a chat can offer one for a large product. Only somebody who may edit the
+project's documents gets it, while a run goes on or no document covers 500 files or more, and while the kill switch
+`specs.recovery_runs` is on.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
@@ -2030,6 +2035,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with
   `proposal` null.
+- **2026-12 (RPO-7.3):** `get_code_coverage` answers `longRun`: the page of the project's long recovery runs, for a large product
+  that has few documents.
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
 - **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the

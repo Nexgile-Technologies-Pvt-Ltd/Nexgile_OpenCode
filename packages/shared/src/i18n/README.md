@@ -30,6 +30,7 @@ The Specs product uses these groups:
 | TRC epic (#853) | `specs.sources.*`, `specs.sourcesToCheck.*`, `specs.sourceQuestions.*` |
 | REG epic (#854) | `specs.openPoints.*` |
 | RPL epic (#861) | `specs.migration.*` |
+| RPO epic (#857) | `specs.recovery.*` (the page of a long recovery run, RPO-7) |
 | DSI-4 (#1098) | `specs.terms.*` |
 | DSI-5 (#1099) | `specs.figma.*` (the files in Figma of a project) |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |

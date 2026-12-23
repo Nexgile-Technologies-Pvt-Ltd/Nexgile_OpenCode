@@ -235,6 +235,10 @@ a larger part by what it does, so a folder of many modules is several areas. A r
 `apps/platform-api` (#615) made one area of 190 files and seven broad features, and had not reached its report after
 six "continue"s.
 
+For a large product the agent also offers a long recovery run (RPO-7, [recovery-runs.md](recovery-runs.md)): one plan for the whole
+of it, a budget, and the work on area after area while nobody says "continue". The **Code coverage** panel has the same
+entry.
+
 - **What is covered already.** Before the scope, the agent reads the project's code coverage with `get_code_coverage`
   ([mcp.md](mcp.md#get_code_coverage)), the numbers of the **Code coverage** panel on the Design page: which folders
   the code links of the project's documents already cover. Those parts are shown under **Already covered**, with the

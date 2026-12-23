@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative or autonomous, agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 18
+version: 19
 ---
 
 # Reverse engineering
@@ -58,6 +58,11 @@ Call `get_code_coverage` with the project: for each connected repository, how ma
   When a repository is indexed in part, say so here: how many of its files, and the folders that come first ("42,000 of 90,000 files, chosen by area: …"). The folders of this run's areas are added to the index once the scope is saved as confirmed, within some minutes, for as long as the run goes on: so give each area the exact folders it is about, not a folder far above them.
   Say here also which files the search cannot read: `get_code_coverage` names the files it does not count, by reason. For each unknown type write its number and what it means, such as "This repository has 300 .xyz files that I cannot search. I can read them one by one.", and never call the code complete without them. A type the answer says the code graph reads: ask the graph's tools about it. Read files of an unknown type with your file tools when they belong to this run's area, and count them in its size.
 - **Estimated cost:** about 0.02 USD for each file in this run's areas, and at least 2 USD; say that it is an estimate.
+
+**A large product.** When the answer of `get_code_coverage` has `longRun`, the project has more code than a chat works through, and a page that plans all of it at once:
+
+- **Its `state` is null, and the person named no area:** before the scope, offer it in two sentences: "This is large: <the number> files that no document covers. Shall I plan it as a long run?", then the address the tool gave as a link (never one you make up) and what the person does there: choose what is planned and what it may cost, and start it. Then write the scope of one area as below, so that the person can also stay in this chat. You cannot plan or start such a run yourself. Offer it once, not again in a later answer.
+- **It has a `state`:** a long run of the project has not ended, and it writes the documents of the areas in its plan. Say so with its address before anything else, and take an area for this chat only when the person says so after that: two that write about the same code write it twice.
 
 Write the scope in your answer with these four headings, and a Mermaid diagram of it in a fenced ```` ```mermaid ```` block: a `flowchart` with one node for each area of this run (its name and file count), what is covered and what is left out in dotted groups, and arrows where one area calls another. The chat draws the diagram under your text.
 

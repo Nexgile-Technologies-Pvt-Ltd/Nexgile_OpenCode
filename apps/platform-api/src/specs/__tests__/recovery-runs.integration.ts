@@ -10,17 +10,21 @@
  * - A host that is slow, fails or is gone; a run stopped, deleted or switched off while it is planned.
  * - Once a run ended: which areas' files changed since.
  * - Roles, another organisation, another project, signed out, the kill switch.
+ * - What `get_code_coverage` tells a chat of long runs (RPO-7.3).
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, type CodeCoverage, type RecoveryArea, type RecoveryAreaPage, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { shareAiConnection, setDefaultAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
-import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { issueTestGrant } from '../../../test/helpers/oauth.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { projectRepositories } from '../design-docs/coverage.ts'
@@ -709,5 +713,45 @@ describe('who may do what (RPO-7.1)', () => {
     expect((await call(P.owner, 'specs.recovery.get', m)).status).toBe(404)
     await w.t.admin`delete from spec_projects where id = ${m.projectId}`
     expect((await w.t.admin`select (select count(*) from recovery_runs where id = ${m.runId})::int + (select count(*) from recovery_areas where run_id = ${m.runId})::int as n`)[0].n).toBe(0)
+  })
+})
+
+describe('a chat hears of long runs (RPO-7.3)', () => {
+  async function coverageFor(who: Person, projectId: string, via: WorldApp = w) {
+    const grant = await issueTestGrant({ db: w.t.db, userId: who.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = new Client({ name: 'Recovery test', version: '1.0.0' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => via.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+    try {
+      const out = (await client.callTool({ name: 'get_code_coverage', arguments: { project: projectId } })) as { isError?: boolean; structuredContent: { longRun?: { url: string; state: string | null } }; content: Array<{ text: string }> }
+      expect(out.isError).toBeUndefined()
+      return { longRun: out.structuredContent.longRun, text: out.content[0]!.text }
+    } finally {
+      await client.close()
+    }
+  }
+
+  test('with many files that no document covers it names the page to plan one on, to who may; while one goes on it says so', async () => {
+    const ids = await aProject([git.alpha, git.beta])
+    const [{ key }] = (await w.t.admin`select key from spec_projects where id = ${ids.projectId}`) as [{ key: string }]
+    // a small product is one for a chat
+    expect((await coverageFor(P.editor, ids.projectId)).longRun).toBeUndefined()
+    const large = many('large', 500)
+    await push(BETA, large)
+    try {
+      const offer = await coverageFor(P.editor, ids.projectId)
+      expect(offer.longRun).toEqual({ url: expect.stringMatching(new RegExp(`/o/${c.orgA.slug}/specs/${key}/recovery$`)), state: null })
+      expect(offer.text).toMatch(/This is much for a chat: \d{3} files that no document covers\./)
+      expect(offer.text.split('\n').at(-1)).toEndWith(offer.longRun!.url)
+      expect((await coverageFor(P.viewer, ids.projectId)).longRun).toBeUndefined()
+      expect((await coverageFor(P.editor, ids.projectId, off)).longRun).toBeUndefined()
+    } finally {
+      await push(BETA, Object.fromEntries(Object.keys(large).map((path) => [path, null])))
+    }
+    const { id: runId } = ok(await call(P.editor, 'specs.recovery.create', ids, {}), 201)
+    const going = await coverageFor(P.editor, ids.projectId)
+    expect(going.longRun!.state).toBe('planning')
+    expect(going.text).toContain('A long recovery run of this project has not ended (planning)')
+    ok(await call(P.editor, 'specs.recovery.stop', { ...ids, runId }))
+    expect((await coverageFor(P.editor, ids.projectId)).longRun).toBeUndefined()
   })
 })

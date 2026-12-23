@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { DEFAULT_NEW_CODE_SETTINGS, type CodeCoverage, type NewCode, type NewCodeFolder, type RepositoryCoverage } from '@nexgile/platform-client'
 import { codeSpan } from '../tools/code-span.ts'
 import { indexedPartText } from '../tools/indexed-part-text.ts'
-import { coverageText, newCodeOut, newCodeText } from '../tools/get-code-coverage.ts'
+import { coverageText, longRunText, newCodeOut, newCodeText } from '../tools/get-code-coverage.ts'
 import { leftOutText } from '../tools/left-out-text.ts'
 
 const REPO: RepositoryCoverage = {
@@ -219,4 +219,11 @@ describe('RPO-8: newCode', () => {
     for (const state of ['off', 'no_repository', 'no_links'] as const) expect(newCodeOut(view({ state, folders: [] }), all)).toBeUndefined()
     expect(newCodeText(newCodeOut(view({ folders: [] }), all)!)).toBe('New code without a document: none.')
   })
+})
+
+test('RPO-7.3: a long recovery run: the offer to plan one with its page, and one that goes on', () => {
+  const url = 'https://app.example.test/o/acme/specs/NEX/recovery'
+  expect(longRunText({ url, state: null }, 1)).toContain('1 file that no document covers')
+  expect(longRunText({ url, state: null }, 4200)).toBe(`This is much for a chat: 4200 files that no document covers. A long recovery run plans them all in areas, with what they may cost, and works through them without anyone saying "continue". The person plans it on this page: ${url}`)
+  expect(longRunText({ url, state: 'paused' }, 4200)).toBe(`A long recovery run of this project has not ended (paused): it writes the documents of the areas in its plan. Its page: ${url}`)
 })

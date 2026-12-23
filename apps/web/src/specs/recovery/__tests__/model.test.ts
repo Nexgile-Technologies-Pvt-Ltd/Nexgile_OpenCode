@@ -1,0 +1,181 @@
+/** RPO-7.3: the page's address, its filters, times and amounts in words, and creating the documents of an area one after another. */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
+import { en, i18n } from '../../__tests__/fixtures'
+import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { area, BANK, document, done, run } from './fixtures'
+
+const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
+
+describe('the address', () => {
+  test('names the run, the filter and the repository, and keeps what is not its own', () => {
+    expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null })
+    expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2) })
+    for (const bad of ['?run=../x&show=nothing&repository=1', '?run=&show=&repository=', '?run=%F0%9F%8E%81']) expect(readRecoveryQuery(bad)).toEqual({ run: null, show: 'all', repository: null })
+    expect(recoverySearch({ run: uid(1), show: 'review', repository: null }, '?chat=abc')).toBe(`?chat=abc&run=${uid(1)}&show=review`)
+    expect(recoverySearch({ show: 'all' }, '?show=failed')).toBe('')
+    for (const show of AREA_FILTERS) expect(readRecoveryQuery(recoverySearch({ show })).show).toBe(show)
+  })
+})
+
+describe('words', () => {
+  test('every state, pause, filter, reason and error has its sentence', () => {
+    const keys = [...RECOVERY_RUN_STATES.map((s) => RUN_STATE_KEYS[s]), ...RECOVERY_PAUSES.map((p) => PAUSE_KEYS[p]), ...RECOVERY_AREA_STATES.map((s) => AREA_STATE_KEYS[s]), ...AREA_FILTERS.map((f) => FILTER_KEYS[f]), ...RECOVERY_ERRORS.map((e) => REPOSITORY_ERROR_KEYS[e]), ...['timeout', 'cost_limit', 'lost', 'no_documents', 'tools_unreachable', 'repository_removed', 'canceled', 'turn_failed', 'constructor'].map(areaErrorKey)]
+    for (const key of keys) expect([key, i18n.exists(key)]).toEqual([key, true])
+    for (const reason of RECOVERY_LEFT_OUT_REASONS) {
+      const { key, values } = leftOutWords({ reason, files: 1234 })
+      expect(en(key, values)).toContain('1,234')
+      expect(en(key, values)).not.toMatch(/\{\{|specs\./)
+    }
+  })
+
+  test('the time that is left, in a unit that says something', () => {
+    const said = (lowMinutes: number, highMinutes: number) => {
+      const w = timeWords({ lowMinutes, highMinutes })
+      return en(w.key, { count: w.high, low: w.low, high: w.high })
+    }
+    expect(said(0, 1)).toBe('Up to 1 minute')
+    expect(said(3, 8)).toBe('3 to 8 minutes')
+    expect(said(5, 5)).toBe('About 5 minutes')
+    expect(said(22, 43)).toBe('20 to 45 minutes')
+    expect(said(2, 45)).toBe('Up to 45 minutes')
+    expect(said(60, 90)).toBe('60 to 90 minutes')
+    expect(said(60, 91)).toBe('1 to 2 hours')
+    expect(said(120, 120)).toBe('About 2 hours')
+    expect(said(30, 300)).toBe('Up to 5 hours')
+    expect(said(20 * 60, 36 * 60)).toBe('20 to 36 hours')
+    expect(said(24 * 60, 50 * 60)).toBe('1 to 3 days')
+    expect(said(100, 50 * 60)).toBe('Up to 3 days')
+  })
+
+  test('how long a run took', () => {
+    const took = (minutes: number) => {
+      const { key, count } = tookWords('2026-12-01T10:00:00.000Z', new Date(Date.parse('2026-12-01T10:00:00.000Z') + minutes * 60_000).toISOString())
+      return en(key, { count, high: count })
+    }
+    expect([took(0), took(1), took(90), took(91), took(47 * 60), took(72 * 60)]).toEqual(['About 1 minute', 'About 1 minute', 'About 90 minutes', 'About 2 hours', 'About 47 hours', 'About 3 days'])
+  })
+
+  test('amounts and numbers as people type them', () => {
+    expect(['120', ' 12.50 ', '12,5', '$ 40', '$0.99'].map(amountOf)).toEqual([120, 12.5, 12.5, 40, 0.99])
+    for (const bad of ['', 'abc', '1.234,50', '1,000.00', '-5', '1e3', '12.345', '٣٤', '1 000', 'Infinity']) expect(amountOf(bad)).toBeNull()
+    expect(['100', ' 20 ', '1.5', '-3', '', 'x'].map(wholeOf)).toEqual([100, 20, null, null, null, null])
+  })
+
+  test('each refusal has its sentence, and says whether the page is behind', () => {
+    for (const reason of RECOVERY_REFUSALS) expect(i18n.exists(recoveryProblem(refused('conflict', 409, { reason })).key)).toBe(true)
+    expect(recoveryProblem(refused('conflict', 409, { reason: 'recovery_state' }))).toMatchObject({ key: 'specs.recovery.errors.state', stale: true })
+    expect(recoveryProblem(refused('conflict', 409, { reason: 'recovery_no_budget' })).stale).toBeUndefined()
+    expect(recoveryProblem(refused('version_conflict'))).toMatchObject({ key: 'specs.recovery.errors.changed', stale: true })
+    expect(recoveryProblem(refused('agent_not_ready')).key).toBe('specs.recovery.errors.agentNotReady')
+    expect(recoveryProblem(refused('not_found', 404))).toMatchObject({ key: 'specs.recovery.errors.gone', stale: true })
+    expect(recoveryProblem(refused('feature_disabled', 403)).stale).toBe(true)
+    expect(recoveryProblem(refused('unavailable', 503)).retryable).toBe(true)
+  })
+
+  test('a project that is full says of what', () => {
+    expect(createProblem(refused('limit_reached', 422, { limit: 'features_per_project', max: 200 }))).toEqual({ key: 'specs.recovery.errors.tooManyFeatures', values: { max: 200 } })
+    expect(createProblem(refused('limit_reached', 422, { limit: 'design_documents_per_project', max: 200 })).key).toBe('specs.recovery.errors.tooManyDesigns')
+    for (const error of [refused('limit_reached', 422, { limit: 'documents_per_day', max: 5 }), refused('limit_reached', 422), refused('forbidden', 403)]) expect(i18n.exists(createProblem(error).key)).toBe(true)
+    expect(createProblem(refused('forbidden', 403)).key).toBe('specs.agent.chat.errors.applyForbidden')
+  })
+})
+
+describe('the areas', () => {
+  const areas = [done(1), done(2, { created: 2 }), area(3, { state: 'running', documents: 1 }), area(4, { repository: BANK }), area(5, { state: 'failed', documents: 1, repository: BANK }), area(6, { state: 'left_out' })]
+  const shown = (show: (typeof AREA_FILTERS)[number], repository: string | null = null, state: 'running' | 'stopped' = 'running') => shownAreas({ state }, areas, { show, repository }).map((a) => a.position)
+
+  test('are filtered by state, by what is to look at, and by repository', () => {
+    expect(AREA_FILTERS.map((f) => shown(f))).toEqual([[1, 2, 3, 4, 5, 6], [1, 5], [3], [4], [1, 2], [5], [6]])
+    expect(shown('all', BANK.id)).toEqual([4, 5])
+    expect(shown('review', BANK.id)).toEqual([5])
+    // once a run ended, what a stopped area proposed can be looked at too
+    expect(shown('review', null, 'stopped')).toEqual([1, 3, 5])
+    expect(waitsForReview({ state: 'running' }, areas[2]!)).toBe(false)
+  })
+
+  test('two become one only in one repository, before the agent starts them, and with few enough files', () => {
+    const all = [area(1), area(2), area(3, { repository: BANK }), area(4, { state: 'running' }), area(5, { files: 281 }), area(6, { files: 280 }), done(7), area(8, { state: 'left_out' })]
+    expect(canJoin(all[0]!, all).map((a) => a.position)).toEqual([2, 6, 8])
+    // a repository that was disconnected has no id any more, so its name counts too
+    const gone = (n: number, fullName: string) => area(n, { repository: { id: null, fullName } })
+    expect(canJoin(gone(1, 'a/x'), [gone(1, 'a/x'), gone(2, 'a/y'), gone(3, 'a/x')]).map((a) => a.position)).toEqual([3])
+  })
+
+  test('that did not change stay the same objects, so that their rows are not drawn again', () => {
+    const before = [area(1), area(2), area(3), done(4)]
+    const now = kept(before, [area(1), area(2, { version: 2 }), area(3, { position: 4 }), done(4, { created: 1 }), area(5)])
+    expect(now.map((a, i) => a === before[i])).toEqual([true, false, false, false, false])
+    expect(kept(null, before)).toEqual(before)
+    expect(kept(before, [])).toEqual([])
+  })
+
+  test('the numbers of a run', () => {
+    expect(areasOf(run())).toBe(6)
+    expect(isComparing(run())).toBe(false)
+    const last = { waiting: 0, running: 0, done: 5, failed: 1, left_out: 1 }
+    expect(isComparing(run({ areas: last }))).toBe(true)
+    expect(isComparing(run({ areas: last, state: 'done' }))).toBe(false)
+    expect([withoutPrice(run()), withoutPrice(run({ spentUsd: 0 })), withoutPrice(run({ spentUsd: 0, areas: { ...last, done: 0 } }))]).toEqual([false, true, false])
+  })
+})
+
+describe('creating the documents of an area', () => {
+  const docs = [document(1), document(2, { parent: 'feature-1' }), document(3)]
+  const keys = docs.map(documentKey)
+  const none = { onStep() {} }
+
+  test('ticks what is not there, is theirs, and is not the same as another', () => {
+    const all = [document(1), document(2, { created: true }), document(3, { sameAs: 'Billing' }), document(4, { chatOf: OLIVIA }), document(5, { chatId: null, chatOf: null }), document(6, { kind: 'system_design', name: 'feature-1' })]
+    expect(chosenFirst(all, EDDIE.id)).toEqual([all[0]!, all[5]!].map(documentKey))
+    expect(chosenFirst(all, OLIVIA.id)).toEqual([documentKey(all[3]!)])
+  })
+
+  test('one after another in their order, with a step after each', async () => {
+    const calls: string[] = []
+    const steps: number[] = []
+    let running = 0
+    const create = async (d: RecoveryDocument) => {
+      expect(++running).toBe(1)
+      calls.push(d.name)
+      await Promise.resolve()
+      running--
+    }
+    expect(await createDocuments(docs, { create, onStep: (r) => steps.push(r.created.length) })).toEqual({ created: keys, refused: [] })
+    expect(calls).toEqual(['feature-1', 'feature-2', 'feature-3'])
+    expect(steps).toEqual([1, 2, 3])
+  })
+
+  test('one that is there already counts, a name in use is left out, and the others go on', async () => {
+    const answers: Record<string, unknown> = { 'feature-1': refused('proposal_applied'), 'feature-2': refused('name_taken', 422) }
+    expect(await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name] } })).toEqual({ created: [keys[0]!, keys[2]!], refused: [keys[1]!] })
+  })
+
+  test('anything else ends it with what is there until then', async () => {
+    const steps: CreateResult[] = []
+    const create = async (d: RecoveryDocument) => { if (d.name === 'feature-2') throw refused('forbidden', 403) }
+    await expect(createDocuments(docs, { create, onStep: (r) => steps.push(r) })).rejects.toMatchObject({ code: 'forbidden' })
+    expect(steps).toEqual([{ created: [keys[0]!], refused: [] }])
+  })
+
+  test('a rate limit is waited out, but not forever', async () => {
+    const waited: number[] = []
+    let left = 2
+    const wait = async (seconds: number) => void waited.push(seconds)
+    const limited = () => new PlatformApiError({ code: 'rate_limited', status: 429, message: '', requestId: 'r', retryAfterSeconds: 7 } as never)
+    expect((await createDocuments(docs, { ...none, wait, create: async () => { if (left-- > 0) throw limited() } })).created).toEqual(keys)
+    expect(waited).toHaveLength(2)
+    waited.length = 0
+    await expect(createDocuments(docs, { ...none, wait, create: async () => { throw limited() } })).rejects.toMatchObject({ code: 'rate_limited' })
+    expect(waited).toHaveLength(5)
+  })
+
+  test('nothing more is created once the dialog is gone', async () => {
+    let open = true
+    const calls: string[] = []
+    const result = await createDocuments(docs, { going: () => open, onStep: () => { throw new Error('nobody is there') }, create: async (d) => { calls.push(d.name); open = false } })
+    expect(calls).toEqual(['feature-1'])
+    expect(result.created).toEqual([keys[0]!])
+  })
+})
