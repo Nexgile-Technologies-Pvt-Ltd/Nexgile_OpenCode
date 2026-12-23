@@ -41,6 +41,8 @@ export interface StepView {
   openComments: number
   /** TRC-2: how many sources of the phase changed since somebody looked at them. */
   changedSources: number
+  /** TRC-7: how many requirements have no source; 0 where the project does not ask for one. */
+  withoutSource: number
   /** REG-3: how many places rest on a draft, on a replaced file, or on one that looks like either. */
   restsOn?: SpecPhaseStatus['restsOn']
   /** DSI-1: the spec's API contracts, on its Design phase. */
@@ -139,6 +141,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
       changedSources: status.changedSources ?? 0,
+      withoutSource: status.withoutSource ?? 0,
       ...(status.restsOn ? { restsOn: status.restsOn } : {}),
       contracts: status.contracts ?? [],
       steps,

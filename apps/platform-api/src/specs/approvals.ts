@@ -144,6 +144,7 @@ import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
 import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import { changedSourcesOf } from './source-changes/rows.ts'
+import { coverageOn, missingInSpec } from './source-coverage.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 import { projectWritingStandard } from './templates.ts'
@@ -1715,8 +1716,8 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
   return !hasOwnText(doc.markdown, starters)
 }
 
-/** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction); `openPoints`: with the open points that concern it; `deputies`: the moment at which who stands in for whom counts. */
-export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, { sources = false, openPoints = false, deputies = null }: { sources?: boolean; openPoints?: boolean; deputies?: DeputiesAt } = {}): Promise<SpecApprovals> {
+/** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction); `openPoints`: with the open points that concern it; `coverage`: with the requirements without a source; `deputies`: the moment at which who stands in for whom counts. */
+export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, { sources = false, coverage = false, openPoints = false, deputies = null }: { sources?: boolean; coverage?: boolean; openPoints?: boolean; deputies?: DeputiesAt } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const workflow = spec.workflow
   const gated = isGatedFlow(workflow.flow)
@@ -1748,6 +1749,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const restsOn = sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   // TRC-2: what changed since somebody looked
   const changed = sources ? await changedSourcesOf(tx, docs.map((d) => d.id)) : new Map<string, number>()
+  // TRC-7: what has no source, where the project wants one for every requirement
+  const missing = coverage ? await missingInSpec(tx, { id: specId, projectId: spec.projectId }) : 0
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1790,6 +1793,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           openComments: count?.comments ?? 0,
           ...(doc && restsOn.has(doc.id) ? { restsOn: restsOn.get(doc.id)! } : {}),
           ...(changedSources > 0 ? { changedSources } : {}),
+          ...(phase === 'requirements' && missing > 0 ? { withoutSource: missing } : {}),
           ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
             ? {
                 contracts: docs
@@ -2043,6 +2047,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
         const actor = approvalActorOf(ctx)
         return readApprovals(orgScope(ctx).tx, actor, params.specId, {
           sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }),
+          coverage: coverageOn(deps.flags, params.orgId, actor.userId),
           openPoints: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId: params.orgId, userId: actor.userId }),
           deputies: deputiesAt(env(), params.orgId),
         })

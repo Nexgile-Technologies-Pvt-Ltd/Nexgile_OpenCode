@@ -348,6 +348,8 @@ export const SpecPhaseStatus = z.strictObject({
   restsOn: z.strictObject({ draft: z.number().int().min(0), replaced: z.number().int().min(0), likely: z.number().int().min(0) }).optional(),
   /** TRC-2: how many sources of the document (of the contracts too) changed since somebody looked, also those the caller may not open; absent when there are none. */
   changedSources: z.number().int().min(1).optional(),
+  /** TRC-7: how many requirements have no source, where the project wants one for each; absent when there are none. It stops nothing. */
+  withoutSource: z.number().int().min(1).optional(),
   /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
   contracts: z
     .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))

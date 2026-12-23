@@ -10,10 +10,12 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { AddSourceFields } from '../AddSourceDialog'
 import { ChoiceList, type ChoiceListProps } from '../SourceTarget'
 import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
+import { coverageOf } from '../coverage'
 import { groupSources, placesOfList } from '../model'
 import { EvidenceFilesView } from '../EvidenceFiles'
 import { openPointHref, workItemHref } from '../SourceList'
-import { mayConfirmSources, mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
+import { mayConfirmSources, mayEditSources } from '../rights'
+import { SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
 import { A, B, C, CHANGED, code, DOCUMENT, hidden, ORG, places, source, text } from './fixtures'
 
 const noop = () => undefined
@@ -187,6 +189,32 @@ describe('the tab', () => {
   })
   test('RUL-1.2: who may say that changed lines are still right: who may edit, also on an approved document, not somebody it is only shared with', () => {
     expect([mayConfirmSources({ allowed: ['document.edit'] }), mayConfirmSources({ allowed: ['document.edit'], shared: true }), mayConfirmSources({ allowed: ['document.suggest', 'document.comment'] })]).toEqual([true, false, false])
+  })
+  test('TRC-7: how many requirements have a source; on a press those without, with the way to them and Add source for who may edit', () => {
+    const requirement = (n: number) => `### Requirement ${n}: Thing ${n}\n\n#### Acceptance Criteria\n\n1. ${A}\n`
+    const many = places(`# Requirements: Refunds\n\n${Array.from({ length: 60 }, (_, i) => requirement(i + 1)).join('\n')}`)
+    const named = [source({ anchor: '2.1' })]
+    const coverage = coverageOf({ status: 'ready', active: named, anchors: many, places: placesOfList(named, new Map(), many) })
+    const at = { coverage, onWithoutOpen: noop, onAddTo: noop }
+    const closed = view(named, at)
+    expect(textOf(closed)).toContain('1 of 60 requirements have a source.')
+    expect(closed).toContain('data-source-coverage="1/60"')
+    expect(closed).toContain('aria-pressed="false"')
+    expect(closed).not.toContain('data-without-source')
+    const open = view(named, { ...at, withoutOpen: true })
+    expect(open).toContain('data-sources-without="59"')
+    expect([...open.matchAll(/data-without-source="(\d+)"/g)].map((m) => m[1]).slice(0, 3)).toEqual(['1', '3', '4'])
+    expect(open).toContain('aria-label="Add source: Requirement 3"')
+    // the first 50, then more on a press
+    expect([...open.matchAll(/data-without-source=/g)]).toHaveLength(50)
+    expect(open).toContain('data-without-more')
+    // who reads sees them, and adds nothing
+    const viewer = view(named, { ...at, withoutOpen: true, mayEdit: false, onRemove: null })
+    expect([viewer.includes('data-without-place'), viewer.includes('data-without-add')]).toEqual([true, false])
+    // every one has a source; a version, a project that does not ask for one, and a text without requirements say nothing
+    expect(textOf(view(named, { ...at, coverage: { requirements: 1, missing: [] } }))).toContain('Every requirement has a source.')
+    expect(view(named, { ...at, coverage: { requirements: 1, missing: [] } })).not.toContain('data-sources-without-toggle')
+    for (const nothing of [view(named, { ...at, versionName: 'v1' }), view(named), view(named, { ...at, coverage: { requirements: 0, missing: [] } })]) expect(nothing).not.toContain('data-source-coverage')
   })
   test("a version's sources: named so, nothing to add, no place to go to", () => {
     const markup = view([source()], { versionName: 'Before the review', onPlace: null, onRemove: null })

@@ -1069,6 +1069,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
   alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
 
+### specs.source_coverage
+
+- **When**: the requirements without a source (TRC-7) misbehave: requirements that have a source are listed, a project's home or an
+  approval is slow because of the count, or warnings show where nobody asked for them.
+- **What people see**: the number is gone from the project's home, and the page **Requirements without a source** says that this is
+  switched off (403 `feature_disabled`). The Checks and Sources tabs, the Approve dialog and `read_spec_document` say nothing of
+  requirements without a source, and the switch in the writing standard is hidden. **Keeps working**: sources, their marks and the
+  Sources tab, and every other check.
+- **Command and back on**: `kill specs.source_coverage`, then `set specs.source_coverage --enabled true`. Nothing is stored but the
+  projects' choice, which stays: the numbers are right again at once.
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

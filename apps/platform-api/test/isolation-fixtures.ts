@@ -505,7 +505,7 @@ function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => {
 }
 
 /** TRC-1: a statement A's owner attached to a heading of A's document (its id and words), and a version that lists it. */
-async function aSource(ctx: TwoOrgContext): Promise<{ id: string; documentId: string; versionId: string; ids: string[] }> {
+async function aSource(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; documentId: string; versionId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const documentId = p.documentIds[0] as string
@@ -518,14 +518,14 @@ async function aSource(ctx: TwoOrgContext): Promise<{ id: string; documentId: st
       const [made] = await insertSources(tx, { userId: owner, source: 'person' }, { id: documentId, projectId: p.projectId }, [{ anchor, checked, suggestionId: null }], new Date(ctx.world.clock.now))
       const id = (made as { id: string }).id
       const v = await writeDocumentVersion(tx, documentId, { kind: 'named', name: `With a source ${p.key}`, createdBy: owner }, { audit: ctx.world.deps.auditSink, maxDocumentBytes: 524_288 })
-      return { id, documentId, versionId: v.versionId, ids: [...p.ids, id, v.versionId, quote] }
+      return { id, projectId: p.projectId, documentId, versionId: v.versionId, ids: [...p.ids, id, v.versionId, quote] }
     },
     { userId: owner },
   )
 }
 
 /** A fixture of a route about A's source. */
-function sourceFixture(make: (source: { id: string; documentId: string; versionId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function sourceFixture(make: (source: { id: string; projectId: string; documentId: string; versionId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const s = await aSource(ctx)
@@ -3081,6 +3081,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
   'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
   'specs.sources.toCheck': changedSourceFixture,
+  // TRC-7: the requirements of A's project that have no source
+  'specs.sources.without': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // SCP-3: the change requests of A's project, by B's members: 404, nothing written, sent, decided or told

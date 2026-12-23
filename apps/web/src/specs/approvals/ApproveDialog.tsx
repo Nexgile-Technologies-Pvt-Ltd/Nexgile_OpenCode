@@ -1,7 +1,7 @@
 /**
  * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
- * suggestions, open comments, sources that changed (TRC-2) and the open points that concern the spec (REG-1.3,
+ * suggestions, open comments, sources that changed (TRC-2), requirements without a source (TRC-7) and the open points that concern the spec (REG-1.3,
  * `PointsToDecide`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
  * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
  * save of the text moves the revision without a project event). When the document changed since (409
@@ -78,6 +78,8 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
             {policy.blockOnChangedSources && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
           </li>
         )}
+        {/* TRC-7: where the project wants a source for every requirement; it does not keep anyone from approving */}
+        {step.withoutSource > 0 && <li data-approve-without-source={step.withoutSource}>{t('specs.approvals.approve.withoutSource', { count: step.withoutSource })}</li>}
         {/* REG-3: it does not keep anyone from approving */}
         {restsOnLines(step).map(({ state, key, count }) => (
           <li key={state} className="text-info" data-approve-rests-on={state}>

@@ -31,6 +31,8 @@ describe('matchSpecsRoute', () => {
     // TRC-2: the sources to check of the project's documents
     ['NEX/sources-to-check', { page: 'sourcesToCheck', key: 'NEX' }],
     ['NEX/sources-to-check/1', { page: 'notFound' }],
+    ['NEX/requirements-without-source', { page: 'requirementsWithoutSource', key: 'NEX' }],
+    ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],

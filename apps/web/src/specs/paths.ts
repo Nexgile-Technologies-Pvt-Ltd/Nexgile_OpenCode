@@ -175,6 +175,8 @@ export type SpecsRoute =
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** TRC-7: the requirements that nobody named a source for. */
+  | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -347,6 +349,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -638,6 +641,11 @@ export function openPointPath(orgSlug: string, key: string, number: number): str
 /** The project's sources to check (TRC-2), or those of one document. */
 export function sourcesToCheckPath(orgSlug: string, key: string, documentId: string | null = null): string {
   return `${projectPath(orgSlug, key)}/sources-to-check${documentId ? `?document=${enc(documentId)}` : ''}`
+}
+
+/** The project's requirements that nobody named a source for (TRC-7). */
+export function requirementsWithoutSourcePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/requirements-without-source`
 }
 
 /** A document's page with its Sources tab open at a place (TRC-2). */

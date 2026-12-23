@@ -3745,6 +3745,11 @@ anyone else gets 404, signed out 401.
   (`changedSources`). `specs.sources.confirm` takes the passage of now over (`takePassageOfNow`) under the row's lock and names who was first;
   an accepted suggestion that names the new words closes the entry (`closeTakenOver`). `tellOfChanges` tells the author and the approvers,
   once for a file and day (`specs.source.changed`).
+- **Requirements without a source** (TRC-7, `../specs/source-coverage.ts`): counted when asked, nothing is stored. Which requirements a
+  document has, and which of them have a source, is said by `@nexgile/spec-model/source-coverage`, which the browser asks too. The places of
+  a document's text are kept by its revision (`forgetRequirementPlaces` empties the cache), so a project's home reads the sources
+  only. The list (`specs.sources.without`), the home's number, the checks (`SPEC_NO_SOURCE`), an approval's `withoutSource` and the agent's all read
+  `sourceCoverage`; all but the first two only while the project's writing standard has `sourceRequired`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

@@ -607,6 +607,7 @@ const MATRIX: Record<string, RouteCase> = {
   // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
   'specs.sources.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources`) },
   'specs.sources.toCheck': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/sources-to-check`) },
+  'specs.sources.without': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/requirements-without-source`) },
   'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
   'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
   'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },

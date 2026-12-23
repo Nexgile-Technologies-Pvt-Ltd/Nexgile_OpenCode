@@ -63,7 +63,7 @@ import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/
 import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
-import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
+import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
@@ -329,6 +329,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
       <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
+      <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} />
       <LeftBehindBlock
         client={client}
         orgId={org.orgId}

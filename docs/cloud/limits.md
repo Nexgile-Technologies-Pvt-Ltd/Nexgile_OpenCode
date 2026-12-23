@@ -715,6 +715,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.sources.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.toCheck` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.version` (GET /api/v1/orgs/:orgId/document-versions/:versionId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.without` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

@@ -565,6 +565,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file; fileChangesShown: the sources to check, Still right, the count before an approval and what read_spec_document says), per organisation',
   },
   {
+    key: 'specs.source_coverage',
+    description:
+      'Requirements without a source (TRC-7): while off, the project home says no number, the list of them answers 403 feature_disabled, the setting "Every requirement needs a source" is hidden and asks nothing, and neither the checks, nor the approval, nor the agent names a requirement without one. The setting and the sources stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.sources.without'] },
+    enforcedIn: 'also specs/source-coverage.ts (coverageOn, together with specs.requirement_sources: the home, the checks routes, the approvals, read_spec_document); the web app hides the setting, the finding and the filter',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",

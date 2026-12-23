@@ -40,6 +40,8 @@
  *
  * - `rules` (RUL-2, while `specs.rule_certainty` is on): how many rules the project's features have, and how many of
  *   them were read in the code, concluded or confirmed; null while nobody said any of this.
+ * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
+ *   of them have a source (source-coverage.ts); null while there is no requirement.
  *
  * But for the rows of a feature's rules, which are read up to its text when they are behind it, nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
@@ -70,6 +72,7 @@ import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
+import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 
@@ -492,6 +495,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
           areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
           rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
+          sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
         }
       },
     },

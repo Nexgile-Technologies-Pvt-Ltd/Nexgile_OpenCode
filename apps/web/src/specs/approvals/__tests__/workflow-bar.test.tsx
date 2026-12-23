@@ -284,6 +284,17 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
   })
 
+  test('TRC-7: requirements without a source are counted in the dialog, and nobody is kept from approving', () => {
+    const steps = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', withoutSource: 26 }), phase('design'), phase('tasks')] }), WORDS)
+    expect(steps.map((s) => s.withoutSource)).toEqual([26, 0, 0])
+    const dialog = (withoutSource: number) => render(<ApproveSummary step={{ ...steps[0]!, withoutSource }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: true, blockOnChangedSources: true }} revision={7} />)
+    expect(textOf(dialog(26))).toContain('26 requirements have no source.')
+    expect(textOf(dialog(26))).toContain('Your approval completes this phase')
+    expect(textOf(dialog(1))).toContain('1 requirement has no source.')
+    // none, or a project that does not ask for one
+    expect(dialog(0)).not.toContain('data-approve-without-source')
+  })
+
   test('TRC-2: sources that changed are counted in the bar, with a link to them, and in the dialog; blocking where the policy says so', () => {
     const value = approvals({ phases: [phase('requirements', { state: 'current', changedSources: 3 }), phase('design'), phase('tasks')] })
     const step = stepsOf(value, WORDS)[0]!

@@ -28,7 +28,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
 import { countsWords } from '../feature-rules/certainty'
-import { featuresPath } from '../paths'
+import { featuresPath, requirementsWithoutSourcePath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
@@ -226,6 +226,25 @@ export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; 
       <p className="text-label-sm">
         <ShellLink href={featuresPath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-rules-link="">{t('specs.project.rules.open')}</ShellLink>
       </p>
+    </section>
+  )
+}
+
+/** TRC-7: how many of the project's requirements say where they come from, with the way to those that do not; nothing without requirements. */
+export function SourceCountsView({ sources, place }: { sources: ProjectHome['sources']; place: HomePlace }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!sources || sources.requirements === 0) return null
+  const missing = sources.requirements - sources.withSource
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-sources={`${sources.withSource}/${sources.requirements}`}>
+      <BlockHeading id={id}>{t('specs.project.sources.title')}</BlockHeading>
+      <p className="min-w-0 break-words text-label-sm">{t('specs.sources.without.counts', { count: sources.requirements, withSource: sources.withSource })}</p>
+      {missing > 0 && (
+        <p className="text-label-sm">
+          <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
+        </p>
+      )}
     </section>
   )
 }

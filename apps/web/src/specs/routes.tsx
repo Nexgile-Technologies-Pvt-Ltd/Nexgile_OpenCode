@@ -34,6 +34,7 @@ import OpenPointsPage from './open-points/OpenPointsPage'
 import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
 import ChangeRequestPage from './change-requests/ChangeRequestPage'
 import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
+import RequirementsWithoutSourcePage from './without-source/RequirementsWithoutSourcePage'
 import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
@@ -192,6 +193,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
+    case 'requirementsWithoutSource':
+      return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':

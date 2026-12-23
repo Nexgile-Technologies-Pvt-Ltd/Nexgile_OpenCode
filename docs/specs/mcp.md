@@ -218,6 +218,11 @@ both passages stand inside the tags that mark a file's words as data. To say tha
 takes the `now` as its source; when it still holds, that is a person's to say. Absent when there is none, and while
 `specs.source_changes` or `specs.requirement_sources` is off.
 
+`withoutSource` (TRC-7, [sources.md](sources.md#requirements-without-a-source)) says on the first page of a requirements document
+which requirements nobody named a source for: `requirements`, at most the first 200 by their IDs, `total` of them, `of` how many. Only in a project
+whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
+`specs.requirement_sources` is off.
+
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
 since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
@@ -1721,6 +1726,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
   regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
   or in its exact words; each demand waits for a person).
+- **2026-12 (TRC-7):** `read_spec_document` answers `withoutSource`: the requirements nobody named a source for, in a project that asks
+  for one for every requirement.
 - **2026-12 (TRC-2.2):** `read_spec_document` answers `changedSources`: the places that quote a file whose words changed
   since, with the words before and now. Its description says so, in fewer words than before.
 - **2026-12 (RUL-2):** `suggest_spec_change` and `propose_document` take `states`: which rules of a feature the agent

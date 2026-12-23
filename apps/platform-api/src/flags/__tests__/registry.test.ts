@@ -66,6 +66,7 @@ describe('the registry', () => {
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
       'specs.knowledge.versions.compare': 'specs.source_changes',
+      'specs.sources.without': 'specs.source_coverage',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',

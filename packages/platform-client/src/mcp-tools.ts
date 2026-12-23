@@ -136,6 +136,7 @@ export const SPECS_MCP_LIMITS = {
   ruleCertainties: 200,
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
+  withoutSource: 200,
   /** `list_projects` answers at most this many projects. */
   projects: 200,
   /** `list_work_items` and KB-4's `list_done_work_items` pages. */
@@ -2427,6 +2428,16 @@ const ChangedSourcesNote = z.strictObject({
 })
 export type ChangedSourcesNote = z.infer<typeof ChangedSourcesNote>
 
+/** TRC-7: the requirements that nobody named a source for, where the project wants one for each. */
+const WithoutSourceNote = z.strictObject({
+  /** The requirement as the document writes it: `3`, `REQ-CHK-003`. */
+  requirements: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars)).max(SPECS_MCP_LIMITS.withoutSource),
+  /** All of them (`requirements` holds the first), of how many. */
+  total: z.number().int().min(1),
+  of: z.number().int().min(1),
+})
+export type WithoutSourceNote = z.infer<typeof WithoutSourceNote>
+
 const ReadSpecDocumentOutput = z.strictObject({
   id: Id,
   kind: SpecDocumentKindSchema,
@@ -2443,6 +2454,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   ruleCertainty: RuleCertaintyNote.optional(),
   /** TRC-2: on the first page, the places whose source changed; absent when there are none. */
   changedSources: ChangedSourcesNote.optional(),
+  /** TRC-7: on the first page of a requirements document, the requirements without a source; absent when there are none, or the project does not ask. */
+  withoutSource: WithoutSourceNote.optional(),
   /** SCP-4: the release the text is from and its moment, when the call named one. */
   release: z.strictObject({ name: z.string().max(RELEASE_LIMITS.nameChars), frozenAt: Timestamp }).optional(),
 })

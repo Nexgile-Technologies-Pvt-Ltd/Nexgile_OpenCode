@@ -11,7 +11,7 @@ import { en } from '../../__tests__/fixtures'
 import { groupSources } from '../model'
 import { sourceMarksKey } from '../source-marks'
 import { createSourcesStore, type SourcesClient, type SourcesStore } from '../store'
-import { followSources, startAddingSource, type SourcesEditor } from '../useRequirementSources'
+import { followSources, goToPlaceSoon, startAddingSource, type SourcesEditor } from '../useRequirementSources'
 import { A, B, DOCUMENT, markdownOf, ORG, places, PROJECT, source, stateOf, text } from './fixtures'
 
 const tick = (ms = 5) => new Promise((done) => setTimeout(done, ms))
@@ -225,5 +225,62 @@ describe('the marks follow the text', () => {
     expect(store.snapshot().adding?.anchor).toBe('1.2')
     store.stopAdding()
     expect(store.snapshot().adding).toBeNull()
+  })
+})
+
+describe('TRC-7: a link to a place without a source', () => {
+  /** An editor whose text comes later, as over the live connection. */
+  function editorWith(markdown: string) {
+    const listeners = new Set<() => void>()
+    let focused = 0
+    const acts = new Map<string, () => void>()
+    const page = { addEventListener: (name: string, l: () => void) => acts.set(name, l), removeEventListener: (name: string) => acts.delete(name) }
+    const editor = {
+      state: stateOf(markdown),
+      isDestroyed: false,
+      view: { dispatch: (tr: Transaction) => (editor.state = editor.state.apply(tr)), focus: () => focused++, dom: { ownerDocument: page }, editable: false },
+      on: (_: string, l: () => void) => listeners.add(l),
+      off: (_: string, l: () => void) => listeners.delete(l),
+    }
+    return { editor: editor as unknown as SourcesEditor, waiting: () => listeners.size, focused: () => focused, acts, editable: () => (editor.view.editable = true), arrive: (next: string) => { editor.state = stateOf(next); for (const l of [...listeners]) l() } }
+  }
+
+  test('the caret goes to the place once there is a text, once; a text without it says so; leaving the page stops the waiting', () => {
+    const done: boolean[] = []
+    const late = editorWith('')
+    goToPlaceSoon(late.editor, 'requirements', '1.2', (found) => done.push(found))
+    expect([done, late.waiting()]).toEqual([[], 1])
+    late.arrive(text([1, A], [2, B]))
+    expect([done, late.waiting(), late.focused()]).toEqual([[true], 0, 1])
+    late.acts.get('keydown')!()
+    expect(late.editor.state.selection.$from.parent.textContent).toBe(B)
+
+    const other = editorWith(text([1, A]))
+    goToPlaceSoon(other.editor, 'requirements', '1.2', (found) => done.push(found))
+    expect([done, other.waiting(), other.focused()]).toEqual([[true, false], 0, 0])
+
+    const left = editorWith('')
+    goToPlaceSoon(left.editor, 'requirements', '1.2', (found) => done.push(found))()
+    left.arrive(text([1, A], [2, B]))
+    expect(done).toHaveLength(2)
+  })
+  test('the page is still being opened: the text takes the focus once it can be edited, and nothing moves after the person did something', async () => {
+    const opened = editorWith(text([1, A], [2, B]))
+    goToPlaceSoon(opened.editor, 'requirements', '1.2', () => undefined)
+    expect([opened.focused(), opened.acts.size]).toEqual([1, 4])
+    opened.editable()
+    await tick(150)
+    expect(opened.focused()).toBe(2)
+    await tick(150)
+    expect(opened.focused()).toBe(2)
+    opened.acts.get('keydown')!()
+    expect(opened.acts.size).toBe(0)
+
+    const quick = editorWith(text([1, A], [2, B]))
+    goToPlaceSoon(quick.editor, 'requirements', '1.2', () => undefined)
+    quick.acts.get('wheel')!()
+    quick.editable()
+    await tick(150)
+    expect(quick.focused()).toBe(1)
   })
 })

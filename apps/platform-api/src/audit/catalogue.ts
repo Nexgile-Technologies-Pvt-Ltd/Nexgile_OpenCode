@@ -2104,14 +2104,16 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_project',
     details: z.strictObject({
       project_id: Uuid,
-      changed: z.array(z.enum(['requirement_ids', 'terminology', 'behaviour_rules', 'language'])).min(1).max(4),
+      changed: z.array(z.enum(['requirement_ids', 'terminology', 'behaviour_rules', 'language', 'source_required'])).min(1).max(5),
       requirement_ids: z.enum(['numbered', 'stable']),
       terminology: z.boolean(),
       behaviour_rules: z.boolean(),
       language: z.enum(SPEC_LANGUAGES),
+      // TRC-7; absent in what was recorded before it
+      source_required: z.boolean().optional(),
     }),
-    description: "A project's writing standard for requirements was saved: stable or numbered IDs, the Terminology and Behaviour and rules sections of new requirements documents, and the language of new documents.",
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['requirement_ids'], requirement_ids: 'stable', terminology: false, behaviour_rules: false, language: 'en' },
+    description: "A project's writing standard for requirements was saved: stable or numbered IDs, the Terminology and Behaviour and rules sections of new requirements documents, the language of new documents, and whether every requirement needs a source.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['requirement_ids'], requirement_ids: 'stable', terminology: false, behaviour_rules: false, language: 'en', source_required: false },
   },
   'specs.org_template.updated': {
     targetType: 'organization',

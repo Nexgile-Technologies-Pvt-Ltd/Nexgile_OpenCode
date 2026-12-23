@@ -66,6 +66,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_copies',
   'specs.knowledge_states',
   'specs.source_changes',
+  'specs.source_coverage',
   'specs.knowledge_previews',
   'specs.knowledge_documents',
   'specs.knowledge_drawings',

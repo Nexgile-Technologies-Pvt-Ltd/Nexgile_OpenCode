@@ -102,6 +102,7 @@ import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
 import { changeRequestHandlers } from './change-requests/routes.ts'
+import { sourceCoverageHandlers } from './source-coverage.ts'
 import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
@@ -193,6 +194,7 @@ export function specsHandlers(
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
+    ...sourceCoverageHandlers(deps),
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
     ...changeRequestHandlers(deps),

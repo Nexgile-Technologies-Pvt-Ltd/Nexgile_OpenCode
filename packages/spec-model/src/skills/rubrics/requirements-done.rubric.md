@@ -1,6 +1,6 @@
 ---
 skill: builtin/requirements-done
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -14,6 +14,9 @@ rules out, its body starting with `**Missing need:**` and citing the research pa
 never changes the document. The checks named below are `RUBRIC_CHECKS['builtin/requirements-done']` in
 `packages/spec-model/src/skills/rubric-checks.ts`; the needs are its `REQUIREMENTS_DONE_SCENARIO`, and the summary's
 counts are read by `requirementsDoneCountsOf`.
+
+Version 2 (TRC-7) also names the requirements without a source, in a project that asks for one for every requirement. The fixture's
+project does not, so nothing here is scored for it.
 
 ## Scenario
 

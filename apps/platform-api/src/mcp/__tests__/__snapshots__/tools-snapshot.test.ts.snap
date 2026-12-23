@@ -1944,6 +1944,35 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "truncated": {
           "type": "boolean",
         },
+        "withoutSource": {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+            "requirements": {
+              "items": {
+                "maxLength": 200,
+                "type": "string",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "total": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "requirements",
+            "total",
+            "of",
+          ],
+          "type": "object",
+        },
       },
       "required": [
         "id",
