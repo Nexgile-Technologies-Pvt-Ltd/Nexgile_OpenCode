@@ -17,7 +17,7 @@ import { placeName } from '../sources/model'
 import { countMarksPlugin, setCountMarks, type MarkLook, type PlacedAnchor } from '../sources/source-marks'
 import { FOLLOW_DEBOUNCE_MS, placedMarks, placesIn, type SourcesEditor } from '../sources/useRequirementSources'
 import type { DemandsClient } from './parts'
-import { demandGroups, documentDemandsFor, type DocumentDemandsStore } from './document-demands'
+import { documentDemandsFor, markedGroups, placed as placedOf, type DocumentDemandsStore } from './document-demands'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -35,10 +35,12 @@ export function followDemands(editor: SourcesEditor, store: DocumentDemandsStore
   let shown = store.snapshot().demands
   const draw = (placed: readonly PlacedAnchor[]) => {
     const drawn = editor.isDestroyed ? undefined : DEMAND_LOOK.key.getState(editor.state)
-    const marks = placedMarks(demandGroups(store.snapshot(), 'accepted'), placed, (group, place) => ({
-      toCheck: 0,
-      label: deps.t('specs.demands.document.mark', { count: group.sources.length, place: placeName(place, deps.t) }),
-    }))
+    const marks = placedMarks(markedGroups(store.snapshot()), placed, (group, place) => {
+      const name = placeName(place, deps.t)
+      const known = group.sources.filter((d) => 'demandId' in d).length
+      const words = [known > 0 ? deps.t('specs.demands.document.mark', { count: known, place: name }) : null, known < group.sources.length ? deps.t('specs.demands.document.markLimited', { place: name }) : null]
+      return { toCheck: 0, label: words.filter(Boolean).join('. ') }
+    })
     // most documents answer no demand: they get no transaction either
     if (!drawn || (marks.length === 0 && drawn.decorations === DecorationSet.empty)) return
     editor.view.dispatch(setCountMarks(DEMAND_LOOK, editor.state.tr, marks, deps.open))
@@ -46,7 +48,7 @@ export function followDemands(editor: SourcesEditor, store: DocumentDemandsStore
   const run = () => {
     timer = null
     if (editor.isDestroyed) return
-    if (store.snapshot().demands.length === 0) return draw([])
+    if (placedOf(store.snapshot()).length === 0) return draw([])
     try {
       const placed = placesIn(editor, kind)
       store.setText(placed.map((p) => p.anchor))
@@ -90,7 +92,7 @@ export function useDocumentDemands(editor: Editor | null, target: { orgId: strin
     // the tab shows once there is a demand
     let any = false
     const stopTab = store.subscribe(() => {
-      if (any === store.snapshot().demands.length > 0) return
+      if (any === placedOf(store.snapshot()).length > 0) return
       any = !any
       refreshSpecSidePanels()
     })

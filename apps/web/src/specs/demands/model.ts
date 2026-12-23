@@ -1,9 +1,13 @@
 /**
  * What the page of a project's demands shows (SCP-1), without React: what the address says (which list, which view, the
  * filters, the demand that is open), the words of a failed call, what an answer still needs, a change of many demands
- * with what takes it back, and the form for the customer's Excel file.
+ * with what takes it back, and the form for the customer's Excel file. SCP-2: how far a clause of a contract is, and what
+ * stands outside the contract.
  */
 import {
+  CLAUSE_DELIVERIES,
+  CONTRACT_SCOPE_MARKS,
+  CONTRACT_SCOPE_TYPES,
   DEMAND_FILL_FIELDS,
   DEMAND_KINDS,
   DEMAND_LIMITS,
@@ -11,6 +15,10 @@ import {
   DEMAND_STATES,
   type ChangeDemandsBody,
   type ChangeDemandsResult,
+  type ClauseDelivery,
+  type ContractScopeItem,
+  type ContractScopeMark,
+  type ContractScopeType,
   type Demand,
   type DemandFillField,
   type DemandList,
@@ -24,7 +32,7 @@ import {
   type FillDemandWorkbookBody,
 } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
-import { demandsPath } from '../paths'
+import { demandsPath, featurePath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- words ----
@@ -79,6 +87,22 @@ export const FILL_KEYS: Readonly<Record<DemandFillField, string>> = {
   requirement: 'specs.demands.export.columns.requirements',
   reason: 'specs.demands.export.columns.reason',
 }
+export const DELIVERY_KEYS: Readonly<Record<ClauseDelivery, string>> = {
+  not_started: 'specs.demands.delivery.notStarted',
+  in_work: 'specs.demands.delivery.inWork',
+  done: 'specs.demands.delivery.done',
+  accepted: 'specs.demands.delivery.accepted',
+}
+export const MARK_KEYS: Readonly<Record<ContractScopeMark, string>> = {
+  goodwill: 'specs.demands.outside.mark.goodwill',
+  change_request: 'specs.demands.outside.mark.changeRequest',
+  internal: 'specs.demands.outside.mark.internal',
+}
+export const SCOPE_TYPE_KEYS: Readonly<Record<ContractScopeType, string>> = {
+  feature: 'specs.demands.outside.type.feature',
+  spec: 'specs.demands.outside.type.spec',
+  work_item: 'specs.demands.outside.type.workItem',
+}
 
 // ---- failed calls ----
 
@@ -93,6 +117,8 @@ const REFUSED_KEYS: Readonly<Record<DemandSourceProblem, string>> = {
   number_not_found: 'specs.demands.errors.numberNotFound',
   not_excel: 'specs.demands.errors.notExcel',
   too_large: 'specs.demands.errors.tooLarge',
+  file_shared: 'specs.demands.errors.fileShared',
+  file_limited: 'specs.demands.errors.fileLimited',
 }
 
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
@@ -130,6 +156,9 @@ export function demandsProblem(error: unknown): DemandsProblem {
     if (fields.includes('reason')) return { key: 'specs.demands.errors.needsReason', needsReason: true }
     if (fields.includes('ownerUserId')) return { key: 'specs.demands.errors.owner' }
     if (fields.some((f) => f === 'anchor' || f === 'documentId')) return { key: 'specs.demands.errors.place' }
+    if (fields.includes('accepted')) return { key: 'specs.demands.errors.acceptedLater' }
+    if (fields.some((f) => f.startsWith('people'))) return { key: 'specs.demands.errors.people' }
+    if (fields.includes('changeRequest')) return { key: 'specs.demands.errors.changeRequest' }
     // never the words of a project's form ("the key is not valid")
     return { key: 'specs.project.errors.invalidText' }
   }
@@ -151,17 +180,27 @@ export interface DemandFilters {
   owner: string | null
   /** A section's id. */
   section: string | null
+  /** Clauses of a contract that hand something over, how far they are; `named`: all of them. */
+  delivery: DeliveryFilter | null
 }
 export interface DemandsPlace {
-  /** Null: the project's lists. */
+  /** Null: the project's lists, or with `outside` what no clause of its contracts asks for. */
   list: string | null
+  outside: OutsideView | null
+  /** Of `outside`: specs, features or work items alone. */
+  type: ContractScopeType | null
   view: ListView
   filters: DemandFilters
   /** The demand that is open. */
   demand: string | null
 }
 
-export const NO_FILTERS: DemandFilters = { q: '', state: null, kind: null, requirement: null, change: null, owner: null, section: null }
+export const NO_FILTERS: DemandFilters = { q: '', state: null, kind: null, requirement: null, change: null, owner: null, section: null, delivery: null }
+export const DELIVERY_FILTERS = ['named', ...CLAUSE_DELIVERIES] as const
+export type DeliveryFilter = (typeof DELIVERY_FILTERS)[number]
+/** What stands outside the contract: what nobody marked yet, then by its mark. */
+export const OUTSIDE_VIEWS = ['open', ...CONTRACT_SCOPE_MARKS] as const
+export type OutsideView = (typeof OUTSIDE_VIEWS)[number]
 export const REQUIREMENT_FILTERS = ['none', 'proposed', 'linked'] as const satisfies ReadonlyArray<NonNullable<DemandQuery['requirement']>>
 export const CHANGE_FILTERS = ['new', 'changed', 'renumbered'] as const satisfies ReadonlyArray<NonNullable<DemandQuery['change']>>
 
@@ -174,8 +213,11 @@ export const SEARCH_CHARS = 200
 /** What an address shows; anything the API would refuse is left out. */
 export function placeOf(search: string): DemandsPlace {
   const p = new URLSearchParams(search)
+  const list = idOf(p.get('list'))
   return {
-    list: idOf(p.get('list')),
+    list,
+    outside: list === null ? oneOf(OUTSIDE_VIEWS, p.get('outside')) : null,
+    type: oneOf(CONTRACT_SCOPE_TYPES, p.get('type')),
     view: oneOf(LIST_VIEWS, p.get('view')) ?? 'demands',
     filters: {
       q: [...(p.get('q') ?? '')].slice(0, SEARCH_CHARS).join(''),
@@ -185,15 +227,18 @@ export function placeOf(search: string): DemandsPlace {
       change: oneOf(CHANGE_FILTERS, p.get('change')),
       owner: idOf(p.get('owner')),
       section: idOf(p.get('section')),
+      delivery: oneOf(DELIVERY_FILTERS, p.get('delivery')),
     },
     demand: idOf(p.get('demand')),
   }
 }
 
 /** The address's query of a place, with its `?`; what is not set is left out. */
-export function placeSearch(place: { list: string | null; view?: ListView; filters?: Partial<DemandFilters>; demand?: string | null }): string {
+export function placeSearch(place: { list: string | null; outside?: OutsideView | null; type?: ContractScopeType | null; view?: ListView; filters?: Partial<DemandFilters>; demand?: string | null }): string {
   const p = new URLSearchParams()
   if (place.list) p.set('list', place.list)
+  else if (place.outside) p.set('outside', place.outside)
+  if (place.type) p.set('type', place.type)
   if (place.view && place.view !== 'demands') p.set('view', place.view)
   for (const [name, value] of Object.entries(place.filters ?? {})) if (value) p.set(name, value)
   if (place.demand) p.set('demand', place.demand)
@@ -218,6 +263,8 @@ export function demandQuery(view: Exclude<ListView, 'sections'>, f: DemandFilter
     ...(view === 'demands' && f.requirement ? { requirement: f.requirement } : {}),
     ...(view === 'demands' && f.change ? { change: f.change } : {}),
     ...(view === 'demands' && f.owner ? { ownerUserId: f.owner } : {}),
+    // the numbers above the rows count the clauses that hand something over, and so do the rows they lead to
+    ...(view === 'demands' && f.delivery ? { deliverable: 'named' as const, ...(f.delivery === 'named' ? {} : { delivery: f.delivery }) } : {}),
     ...(f.kind ? { kind: f.kind } : {}),
     ...(f.section ? { sectionId: f.section } : {}),
     ...(cursor ? { cursor } : {}),
@@ -284,6 +331,23 @@ export const unread = (list: Pick<DemandList, 'sections'>): number => list.secti
 
 export type CountedState = 'listed' | DemandState
 export const COUNTED_STATES: readonly CountedState[] = ['listed', ...DEMAND_STATES]
+
+// ---- contracts ----
+
+/** Today in UTC, as the API counts days that are due. */
+export const todayOf = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 10)
+
+/** Whether a clause should have been handed over and is not. */
+export const isOverdue = (d: Pick<Demand, 'clause' | 'dueOn'>, today: string): boolean => d.clause !== null && d.dueOn !== null && d.dueOn < today && d.clause.delivery !== 'done' && d.clause.delivery !== 'accepted'
+
+/** Whether a clause says more than its words: then its row shows what. */
+export const saysMore = ({ clause }: Pick<Demand, 'clause'>): boolean => clause !== null && (clause.deliverable !== null || clause.accepted !== null || clause.hasPenalty === true || clause.delivery !== 'not_started')
+
+/** The page of something outside the contract. */
+export const outsideHref = (orgSlug: string, key: string, item: Pick<ContractScopeItem, 'type' | 'ref'>): string =>
+  item.type === 'spec' ? specPath(orgSlug, key, item.ref) : item.type === 'feature' ? featurePath(orgSlug, key, item.ref) : workItemPath(orgSlug, key, item.ref)
+
+export const outsideKey = (item: Pick<ContractScopeItem, 'type' | 'id'>): string => `${item.type} ${item.id}`
 
 // ---- the customer's own file ----
 

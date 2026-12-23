@@ -33,6 +33,16 @@ export interface TxOptions {
   name?: string
 }
 
+export interface OrgTxOptions extends TxOptions {
+  /** Sets `app.user_id`: the person the transaction is for; left out for a job of the platform. */
+  userId?: string
+  /**
+   * A service token acts, not the person `userId` who made it: `app.service_token` is set, and what is for named people
+   * alone is hidden, whoever made the token (SCP-2, migration 0246_contract_scope.sql).
+   */
+  isServiceToken?: boolean
+}
+
 export interface ListenOptions {
   /** Called on every (re)subscription. Notifications are hints: re-read the database here after a reconnect. */
   onListen?(): void
@@ -40,7 +50,7 @@ export interface ListenOptions {
 
 export interface Db {
   /** Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. */
-  withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions & { userId?: string }): Promise<T>
+  withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: OrgTxOptions): Promise<T>
   /**
    * Runs fn as a guest of an organisation (SGN-2, docs/adr/0025-guests.md): `app.guest_org_id` and `app.guest_user_id`
    * are set and `app.org_id` is not, so row-level security shows the documents given to that guest and what belongs to
