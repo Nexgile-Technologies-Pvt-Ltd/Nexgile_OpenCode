@@ -34,10 +34,10 @@ import { workspaceRecord } from '../../../modules/runners/control.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { exportText, type ExportedObject } from '../../../testing/db-export.ts'
 import { resolveCitations } from '../../agent-chat/citations.ts'
+import { materializeInTx } from '../../collab/materialize.ts'
 import { checkDocumentLinks, sharedTrees } from '../../design-docs/link-check.ts'
 import { linkCheckEnv } from '../../design-docs/routes.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
-import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { COMPARE_JOB, compareImport } from '../comparison.ts'
 import { PUSH_REFUSED } from '../git-http.ts'
@@ -204,7 +204,7 @@ async function runJobs(kinds: string[], ids: string[]): Promise<number> {
       and (payload->>'versionId' = any(${`{${ids.join(',')}}`}::text[]) or payload->>'importId' = any(${`{${ids.join(',')}}`}::text[])) order by created_at, id`) as Array<{ id: string; kind: string; payload: Record<string, unknown> }>
   for (const job of jobs) {
     await registry.get(job.kind)!.handler(job.payload, jobCtx())
-    await w.t.admin`update jobs set status = 'succeeded' where id = ${job.id}`
+    await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
   }
   return jobs.length
 }
@@ -324,7 +324,7 @@ describe('the database against the repository', () => {
     expect(r.repositories).toMatchObject([{ fullName: ALPHA, routines: 2, note: null, url: `${gh.webUrl}/${ALPHA}` }])
     expect([r.same, r.different.total, r.onlyInDatabase.total, r.unreadable.total]).toEqual([1, 1, 2, 1])
     expect(r.different.items[0]).toMatchObject({ kind: 'procedure', schema: 'sales', name: 'close_day', path: 'sales/procedures/close_day.sql', other: { path: 'db/day.sql', line: 2 } })
-    expect(r.onlyInDatabase.items.map((x) => [x.kind, x.name, x.detail])).toEqual([['procedure', 'send_orders', null], ['trigger', 'no_weekend', 'orders']])
+    expect(r.onlyInDatabase.items.map((x) => [x.kind, x.name, x.detail])).toEqual([['trigger', 'no_weekend', 'orders'], ['procedure', 'send_orders', null]])
     expect(r.unreadable.items.map((x) => x.name)).toEqual(['sealed'])
 
     // the scripts are brought up to date: the push asks for a comparison a minute later, once for many pushes
@@ -356,7 +356,7 @@ describe('the database against the repository', () => {
     const connected = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/repositories`, { gitRepositoryId: alpha })
     expect(connected.status).toBe(201)
     expect(await count(w.t.admin`select count(*)::int as n from jobs where kind = ${COMPARE_JOB} and status = 'queued' and payload->>'importId' = ${importId}`)).toBe(1)
-    gh.setFault({ kind: '500', count: 20 } as never)
+    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 502, body: { message: 'Bad Gateway' } })
     const env = comparisonEnv(w.deps)
     const failed = await compareImport(env, A, importId, jobCtx({ attempt: 1, maxAttempts: 2 })).then(() => null, (e: unknown) => e)
     expect(failed instanceof Error || failed instanceof RetryJobAt).toBe(true)
@@ -366,12 +366,24 @@ describe('the database against the repository', () => {
     gh.clearFaults()
     // a person asks again
     expect((await w.call(P.viewer, 'POST', `${org()}/code-imports/${importId}/comparison`)).status).toBe(202)
-    expect((await compared(importId)).result).toMatchObject({ same: 1, different: { total: 1 } })
-    // the repository leaves the project: compared again without it
+    // (db/send.sql of the test before is still there)
+    expect((await compared(importId)).result).toMatchObject({ same: 2, different: { total: 1 } })
+    // the repository leaves the project: compared again without it (asks of one minute are one job, which runs after it)
+    w.clock.now += 61_000
     await w.call(P.owner, 'DELETE', `${org()}/spec-projects/${projectId}/repositories/${connected.body.id}`)
     expect((await compared(importId)).result!.repositories).toEqual([])
   })
 })
+
+/** A system design document with this text, its links stored as after an edit. */
+async function aDesign(projectId: string, name: string, markdown: string): Promise<string> {
+  const made = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', scope: 'service', name, title: name })
+  expect(made.status).toBe(201)
+  const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: made.body.id, markdown, actorUserId: P.owner.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), { userId: P.owner.userId })
+  if (out.status !== 'changed') throw new Error(`not written: ${out.status}`)
+  await w.t.db.withOrg(A, (tx) => rebuildDocumentLinks(tx, made.body.id))
+  return made.body.id
+}
 
 // ── links, coverage, evidence ───────────────────────────────────────────────
 
@@ -379,41 +391,32 @@ describe('links into the database', () => {
   test('are checked with their lines, count for coverage, and the search of files finds them; an answer links to the web app', async () => {
     const { projectId, key } = await aProject([alpha])
     const { importId } = await imported(projectId)
-    const owner = { userId: P.owner.userId, source: 'person' as const }
-    const markdown = '# Orders\n\nThe limit is in #[[file:database/shop//sales/procedures/close_day.sql#L6]], and #[[file:database/shop//sales/procedures/close_day.sql#L400]], #[[file:database/shop//sales/none.sql]] and #[[folder:database/shop//sales/triggers]].\n'
-    const doc = await w.t.db.withOrg(
-      A,
-      async (tx) => {
-        const d = await createProjectDoc(tx, sctx, owner, projectId, { kind: 'system_design', name: 'orders', title: 'Orders', markdown } as never)
-        await rebuildDocumentLinks(tx, d.id)
-        return d
-      },
-      { userId: P.owner.userId },
-    )
-    const check = () => checkDocumentLinks(linkCheckEnv(w.deps), { orgId: A, documentId: doc.id } as never)
-    await check()
-    const links = (await w.call(P.viewer, 'GET', `${org()}/documents/${doc.id}/links`)).body as { items: Array<{ targetPath: string; lineFrom: number | null; status: string }> }
+    const name = (await detail(importId)).fullName!
+    const markdown = `# Orders\n\nThe limit is in #[[file:${name}//sales/procedures/close_day.sql#L6]], and #[[file:${name}//sales/procedures/close_day.sql#L400]], #[[file:${name}//sales/none.sql]] and #[[folder:${name}//sales/triggers]].\n`
+    const documentId = await aDesign(projectId, 'orders', markdown)
+    await checkDocumentLinks(linkCheckEnv(w.deps), A, documentId)
+    const links = (await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/links`)).body as { items: Array<{ targetPath: string; lineFrom: number | null; status: string }> }
     expect(links.items.map((l) => [l.targetPath, l.lineFrom, l.status])).toEqual([
       ['sales/procedures/close_day.sql', 6, 'ok'],
-      ['sales/procedures/close_day.sql', 400, 'out_of_range'],
+      ['sales/procedures/close_day.sql', 400, 'missing'],
       ['sales/none.sql', null, 'missing'],
       ['sales/triggers', null, 'ok'],
     ] as never)
 
     const repositories = (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/repositories`)).body.items as Array<{ id: string; fullName: string; provider?: string }>
     const mine = repositories.find((r) => r.provider === 'import')!
-    expect(mine.fullName).toBe('database/shop')
+    expect(mine.fullName).toBe(name)
     const paths = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/repositories/${mine.id}/paths?q=weekend`)
     expect([paths.status, JSON.stringify(paths.body)]).toEqual([200, expect.stringContaining('sales/triggers/no_weekend.sql')])
 
-    const coverage = (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/coverage`)).body as { repositories: Array<{ fullName: string; codeFiles: number; coveredFiles: number; error: string | null }> }
+    const coverage = (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/code-coverage`)).body as { repositories: Array<{ fullName: string; files: number | null; covered: number | null; error: string | null }> }
     // the import comes after the repository of the Git host, and its six files are code
-    expect(coverage.repositories.map((r) => [r.fullName, r.error])).toEqual([[ALPHA, null], ['database/shop', null]])
-    expect(coverage.repositories[1]).toMatchObject({ codeFiles: 6, coveredFiles: 2 })
+    expect(coverage.repositories.map((r) => [r.fullName, r.error])).toEqual([[ALPHA, null], [name, null]])
+    expect(coverage.repositories[1]).toMatchObject({ files: 6, covered: 2 })
 
     const commit = (await detail(importId)).current!.ready!.commitSha
     const cited = await w.t.db.withOrg(A, (tx) =>
-      resolveCitations(tx, { userId: P.viewer.userId, projectId }, [{ kind: 'code', marker: '[code:x]', repository: 'database/shop', path: 'sales/triggers/no_weekend.sql', line: 2 }] as never, { commits: new Map([['database/shop', commit]]) }),
+      resolveCitations(tx, { userId: P.viewer.userId, projectId }, [{ kind: 'code', marker: '[code:x]', repository: name, path: 'sales/triggers/no_weekend.sql', line: 2 }] as never, { commits: new Map([[name, commit]]) }),
     )
     expect(cited.citations).toMatchObject([{ kind: 'code', url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}/blob/${commit}/sales/triggers/no_weekend.sql#L2` }])
   })
@@ -436,7 +439,8 @@ async function git(args: string[], o: { cwd?: string; token?: string } = {}): Pr
   const auth = o.token ? ['-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`x:${o.token}`).toString('base64')}`] : []
   const p = Bun.spawn(['git', '-c', 'credential.helper=', '-c', 'protocol.version=0', ...auth, ...args], { cwd: o.cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', NO_PROXY: '*', HTTPS_PROXY: '', HTTP_PROXY: '', https_proxy: '', http_proxy: '' }, stdout: 'pipe', stderr: 'pipe' })
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
-  return { code, out: out.trim(), err }
+  // `--filter`, which a runner always asks for, is a wish this server does not know
+  return { code, out: out.trim(), err: err.replaceAll('warning: filtering not recognized by server, ignoring\n', '') }
 }
 const tokenFor = async (workspaceId: string, orgId = A, now = w.clock.now) => (await signImportToken(w.deps.keys, w.deps.config.publicUrl, { orgId, workspaceId }, now)).token
 const folder = () => {
@@ -454,9 +458,8 @@ describe("a runner's Git", () => {
     const names = (await detail(importId)).fullName!
     const remote = url.replace('database/shop', names)
     const dir = folder()
-    // as the runner does it: `--filter` is a wish the server does not know
     const clone = await git(['clone', '--filter=blob:none', '--quiet', '--', remote, 'copy'], { cwd: dir, token })
-    expect([clone.code, clone.err.replace(/warning: filtering not recognized.*\n?/, '')]).toEqual([0, ''])
+    expect([clone.code, clone.err]).toEqual([0, ''])
     const copy = join(dir, 'copy')
     const head = await git(['rev-parse', 'HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/HEAD'], { cwd: copy })
     const sha = (await detail(importId)).current!.ready!.commitSha
@@ -518,7 +521,7 @@ describe("a runner's Git", () => {
     expect((await refs(good, name, off)).status).toBe(403)
 
     // what is no request of Git
-    const ask = (body: BodyInit, headers: Record<string, string> = {}) =>
+    const ask = (body: string | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}) =>
       w.fetch(`${BASE}/api/v1/git/${name}.git/git-upload-pack`, { method: 'POST', body, headers: { 'content-type': 'application/x-git-upload-pack-request', authorization: `Basic ${Buffer.from(`u:${good}`).toString('base64')}`, ...headers } })
     for (const bad of ['', 'hello', '0000', '0032want ', 'ffff']) expect({ bad, status: (await ask(bad)).status }).toEqual({ bad, status: 400 })
     expect((await ask('x', { 'content-encoding': 'gzip' })).status).toBe(400)
@@ -592,15 +595,7 @@ describe('deleting an import', () => {
     const repositoryId = await repositoryOf(importId)
     const workspace = await aWorkspace([repositoryId])
     const token = await tokenFor(workspace)
-    const doc = await w.t.db.withOrg(
-      A,
-      async (tx) => {
-        const d = await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { kind: 'system_design', name: 'gone', title: 'Gone', markdown: '# Gone\n\nSee #[[file:database/gone//sales/tables/orders.sql]].\n' } as never)
-        await rebuildDocumentLinks(tx, d.id)
-        return d
-      },
-      { userId: P.owner.userId },
-    )
+    const documentId = await aDesign(projectId, 'gone', '# Gone\n\nSee #[[file:database/gone//sales/tables/orders.sql]].\n')
     expect(await count(w.t.admin`select count(*)::int as n from code_import_objects where import_id = ${importId}`)).toBeGreaterThan(8)
     expect(await count(w.t.admin`select count(*)::int as n from code_import_files where import_id = ${importId}`)).toBeGreaterThan(0)
 
@@ -612,7 +607,7 @@ describe('deleting an import', () => {
     expect(await count(w.t.admin`select count(*)::int as n from spec_project_repositories where project_id = ${projectId}`)).toBe(1)
     expect((await w.call(P.owner, 'GET', `${org()}/code-imports/${importId}`)).status).toBe(404)
     expect((await w.fetch(`${BASE}/api/v1/git/database/gone.git/info/refs?service=git-upload-pack`, { headers: { authorization: `Basic ${Buffer.from(`u:${token}`).toString('base64')}` } })).status).toBe(404)
-    const links = (await w.call(P.viewer, 'GET', `${org()}/documents/${doc.id}/links`)).body as { items: Array<{ status: string; repository: unknown }> }
+    const links = (await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/links`)).body as { items: Array<{ status: string; repository: unknown }> }
     expect(links.items).toMatchObject([{ status: 'unchecked' }])
     // a job that was on its way finds nothing to do
     await compareImport(comparisonEnv(w.deps), A, importId, jobCtx())

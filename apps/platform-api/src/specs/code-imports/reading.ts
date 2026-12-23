@@ -7,7 +7,8 @@
  *   and stopped at the limit, whatever size it says of itself.
  * - A value that looks like a secret (`redactSecretsInText`) is hidden before anything is made of the text. The places are
  *   listed by file and line.
- * - `README.md` says to a reader, and to an agent, what the repository is.
+ * - `README.md` says to a reader, and to an agent, what the repository is, and `.gitattributes` to the index and to coverage
+ *   that every object counts, also those of a schema named `dist` or `generated`, and the import's own files do not.
  */
 import { decodeDbExport, databaseRoutines, DbExportError, dbExportFiles, DB_EXPORT_MANIFEST, objectPaths, readDbExport, type DatabaseRoutine, type DbExport, type DbExportProblem, exportSchemas } from '@nexgile/shared/db-export'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -16,8 +17,10 @@ import { ZipParts } from '../../knowledge/personal-data/zip.ts'
 import { addCommit, addTree, GitObjects, type GitObject } from './git-objects.ts'
 
 export const README = 'README.md'
+export const RULES_FILE = '.gitattributes'
+const RULES_TEXT = `* -linguist-generated -linguist-vendored\n/${README} linguist-generated\n/${DB_EXPORT_MANIFEST} linguist-generated\n`
 /** Files of an import that no object of the database stands in. */
-export const OWN_FILES: ReadonlySet<string> = new Set([README, DB_EXPORT_MANIFEST])
+export const OWN_FILES: ReadonlySet<string> = new Set([README, RULES_FILE, DB_EXPORT_MANIFEST])
 
 export type ReadingFailure = DbExportProblem | 'too_large' | 'too_slow' | 'archive_damaged' | 'archive_files' | 'other_database'
 
@@ -174,7 +177,7 @@ export function readUpload(input: ReadingInput): ReadingResult {
   const objects = new GitObjects(input.known)
   const encode = new TextEncoder()
   const tree = new Map<string, string>()
-  for (const { path, text } of [...files, { path: README, text: readme(exported, notReadable.length, masked.total) }]) tree.set(path, objects.add('blob', encode.encode(text)))
+  for (const { path, text } of [...files, { path: README, text: readme(exported, notReadable.length, masked.total) }, { path: RULES_FILE, text: RULES_TEXT }]) tree.set(path, objects.add('blob', encode.encode(text)))
   const treeSha = addTree(objects, tree)
   const commitSha = addCommit(objects, {
     tree: treeSha,

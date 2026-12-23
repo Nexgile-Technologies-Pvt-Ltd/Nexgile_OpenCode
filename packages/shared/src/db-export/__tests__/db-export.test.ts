@@ -162,6 +162,8 @@ describe('paths', () => {
       }
     }
     expect(pathOf('T', { schema: '_database' })).toMatch(/^__database~[0-9a-f]{8}\//)
+    // a folder of this name is never read as code
+    for (const schema of ['node_modules', 'venv', 'Pods']) expect(pathOf('T', { schema })).toMatch(new RegExp(`^_${schema}~[0-9a-f]{8}/`))
   })
 
   test('two names never share a file, also where capitals make no difference', () => {

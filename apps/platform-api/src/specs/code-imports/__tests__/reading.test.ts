@@ -6,9 +6,10 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { RepositoryRules } from '@nexgile/shared/codebase-index/repository-rules'
 import { gzipSync, zipSync } from 'fflate'
 import { packEntryHead, packHead, readTreeObject, unpackObject, type GitObject } from '../git-objects.ts'
-import { MAX_LISTED, ReadingError, readUpload, unpackUpload, type ReadingFailure, type ReadingInput, type ReadingResult } from '../reading.ts'
+import { MAX_LISTED, OWN_FILES, ReadingError, RULES_FILE, readUpload, unpackUpload, type ReadingFailure, type ReadingInput, type ReadingResult } from '../reading.ts'
 import { readUploadInThread } from '../thread.ts'
 import { exportText, type ExportedObject } from '../../../testing/db-export.ts'
 
@@ -62,7 +63,7 @@ describe('a repository that Git accepts', () => {
       const { files, fsck, log } = throughGit(r.objects, r.commitSha)
       expect(fsck).toBe('')
       expect(Object.keys(files).sort()).toEqual(r.files.map(([path]) => path).sort())
-      expect(Object.keys(files).length).toBe(r.facts.objects + 2)
+      expect(Object.keys(files).length).toBe(r.facts.objects + OWN_FILES.size)
       expect(files['README.md']).toContain('Nobody can push to it')
       expect(JSON.parse(files['manifest.json']!).database).toBe(r.facts.database)
       expect(log).toContain('Nexgile <import@nexgile.invalid> 2026-12-22T10:00:00+00:00')
@@ -103,7 +104,7 @@ describe('a repository that Git accepts', () => {
   test('a tree reads back', () => {
     const r = readUpload(input(utf8(exportText('postgresql', [table('a')]))))
     const tree = r.objects.find((o) => o.sha === r.treeSha)!
-    expect(readTreeObject(unpackObject(tree.data)).map((e) => [e.mode, e.name])).toEqual([['100644', 'README.md'], ['100644', 'manifest.json'], ['40000', 'sales']])
+    expect(readTreeObject(unpackObject(tree.data)).map((e) => [e.mode, e.name])).toEqual([['100644', '.gitattributes'], ['100644', 'README.md'], ['100644', 'manifest.json'], ['40000', 'sales']])
   })
 })
 
@@ -128,6 +129,17 @@ describe('values that look like a secret', () => {
     const text = Array.from({ length: MAX_LISTED + 5 }, () => `-- ${key}`).join('\n')
     const r = readUpload(input(utf8(exportText('mysql', [{ kind: 'view', schema: 'shop', name: 'v', text }]))))
     expect([r.masked.total, r.masked.items.length]).toEqual([MAX_LISTED + 5, MAX_LISTED])
+  })
+})
+
+describe('the index and coverage', () => {
+  test('count every object, whatever its schema is called, and none of the files that the import adds', () => {
+    const schemas = ['sales', 'dist', 'obj', 'gen', 'generated', 'node_modules', 'venv', 'vendor']
+    const r = readUpload(input(utf8(exportText('postgresql', schemas.flatMap((schema) => ['orders', 'x.generated'].map((name) => ({ kind: 'table', schema, name, text: 'create table t (id int);' })))))))
+    const files = r.files.map(([path]) => path)
+    const rules = new RepositoryRules({ files, ruleFiles: [{ path: RULES_FILE, text: textOf(r, RULES_FILE) }] })
+    expect(files.filter((path) => rules.verdict(path, 100).verdict === 'indexed')).toHaveLength(schemas.length * 2)
+    for (const path of OWN_FILES) expect({ path, counted: rules.verdict(path, 100).verdict === 'indexed' }).toEqual({ path, counted: false })
   })
 })
 
