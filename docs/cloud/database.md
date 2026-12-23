@@ -1171,6 +1171,12 @@ The base tables:
 - `0274_knowledge_search_once.sql` (SRC-6) makes `knowledge_search_languages()` and `knowledge_file_matches()` again as `0269` has
   them, but for one thing: which files of limited lists are hidden is asked once for a statement instead of once for each file
   that was found (with 50,000 files and somebody who may read few of them, a search took 1 s, now 0.2 s). Expand only.
+- `0275_missing_topics.sql` (SCP-12, [../specs/missing-topics.md](../specs/missing-topics.md)) adds three tables on the tenant
+  convention. `organization_topics`: the topics an organisation added to the product's list. `project_topic_checks`: which kinds
+  of system a project is, who chose them, and when its topics were last checked. `project_topics`: how one topic stands in a
+  project: what the agent found with the words that prove it (a document's id and the quote, never its place, which is worked
+  out when it is read), a person's reason why it does not matter there, and the open point made of it. They go with their
+  project or organisation, people and points are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

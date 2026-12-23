@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -387,6 +387,24 @@ questions it answers already (`target`) or calls `not_relevant`, and `document` 
 and measurements, and its reasons. While the kill switch `specs.quality_targets` is off the tool is not listed and a call
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
 `feature_disabled`.
+
+### `list_topics`
+
+Read, Ask the agent turns only (SCP-12, [missing-topics.md](missing-topics.md)): what a product of this kind must say
+something about, and the passages of the chat's project that have words of it. Input: `systems` (`web_shop`,
+`internal_tool`, `api`, `batch`, `mobile_app`, `data_platform` or `machine_control`; one or more, and only needed while
+nobody said it for the project) and `cursor`.
+
+Output: `systems`, `isChosen` (a person chose them: another choice does not count), `topics` (`topic`, `name`, `question`,
+two `examples` and up to 3 `passages` with `document`, `title`, `place` and `text`), 30 a page, `total`, `nextCursor`,
+`notRelevant` (the topics a person took out, which the agent does not ask about), `documents` (how many were looked
+through), `unread` (how many were not: one check reads the 300 that changed last, up to 4 MB) and `url`.
+
+- A passage only has a word of the topic. The agent reads whether it answers the question.
+- What the documents, the organisation's own topics and a person's reasons say stands in an `<untrusted_…>` tag.
+- Kill switch `specs.missing_topics`: while off, the tool is not listed and a call answers `feature_disabled`.
+- Errors: `invalid_input` (no kind of system known yet, or a `cursor` that is no topic), `forbidden`, `not_found`,
+  `feature_disabled`.
 
 ### `list_parity`
 
@@ -1454,6 +1472,24 @@ refused, because it would take the same numbers. Rights, writing rules, limits a
 `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
+### `record_topics`
+
+Write, Ask the agent turns only (SCP-12, [missing-topics.md](missing-topics.md)): how the topics of `list_topics` stand.
+Input: `systems` (as for `list_topics`), `topics` (1 to 40, each a `topic`, its `state`: `covered`, `partly`, `missing` or
+`not_relevant`, a `note` of up to 500 characters, and up to 3 `proofs` with `document` and `quote`) and `requestId`.
+
+Output: `recorded` (how many of each state), `refused` (`topic`, `why`: `unknown_topic`, `other_system`, `excluded`,
+`twice`, `no_proof`, `proof_not_found`, `document_not_found` or `no_note`, and which `proof`), `left` (topics nobody looked
+at yet) and `url`.
+
+- `covered` and `partly` need a proof. The server looks its words up in the document and refuses what is not there; the
+  others of the call are kept.
+- `partly` and `not_relevant` need a note. What the agent calls not relevant waits for a person, who says so with a reason.
+- A topic a person took out is refused (`excluded`).
+- It needs the scope `specs.document.suggest` and a person whose role may edit the project's documents; anyone else gets
+  `forbidden`. It changes no document.
+- Kill switch `specs.missing_topics`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_demands`
 
 SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
@@ -1921,6 +1957,7 @@ retries; pass `organisation` when asked.
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
+| Missing topics | `list_topics`: 30 topics a page, 3 passages of 300 characters each; `record_topics`: 40 topics a call, 500 characters a note, 3 proofs each |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
@@ -1964,7 +2001,11 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TRC-4):** a hit of `search_knowledge` and the answer of `read_knowledge_file` have `validity` (`from`, `to`, `holds`) when the file holds
   from or until a day, and hits in files that are over or do not hold yet come after the others. A source in `read_spec_document`'s
   `changedSources` may have it: what it says is over, or ends within 30 days.
-- **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
+- **2026-12 (SCP-12):** new chat-only tools `list_topics` (what a product of its kind must say something about, with the
+  passages that do) and `record_topics` (which topics are covered, with the words that prove it, and which are missing).
+- **2026-12 (SCP-12):** in a turn of Ask the agent `tools/list` leaves out `organisation`: the turn's token sees one
+  organisation only. A call that names it is answered as before. The chat's definitions are 1,500 tokens shorter.
+- **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation`, `requestId` and `item`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
   suggestion that a person reads beside the difference).

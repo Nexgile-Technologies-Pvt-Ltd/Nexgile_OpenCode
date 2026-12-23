@@ -769,6 +769,11 @@
  * others are not, the kind of source that names a ticket or a comment of it, and the reader of its key and address) add
  * 2,159 bytes minified and 598 gzip (763,731 and 177,855 on Linux before them, with TRC-4; 765,890 and 178,453 with
  * them), past 747 KB by 962 bytes and past 174 KB gzip by 277. The budget is now 749 KB minified and 175 KB gzip.
+ *
+ * SCP-12 (2026-12-23): the topics that are missing altogether in a project's documents: the nine routes of a project's
+ * topics and of the organisation's own, and the tools `list_topics` and `record_topics` with the words an agent may
+ * read, add 4,545 bytes minified and 1,039 gzip (765,890 and 178,453 on Linux before them, with JSY-3; 770,435 and
+ * 179,492 with them). The budget is now 753 KB minified and 176 KB gzip (749 and 175 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -784,7 +789,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 749 * 1024, gzipBytes: 175 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 753 * 1024, gzipBytes: 176 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

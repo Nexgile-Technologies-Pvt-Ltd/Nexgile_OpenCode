@@ -440,6 +440,9 @@
   "org_word_templates": {
     "optional": true
   },
+  "organization_topics": {
+    "optional": true
+  },
   "organizations": {
     "optional": false
   },
@@ -504,6 +507,12 @@
     "optional": true
   },
   "project_requests": {
+    "optional": true
+  },
+  "project_topic_checks": {
+    "optional": true
+  },
+  "project_topics": {
     "optional": true
   },
   "quality_entries": {

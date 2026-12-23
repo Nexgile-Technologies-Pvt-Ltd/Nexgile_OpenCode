@@ -12,6 +12,7 @@
  *                                        can view (SPC-14)
  *   'standards'                          the company's standards for designs (DSI-2)
  *   'quality-questions'                  the organisation's questions about quality targets (SCP-5)
+ *   'topics'                             the topics projects are checked for, the organisation's own among them (SCP-12)
  *   'skills-library'                     the organisation's Skills Library (SAG-03): its skills, and the library's
  *                                        settings for Admins and Owners
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
@@ -68,6 +69,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
@@ -125,6 +127,8 @@ export type SpecsRoute =
   | { page: 'skillsLibrary' }
   | { page: 'standards' }
   | { page: 'qualityQuestions' }
+  /** SCP-12: the topics projects are checked for. */
+  | { page: 'orgTopics' }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -200,6 +204,8 @@ export type SpecsRoute =
   | { page: 'openPoint'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
+  /** SCP-12: the topics of the project. */
+  | { page: 'topics'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -292,6 +298,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'search' && parts.length === 1) return { page: 'search' }
   if (first === 'standards' && parts.length === 1) return { page: 'standards' }
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
+  if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -388,6 +395,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
+  if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -457,6 +465,11 @@ export function standardsPath(orgSlug: string): string {
 /** The organisation's questions about quality targets (SCP-5). */
 export function orgQualityPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/quality-questions`
+}
+
+/** The topics projects are checked for, with the organisation's own (SCP-12). */
+export function orgTopicsPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/topics`
 }
 
 /** The organisation's own knowledge files, a page of its settings (SAG-02). */
@@ -787,6 +800,11 @@ export function placesPath(orgSlug: string, key: string): string {
 export function parityWaitingPath(orgSlug: string, key: string, planId: string | null, level: 'feature' | 'rule'): string {
   const plan = planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}${level === 'rule' ? '&level=rule' : ''}&show=waiting` : ''
   return `${parityPath(orgSlug, key)}${plan}`
+}
+
+/** The topics of the project: covered, missing and the rest (SCP-12). */
+export function topicsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/topics`
 }
 
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */

@@ -155,7 +155,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
-| Demand list | SCP-1 (#1046) | Yes, version 2 |
+| Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
+| Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), and version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1139,6 +1140,29 @@ that runs it has the higher limits of a guided workflow; when it stops earlier, 
   (`apps/platform-api/src/specs/demands/__tests__/tender-file.ts`) at full marks; bad runs (words of its own, the order taken
   for a demand, a chapter left out, another write) fail its Musts. Two more scripted runs propose requirements, and three answer
   whether something is in a contract, one of them without a clause. No run with a real model was made yet.
+
+### Missing topics
+
+`missing-topics` (category Requirements, SCP-12, issue #1063) finds the topics that a product of this kind needs an answer to
+and that no document speaks of ([missing topics](missing-topics.md)). **Check with the agent** on the project's page Topics
+chooses it. The agent:
+
+1. reads the topics for the project's kind of system (`list_topics`), each with the passages that have its words; when
+   nobody chose the kind, it takes it from the documents and says which it took;
+2. judges each: covered, partly covered, missing, or not relevant for a reason the documents give. Before it calls a topic
+   without a passage missing, it searches with other words;
+3. records them all (`record_topics`), the covered ones with the words that answer the question: the server refuses words
+   that are not in the document;
+4. says how many are missing, which ones and with which question, and leaves out what a person called not relevant.
+
+It answers no question and writes no text before a person did. An empty project is not missing 23 topics: it says so and
+offers to begin with the vision. An answer that runs it has the higher limits of a guided workflow.
+
+- Its rubric is [`missing-topics.rubric.md`](../../packages/spec-model/src/skills/rubrics/missing-topics.rubric.md); the checks
+  are `missingTopics` in `rubric-checks.ts`, from what the run recorded (`SkillRun.topics`). The scripted runs in
+  `builtin-skills.test.ts` use two made-up projects: a wine shop with five topics left out on purpose, where all five are
+  found and none of the ten covered ones is called missing, and an API. A bad run (a topic overlooked, a covered one called
+  missing, text written unasked) fails its Musts. No run with a real model was made yet.
 
 ### Feedback skills
 

@@ -102,6 +102,13 @@ The organisation's questions about quality targets (SCP-5, [quality-targets.md](
 member of the organisation reads them; Owners and Admins add, change, hide and delete them. Choosing targets in a
 document needs the right to edit it.
 
+## Topics
+
+Which topics a project's documents answer and which are missing (SCP-12,
+[missing-topics.md](missing-topics.md#who-may-do-what)): every role of the project reads the list; Editors and above let the
+agent check, say that a topic does not matter and why, and add an open point about one. The topics an organisation adds to
+the product's are read by every member; Owners and Admins add, change and delete them.
+
 ## Demands
 
 Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the

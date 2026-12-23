@@ -540,6 +540,14 @@ audit rows until retention or OPS-07 removes them.
 | `specs.quality_entry.created` | `quality_entry` | `hidden` |  | An entry of the organisation's own was added to its quality targets. |
 | `specs.quality_entry.updated` | `quality_entry` | `of`, `hidden`, `fields` |  | An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words). |
 | `specs.quality_entry.reset` | `quality_entry` | `of` |  | The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted. |
+| `specs.own_topic.created` | `own_topic` | (none) |  | A topic of the organisation's own was added to the list that projects are checked against. |
+| `specs.own_topic.updated` | `own_topic` | `fields` |  | A topic of the organisation's own was changed (the field names only). |
+| `specs.own_topic.deleted` | `own_topic` | `projects` |  | A topic of the organisation's own was deleted, with what projects said about it (in how many projects). |
+| `specs.topics.systems_set` | `spec_project` | `project_id`, `systems` |  | A person chose which kinds of system a project is, so which topics its documents should speak of. |
+| `specs.topics.checked` | `spec_project` | `project_id`, `covered`, `partly`, `missing`, `not_relevant` |  | The agent checked topics of a project's documents (how many it found covered, partly covered, missing or not relevant). |
+| `specs.topic.excluded` | `spec_project` | `project_id`, `topic` |  | A person said that a topic does not matter in a project (the topic; never the reason). |
+| `specs.topic.included` | `spec_project` | `project_id`, `topic` |  | A person took back that a topic does not matter in a project. |
+| `specs.topic.point_set` | `spec_project` | `project_id`, `topic`, `point` |  | An open point was linked to a topic of a project, or taken away from it (no `point`). |
 | `specs.demand_list.created` | `demand_list` | `project_id`, `kind`, `sections`, `is_limited` |  | A list of demands was made from knowledge files (its kind, in how many sections its source is read, and with `is_limited` whether it is for named people alone). |
 | `specs.demand_list.people_changed` | `demand_list` | `project_id`, `is_limited`, `people`, `added`, `removed` |  | A list of demands is for named people alone now, for other ones, or for everybody again (`is_limited: false`): how many people, and how many of them are new or were taken off. Its files are read by the same people. Whoever manages the project can do it without being one of them. |
 | `specs.contract_scope.marked` | `spec_project` | `project_id`, `mark`, `features`, `specs`, `work_items` |  | A person said why features, specs or work items are done that no clause of a contract asks for (how many of each), or took that back (`none`). |

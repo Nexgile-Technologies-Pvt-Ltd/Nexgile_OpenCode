@@ -8,12 +8,13 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools } from '@nexgile/shared/mcp-config/tool-settings'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
-import { shortDefinition, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
+import { shortDefinition, shortList, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
 import { principal } from './helpers.ts'
 
@@ -49,8 +50,8 @@ async function listedTools(turn = true, clientId?: string, testTurn = false): Pr
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a turn lists them (the proposal tools), the chat's own client's file tool, and a test agent turn's
-    const all = [...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
+    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, and a test agent turn's
+    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
@@ -85,8 +86,21 @@ describe('the tools clients see', () => {
     expect(SPECS_MCP_TOOLS.list_projects.input.safeParse({ organisation: 'Not a slug' }).success).toBe(false)
     expect(shortDefinition({ type: 'string', pattern: '^[A-Za-z0-9_-]+$', minLength: 1 })).toEqual({ type: 'string', pattern: '^[A-Za-z0-9_-]+$' } as never)
     expect(shortDefinition({ type: 'string', description: 'letters', pattern: '^[A-Za-z0-9_-]+$', minLength: 8 })).toEqual({ type: 'string', description: 'letters', minLength: 8 } as never)
+    // a work item's key: its pattern goes only where the words show one
+    expect(shortDefinition({ type: 'string', description: 'A key such as NEX-12', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'A key such as NEX-12' } as never)
+    expect(shortDefinition({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source } as never)
+    expect(SPECS_MCP_TOOLS.get_work_item.input.safeParse({ item: 'twelve' }).success).toBe(false)
     // an argument that is called pattern stays
     expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
+  })
+
+  test('a turn sees one organisation, so none of its tools asks for it; a coding agent may name one', async () => {
+    const asks = (tools: Array<Record<string, unknown>>) => tools.filter((t) => 'organisation' in ((t.inputSchema as { properties?: object }).properties ?? {})).map((t) => t.name)
+    expect(asks(await listedTools(true, SPECS_AGENT_CLIENT_ID))).toEqual([])
+    expect(asks(await listedTools(false)).length).toBeGreaterThan(40)
+    // a tool that cannot do without it keeps it
+    const tool = (required: string[]) => ({ name: 't', inputSchema: { type: 'object' as const, properties: { organisation: { type: 'string' }, item: { type: 'string' } }, required } })
+    expect(asks(shortList({ tools: [tool(['item']), tool(['organisation'])] }, true).tools)).toHaveLength(1)
   })
 
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
@@ -99,7 +113,7 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })

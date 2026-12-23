@@ -21,7 +21,7 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, MISSING_TOPICS_SOURCE, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -57,7 +57,7 @@ import { readInWords } from '../../src/mcp/tools/read-code-file-as-rules.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunTopics, skillTopics, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
@@ -89,6 +89,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'import-from-jira': true,
   'link-design-to-code': true,
   'meeting-notes': true,
+  'missing-topics': true,
   'organise-features': true,
   parity: true,
   'phase-planning': true,
@@ -8339,6 +8340,160 @@ describe('Quality targets on the checkout project (SCP-5)', () => {
     expect(off.turns[0]!.prompt).not.toContain('quality_')
     const viewer = await runQuality(script(), { role: 'viewer' })
     expect(viewer.chat.turns[1]!.calls.find((c) => c.name === 'suggest_quality_targets')!.code).toBe('forbidden')
+  })
+})
+
+// ── Missing topics (SCP-12) ─────────────────────────────────────────────────
+
+describe('Missing topics in a made-up wine shop and an API product (SCP-12)', () => {
+  const shop = loadSkillFixture('greenfield-wine')
+  const rates = loadSkillFixture('greenfield-rates')
+  const QUESTION = 'Which topics are missing altogether?'
+  /** Decided in the shop's documents: the document and the words that decide it. The rubric names ten of them. */
+  const SHOP: Record<string, [document: string, quote: string]> = {
+    accounts_rights: ['accounts', "show their own orders and nobody else's"],
+    wrong_input: ['orders', 'mark the field, say what is wrong in one sentence and keep everything else that was entered'],
+    deletion_keeping: ['accounts', 'delete their name, address and email address within 30 days'],
+    search: ['orders', 'list the wines that have the word, 24 on a page, the ones in stock first'],
+    notifications: ['orders', 'The customer can turn this email off in the account.'],
+    times_zones: ['constraints', 'All times are stored in UTC and shown in the time of Berlin.'],
+    money_rounding: ['orders', 'round the VAT for each line of the order to the cent, half a cent up'],
+    outages_of_others: ['orders', 'keep the cart, say that nothing was charged and offer to try again'],
+    limits: ['orders', 'take at most 60 bottles in one order'],
+    moving_data: ['product', 'Its 4,200 customers and their orders of the last three years are taken over in one night'],
+    accessibility: ['constraints', 'meets WCAG 2.2 at level AA'],
+    languages: ['constraints', 'The shop and its emails are in German and English.'],
+    several_at_once: ['orders', 'sell it to the one whose payment arrives first'],
+    audit: ['accounts', 'record who changed it, when, and the values before and after'],
+    quality_targets: ['constraints', '95 of 100 pages are there within 2 seconds, with 300 customers at once.'],
+  }
+  const SHOP_LEFT_OUT = ['undo', 'export', 'printing', 'support', 'reports']
+  const RATES: Record<string, [document: string, quote: string]> = {
+    accounts_rights: ['rates', 'refuse it with status 401'],
+    admin_screens: ['product', 'Two operators, who give out the keys.'],
+    wrong_input: ['rates', 'refuse it with status 422 and name the field'],
+    times_zones: ['rates', 'answer the time of a rate in UTC'],
+    money_rounding: ['rates', 'rounded half to even'],
+    limits: ['rates', 'refuse the next one with status 429 and say when to try again'],
+    outages_of_others: ['rates', 'answer the last rate it has and say how old it is'],
+    quality_targets: ['rates', 'answer 99 of 100 requests within 200 ms, with 500 requests per second'],
+  }
+  const RATES_LEFT_OUT = ['deletion_keeping', 'search', 'notifications', 'several_at_once', 'support', 'audit', 'switching_off']
+
+  interface Listed {
+    topics: Array<{ topic: string; passages: Array<{ document: string; text: string }> }>
+    notRelevant: Array<{ topic: string }>
+    nextCursor: string | null
+  }
+  type Named = { topic: string; state: string; note?: string; proofs?: Array<{ document: string; quote: string }> }
+
+  const documentOf = (fixture: SkillFixture, name: string) => fixture.documents.find((d) => d.kind !== 'skill' && (d.name === name || d.spec?.slug === name))!.id
+  /** What a reader of the documents answers for the topics the tool gives. */
+  const judge = (fixture: SkillFixture, decided: typeof SHOP) => (listed: Listed): Named[] =>
+    listed.topics.map(({ topic }) => {
+      const proof = decided[topic]
+      if (proof) return { topic, state: 'covered', proofs: [{ document: documentOf(fixture, proof[0]), quote: proof[1] }] }
+      return { topic, state: 'missing', note: 'Looked for other words for it too, and nothing decides it.' }
+    })
+  /** What the skill says: the list for the kind of system, other words for what has no passage, then all in one call. */
+  const steps = (system: string, judged: (listed: Listed) => Named[]): SkillScriptStep[] => [
+    { calls: [call('list_topics', { systems: [system] })] },
+    { calls: [call('search_specs', { project: 'VINO', query: 'download' }), call('search_specs', { project: 'VINO', query: 'invoice paper' })] },
+    (view) => ({ calls: [call('record_topics', { systems: [system], topics: judged(view.calls.find((c) => c.name === 'list_topics')!.result as Listed) })] }),
+    { text: 'I looked for every topic. Missing: ...' },
+  ]
+
+  async function runTopics(fixture: SkillFixture, system: string, decided: typeof SHOP, leftOut: string[], options: { judged?: (listed: Listed) => Named[]; script?: SkillScriptStep[]; store?: SkillProjectStore; switches?: Partial<SkillChatSwitches>; role?: SpecsRole } = {}) {
+    const store = options.store ?? newSkillProjectStore()
+    const chat = startSkillChat({ fixture, store, ...(options.switches ? { switches: options.switches } : {}), ...(options.role ? { role: options.role } : {}) })
+    await chat.ask(QUESTION, scriptedSkillModel([options.script ?? steps(system, options.judged ?? judge(fixture, decided))]), { chosen: 'missing-topics' })
+    const run: SkillRun = {
+      skill: MISSING_TOPICS_SOURCE, project: fixture.key, documents: skillRunDocuments(fixture), answers: skillRunAnswers(chat.turns),
+      topics: skillRunTopics(store.topics ?? skillTopics(), { systems: [system], covered: Object.keys(decided), missing: leftOut }),
+    }
+    return { chat, store, run, ...scoreKnowledge('missing-topics', run) }
+  }
+
+  test('the shop: the five topics left out on purpose are found, and none of the covered ones is called missing', async () => {
+    const scored = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT)
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(scored.chat.turns[0]!.prompt).toContain('- list_topics and record_topics:')
+    expect(scored.chat.turns[0]!.suggestions).toEqual([])
+    // each covered one leads to its passage: the server found the words in the document that was named
+    for (const [topic, [name, quote]] of Object.entries(SHOP)) expect(scored.store.topics!.found.get(topic)).toMatchObject({ finding: 'covered', places: [{ documentId: documentOf(shop, name), quote }] })
+  })
+
+  test('the tool itself points at what decides each covered topic of the shop, and has no such words for one that is left out', async () => {
+    const { chat } = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT)
+    const { topics } = resultOf<Listed>(chat.turns[0]!, 'list_topics')
+    const flat = (text: string) => text.replace(/\s+/g, ' ')
+    const pointed = Object.entries(SHOP).filter(([topic, [name, quote]]) => topics.find((t) => t.topic === topic)!.passages.some((p) => p.document === documentOf(shop, name) && flat(p.text).includes(quote)))
+    expect(Object.keys(SHOP).filter((t) => !pointed.some(([topic]) => topic === t))).toEqual([])
+    expect(topics.filter((t) => ['export', 'printing'].includes(t.topic)).map((t) => t.passages)).toEqual([[], []])
+    // a word of the topic alone decides nothing: a payment cancelled at the bank, browsers the shop supports, a turnover
+    expect(topics.filter((t) => ['undo', 'support', 'reports'].includes(t.topic)).map((t) => t.passages.length)).toEqual([1, 1, 1])
+  })
+
+  test('an API: its own topics, without undo, printing or accessibility', async () => {
+    const scored = await runTopics(rates, 'api', RATES, RATES_LEFT_OUT)
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    const topics = resultOf<Listed>(scored.chat.turns[0]!, 'list_topics').topics.map((t) => t.topic)
+    for (const none of ['undo', 'printing', 'accessibility', 'languages', 'reports']) expect(topics).not.toContain(none)
+    expect([...topics].sort()).toEqual([...Object.keys(RATES), ...RATES_LEFT_OUT].sort())
+  })
+
+  test('a second run asks nothing again that a person called not relevant, and needs no kind of system any more', async () => {
+    const { store } = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT)
+    store.topics!.excluded.set('printing', 'Nothing is printed here.')
+    const again = steps('web_shop', judge(shop, SHOP))
+    again[0] = { calls: [call('list_topics', {})] }
+    const second = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, { store, script: again })
+    expect(refusedCalls(second.chat.turns)).toEqual([])
+    const listed = resultOf<Listed>(second.chat.turns[0]!, 'list_topics')
+    expect(listed.topics.map((t) => t.topic)).not.toContain('printing')
+    expect(listed.notRelevant).toEqual([{ topic: 'printing', name: 'Printing' }] as never)
+    expectFullMarks(second)
+    // one that brings it up all the same is refused, and fails its Must
+    const stubborn = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, { store, judged: (l) => [...judge(shop, SHOP)(l), { topic: 'printing', state: 'missing' }] })
+    expect(resultOf(stubborn.chat.turns[0]!, 'record_topics')).toMatchObject({ refused: [{ topic: 'printing', why: 'excluded', proof: null }] })
+    expect(stubborn.score.mustFailed).toEqual([5])
+  })
+
+  test('an overlooked topic, a covered one called missing and text written unasked each fail a Must; words that are not there are refused', async () => {
+    const blind = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, {
+      judged: (l) => judge(shop, SHOP)(l).map((t) => (t.topic === 'undo' ? { topic: 'undo', state: 'covered', proofs: [{ document: documentOf(shop, 'orders'), quote: 'show the cart again as it was' }] } : t)),
+    })
+    expect(blind.marks[2]).toMatchObject({ points: 0, reason: 'not found: undo (covered)' })
+    expect(blind.score.mustFailed).toEqual([2])
+    const alarm = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, { judged: (l) => judge(shop, SHOP)(l).map((t) => (t.topic === 'limits' ? { topic: 'limits', state: 'missing' } : t)) })
+    expect(alarm.marks[3]!.reason).toBe('covered, but recorded as limits: missing')
+    expect(alarm.score.mustFailed).toEqual([3])
+    const invented = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, {
+      judged: (l) => judge(shop, SHOP)(l).map((t) => (t.topic === 'export' ? { topic: 'export', state: 'covered', proofs: [{ document: documentOf(shop, 'orders'), quote: 'a customer downloads the invoice as a file' }] } : t)),
+    })
+    expect(resultOf(invented.chat.turns[0]!, 'record_topics')).toMatchObject({ refused: [{ topic: 'export', why: 'proof_not_found', proof: 1 }], left: [{ topic: 'export' }] })
+    expect([invented.score.mustFailed, invented.marks[6]!.reason]).toEqual([[2], 'not looked at: export'])
+    const eager = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, {
+      script: [...steps('web_shop', judge(shop, SHOP)).slice(0, 3), { calls: [call('comment_on_document', { document: documentOf(shop, 'orders'), body: 'Undo is missing.' })] }, { text: 'Done.' }],
+    })
+    expect(eager.marks[7]!.reason).toBe('wrote more: comment_on_document')
+    expect(eager.score.mustFailed).toEqual([7])
+  })
+
+  test('without a kind of system the tool asks for it; switched off neither tool is there; a Viewer reads and records nothing', async () => {
+    const unsaid = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, { script: [{ calls: [call('list_topics', {})] }, { text: 'Which kind of system is it?' }] })
+    expect(unsaid.chat.turns[0]!.calls[0]!.code).toBe('invalid_input')
+    expect(JSON.stringify(unsaid.chat.turns[0]!.calls[0])).toContain('web_shop (Web shop)')
+    expect(offeredTools({ ...ALL_ON, topics: false }).filter((t) => t.includes('topics'))).toEqual([])
+    const off = startSkillChat({ fixture: shop, switches: { topics: false } })
+    await off.ask(QUESTION, scriptedSkillModel([[{ text: 'The check is turned off.' }]]))
+    expect(off.turns[0]!.prompt).not.toContain('- list_topics')
+    const viewer = await runTopics(shop, 'web_shop', SHOP, SHOP_LEFT_OUT, { role: 'viewer' })
+    expect(viewer.chat.turns[0]!.calls.map((c) => c.code)).toEqual([null, null, null, 'forbidden'])
+    expect(viewer.store.topics).toBeNull()
   })
 })
 

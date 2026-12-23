@@ -1147,6 +1147,30 @@ function qualityFixture(make: (entryId: string, ctx: TwoOrgContext) => { params:
   }
 }
 
+const TOPIC_OF_B = { name: 'Written by B', question: 'Written by B?', examples: ['One.', 'Two.'], systems: ['web_shop'], words: ['written'] }
+
+/** SCP-12: a topic of A's own, and what A's project says of it. */
+function topicFixture(make: (at: { topicId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const topicId = crypto.randomUUID()
+      const content = { ...TOPIC_OF_B, name: 'A secret topic' }
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.own_topic')`insert into organization_topics (id, org_id, content) values (${topicId}, ${tx.orgId}, ${content}::jsonb)`
+          await tx.named('test.topic_check')`insert into project_topic_checks (org_id, project_id, systems, checked_at) values (${tx.orgId}, ${p.projectId}, '{web_shop}', now())`
+          await tx.named('test.project_topic')`insert into project_topics (org_id, project_id, topic, finding, note, checked_at) values (${tx.orgId}, ${p.projectId}, ${topicId}, 'missing', 'A secret note', now())`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ topicId, projectId: p.projectId }, ctx)
+      return { input, ids: [topicId, p.projectId, 'A secret topic', 'A secret note'], ...(input.params.topicId || input.params.projectId ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** RPL-1: a parity plan of A's project between two of its features, each with a rule only A knows, paired; the rule waits to be dropped, and a proposal of the agent for an answer. */
 function parityFixture(make: (p: { planId: string; projectId: string; stepId: string; recordId: string; featureItem: string; ruleItem: string; oldId: string; newId: string; version: number; batchId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3610,6 +3634,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.quality.create': qualityFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.put': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id }, body: { revision: 1, hidden: true, entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.reset': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id } })),
+  // SCP-12: A's own topics (B's caller is not A's member), and what A's project says of the topics (B gets 404 for it)
+  'specs.ownTopics.list': topicFixture((_at, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.ownTopics.create': topicFixture((_at, ctx) => ({ params: { orgId: A(ctx) }, body: { topic: TOPIC_OF_B } })),
+  'specs.ownTopics.put': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), topicId: at.topicId }, body: { topic: TOPIC_OF_B, revision: 1 } })),
+  'specs.ownTopics.delete': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), topicId: at.topicId } })),
+  'specs.topics.get': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId } })),
+  'specs.topics.setSystems': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId }, body: { systems: ['api'] } })),
+  'specs.topics.exclude': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { reason: 'Written by B' } })),
+  'specs.topics.include': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' } })),
+  'specs.topics.setPoint': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { point: 1 } })),
   // SCP-1: A's list of demands, its sections and its demands
   'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),

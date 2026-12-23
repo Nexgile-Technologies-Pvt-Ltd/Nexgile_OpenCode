@@ -1809,6 +1809,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.quality_targets`, then `set specs.quality_targets --enabled true`. An open
   document reads it again within 30 seconds of the next change. Guide: [../specs/quality-targets.md](../specs/quality-targets.md).
 
+### specs.missing_topics
+
+- **When**: the check for missing topics (SCP-12) misbehaves: the page **Topics** of a project fails or is slow, the agent
+  records findings that make no sense, or the Approve dialog names topics that nobody checked.
+- **What people see**: no project has the tab **Topics**, and its address answers that topics are turned off for now, above
+  what was found before. The organisation's page **Topics to check** still shows its own topics; adding, changing and
+  deleting one answers 403 `feature_disabled`, as does every change on the page of a project. The Approve dialog of
+  requirements says nothing about topics. The MCP tools `list_topics` and `record_topics` are not listed and answer
+  `feature_disabled`, so the built-in skill **Missing topics** gives its table in the chat instead. **Keeps working**:
+  everything else, open points and suggestions made from a missing topic too. Findings, reasons and own topics are kept.
+- **Command and back on**: `kill specs.missing_topics`, then `set specs.missing_topics --enabled true`. An open page reads
+  it again within 30 seconds of the next change. Guide: [../specs/missing-topics.md](../specs/missing-topics.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

@@ -106,7 +106,7 @@ import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type Skil
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { proposedRules } from '@nexgile/spec-model/skills/proposed-rules'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
-import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal, SkillRunTopics } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
@@ -122,6 +122,10 @@ import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-
 import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
+import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
+import type { KnownTopic } from '../../src/specs/topics/own.ts'
+import { PROJECT_TOPICS } from '@nexgile/spec-model/topic-catalogue'
 import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
@@ -211,6 +215,8 @@ export interface SkillChatSwitches {
   quality?: boolean
   /** SCP-1: `specs.demands`, `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`. */
   demands?: boolean
+  /** SCP-12: `specs.missing_topics`, `list_topics` and `record_topics` (absent: on). */
+  topics?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
@@ -268,6 +274,8 @@ export interface SkillProjectStore {
   codeDriftOn?: readonly string[]
   /** SCP-1: the project's list of demands (`skillDemandList`); null: none. */
   demands: SkillDemandList | null
+  /** SCP-12: how the project's topics stand (`skillTopics`); null: nobody checked them. */
+  topics: SkillTopics | null
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -307,6 +315,27 @@ export interface SkillOpenPoint {
   /** RUL-4: the rule that looks wrong, as its feature document has it. */
   rule: { documentId: string; ref: string | null; text: string; key: string } | null
 }
+
+/** SCP-12: what a project keeps of its topics: the kinds of system, what the chats recorded, and what a person took out. */
+export interface SkillTopics {
+  systems: QualitySystem[]
+  /** A person chose the kinds of system. */
+  isChosen: boolean
+  found: Map<string, TakenTopic>
+  /** Topics a person called not relevant, with the reason. */
+  excluded: Map<string, string>
+}
+
+export const skillTopics = (over: Partial<SkillTopics> = {}): SkillTopics => ({ systems: [], isChosen: false, found: new Map(), excluded: new Map(), ...over })
+
+/** SCP-12: the topics as a run record names them (`SkillRun.topics`), beside what the fixture covers and leaves out. */
+export const skillRunTopics = (topics: SkillTopics, wanted: Pick<SkillRunTopics, 'systems' | 'covered' | 'missing'>, known: readonly KnownTopic[] = KNOWN_TOPICS): SkillRunTopics => ({
+  ...wanted,
+  excluded: [...topics.excluded.keys()],
+  found: Object.fromEntries([...topics.found].map(([id, t]) => [id, { state: t.finding, proofs: t.places.length }])),
+  left: topicsLeft(known, topics.systems, new Set([...topics.found.keys(), ...topics.excluded.keys()])).map((t) => t.id),
+})
+const KNOWN_TOPICS: readonly KnownTopic[] = PROJECT_TOPICS.map((t) => ({ ...t, isOwn: false }))
 
 /** SCP-1: a list of demands and what the chats found in the sections of its source. */
 export interface SkillDemandList {
@@ -416,7 +445,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, mapping: null, points: [], ticketFiles: new Map() }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, topics: null, mapping: null, points: [], ticketFiles: new Map() }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -986,6 +1015,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       terms: switches.tools && switches.terms !== false,
       quality: switches.tools && switches.quality !== false,
       demands: switches.tools && switches.demands !== false,
+      topics: switches.tools && switches.topics !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
@@ -1078,6 +1108,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   function featureTree() {
     return arrangeFeatures(docs().filter((d) => d.kind === 'feature' && !d.spec).map((d) => ({ id: d.id, name: d.name ?? '', title: d.title, parentId: d.parentId ?? null, position: null, updatedAt: new Date(0) })))
   }
+
+  /** SCP-12: the documents a check for missing topics reads (specs/topics/project.ts). */
+  const topicDocuments = () => docs().filter((d) => (TOPIC_DOCUMENT_KINDS as readonly string[]).includes(d.kind)).map((d) => ({ id: d.id, kind: d.kind, markdown: d.markdown, title: d.title }))
+  const topicsUrl = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/topics`
 
   /** SCP-1: the project's list of demands, else the tool's own refusal. */
   function demandListOf(id: string | undefined): SkillDemandList {
@@ -1529,6 +1563,27 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           return { result: 'added', problem: null }
         })
         return linksAnswer(results, places, list.links.length, `https://app.test/demands?list=${list.id}`).result
+      }
+      case 'list_topics': {
+        // SCP-12 (mcp/tools/topics.ts): the product's topics with the passages of the fixture's documents, by the same functions
+        const kept = store.topics
+        const systems = kept?.isChosen || !Array.isArray(input.systems) ? (kept?.systems ?? []) : (input.systems as QualitySystem[])
+        if (systems.length === 0) throw new Refusal('invalid_input', NO_SYSTEMS)
+        const answer = topicsAnswer({ systems, isChosen: kept?.isChosen === true, ...topicsWithPassages(KNOWN_TOPICS, systems, kept?.excluded ?? new Map(), topicDocuments()), unread: 0 }, str('cursor'), topicsUrl)
+        if (!answer) throw new Refusal('invalid_input', 'cursor: these topics changed meanwhile. Start again without a cursor.')
+        return answer.result
+      }
+      case 'record_topics': {
+        if (!may('document.edit')) throw new Refusal('forbidden', TOPICS_FORBIDDEN)
+        const kept = (store.topics ??= skillTopics())
+        if (!kept.isChosen && Array.isArray(input.systems)) kept.systems = input.systems as QualitySystem[]
+        if (kept.systems.length === 0) throw new Refusal('invalid_input', NO_SYSTEMS)
+        const found = (input.topics as Array<{ topic: string; state: FoundTopic['finding']; note?: string; proofs?: Array<{ document: string; quote: string }> }>).map(
+          (t): FoundTopic => ({ topic: t.topic, finding: t.state, note: t.note, proofs: t.proofs?.map((p) => ({ documentId: p.document, quote: p.quote })) }),
+        )
+        const { problems, counts, taken } = judgeTopics(found, { known: KNOWN_TOPICS, systems: kept.systems, excluded: new Set(kept.excluded.keys()), documents: topicDocuments() })
+        for (const t of taken) kept.found.set(t.topic, t)
+        return recordedAnswer(found, { problems, counts, left: topicsLeft(KNOWN_TOPICS, kept.systems, new Set([...kept.found.keys(), ...kept.excluded.keys()])) }, topicsUrl).result
       }
       case 'list_quality_questions': {
         // SCP-5 (mcp/tools/list-quality-questions.ts): the product's catalogue, as no organisation changed it
@@ -3034,6 +3089,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.demands !== false || !isDemandTool(t)) &&
+      (switches.topics !== false || !isTopicTool(t)) &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

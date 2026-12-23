@@ -52,6 +52,7 @@ import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
+import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
@@ -169,6 +170,7 @@ export const ROUTES = {
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
+  ...SPECS_TOPIC_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,

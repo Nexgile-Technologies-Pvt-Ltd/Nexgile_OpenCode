@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true, cutover: true, places: true, programmes: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -248,8 +248,8 @@ beforeAll(async () => {
                             ? flags.terms
                             : key === 'specs.quality_targets'
                               ? flags.quality
-                              : key === 'specs.demands'
-                                ? flags.demands
+                              : key === 'specs.demands' || key === 'specs.missing_topics'
+                                ? flags[key === 'specs.demands' ? 'demands' : 'topics']
                                 : key === 'specs.parity'
                                   ? flags.parity
                                   : key === 'specs.cutover'
@@ -2483,6 +2483,24 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
   })
 
+  test('SCP-12: a turn that may write is told of the two topic tools, and nobody with specs.missing_topics off', async () => {
+    const line = '- list_topics and record_topics:'
+    try {
+      flags.writes = true
+      const { req } = await draftTurn(P.editor, [], 'Which topics are missing altogether?')
+      expect(req.prompt).toContain(line)
+      expect(req.promptWithoutTools).not.toContain(line)
+      flags.writes = false
+      expect((await draftTurn(P.editor, [], 'Which topics are missing altogether?')).req.prompt).not.toContain(line)
+      flags.writes = true
+      flags.topics = false
+      expect((await draftTurn(P.editor, [], 'Which topics are missing altogether?')).req.prompt).not.toContain(line)
+    } finally {
+      flags.writes = true
+      flags.topics = true
+    }
+  })
+
   test('SCP-1: a turn is told of the four demand tools, those that write only with its writes, and of none with specs.demands off', async () => {
     const [reading, writing] = [['- read_demand_section:', '- list_demands:'], ['- propose_demands:', '- propose_demand_links:']]
     try {
@@ -3010,13 +3028,17 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
   const WORKFLOW = [5, 900_000]
   const TURN = [0.5, 60_000]
 
-  test('SCP-1: Demand list has the same caps, as long as its chat runs it, and is no guided workflow', async () => {
-    const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = 'builtin/demand-list' and deleted_at is null`) as Array<{ id: string }>
+  test.each([
+    ['SCP-1: Demand list', 'builtin/demand-list', 'Find the demands of the tender', 'demand_list'],
+    ['SCP-12: Missing topics', 'builtin/missing-topics', 'Which topics are missing altogether?', 'missing_topics'],
+  ])('%s has the same caps, as long as its chat runs it, and is no guided workflow', async (_name, source, question, caps) => {
+    const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>
     const chatId = await newChat(P.editor)
-    expect(capsOf(await asked(P.editor, chatId, 'Find the demands of the tender', { skillId: copy!.id }))).toEqual(WORKFLOW)
+    expect(capsOf(await asked(P.editor, chatId, question, { skillId: copy!.id }))).toEqual(WORKFLOW)
     expect(capsOf(await asked(P.editor, chatId, 'Go on'))).toEqual(WORKFLOW)
     const lines = apps.flatMap((x) => x.lines).filter((l) => l.includes('specs.agent_chat.turn_started') && l.includes(chatId))
-    expect(lines.every((l) => l.includes('"workflow_caps":"demand_list"'))).toBe(true)
+    expect(lines).toHaveLength(2)
+    expect(lines.every((l) => l.includes(`"workflow_caps":"${caps}"`))).toBe(true)
   })
 
   test('a question that chooses the Reverse engineering copy, and the questions after it in its chat, run 15 minutes and 5 USD; another skill ends that; a chat without one has the turn\'s own', async () => {

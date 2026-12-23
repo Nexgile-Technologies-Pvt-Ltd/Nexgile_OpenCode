@@ -616,6 +616,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.overlaps.agree` (PUT /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
 | `specs.overlaps.list` (GET /api/v1/orgs/:orgId/specs/:specId/overlaps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
 | `specs.overlaps.withdraw` (DELETE /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
+| `specs.ownTopics.create` (POST /api/v1/orgs/:orgId/spec-topics) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.ownTopics.delete` (DELETE /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.ownTopics.list` (GET /api/v1/orgs/:orgId/spec-topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.ownTopics.put` (PUT /api/v1/orgs/:orgId/spec-topics/:topicId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.parity.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
@@ -929,6 +933,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themes.get` (GET /api/v1/orgs/:orgId/themes/:themeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.update` (PATCH /api/v1/orgs/:orgId/themes/:themeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.topics.exclude` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/topics/:topic/excluded) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.topics.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/topics) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.topics.include` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/topics/:topic/excluded) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.topics.setPoint` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/topics/:topic/point) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.topics.setSystems` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/topics) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.trackerSending.changes` (GET /api/v1/orgs/:orgId/trackers/:trackerId/sync/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.trackerSending.retry` (POST /api/v1/orgs/:orgId/trackers/:trackerId/sync/retry) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
@@ -1193,6 +1202,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
+| A request body of `specs.ownTopics.create` | request | 32 KiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.ownTopics.put` | request | 32 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.parityRuns.import` | request | 24 MiB | — | 413 `payload_too_large` | RPL-6 |
 | A request body of `specs.phases.approve` | request | 1 MiB | — | 413 `payload_too_large` | SPC-07 |
 | A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
@@ -1429,6 +1440,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Other words, words not to use, and phrases that are fine, each | term | 20 | — | 400 `validation_failed` | DSI-4 |
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
 | The organisation's own entries of the quality targets | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `quality_entries_per_org`) | SCP-5 |
+| The organisation's own topics that documents are checked against | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `own_topics_per_org`) | SCP-12 |
+| Words a topic of the organisation is looked for by | topic | 20 | — | 400 `validation_failed` | SCP-12 |
 | Blanks, and usual values with their sources, each | entry of the quality targets | 8; 5 | — | 400 `validation_failed` | SCP-5 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
@@ -1481,7 +1494,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rules that were not read in the code `read_spec_document` names | answer | 200 | — | the first are named, `total` counts all | RUL-2 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
-| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
+| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list, Parity, Missing topics): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
 | An Ask the agent answer that runs a workflow skill | answer | 15 min (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step | BRN-1 |
 | One try of an area of a long recovery run: its model cost, reserved while it is worked on | try | 5.00 USD (`SPECS_RECOVERY_AREA_MAX_COST_USD`) | — | the runner stops the answer; the area waits for its next try, `cost_limit` | RPO-7 |
 | Long recovery runs' cost, all together, apart from the day's agent cost | organisation | 25.00 USD (`SPECS_RECOVERY_ORG_DAILY_COST_USD`) | 1 day (UTC) | the run pauses, `daily_limit`, and goes on the next day by itself | RPO-7 |
