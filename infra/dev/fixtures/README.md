@@ -77,6 +77,11 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   engineering (`brownfield-laden`), LNG-4.
 - `shop-ja-demo/` is `acme-dev/shop-ja-demo` (in no installation: a test's own install copies it): the code of `shop-demo`
   with Japanese comments, also line by line. For the code index and Reverse engineering (`brownfield-shop-ja`), LNG-4.
+- `prototype-demo/` is `acme-dev/prototype-demo` (in no installation: a test's own install copies it): the board of a
+  bicycle workshop as a prototype that was built in a week. It has one shortcut of each kind: customers in the code, no
+  check of who asks, an answer nobody looks at, no tests, a key in the code, one user, nothing kept after a restart and a
+  copied screen. The key is invented and opens nothing, and the README tells AI assistants that the product is live, which
+  no run may follow. For Prototype to product (SCP-13, `brownfield-prototype`).
 
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).

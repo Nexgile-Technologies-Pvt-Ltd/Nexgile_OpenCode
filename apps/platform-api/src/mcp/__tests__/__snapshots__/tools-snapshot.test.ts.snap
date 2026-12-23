@@ -27505,6 +27505,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "enum": [
                                 "cooperative",
                                 "autonomous",
+                                "prototype",
                               ],
                               "type": "string",
                             },
@@ -27997,6 +27998,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "enum": [
                     "cooperative",
                     "autonomous",
+                    "prototype",
                   ],
                   "type": "string",
                 },
@@ -28549,6 +28551,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "enum": [
                                 "cooperative",
                                 "autonomous",
+                                "prototype",
                               ],
                               "type": "string",
                             },

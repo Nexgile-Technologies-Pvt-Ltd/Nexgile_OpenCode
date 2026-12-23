@@ -1365,5 +1365,10 @@ describe('RPO-13: the offer to keep the documents in step with the code', () => 
     await w.t.admin`update spec_agent_chats set deleted_at = null where id = ${chatId}`
     await w.t.admin`update spec_workflow_runs set state = ${{ step: 'scope', mode: 'autonomous' }}::jsonb where project_id = ${project.id}`
     expect((await offerOf(P.editor)).runAnswer).toBeNull()
+    // SCP-13: the answer that ends a run about a prototype offers no watch on pushes: it wrote nothing about what is live
+    await w.t.admin`update spec_workflow_runs set state = ${{ step: 'done', mode: 'prototype' }}::jsonb where project_id = ${project.id}`
+    expect(await offerOf(P.editor)).toMatchObject({ offer: { documents: 2 }, runAnswer: null })
+    await w.t.admin`update spec_workflow_runs set state = ${{ step: 'done' }}::jsonb where project_id = ${project.id}`
+    expect((await offerOf(P.editor)).runAnswer).toEqual({ chatId, messageId })
   })
 })

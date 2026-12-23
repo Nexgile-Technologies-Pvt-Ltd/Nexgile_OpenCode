@@ -165,14 +165,15 @@ async function whoMayTurnOn(tx: OrgTx, projectId: string): Promise<string[]> {
   return rows.map((r) => r.name)
 }
 
-/** The answer in which the project's Reverse engineering run ended, when it is in a chat of this person. */
+/** The answer in which the project's Reverse engineering run ended, when it is in a chat of this person. SCP-13: a run about a prototype wrote no document of the code. */
 async function runAnswerOf(tx: OrgTx, projectId: string, userId: string): Promise<CodeDriftOfferAnswer['runAnswer']> {
   const rows = await tx.named('automations.code_drift_run_answer')<{ chatId: string; messageId: string }>`
     select m.chat_id as "chatId", m.id as "messageId"
     from spec_workflow_runs r
     join spec_agent_chat_messages m on m.org_id = r.org_id and m.id = r.ended_message_id
     join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id and c.project_id = r.project_id and c.user_id = ${userId} and c.deleted_at is null
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.workflow = 'reverse_engineering' and r.state ->> 'step' = 'done'`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.workflow = 'reverse_engineering' and r.state ->> 'step' = 'done'
+      and r.state ->> 'mode' is distinct from 'prototype'`
   return rows[0] ?? null
 }
 

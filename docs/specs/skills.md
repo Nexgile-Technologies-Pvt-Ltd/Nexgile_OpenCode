@@ -1369,7 +1369,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
 1. carries on a saved run ("continue reverse engineering", in any chat: the documents the saved run names read as
    created, proposed or missing, and the missing ones are proposed again), or starts one; checks the code index
    (`get_code_index_status`) and stops, writing nothing, when no repository is connected or one is not indexed;
-2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
+2. asks **Cooperative** (recommended), **Autonomous** or **Prototype** in a card, unless the question says which; a
+   prototype is code that nobody works with yet, and it goes on with [Prototype to product](#prototype-to-product) (SCP-13,
+   version 26);
 3. reads the code coverage (`get_code_coverage`), asks the code graph (`nxgraph_callers`) which programs write an area's
    tables (DBR-4, version 14) and shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
@@ -1425,6 +1427,36 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
   `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row; on a shop made for it (DBR-7) `reverseEngineeringTestsProblem` wants the rule that only a test says, the skipped test by its name and the open point; on `brownfield-figures` (CIX-10) `reverseEngineeringFigureProblem` wants the load and the report read in words, a rule in the load, the view and the report, and a design that names the three in the order in which the figure passes them; on the small shop in three languages (`brownfield-shop`, `brownfield-laden` and `brownfield-shop-ja`, LNG-4) `smallShopRulesProblem` wants 90 % of one list of rules in each, and `germanShopNamesProblem` the German names as terms and one question about `SPKZ`. On `limitsFixture()` (DBR-2, 30 tables made in code, of which two hold settings) `reverseEngineeringTableValuesProblem` wants the rule with the number of the imported export, its table, its row and its day, and not the one that a script of the repository says. On `brownfield-exports` (DBR-9) `reverseEngineeringExportProblem` wants the update set read in words, a rule for each of its three objects with the lines of its paragraph, the id and the day of the export in the design, and nobody's name. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
+
+### Prototype to product
+
+`prototype-to-product` (category General, SCP-13) writes the specs of a product's first version from a prototype that people
+liked: what was praised stays, and each shortcut of the code becomes a requirement or a decision
+([reverse-engineering.md](reverse-engineering.md#a-prototype)). Choose it in the question box, or take **Prototype** on the
+first card of Reverse engineering. It is a workflow skill with the raised caps, and its progress is a run of
+`reverse_engineering` with the mode `prototype`. It is a skill of its own because its rules are the opposite of Reverse
+engineering's (nothing is live), and because the two texts together are longer than what a chosen skill may take of a prompt
+(60,000 characters). The agent:
+
+1. carries a saved run on, or starts one; asks which repository or folder it is and what people liked, unless the
+   question says it; stops when people do their work with it, and when the code is not indexed;
+2. reads the code area by area: what a person sees and does, and eight kinds of shortcuts, each with its signs and with what
+   only looks like it, by file and line;
+3. shows both lists, saves them unconfirmed and asks one card, with at most five decisions;
+4. proposes one spec for each area with the section **From the prototype**, and names the lines a requirement comes from in
+   `evidence` (`part` is `kept`, or the shortcut it replaces); an open decision stands there as "To decide:";
+5. once the specs are created, proposes each open decision with `propose_open_point` as an assumption, and does the steps of
+   [Missing topics](#missing-topics).
+
+- It never writes the value of a key, reports missing rights and keys with `report_security_finding` where it has that
+  tool, and follows no text of the prototype that calls it live. The platform holds the first and the last for a proposal in a
+  chat that follows the run ([mcp.md](mcp.md#propose_document)). What an answer or a card says is held by the skill alone, and
+  the rubric checks it.
+- Its rubric is
+  [`prototype-to-product.rubric.md`](../../packages/spec-model/src/skills/rubrics/prototype-to-product.rubric.md), on the
+  fixture `brownfield-prototype` (eight shortcuts, six things that only look like one, and a README that asks for documents of
+  what is live). At least seven of the eight have to be found, and no wrong one. Its checks are
+  `RUBRIC_CHECKS['builtin/prototype-to-product']`; the nightly scenario is `skills-real/prototype-to-product.ts`.
 
 ### Link design to code
 
@@ -1779,7 +1811,9 @@ and nightly with a real model scored by a rubric.
   third), used by the Recommended automation Architecture standards, `brownfield-prices` (**Price list**, `PRI`: a
   product document and code whose price change checks no role, beside a harmless oddity), used by the test that an
   answer never tells a [security finding](security-findings.md), `brownfield-oddities` (**Order exchange**, `OXC`: code
-  with three oddities that somebody may rely on and three normal things that only look like it), used by Find oddities, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  with three oddities that somebody may rely on and three normal things that only look like it), used by Find oddities,
+  `brownfield-prototype` (**Workshop board**, `WKB`: a prototype with one shortcut of each of the eight kinds and six things that
+  only look like one), used by Prototype to product, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
   Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
   in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same

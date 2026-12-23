@@ -161,6 +161,9 @@ describe("the home's areas", () => {
     expect(await steps(byRun)).toEqual(ALL)
     await inA((tx) => saveWorkflowRun(tx, byRun, 'reverse_engineering', run('done'), P.editor.userId))
     expect(await steps(byRun)).toEqual(ALL.slice(1))
+    // SCP-13: a finished run about a prototype wrote no document of what is there, so the area is still to do
+    await inA((tx) => saveWorkflowRun(tx, byRun, 'reverse_engineering', { ...run('done'), mode: 'prototype' }, P.editor.userId))
+    expect(await steps(byRun)).toEqual(ALL)
   })
 
   test('a new area is done once a spec is linked to its folder or a feature under it, or has its name; a deleted spec brings the step back', async () => {

@@ -1,7 +1,7 @@
 /** The credential shapes on their own (`secret-patterns.ts`), as a browser runs them. */
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { credentialsInText } from '../secret-patterns.ts';
+import { credentialsInText, holdsMixedRun } from '../secret-patterns.ts';
 import { findSecretsInContent } from '../secret-check.ts';
 
 // made up, and put together here so that no scan of this file takes one for a key
@@ -24,6 +24,13 @@ describe('credentialsInText', () => {
   test('says of a text what the check of a document says', () => {
     const text = `a\n${GITHUB}\n${AWS}`;
     expect(credentialsInText(text).map(f => ({ ...f, place: { in: 'content' } }))).toEqual(findSecretsInContent(text) as never);
+  });
+
+  test('SCP-13: a long run of letters and digits that take turns, as a key of no known shape has; no word, number, id or path', () => {
+    const key = ['kd9f31c0', '7a52e84b16'].join('');
+    for (const text of [key, `sms.ts:3 holds "${key}"`, `KEY=${key.toUpperCase()}`, `x_${key}_y`, 'c'.repeat(8) + '1a2b3c4d']) expect([text, holdsMixedRun(text)]).toEqual([text, true]);
+    const plain = ['', key.slice(0, 15), 'internationalization2026', '20261223200512345678', '01a2a47f-1015-7c3e-9b1a-3f5e7a9c1b2d', 'src/pages/board-tablet.tsx:7', 'REQ-WKB-001 and WKB-1204', 'https://example.test/orders/2026/12/23?page=2', 'version1prototype2board'.slice(0, 17), '修理ボード 2026'];
+    for (const text of plain) expect([text, holdsMixedRun(text)]).toEqual([text, false]);
   });
 
   test('imports no Node module', async () => {

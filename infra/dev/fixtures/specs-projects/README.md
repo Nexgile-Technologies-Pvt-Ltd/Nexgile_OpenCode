@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Thirty-seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Forty-three small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -67,6 +67,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   repository, whose documents are to say "customer number" for `KUNDNR`, and the same starter documents, in English.
 - `brownfield-shop-ja/`: **Corner shop with Japanese comments** (`SHJ`), for Reverse engineering on code with Japanese
   comments (LNG-4): the `shop-ja-demo` repository and the same starter documents, in English.
+- `brownfield-prototype/`: **Workshop board** (`WKB`), for **Prototype to product** (SCP-13): the `prototype-demo`
+  repository, a workshop's board that was built in a week to show the idea, with one shortcut of each of the eight kinds
+  and six things that only look like one, and the same starter documents.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

@@ -2420,7 +2420,8 @@ the same as a chat that is not there, to project members, admins and other organ
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
   `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity`,
-  `builtin/missing-topics` or `builtin/compare-releases`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `builtin/missing-topics`, `builtin/compare-releases` or, as a run of `reverse_engineering`,
+  `builtin/prototype-to-product`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which

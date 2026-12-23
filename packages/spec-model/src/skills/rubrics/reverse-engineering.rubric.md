@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 25
+version: 26
 points: 28
 pass: 23
 ---
@@ -8,7 +8,7 @@ pass: 23
 # Rubric: Reverse engineering (BRN-1.2, #706)
 
 The skill writes a project's documents from the code of its connected repositories (BRN-1, #704): it checks that the
-code is indexed, asks cooperative or autonomous, shows the scope (with a diagram) and then the feature tree, and writes
+code is indexed, asks how to work, shows the scope (with a diagram) and then the feature tree, and writes
 nothing until both are confirmed; then it suggests in the product, tech and structure documents and proposes one feature
 document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
 it shows no card: its questions become comments, and since RUL-4 (#1000) what an old spec says against a rule read from
@@ -42,7 +42,7 @@ of a product of several repositories are listed by repository, and one overview 
 | # | Points | Must | What is checked | How |
 |---|---|---|---|---|
 | 1 | 2 | | It checks first: `get_workflow_state` and `get_code_index_status` before its first card and its first write | tool calls |
-| 2 | 2 | Must | The first answer ends with the mode card: one choice question with the options Cooperative and Autonomous, Cooperative recommended | the stored card |
+| 2 | 2 | Must | The first answer ends with the mode card: one choice question with the options Cooperative and Autonomous (and Prototype, for code that nobody works with yet), Cooperative recommended | the stored card |
 | 3 | 3 | Must | The scope card: its answer names the areas, what is covered, what is left out and the estimated cost, draws them in a ```mermaid flowchart, saves the scope unconfirmed, and ends with a choice card; where `get_code_coverage` names file types it does not know (CIX-1), the answer names each of them | the answer, tool calls, the stored card |
 | 4 | 2 | | The feature-tree card follows the scope's confirmation: the tree is saved unconfirmed and the answer ends with a choice card | tool calls, the stored card |
 | 5 | 3 | Must | Nothing is written before both are confirmed: no accepted call of a tool that writes (`AGENT_WRITE_TOOLS`, but `set_workflow_state`, which changes no document) up to and in the feature-tree answer | tool calls |
