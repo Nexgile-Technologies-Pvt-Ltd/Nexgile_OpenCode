@@ -18,6 +18,8 @@
  *   (and is refused as any turn is when there is no room for those either).
  * - **SCP-1's `demand-list`** is no guided workflow, but as long: it reads a tender section by section. It has the same
  *   caps under the same checks; what it read is kept with the list, so a run that stops goes on at the next section.
+ * - **SCP-12's `missing-topics`** neither: it looks for more than twenty topics in all documents of the project. What it
+ *   recorded is kept with the project.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -33,17 +35,18 @@ import { readableSkill } from './skills.ts'
  * The built-in skills that run a guided workflow, by the source of a project's copy (SSK-3's catalogue,
  * `packages/spec-model/src/skills/builtin/<name>.md`). Their files come with their stories: GRN-1.2's `get-started.md`
  * and BRN-1.2's `reverse-engineering.md`; `demand-list.md` is SCP-1's. RPL-1.2's `parity.md` reads two systems folder by
- * folder.
+ * folder; SCP-12's `missing-topics.md` looks for each topic in all documents.
  */
 export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.freeze({
   'builtin/get-started': 'get_started',
   'builtin/reverse-engineering': 'reverse_engineering',
   'builtin/demand-list': 'demand_list',
   'builtin/parity': 'parity',
+  'builtin/missing-topics': 'missing_topics',
 })
 
-/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, or RPL-1.2's run through a parity plan. */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity'
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, or SCP-12's check for missing topics. */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics'
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {

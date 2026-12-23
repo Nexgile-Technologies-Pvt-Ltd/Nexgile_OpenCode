@@ -148,6 +148,9 @@ A design whose review is requested is checked against the company's standards at
 For requirements with [quality targets](quality-targets.md#proof) the dialog says how many there are, which have no proof
 yet, and what the document calls not relevant, with each reason. It keeps nobody from approving.
 
+For requirements it also names the [topics nobody spoke of](missing-topics.md) in the project's documents, once somebody
+checked for them, with the day of that check. That keeps nobody from approving either.
+
 ## History
 
 Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The spec's

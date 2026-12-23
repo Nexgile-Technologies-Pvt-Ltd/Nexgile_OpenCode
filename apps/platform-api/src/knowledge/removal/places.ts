@@ -266,15 +266,24 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'project_topics'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
         (select jsonb_agg(jsonb_build_array(c.name, c.starting_text)) from spec_design_categories c where c.org_id = p.org_id and c.project_id = p.id),
         (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
         (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
-        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null)) as text
+        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null),
+        (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'topic',
+    tables: ['organization_topics'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.topics')<ScanRow>`
+      select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", t.content as text
+      from organization_topics t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
     kind: 'skill',

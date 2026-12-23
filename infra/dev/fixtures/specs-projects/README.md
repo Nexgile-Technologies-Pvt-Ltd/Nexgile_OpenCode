@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twenty-eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Thirty-four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -195,6 +195,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   them: TrackingService reads the `orders` table of OrderService's database directly (rule 1), and the courier's phone
   number and the delivery address are stored in the US region (rule 3). Its call to MapsService has a timeout of 1.5
   seconds, which keeps rule 2. Each rule and each passage the checks look for is on one line.
+- `greenfield-wine/`: **Wine shop** (`VINO`, no repository), for **Missing topics** (SCP-12): its product document, its
+  constraints and the specs `accounts` and `orders`. Ten topics are covered, some by words that do not name them; five are
+  left out on purpose: undo and cancel, export, printing, support, reports.
+- `greenfield-rates/`: **Rate service** (`RATE`, no repository), for Missing topics on an API: its product document and the
+  spec `rates`. Undo, printing and accessibility are no topics of an API.
 
 ## Layout
 
