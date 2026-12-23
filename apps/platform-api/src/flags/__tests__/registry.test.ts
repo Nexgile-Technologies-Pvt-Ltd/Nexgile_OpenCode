@@ -326,6 +326,8 @@ describe('the registry', () => {
       'specs.demandLists.update': 'specs.demands',
       'specs.demandLists.delete': 'specs.demands',
       'specs.demandLists.newEdition': 'specs.demands',
+      'specs.demandLists.setPeople': 'specs.contract_scope',
+      'specs.contractScope.mark': 'specs.contract_scope',
       'specs.demandSections.read': 'specs.demands',
       'specs.demands.create': 'specs.demands',
       'specs.demands.update': 'specs.demands',

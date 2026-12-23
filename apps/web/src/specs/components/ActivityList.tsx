@@ -127,6 +127,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.demands.changed': 'specs.project.activity.demandsChanged',
   'specs.demands.reopened': 'specs.project.activity.demandsReopened',
   'specs.demand_list.exported': 'specs.project.activity.demandListExported',
+  // SCP-2: who a list is for, and what stands outside the contract (the entry holds counts, never a name)
+  'specs.demand_list.people_changed': 'specs.project.activity.demandListPeople',
+  'specs.contract_scope.marked': 'specs.project.activity.contractScopeMarked',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

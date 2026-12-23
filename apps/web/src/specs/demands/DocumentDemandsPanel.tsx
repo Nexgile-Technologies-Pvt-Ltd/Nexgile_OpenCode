@@ -1,17 +1,19 @@
 /**
  * The Demands tab of a document's side panel (SCP-1): what tenders, contracts and regulations ask for and this document
  * answers, by requirement in the order of the text; then the proposed ones that wait for a decision. Each demand opens
- * on the project's page of demands, where it is linked, decided and answered.
+ * on the project's page of demands, where it is linked, decided and answered. Of a list for named people the reader is not
+ * one of (SCP-2) it says which place has such a source, and of which kind.
  */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { DemandListKind } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
-import { groupName, type SourceGroup } from '../sources/model'
+import { groupName, type SourceGroup, type StoredAtPlace } from '../sources/model'
 import { goToPlace } from '../sources/useRequirementSources'
-import { demandGroups, documentDemandsFor, useDocumentDemandsSnapshot, type PlacedDemand } from './document-demands'
+import { demandGroups, documentDemandsFor, limitedGroups, useDocumentDemandsSnapshot, type PlacedDemand, type PlacedLimited } from './document-demands'
 import { demandsHref } from './model'
 import { StateBadge, type DemandsClient } from './parts'
 
@@ -23,23 +25,52 @@ export interface DemandGroupsProps {
   onPlace(anchor: string): void
 }
 
-export function DemandGroups({ groups, label, project, onPlace }: DemandGroupsProps) {
+/** The place a group is about, which leads to it in the text. */
+function GroupHeading({ group, onPlace }: { group: SourceGroup<StoredAtPlace>; onPlace(anchor: string): void }) {
   const { t } = useTranslation()
+  // focused when a mark in the text is pressed: the tab opens at its place
+  return (
+    <h3 tabIndex={-1} className="min-w-0 rounded-sm text-label-sm font-semibold wrap-anywhere outline-none focus:ring-2 focus:ring-accent" data-demand-group={group.anchor}>
+      {group.place ? (
+        <button type="button" className="rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" title={t('specs.sources.goTo')} onClick={() => onPlace(group.anchor)}>
+          {groupName(group, t)}
+          <span className="sr-only">. {t('specs.sources.goTo')}</span>
+        </button>
+      ) : (
+        groupName(group, t)
+      )}
+    </h3>
+  )
+}
+
+const LIMITED_KEYS: Readonly<Record<DemandListKind, string>> = {
+  tender: 'specs.demands.document.limited.tender',
+  contract: 'specs.demands.document.limited.contract',
+  regulation: 'specs.demands.document.limited.regulation',
+  other: 'specs.demands.document.limited.other',
+}
+
+/** Places with a source that only named people can open. */
+export function LimitedGroups({ groups, label, onPlace }: { groups: ReadonlyArray<SourceGroup<PlacedLimited>>; label: string; onPlace(anchor: string): void }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex flex-col gap-2" aria-label={label}>
+      {groups.map((group) => (
+        <li key={group.anchor} className="flex min-w-0 flex-col gap-0.5" data-document-limited={group.anchor}>
+          <GroupHeading group={group} onPlace={onPlace} />
+          {group.sources.map((l) => <p key={l.id} className="text-label-sm text-foreground/70">{t(LIMITED_KEYS[l.kind])}</p>)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function DemandGroups({ groups, label, project, onPlace }: DemandGroupsProps) {
   return (
     <ul className="flex flex-col gap-3" aria-label={label}>
       {groups.map((group) => (
         <li key={group.anchor} className="flex min-w-0 flex-col gap-1">
-          {/* focused when a mark in the text is pressed: the tab opens at its place */}
-          <h3 tabIndex={-1} className="min-w-0 rounded-sm text-label-sm font-semibold wrap-anywhere outline-none focus:ring-2 focus:ring-accent" data-demand-group={group.anchor}>
-            {group.place ? (
-              <button type="button" className="rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" title={t('specs.sources.goTo')} onClick={() => onPlace(group.anchor)}>
-                {groupName(group, t)}
-                <span className="sr-only">. {t('specs.sources.goTo')}</span>
-              </button>
-            ) : (
-              groupName(group, t)
-            )}
-          </h3>
+          <GroupHeading group={group} onPlace={onPlace} />
           <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
             {group.sources.map((d) => {
               const words = (
@@ -85,6 +116,7 @@ export function DocumentDemandsPanel({ ctx, client = platform }: { ctx: SpecDocu
   }, [shown])
   const accepted = demandGroups(snapshot, 'accepted')
   const proposed = demandGroups(snapshot, 'proposed')
+  const limited = limitedGroups(snapshot)
   const count = new Set(accepted.flatMap((g) => g.sources.map((d) => d.demandId))).size
   const common = { project: typeof window === 'undefined' ? null : projectOfPath(window.location.pathname), onPlace: (anchor: string) => goToPlace(ctx.editor, ctx.kind, anchor) }
   return (
@@ -96,6 +128,12 @@ export function DocumentDemandsPanel({ ctx, client = platform }: { ctx: SpecDocu
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="spec-demands-proposed" data-demands-panel-proposed={proposed.length}>
           <h3 id="spec-demands-proposed" className="text-label-sm font-semibold">{t('specs.demands.document.proposed')}</h3>
           <DemandGroups groups={proposed} label={t('specs.demands.document.proposed')} {...common} />
+        </section>
+      )}
+      {limited.length > 0 && (
+        <section className="flex min-w-0 flex-col gap-2" aria-labelledby="spec-demands-limited" data-demands-panel-limited={limited.length}>
+          <h3 id="spec-demands-limited" className="text-label-sm font-semibold">{t('specs.demands.document.limitedTitle')}</h3>
+          <LimitedGroups groups={limited} label={t('specs.demands.document.limitedTitle')} onPlace={common.onPlace} />
         </section>
       )}
     </section>
