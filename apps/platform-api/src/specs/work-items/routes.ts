@@ -22,6 +22,8 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { findingOfWorkItem } from '../finding-access.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { requestsOfItem } from '../project-requests/links.ts'
+import { scopeOn } from '../scope/flag.ts'
+import { refuseNotNow } from '../scope/not-now.ts'
 import { registerAssumptionsBriefSection } from '../open-points/brief.ts'
 import { assumptionsOfItem } from '../open-points/rests.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
@@ -153,6 +155,8 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
+        // SCP-11: nobody makes an item of requirements that are "not now"
+        if (body.specId && scopeOn(deps.flags, params.orgId, actorOf(ctx).userId)) await refuseNotNow(tx, body.specId, body.requirementIds ?? [])
         const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
         return detailJson(tx, row, assumed(ctx, params.orgId))
       },

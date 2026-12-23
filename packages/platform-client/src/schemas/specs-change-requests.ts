@@ -36,6 +36,7 @@ import { Id, Timestamp } from './common.ts'
 import { SpecPhaseSchema, StandingInFor, UntilPerson } from './specs-approvals.ts'
 import { DEMAND_LIST_KINDS, FoundRequirement } from './specs-demands.ts'
 import { OpenPointDocument } from './specs-open-points.ts'
+import { RequirementDecision } from './specs-scope.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
@@ -169,6 +170,8 @@ export const ChangeEffectRequirement = z.strictObject({
   criteria: z.array(z.strictObject({ id: z.string().max(200), change: z.enum(CHANGE_KINDS) })).max(200),
   /** Against the frozen version: as it was frozen, changed since, or not in it. Null without a version, and for what is new. */
   baseline: z.enum(['same', 'changed', 'absent']).nullable(),
+  /** SCP-11: what was decided about it; absent while nobody said anything. */
+  decision: RequirementDecision.optional(),
 })
 export type ChangeEffectRequirement = z.infer<typeof ChangeEffectRequirement>
 

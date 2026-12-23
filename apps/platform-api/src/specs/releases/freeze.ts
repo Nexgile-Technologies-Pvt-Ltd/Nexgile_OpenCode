@@ -33,6 +33,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { afterEveryVersion, writeDocumentVersion, type DocumentVersionKind } from '../collab/versions.ts'
+import { decisionEntries } from '../scope/decisions.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { rootsOf } from '../repo-sync/archive.ts'
 import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
@@ -201,6 +202,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       select t.id as ord, jsonb_strip_nulls(jsonb_build_object('id', t.id, 'kind', 'comment', 'documentId', t.document_id, 'specId', d.spec_id, 'openedAt', t.created_at)) as entry
       from spec_comment_threads t join scope_documents d on d.id = t.document_id where t.org_id = ${tx.orgId} and t.status = 'open'
     ),
+    decided as (select ord, entry from (${decisionEntries(tx, tx.fragment`select id from scope_documents`)}) e where said),
     recorded as (
       insert into spec_release_records (org_id, release_id, section, part, entries)
       ${part('workItems', tx.fragment`select entry, row_number() over (order by ord) as n from items`)}
@@ -208,6 +210,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       union all ${part('featureLinks', tx.fragment`select entry, row_number() over (order by ord) as n from links`)}
       union all ${part('sources', tx.fragment`select entry, row_number() over (order by ord) as n from sources`)}
       union all ${part('openPoints', tx.fragment`select entry, row_number() over (order by ord) as n from points`)}
+      union all ${part('requirementScope', tx.fragment`select entry, row_number() over (order by ord) as n from decided`)}
       returning 1 as one
     )
     select statement_timestamp() as at,

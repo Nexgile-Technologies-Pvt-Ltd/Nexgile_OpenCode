@@ -87,6 +87,7 @@ const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
+const ScopePage = lazy(() => import('./scope/ScopePage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -242,6 +243,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
     case 'topics':
       return <Suspense fallback={null}><TopicsPage key={`${route.key}/topics`} projectKey={route.key} /></Suspense>
+    case 'scope':
+      return <Suspense fallback={null}><ScopePage key={`${route.key}/scope`} projectKey={route.key} /></Suspense>
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

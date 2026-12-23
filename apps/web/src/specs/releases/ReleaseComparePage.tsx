@@ -1,8 +1,8 @@
 /**
  * A frozen release against another one of its project, or against the project now (SCP-4),
  * `…/releases/:releaseId/compare?to=<release>&document=<id>`: the documents that were added, removed, renamed, moved or
- * rewritten; the requirements that are new, changed, gone or renumbered, by their ids; the approvals given and lost. A
- * document opens in the compare view of two versions (`CompareView.tsx`).
+ * rewritten; the requirements that are new, changed, gone or renumbered, by their ids; the approvals given and lost;
+ * and what was decided differently about a requirement's importance, value and effort (SCP-11). A document opens in the compare view of two versions (`CompareView.tsx`).
  *
  * The choice of the other side and the open document live in the address, so a copied link, a reload and Back show the
  * same comparison. The counts are always the whole numbers; a list that was cut says so.
@@ -23,6 +23,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, releaseComparePath, releaseDocumentPath, releasePath } from '../paths'
+import { ScopeChangeRow } from '../scope/frozen'
 import { CompareBody } from '../versions/CompareView'
 import { useVersionTimes } from '../versions/parts'
 import { changeKeys, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
@@ -157,7 +158,7 @@ function More({ shown, total, onMore }: { shown: number; total: number; onMore()
   return <SecondaryButton className="self-start" onClick={onMore} data-compare-more="">{t('specs.releases.compare.more', { count: total - shown })}</SecondaryButton>
 }
 
-/** The three lists (separate so the view tests render it without a server). */
+/** The lists (separate so the view tests render it without a server). */
 export function CompareResult({ compare: c, heading, documentPath }: { compare: ReleaseCompare; heading?: React.Ref<HTMLHeadingElement>; documentPath(documentId: string): string }) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
@@ -166,11 +167,14 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
   const id = useId()
   const [documents, setDocuments] = useState(SHOWN)
   const [requirements, setRequirements] = useState(SHOWN)
-  const { documents: d, requirements: r, approvals: a } = c.counts
+  const [decisions, setDecisions] = useState(SHOWN)
+  const { documents: d, requirements: r, approvals: a, scope: decided = 0 } = c.counts
+  const scope = c.scope ?? []
   const summary = [
     t('specs.releases.compare.documentsSum', { added: d.added, removed: d.removed, changed: d.changed, same: d.unchanged }),
     t('specs.releases.compare.requirementsSum', { added: r.added, removed: r.removed, changed: r.changed, renumbered: r.renumbered }),
     t('specs.releases.compare.approvalsSum', { gained: a.gained, lost: a.lost }),
+    ...(decided > 0 ? [t('specs.scope.frozen.changed', { count: decided })] : []),
   ]
   return (
     <div className="flex min-w-0 flex-col gap-6" data-release-comparison={sameEverywhere(c) ? 'same' : 'differs'}>
@@ -208,6 +212,13 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
             </section>
           ))}
           <More shown={requirements} total={c.requirements.length} onMore={() => setRequirements((n) => n + SHOWN)} />
+        </section>
+      )}
+      {scope.length > 0 && (
+        <section aria-labelledby={`${id}-scope`} className="flex min-w-0 flex-col gap-3" data-compare-scope={scope.length}>
+          <h2 id={`${id}-scope`} className="text-label-lg font-semibold">{t('specs.scope.title')}</h2>
+          <ul className={`${SPECS_PANEL} divide-y divide-border`}>{scope.slice(0, decisions).map((one) => <ScopeChangeRow key={`${one.documentId} ${one.id}`} change={one} />)}</ul>
+          <More shown={decisions} total={scope.length} onMore={() => setDecisions((n) => n + SHOWN)} />
         </section>
       )}
       {c.approvals.length > 0 && (

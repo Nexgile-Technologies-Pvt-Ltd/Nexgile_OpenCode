@@ -20,6 +20,7 @@
  */
 import { PROJECT_REQUEST_KEY_PATTERN, RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, type WorkItemStatus } from '@nexgile/platform-client'
 import { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type CollabDocAdapter, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
+import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { cutToBytes } from './brief.ts'
 import { chars } from './rules.ts'
 import { initialStatusOf, keepsMark, markForStatus, statusFromMark } from './status-mapping.ts'
@@ -327,13 +328,16 @@ export interface NewItemPlan {
 
 /**
  * What a generation does with the lines that have no item: link each to a pending item made for the same task id by a
- * run that stopped before writing its `_Item:` line, and make an item for each line still unmatched.
+ * run that stopped before writing its `_Item:` line, and make an item for each line still unmatched. SCP-11: a line that
+ * is only for requirements that are "not now" is left out (`notNow` counts them).
  */
-export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly PlanItem[]): { relink: Array<{ task: SpecTaskNode; item: PlanItem }>; create: NewItemPlan[]; orphanedPending: PlanItem[] } {
+export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly PlanItem[], notNow: { ids: ReadonlySet<string>; slug: string } = { ids: new Set(), slug: '' }): { relink: Array<{ task: SpecTaskNode; item: PlanItem }>; create: NewItemPlan[]; orphanedPending: PlanItem[]; notNow: number } {
   const links = linkLines(tasks, items)
   const pending = items.filter((i) => i.pendingLink && !links.taskOfItem.has(i.id))
   const taken = new Set<string>()
   const relink: Array<{ task: SpecTaskNode; item: PlanItem }> = []
+  const hasItem = (task: SpecTaskNode) => links.itemOfTask.has(task.id) || pending.some((p) => p.taskRef?.taskId === task.id)
+  const left = tasksLeftOut(tasks.map((t) => ({ id: t.id, parentId: t.parentId, requirements: requirementsOf(t), hasItem: hasItem(t) })), notNow.ids, notNow.slug)
   const create: NewItemPlan[] = []
   for (const { task, copiedFrom } of links.unlinked) {
     const item = pending.find((p) => !taken.has(p.id) && p.taskRef?.taskId === task.id)
@@ -342,6 +346,7 @@ export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly P
       relink.push({ task, item })
       continue
     }
+    if (left.has(task.id)) continue
     create.push({
       task,
       title: titleOf(task),
@@ -352,7 +357,7 @@ export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly P
       copiedFrom,
     })
   }
-  return { relink, create, orphanedPending: pending.filter((p) => !taken.has(p.id)) }
+  return { relink, create, orphanedPending: pending.filter((p) => !taken.has(p.id)), notNow: left.size }
 }
 
 /** How many lines of a document have no item yet (the "3 new task lines" of the tasks toolbar). */

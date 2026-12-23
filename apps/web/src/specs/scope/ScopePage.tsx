@@ -1,0 +1,354 @@
+/**
+ * The Scope board of a project, `/o/:orgSlug/specs/:projectKey/scope?release=…` or `?spec=…` (SCP-11, docs/specs/scope.md):
+ * the requirements of a planned release or of one spec in the columns must, should, could and not now, the days there
+ * are, and what fits into them. A card is moved with the pointer or with **Move to…**; its value, effort, who said so and
+ * what it needs are behind **Change**.
+ *
+ * Two people may sort at once: every change names only what it changes, and a change of somebody else comes in on its own.
+ * A moved card stands in its new column at once; the cut comes with the board the server sends after it.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Scale } from 'lucide-react'
+import type { Release, ScopeBoard, ScopeImportance, SetScopeBody, Spec, SpecProjectDetail } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SELECT } from '../demands/parts'
+import { useProjectEventsOf } from '../design-docs/links-store'
+import { useOneAction } from '../hooks/useOneAction'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { placeHref, releasesPath, scopePath, specPath } from '../paths'
+import { ChangeDialog, MoveDialog, ScopeSettingsDialog } from './dialogs'
+import { boardIn, COLUMN_KEYS, columnOf, columnsOf, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
+import { ScopeColumns } from './ScopeBoard'
+import { CutPanel, PlanPanel } from './ScopePlanPanel'
+
+type PlannedRelease = Pick<Release, 'id' | 'name'>
+
+/** What can change a board: what is decided, the text it is decided about, what a release takes, and the items made of it. */
+const BOARD_EVENTS: ReadonlySet<string> = new Set(['scope.changed', 'document.changed', 'document.restored', 'spec.changed', 'release.changed', 'work_item.changed', 'work_items.bulk_updated'])
+
+/** The project's planned releases; an empty list while releases are switched off. Null while they are read. */
+function usePlannedReleases(orgId: string, projectId: string, client: SpecsClient): { items: readonly PlannedRelease[] | null; reload(): void } {
+  const isOn = useFlag('specs.releases', orgId)
+  const [items, setItems] = useState<readonly PlannedRelease[] | null>(null)
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    if (!isOn) return setItems([])
+    let current = true
+    void (async () => {
+      const found: PlannedRelease[] = []
+      let cursor: string | null = null
+      do {
+        const page: { items: Release[]; nextCursor: string | null } = await client.call('specs.releases.list', { params: { orgId, projectId }, query: { state: 'planned', limit: 100, ...(cursor ? { cursor } : {}) } })
+        found.push(...page.items)
+        cursor = page.nextCursor
+      } while (cursor && found.length < 1_000)
+      return found
+    })().then(
+      (found) => current && setItems(found),
+      // the specs are still there to choose from
+      () => current && setItems((now) => now ?? []),
+    )
+    return () => {
+      current = false
+    }
+  }, [client, isOn, orgId, projectId, round])
+  return { items, reload: useCallback(() => setRound((n) => n + 1), []) }
+}
+
+const valueOf = (of: BoardOf) => `${of.type}:${of.id}`
+
+/** Which board is open: the planned releases, then the specs. */
+export function BoardPicker({ of, title, releases, specs, onChoose }: { of: BoardOf | null; title: string | null; releases: readonly PlannedRelease[]; specs: ReadonlyArray<Pick<Spec, 'id' | 'title'>>; onChoose(of: BoardOf): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const isListed = of === null || (of.type === 'spec' ? specs : releases).some((x) => x.id === of.id)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <label htmlFor={id} className="text-label-sm font-medium">{t('specs.scope.of')}</label>
+      <select
+        id={id}
+        className={SELECT}
+        value={of ? valueOf(of) : ''}
+        onChange={(event) => {
+          const [type, chosen] = event.target.value.split(':') as [BoardOf['type'], string]
+          onChoose({ type, id: chosen })
+        }}
+        data-scope-of=""
+      >
+        {/* one that is not in the lists: it is gone, or there are too many to list */}
+        {!isListed && <option value={valueOf(of)}>{title ?? t('specs.scope.ofUnknown')}</option>}
+        {releases.length > 0 && (
+          <optgroup label={t('specs.scope.ofReleases')}>
+            {releases.map((r) => <option key={r.id} value={`release:${r.id}`}>{r.name}</option>)}
+          </optgroup>
+        )}
+        {specs.length > 0 && (
+          <optgroup label={t('specs.scope.ofSpecs')}>
+            {specs.map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}
+          </optgroup>
+        )}
+      </select>
+    </div>
+  )
+}
+
+interface Moving {
+  importance: ScopeImportance | null
+  /** The first read of the board that has the change in it; null while it is being saved. */
+  since: number | null
+}
+
+type State = { status: 'loading' } | { status: 'ready'; board: ScopeBoard } | { status: 'error'; error: unknown }
+type Dialog = { kind: 'move' | 'change'; key: string } | { kind: 'settings' } | null
+
+function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; of: BoardOf; onTitle(title: string): void }) {
+  const { t } = useTranslation()
+  const { orgId } = org
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const [moving, setMoving] = useState<ReadonlyMap<string, Moving>>(new Map())
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [problem, setProblem] = useState<ScopeProblem | null>(null)
+  const [said, setSaid] = useState('')
+  /** The card that gets the focus; `always`: it was just moved by hand, else only if nothing else has it. */
+  const [goTo, setGoTo] = useState<{ key: string; always: boolean } | null>(null)
+  const reads = useRef(0)
+  const area = useRef<HTMLDivElement>(null)
+  const params = useMemo(() => ({ orgId, projectId: project.id }), [orgId, project.id])
+  const { type, id: ofId } = of
+
+  /** The board as read number `read` had it; the moves it has in it are no longer on their way. */
+  const show = useCallback((board: ScopeBoard, read: number) => {
+    setState({ status: 'ready', board })
+    setMoving((now) => ([...now.values()].some((m) => m.since !== null && m.since <= read) ? new Map([...now].filter(([, m]) => m.since === null || m.since > read)) : now))
+  }, [])
+  const load = useCallback(async () => {
+    const mine = ++reads.current
+    try {
+      const board = await client.call('specs.scope.get', { params, query: queryOf({ type, id: ofId }) })
+      if (mine === reads.current) show(board, mine)
+    } catch (error) {
+      if (mine !== reads.current) return
+      const what = scopeProblem(error)
+      setState((now) => (now.status === 'ready' && !what.gone && !what.notAllowed ? now : { status: 'error', error }))
+      setProblem(what)
+    }
+  }, [client, params, type, ofId, show])
+  useEffect(() => {
+    void load()
+    return () => {
+      reads.current += 1
+    }
+  }, [load])
+  const board = state.status === 'ready' ? state.board : null
+  const title = board?.of.title ?? null
+  useEffect(() => {
+    if (title !== null) onTitle(title)
+  }, [title, onTitle])
+  useProjectEventsOf(orgId, project.id, (event) => BOARD_EVENTS.has(event.type), () => void load())
+
+  // an effect, because a dialog that is still open keeps the focus from the page behind it; again with the next board, which may order the cards anew
+  useEffect(() => {
+    if (goTo && (goTo.always || document.activeElement === document.body)) area.current?.querySelector<HTMLElement>(`[data-scope-key="${CSS.escape(goTo.key)}"]`)?.focus()
+    if (goTo?.always) setGoTo({ key: goTo.key, always: false })
+  }, [goTo, board])
+  useEffect(() => {
+    if (!goTo) return
+    const elsewhere = (event: FocusEvent) => {
+      if (!(event.target instanceof Element && event.target.closest(`[data-scope-key="${CSS.escape(goTo.key)}"]`))) setGoTo(null)
+    }
+    document.addEventListener('focusin', elsewhere)
+    return () => document.removeEventListener('focusin', elsewhere)
+  }, [goTo])
+
+  const columns = useMemo(() => (board ? columnsOf(board, new Map([...moving].map(([key, m]) => [key, m.importance]))) : []), [board, moving])
+  const names = useMemo(() => (board ? namesOf(board, t) : new Map()), [board, t])
+  const cut = useOneAction<ScopeProblem>((error) => {
+    const what = scopeProblem(error)
+    if (what.stale) void load()
+    return what
+  })
+
+  if (state.status === 'loading') return <SkeletonRows rows={5} label={t('specs.scope.loading')} />
+  if (state.status === 'error' || !board) return <SpecsProblemNotice problem={problem} onRetry={() => void load()} />
+
+  const editable = board.enabled && project.allowed.includes('document.edit')
+  const slugs = new Map(board.specs.map((s) => [s.id, s.slug]))
+  const hrefOf = ({ requirement: r }: ScopeCard) => placeHref(specPath(org.slug, project.key, slugs.get(r.specId) ?? '', 'requirements'), r.anchor)
+  const byKey = (key: string) => board.requirements.find((r) => r.key === key)
+  const nameOf = (key: string) => names.get(key)?.name ?? ''
+
+  /** The board in the answer of a change: newer than every read that began before it. */
+  const answered = (next: ScopeBoard) => {
+    show(next, ++reads.current)
+    setProblem(null)
+  }
+  const move = async (key: string, importance: ScopeImportance | null) => {
+    const r = byKey(key)
+    const was = moving.has(key) ? moving.get(key)!.importance : r?.importance
+    if (!r || was === undefined || was === importance) return
+    const now = (m: Moving | null) =>
+      setMoving((all) => {
+        const next = new Map(all)
+        if (m) next.set(key, m)
+        else next.delete(key)
+        return next
+      })
+    now({ importance, since: null })
+    setProblem(null)
+    try {
+      await client.call('specs.scope.set', { params, body: { documentId: r.documentId, anchor: r.anchor, title: r.title, set: { importance }, was: { importance: was } } })
+      // the next read, which `load` begins right away, is the first with the change in it
+      now({ importance, since: reads.current + 1 })
+      setSaid(t('specs.scope.said.moved', { name: nameOf(key), column: t(COLUMN_KEYS[columnOf(importance)]) }))
+      void load()
+    } catch (error) {
+      now(null)
+      const what = scopeProblem(error)
+      setProblem(what)
+      if (what.stale) void load()
+    }
+  }
+  const save = async (key: string, body: SetScopeBody) => {
+    await client.call('specs.scope.set', { params, body })
+    setDialog(null)
+    setProblem(null)
+    setGoTo({ key, always: true })
+    setSaid(t('specs.scope.said.changed', { name: nameOf(key) }))
+    void load()
+  }
+  const close = () => {
+    const key = dialog && dialog.kind !== 'settings' ? dialog.key : null
+    setDialog(null)
+    if (key) setGoTo({ key, always: false })
+  }
+  const opened = dialog && dialog.kind !== 'settings' ? columns.flatMap((c) => [...c.cards, ...c.apart]).find((c) => c.requirement.key === dialog.key)?.requirement : undefined
+
+  return (
+    <div ref={area} className="flex min-w-0 flex-col gap-4" data-scope-board={`${board.of.type}:${board.of.id}`}>
+      <p className="sr-only" aria-live="polite" data-scope-said="">{said}</p>
+      {!board.enabled && <Notice tone="info">{t('specs.scope.off')}</Notice>}
+      {board.requirements.length === 0 ? (
+        <ProjectEmpty icon={Scale} data-scope-empty="requirements"><p className="text-label-sm text-muted-foreground">{t(board.of.type === 'release' ? 'specs.scope.emptyRelease' : 'specs.scope.emptySpec')}</p></ProjectEmpty>
+      ) : (
+        <>
+          <PlanPanel
+            board={board}
+            editable={editable}
+            names={names}
+            releasesHref={releasesPath(org.slug, project.key)}
+            onPlan={async (plan, was) => {
+              answered(await client.call('specs.scope.setPlan', { params, body: { of: queryOf(of), plan, was } }))
+              setSaid(t('specs.scope.said.plan'))
+            }}
+            onStale={() => void load()}
+          />
+          <CutPanel
+            board={board}
+            editable={editable && moving.size === 0}
+            names={names}
+            busy={cut.busy}
+            problem={cut.problem}
+            onTake={(takeAlso) => void cut.run(async () => {
+              answered(await client.call('specs.scope.cut', { params, body: { action: 'take', of: queryOf(of), digest: board.digest, takeAlso } }))
+              setSaid(t('specs.scope.said.cut'))
+            })}
+            onUndo={() => void cut.run(async () => {
+              answered(await client.call('specs.scope.cut', { params, body: { action: 'undo', of: queryOf(of) } }))
+              setSaid(t('specs.scope.said.undone'))
+            })}
+          />
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+            {board.enabled && project.allowed.includes('project.manage') && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
+          </div>
+          <SpecsProblemNotice problem={problem} {...(problem?.retryable ? { onRetry: () => { setProblem(null); void load() } } : {})} />
+          <ScopeColumns
+            columns={columns}
+            names={names}
+            editable={editable}
+            saving={new Set([...moving].flatMap(([key, m]) => (m.since === null ? [key] : [])))}
+            hrefOf={hrefOf}
+            onMove={(card, importance) => void move(card.requirement.key, importance)}
+            onMoveTo={(card) => setDialog({ kind: 'move', key: card.requirement.key })}
+            onChange={(card) => setDialog({ kind: 'change', key: card.requirement.key })}
+          />
+        </>
+      )}
+      {dialog?.kind === 'move' && opened && (
+        <MoveDialog
+          key={dialog.key}
+          requirement={opened}
+          name={nameOf(dialog.key)}
+          onMove={(importance) => {
+            setDialog(null)
+            setGoTo({ key: dialog.key, always: true })
+            void move(dialog.key, importance)
+          }}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'change' && opened && <ChangeDialog key={dialog.key} board={board} requirement={byKey(dialog.key) ?? opened} name={nameOf(dialog.key)} onSave={(body) => save(dialog.key, body)} onStale={() => void load()} onClose={close} />}
+      {dialog?.kind === 'settings' && (
+        <ScopeSettingsDialog
+          settings={board.settings}
+          onSave={async (settings) => {
+            await client.call('specs.scope.setSettings', { params, body: settings })
+            setDialog(null)
+            setSaid(t('specs.scope.said.settings'))
+            void load()
+          }}
+          onClose={close}
+        />
+      )}
+    </div>
+  )
+}
+
+function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const named = boardIn(useShellSearch())
+  const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
+  const releases = usePlannedReleases(org.orgId, project.id, client)
+  const [title, setTitle] = useState<{ of: string; title: string } | null>(null)
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'release.changed', releases.reload)
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'spec.changed', () => void store.refresh())
+  const isListed = releases.items !== null && specs.status !== 'loading'
+  const first: BoardOf | null = !isListed ? null : releases.items![0] ? { type: 'release', id: releases.items![0].id } : specs.items[0] ? { type: 'spec', id: specs.items[0].id } : null
+  const of = named ?? first
+  const at = of ? valueOf(of) : null
+  const onTitle = useCallback((words: string) => at && setTitle({ of: at, title: words }), [at])
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="scope">
+      <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-scope="">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.scope.title')}</h2>
+          <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
+        </div>
+        {of && <BoardPicker of={of} title={title?.of === at ? title.title : null} releases={releases.items ?? []} specs={specs.items} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />}
+        {of ? (
+          <Board key={at} org={org} project={project} client={client} of={of} onTitle={onTitle} />
+        ) : !isListed ? (
+          <SkeletonRows rows={5} label={t('specs.scope.loading')} />
+        ) : specs.status === 'error' ? (
+          <SpecsProblemNotice problem={scopeProblem(specs.error)} onRetry={() => void store.refresh()} />
+        ) : (
+          <ProjectEmpty icon={Scale} data-scope-empty="specs"><p className="text-label-sm text-muted-foreground">{t('specs.scope.emptyProject')}</p></ProjectEmpty>
+        )}
+      </section>
+    </ProjectFrame>
+  )
+}
+
+export default function ScopePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Scope key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

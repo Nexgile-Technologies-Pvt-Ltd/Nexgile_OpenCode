@@ -383,6 +383,11 @@ describe('the registry', () => {
       'specs.topics.exclude': 'specs.missing_topics',
       'specs.topics.include': 'specs.missing_topics',
       'specs.topics.setPoint': 'specs.missing_topics',
+      // SCP-11: reading the board answers enabled: false instead
+      'specs.scope.set': 'specs.scope',
+      'specs.scope.setPlan': 'specs.scope',
+      'specs.scope.cut': 'specs.scope',
+      'specs.scope.setSettings': 'specs.scope',
       'specs.demandLists.create': 'specs.demands',
       'specs.demandLists.update': 'specs.demands',
       'specs.demandLists.delete': 'specs.demands',

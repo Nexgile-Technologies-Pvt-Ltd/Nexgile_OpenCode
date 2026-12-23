@@ -80,7 +80,7 @@ export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: S
 }
 
 /** The marks of `groups`: at the end of each place's line, with the number there and what `words` says of a group. */
-export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck' | 'doubtful'>): SourceMark[] {
+export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck' | 'doubtful' | 'text'>): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))
   return groups.flatMap((group) => {
     const place = at.get(group.anchor)
