@@ -344,6 +344,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   standards: 'specs',
   // Specs product: SCP-5 (the catalogue of quality targets).
   quality: 'specs',
+  // DSI-7: how a feature that uses AI answers, and its test sets.
+  ai: 'specs',
   // Specs product: SCP-7 (the controls of a regulation, their proofs and the organisation's lists).
   controls: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
@@ -428,6 +430,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // DSI-7: what is open about a feature that uses AI, by the finding.
+  'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.
   'specs.goals.act.*': 'apps/web/src/specs/goals/GoalRows.tsx',
   'specs.goals.said.*': 'apps/web/src/specs/goals/GoalsPage.tsx',

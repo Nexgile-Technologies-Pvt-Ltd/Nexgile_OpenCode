@@ -16,6 +16,7 @@ import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { getSpecBySlug, listSpecs, specView } from './reads.ts'
 import { DATA_MIGRATION_FLAG } from './rehearsals.ts'
+import { AI_FEATURES_FLAG, aiFeaturesOn } from '../testing/ai-sets/flag.ts'
 import { setSpecFeatures } from './features.ts'
 import { createSpec, deleteSpec, getSpecRow, restoreSpec, updateSpec } from './store.ts'
 
@@ -45,6 +46,9 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         // RPL-2: starting from the Data migration template
         if (input.template === 'data_migration' && !deps.flags.isEnabled(DATA_MIGRATION_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })) {
           throw new ApiError('feature_disabled', 'The Data migration template is turned off for now in this organisation.', { details: { flag: DATA_MIGRATION_FLAG } })
+        }
+        if (input.template === 'ai_feature' && !aiFeaturesOn(deps.flags, params.orgId, actorOf(ctx).userId)) {
+          throw new ApiError('feature_disabled', 'The template of a feature that uses AI is turned off for now in this organisation.', { details: { flag: AI_FEATURES_FLAG } })
         }
         const { spec, documents } = await createSpec(tx, sctx, actorOf(ctx), params.projectId, input)
         // DOC-1: the features the new spec changes, in the same transaction (a feature that is not the project's undoes the spec)

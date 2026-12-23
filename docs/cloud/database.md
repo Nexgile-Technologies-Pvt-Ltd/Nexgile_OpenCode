@@ -1433,6 +1433,12 @@ The base tables:
   serves which goal, beside the text as `requirement_scope` is, with the words of the goal when a person last said so; when the
   goal has others now, the requirement is listed until somebody decides. They go with their project and document; people are
   set to null. Expand only.
+- `0338_ai_test_sets.sql` (DSI-7, [../specs/ai-features.md](../specs/ai-features.md)) adds five tables on the tenant convention.
+  `ai_test_sets`: a named list of cases for a feature that uses AI, with its newest version. `ai_test_set_versions` and
+  `ai_test_set_cases`: one import, which never changes, with up to 5,000 cases. `ai_test_results`: what a run of a version came
+  to, as a whole, by group and with one letter for each case; the answers are never stored. `ai_target_cases`: the test case that
+  stands for a target of a spec, so that a missed target is a failed result of its criterion. They go with their project or test
+  set; people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

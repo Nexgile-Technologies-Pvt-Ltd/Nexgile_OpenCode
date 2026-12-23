@@ -56,8 +56,9 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 
 The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
 to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
-**Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)) and **Rules**
-([Cases and rules](#cases-and-rules)).
+**Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)), **Rules**
+([Cases and rules](#cases-and-rules)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
+last run of a test set is a completed test run here, with a test case for each target that names it.
 
 **The list** (`TestCasesPage.tsx`):
 

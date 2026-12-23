@@ -138,6 +138,7 @@ describe("prefix registry", () => {
       "specs.contracts.read.in.*": "apps/web/src/specs/contracts/ContractReading.tsx",
       "specs.demands.export.columns.*": "apps/platform-api/src/specs/demands/export.ts",
       "specs.contracts.view.*": "apps/web/src/specs/contracts/ContractDocument.tsx",
+      "specs.ai.checks.*": "packages/spec-model/src/checks.ts",
       "specs.goals.act.*": "apps/web/src/specs/goals/GoalRows.tsx",
       "specs.goals.said.*": "apps/web/src/specs/goals/GoalsPage.tsx",
       "specs.goals.work.act.*": "apps/web/src/specs/goals/GoalRows.tsx",

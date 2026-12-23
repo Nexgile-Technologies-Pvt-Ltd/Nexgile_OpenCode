@@ -38,6 +38,7 @@ export const TEMPLATE_TYPES = [
   'spec-migration-requirements',
   'spec-migration-design',
   'spec-migration-tasks',
+  'spec-ai-requirements',
   'steering-product',
   'steering-tech',
   'steering-structure',

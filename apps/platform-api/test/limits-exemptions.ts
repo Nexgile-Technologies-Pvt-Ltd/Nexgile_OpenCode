@@ -108,6 +108,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'in one short transaction and audited (specs.test_run.exported). 10 a minute per person; tests.read.',
   },
   {
+    route: 'specs.aiTestSets.export',
+    bound: 'exports',
+    reason:
+      'DSI-7\'s CSV of the cases of one version of a test set, not OPS-07\'s data export: what the person already sees page by ' +
+      'page, for the program that runs the cases. At most 5,000 cases, built in one short transaction and audited ' +
+      '(specs.ai_test_set.exported). 30 files a minute per person; tests.read.',
+  },
+  {
     route: 'specs.agentChats.export',
     bound: 'exports',
     reason:

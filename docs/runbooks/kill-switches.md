@@ -2332,6 +2332,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.goals`, then `set specs.goals --enabled true`. An open page reads it again within 30
   seconds of the next change. Guide: [../specs/goals.md](../specs/goals.md).
 
+### specs.ai_features
+
+- **When**: what Specs offers for features that use AI (DSI-7) misbehaves: imports of test sets load the database, a run is judged
+  wrongly and marks a criterion as failed, or documents have findings about AI that are wrong.
+- **What people see**: no document has **AI behaviour** in its toolbar, no new spec can start from **Feature that uses AI**, and the
+  checks say nothing about it. The page **AI test sets** stays: its test sets, cases and runs can be read, downloaded and deleted, and
+  it says that it is turned off. An import, another name and counting a run again answer 403 `feature_disabled`. **Keeps
+  working**: everything else. The sections and targets in the documents are text and stay. So do the test cases and results that
+  runs recorded: a criterion that is wrongly Failed is corrected by removing the run there, or by a result of a person.
+- `specs.tests` turns the test sets off as well, with every page of tests.
+- **Command and back on**: `kill specs.ai_features`, then `set specs.ai_features --enabled true`. An open page reads it again
+  within 30 seconds of the next change. Guide: [../specs/ai-features.md](../specs/ai-features.md).
+
 ### specs.measurements
 
 - **When**: what was measured of today's systems (IMP-8) misbehaves: imports load the database, a second file marks requirements
