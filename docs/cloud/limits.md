@@ -426,6 +426,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.configTables.flags` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/flags) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/imports) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.jobs` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.jobsCode` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/code) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.jobsDocument` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/document) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.jobsDocument` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/document) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.jobsMeasurements` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/measurements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -2126,6 +2131,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Size and names of the file of such a list | file | 10 MiB and 50,000 | — | 422 `usage_list_refused` with the reason and the counts (a larger body is 413) | DBR-8 |
 | Pieces of code that a look at a repository keeps: those that nothing uses, and those that a list can name | repository | 2,000 and 3,000 | — | the rest is counted, and the page says that there is more | DBR-8 |
 | Pieces of code that people put back into the runs | repository | 2,000 | — | 422 `limit_reached` (`details.limit`: `unused_code_kept`) | DBR-8 |
+| Characters of what one batch job waits for, in a plan of batch jobs | job | 10,000 | — | 422 `config_table_refused` with the reason | DBR-6 |
+| Jobs of one page of a plan of batch jobs, and its chains and circles that are listed | request | 100, 200 and 50 | — | the next page has the other jobs; chains and circles after these are only counted | DBR-6 |
+| What one list of a plan beside the code names | request | 200 | — | the page says how many more there are | DBR-6 |
 | Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
 | Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
 | How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |

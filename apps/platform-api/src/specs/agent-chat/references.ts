@@ -31,7 +31,7 @@ import { ApiError } from '../../http/errors.ts'
 import { effectiveRole, findLiveProject } from '../authz.ts'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { keyOf, readItem as readWorkItem } from '../work-items/records.ts'
-import { fitText } from './citations.ts'
+import { fitText } from '../fit-text.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
 import { promptContextOf, readableContext, type ContextReader, type MessageContext } from './context.ts'
 

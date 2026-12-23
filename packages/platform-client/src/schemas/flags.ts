@@ -104,6 +104,7 @@ export const FLAG_KEYS = [
   'specs.figma_frames',
   'specs.config_tables',
   'specs.unused_code',
+  'specs.job_plans',
   'specs.lost_programs',
   'specs.test_evidence',
   'specs.test_case_import',

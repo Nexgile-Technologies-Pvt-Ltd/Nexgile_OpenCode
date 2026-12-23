@@ -1047,6 +1047,11 @@
  * which its page, the plan of a recovery run and the Design page read, add 5,501 bytes minified and 1,414 gzip (999,218
  * and 235,657 on Linux before them, with SRC-13; 1,004,719 and 237,071 with them), past 976 KB by 5,295 bytes and past
  * 231 KB gzip by 527. The budget is now 982 KB minified and 232 KB gzip.
+ *
+ * DBR-6 (2026-12-23): the plan of a night batch (schemas/specs-config-tables.ts: four routes with the jobs in their
+ * order, the chains, the plan beside the code, the map and the measurements; mcp-tools.ts: what the agent reads of it)
+ * add 4,042 bytes minified and 854 gzip (1,004,719 and 237,138 on Linux before them, with DBR-8; 1,008,761 and 237,992
+ * with them). The budget is now 986 KB minified and 233 KB gzip (982 and 232 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1062,7 +1067,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 982 * 1024, gzipBytes: 232 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 986 * 1024, gzipBytes: 233 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

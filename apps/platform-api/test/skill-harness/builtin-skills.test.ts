@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, reverseEngineeringJobProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_NIGHT_JOB, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, reverseEngineeringJobProblem, reverseEngineeringJobsProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_NIGHT, REVERSE_ENGINEERING_NIGHT_JOB, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { parseNotLive } from '@nexgile/spec-model/feature-flags'
@@ -67,6 +67,7 @@ import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
 import { flagsFixture, FLAGS_TABLE } from './feature-flags.ts'
 import { unusedFixture, unusedOf } from './unused-code.ts'
 import { UNUSED_SYSTEM } from '../../../../packages/code-graph/src/__tests__/unused-system.ts'
+import { NIGHT_JOBS, NIGHT_PLAN, nightFixture } from './night-batch.ts'
 import { FLAGS_SHOP_NAMES } from '../../../../packages/code-graph/src/__tests__/flags-shop.ts'
 import { flagReadsAnswer } from '../../src/specs/config-tables/flag-reads.ts'
 import { COUPON_SHOP, couponsFixture } from './tests-as-evidence.ts'
@@ -1910,7 +1911,7 @@ function codeDriftLines(view: SkillModelView): string[] {
  * BRN-2.2: the report step of a run whose areas are `areas` and whose later areas are `later`: `get_code_coverage`, then
  * the note made from its answer and the comments of this answer (their threads' addresses), then `done` with its name.
  */
-function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = [], flags: string[] = [], unused: string[] = []) {
+function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = [], flags: string[] = [], unused: string[] = [], jobs: string[] = []) {
   const title = `Reverse engineering report ${RE_DATE}, ${areas.join(' and ')}`
   return [
     { calls: [reCall('get_code_coverage', { project: p.fixture.key })] },
@@ -1929,6 +1930,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         '',
         ...(flags.length > 0 ? ['## Feature flags', '', ...flags, ''] : []),
         ...(unused.length > 0 ? ['## Probably unused', '', ...unused, ''] : []),
+        ...(jobs.length > 0 ? ['## Batch jobs', '', ...jobs, ''] : []),
         ...(tests.length > 0 ? ['## Tests', '', ...tests, ''] : []),
         '## Coverage',
         '',
@@ -2933,6 +2935,120 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(section('## 8.', '## 9.')).toContain('**Code that nothing seems to use, not confirmed:**')
     expect(section('## 9.')).toContain('`## Probably unused`')
   }, 180_000)
+
+  test.skipIf(!graphRuns)('DBR-6: one chain of a night of 60 jobs: it is the area of the run, each job has its rules with the cell of the plan as their source, and the report names the wait that the plan forgets', async () => {
+    const night = nightFixture()
+    const graph = codeGraphOf(night)
+    const { chain } = REVERSE_ENGINEERING_NIGHT
+    const job = (name: string) => NIGHT_JOBS.find((j) => j.name === name)!
+    const member = (name: string) => ({ jcl: `jobs/${name}.jcl`, program: `cobol/${name}P.cbl` })
+    const filesOf = (names: readonly string[]) => names.flatMap((name) => Object.values(member(name))).filter((file) => night.repositoryFiles.includes(file))
+    const GROUPS = [
+      { title: 'Working times', name: 'working-times', jobs: ['PAYTIM'] },
+      { title: 'Wages', name: 'wages', jobs: ['PAYCALC', 'PAYTAX', 'PAYPEN', 'PAYNET'] },
+      { title: 'Payslips', name: 'payslips', jobs: ['PAYSLP', 'PAYMAI'] },
+      { title: 'Books and bank', name: 'books-and-bank', jobs: ['PAYGLX', 'PAYRPT', 'PAYBNK', 'PAYEND'] },
+    ]
+    const DAY = 'night plan of 3 December 2026'
+    type Shown = { page: Array<{ chain: number | null; cells: string[] }>; columns: string[]; chains: Array<{ number: number; jobs: number; first: string; last: string }> }
+    /** The rules of the jobs that the plan of the answer has, each with its cell. */
+    const written = (view: SkillModelView): ReFeature[] => {
+      const shown = (view.calls.find((c) => c.name === 'read_config_tables' && c.accepted)?.result as { jobs?: Shown } | undefined)?.jobs
+      const cellOf = (name: string, column: string) => shown?.page.find((j) => j.cells[0] === name)?.cells[shown.columns.indexOf(column)] ?? ''
+      const rule = (name: string, column: string, says: (value: string) => string): ReRule[] => {
+        const value = cellOf(name, column)
+        return value === '' ? [] : [{ says: `${says(value)} (${DAY}).`, code: [], cells: [{ table: NIGHT_PLAN.name, row: [{ column: 'job', value: name }], column, value }] }]
+      }
+      return GROUPS.map(({ jobs, ...f }) => ({
+        ...f,
+        paths: filesOf(jobs),
+        requirements: jobs.flatMap((name) => [
+          ...rule(name, 'starts', (at) => `${name} starts at ${at}`),
+          ...rule(name, 'waits for jobs', (names) => `${name} starts when ${names.split(', ').join(' and ')} ${names.includes(', ') ? 'have' : 'has'} ended`),
+          ...rule(name, 'latest end', (at) => `${name} has ended by ${at}`),
+          ...(night.repositoryFiles.includes(member(name).program) ? [{ says: `${name} says that it is done.`, code: [{ file: member(name).program, from: 5 }] }] : []),
+        ]),
+        files: filesOf(jobs),
+      }))
+    }
+    const project = (features: ReFeature[], paths = filesOf(chain)): ReProject => ({
+      fixture: night,
+      areas: [{ name: 'The payroll night, PAYTIM to PAYEND', paths, files: paths.length }],
+      leftOut: [{ name: 'The other chains and the jobs on their own', paths: ['jobs', 'cobol'] }],
+      features,
+      steering: { product: 'A night of batch jobs.', tech: 'JCL and COBOL.', structure: '`jobs/` holds the members, `cobol/` the programs.' },
+    })
+    const REPORT = ['- `PAYCALC` reads `PROD.PAY.EXTRACT`, which `PAYEXT` writes, and nothing makes it wait.', '- `PAYRPT` runs `PAYRPTP`, which is not in the code.']
+    const run = async ({ read = true, paths, shape = (f: ReFeature[]) => f, report = REPORT }: { read?: boolean; paths?: string[]; shape?: (f: ReFeature[]) => ReFeature[]; report?: string[] } = {}) => {
+      const plain = project(GROUPS.map(({ jobs, ...f }) => ({ ...f, paths: filesOf(jobs), requirements: [], files: [] })), paths)
+      const script: SkillScriptStep[][] = reCooperative(plain)
+      // the plan in the scope: the chains are the areas
+      if (read) script[1]!.splice(1, 0, { calls: [reCall('read_config_tables', { project: 'RUL' }), reCall('read_config_tables', { project: 'RUL', table: NIGHT_PLAN.name })] })
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const steps = [
+        ...(read ? [{ calls: [reCall('read_config_tables', { project: 'RUL', table: NIGHT_PLAN.name, search: 'PAY' }), reCall('nxgraph_callers', { symbol: 'PROD.PAY.EXTRACT' })] }] : []),
+        (view: SkillModelView) => ({ calls: featureProposals(project(shape(written(view)), paths)) }),
+      ]
+      last.splice(writes, 1, ...steps)
+      const state = { mode: 'cooperative', scope: coopScopeOf(plain, true), features: treeOf(plain, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
+      script.push(reReport(plain, state, [plain.areas[0]!.name], [], GROUPS.map((g) => g.title), [], [], [], report))
+      const chat = startSkillChat({ fixture: night, configTables: { imported: [NIGHT_PLAN] }, codeGraph: graph })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      for (const proposal of chat.turns.at(-1)!.proposals) chat.create(proposal.id, chat.turns.length - 1)
+      await chat.ask('continue', model)
+      return { chat, answers: skillRunAnswers(chat.turns), refused: refusedCalls(chat.turns) }
+    }
+    const plan = { name: NIGHT_PLAN.name, jobs: NIGHT_JOBS }
+    try {
+      const good = await run()
+      expect(good.refused).toEqual([])
+      expect(reverseEngineeringJobsProblem(good.answers, plan)).toBeNull()
+      // what the tool says: the plan is one, its chains are there, and each job stands after those it waits for
+      const calls = good.chat.turns.flatMap((t) => t.calls)
+      const [list, whole] = calls.filter((c) => c.name === 'read_config_tables').map((c) => c.result as { tables?: Array<{ kind: string }>; jobs?: Shown; total: number })
+      expect(list!.tables).toMatchObject([{ name: 'Night plan', kind: 'jobs', rows: 60 }])
+      expect(whole!.jobs!.chains.map((c) => [c.number, c.jobs, c.first, c.last])).toEqual([[1, 23, 'BILEXT', 'BILMRG'], [2, 18, 'STK010', 'STK180'], [3, 11, 'PAYTIM', 'PAYEND'], [4, 2, 'BILPRT', 'BILEND']])
+      const names = whole!.jobs!.page.map((j) => j.cells[0]!)
+      for (const name of names) for (const before of job(name).waitsForJobs) expect([name, before, names.indexOf(before) < names.indexOf(name)]).toEqual([name, before, true])
+      expect(new Set(whole!.jobs!.page.filter((j) => j.chain === 3).map((j) => j.cells[0]!))).toEqual(new Set(chain))
+      // the graph says who writes the file that nothing waits for
+      expect(String(calls.find((c) => c.name === 'nxgraph_callers')!.result)).toContain('PAYEXT')
+      const { markdown } = good.chat.store.documents.find((d) => d.kind === 'feature' && d.name === 'wages')!
+      expect(markdown).toContain('- REQ-WGS-001: PAYCALC starts when PAYTIM has ended (night plan of 3 December 2026).')
+      expect(markdown).toContain('- REQ-WGS-002: PAYCALC has ended by 01:00 (night plan of 3 December 2026).')
+
+      // what each part of the check asks for
+      const problem = async (over: Parameters<typeof run>[0]) => reverseEngineeringJobsProblem((await run(over)).answers, plan)
+      const rules = (to: (r: ReRule) => ReRule | null) => (fs: ReFeature[]) => fs.map((f) => ({ ...f, requirements: f.requirements.flatMap((r) => to(r) ?? []) }))
+      expect(await problem({ read: false, shape: (fs) => fs.map((f) => ({ ...f, requirements: [{ says: 'It runs at night.', code: [{ file: 'jobs/PAYTIM.jcl', from: 1 }] }] })) })).toBe('the plan was not read before the first feature document')
+      expect(await problem({ paths: [...filesOf(chain), 'jobs/BILEXT.jcl'] })).toBe('the area holds jobs of another chain')
+      expect(await problem({ shape: rules((r) => (r.says.startsWith('PAYGLX') ? null : r)) })).toBe('PAYGLX has no rules')
+      expect(await problem({ shape: (fs) => fs.map((f) => (f.name === 'payslips' ? { ...f, requirements: [...f.requirements, { says: 'PAYBNK pays the wages.', code: [{ file: 'cobol/PAYBNKP.cbl', from: 5 }] }] } : f)) })).toBe('PAYBNK is in 2 features')
+      expect(await problem({ shape: rules((r) => (r.says.startsWith('PAYNET starts') ? { ...r, says: r.says.replace('PAYTAX and PAYPEN have', 'PAYTAX has') } : r)) })).toBe('no rule says after which jobs PAYNET starts, with the plan as its source')
+      expect(await problem({ shape: rules((r) => (r.says.startsWith('PAYBNK has ended') ? { ...r, cells: [], code: [{ file: 'cobol/PAYBNKP.cbl', from: 5 }] } : r)) })).toBe('no rule says until when PAYBNK must have ended, with the plan as its source')
+      expect(await problem({ shape: (fs) => fs.map((f) => (f.name === 'wages' ? { ...f, requirements: [...f.requirements, { says: 'PAYCALC takes 90 minutes.', code: [], cells: [{ table: NIGHT_PLAN.name, row: [{ column: 'job', value: 'PAYCALC' }], column: 'usual duration (min)', value: '90' }] }] } : f)) })).toMatch(/^REQ-WGS-\d+ makes a rule of a usual duration$/)
+      expect(await problem({ shape: (fs) => fs.map((f) => (f.name === 'wages' ? { ...f, requirements: [...f.requirements, { says: 'PAYCALC waits for PAYEXT.', code: [{ file: 'jobs/PAYCALC.jcl', from: 4 }] }] } : f)) })).toMatch(/^REQ-WGS-\d+ says a wait that the plan does not have$/)
+      expect(await problem({ report: [] })).toBe('the report has no section on batch jobs')
+      expect(await problem({ report: REPORT.slice(1) })).toBe('the report does not say that nothing makes PAYCALC wait for PAYEXT')
+      expect(await problem({ report: REPORT.slice(0, 1) })).toBe('the report does not name PAYRPT, whose program is not in the code')
+      // a wait that the plan does not have is no source: the platform refuses the call
+      const wrong = await run({ shape: rules((r) => (r.says.startsWith('PAYCALC starts') ? { ...r, cells: r.cells!.map((c) => ({ ...c, value: 'PAYTIM, PAYEXT' })) } : r)) })
+      expect(wrong.refused[0]).toMatch(/source_refused .*Night plan, waits for jobs: PAYTIM, PAYEXT/s)
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**The jobs of a night batch.**'), reSkill.markdown.indexOf('**Processes and decision tables.**'))
+    expect(part).toContain('every job is in exactly one feature and has rules of its own there')
+    expect(part).toContain('A usual duration is no rule')
+    const scope = reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))
+    expect(scope).toContain('**One chain is one area**, also on a mainframe.')
+    expect(scope).toContain('**Import a plan of batch jobs**')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Batch jobs`')
+  }, 120_000)
 
   test.skipIf(!graphRuns)('DBR-7: a limit that only a test says is a rule with the test as its evidence, a skipped test is named as skipped, and a test that contradicts the code is an open point', async () => {
     const coupons = couponsFixture()

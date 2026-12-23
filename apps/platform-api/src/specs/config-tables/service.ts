@@ -6,7 +6,7 @@
  * what the person chose, and refuse what may not be stored whatever was chosen (`privacy.ts`). The file is not kept.
  *
  * A list of feature flags (DBR-5) goes the same way: `flags-file.ts` makes the five columns of one out of its file, and
- * `flags.ts` says what its rows mean.
+ * `flags.ts` says what its rows mean. So does the plan of a night batch (DBR-6): `jobs-file.ts` and `jobs.ts`.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -14,6 +14,7 @@ import {
   type CheckConfigTableBody,
   type CheckedConfigTable,
   type CheckedFlags,
+  type CheckedJobs,
   type ConfigTable,
   type ConfigTableDetail,
   type ConfigTableImported,
@@ -23,6 +24,7 @@ import {
   type RequirementSourceProblem,
 } from '@nexgile/platform-client'
 import { FLAG_COLUMNS } from '@nexgile/spec-model/feature-flags'
+import { JOB_COLUMNS, JOB_COLUMNS_NEEDED } from '@nexgile/spec-model/job-plan'
 import { ApiError } from '../../http/errors.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -31,9 +33,10 @@ import { tellOfChanges } from '../source-changes/tell.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { columnAt, differenceOf, guessKey, keyProblem, rowOf, type TableContent } from './compare.ts'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
-import { judgeFile, judgeFlags, type JudgedFile } from './privacy.ts'
+import { judgeEach, judgeFile, type JudgedFile } from './privacy.ts'
 import { readFlagFile } from './flags-file.ts'
 import { flagDifference, sameSinceOf } from './flags.ts'
+import { readJobFile } from './jobs-file.ts'
 import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, tableJson, tablesNamed, tablesOf, textArray, writeImport, type NamedCell, type TableRow } from './store.ts'
 
 /** The kill switch: nothing is imported, read or named, and no change of a cell is shown; what is stored stays. */
@@ -49,24 +52,35 @@ export interface ConfigTablesEnv {
   onLimit?: (limit: string) => void
 }
 
-const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+export const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 
-/** The columns of a list of flags that hold our own words. */
+/** The columns of a list of flags, and of a plan of jobs, that hold our own words. */
 const OWN_WORDS = new Set<string>([FLAG_COLUMNS[2], FLAG_COLUMNS[3]])
+const OWN_JOB_WORDS = new Set<string>(['starts', 'usual duration (min)', 'latest end'])
+/** Names of jobs and files, which are no list of people: the ones that a plan is nothing without. */
+const JOB_NAMES = ['job', 'waits for jobs', 'waits for files']
 
-/** `flags`: the file is a list of flags (DBR-5), and becomes the five columns of one. */
-async function read(tx: OrgTx, body: { file: { content: string }; sheet?: string | undefined }, flags: { environment?: string | undefined; now: Date } | null): Promise<{ table: ReadTable; judged: JudgedFile; facts: CheckedFlags | null }> {
+/** What a file is read as: a list of flags (DBR-5) becomes the five columns of one, a plan of jobs (DBR-6) its eleven. */
+type ReadAs = { kind: 'settings' } | { kind: 'flags'; environment?: string | undefined; now: Date } | { kind: 'jobs'; before: { columns: string[]; rows: string[][] } | undefined }
+
+async function read(tx: OrgTx, body: { file: { name: string; content: string }; sheet?: string | undefined }, as: ReadAs): Promise<{ table: ReadTable; judged: JudgedFile; flags: CheckedFlags | null; jobs: CheckedJobs | null }> {
   const bytes = Buffer.from(body.file.content, 'base64')
   const policy = personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null
-  if (!flags) {
-    const table = readTableFile(bytes, body.sheet)
-    return { table, judged: judgeFile(table, policy), facts: null }
+  const must = (judged: JudgedFile, table: ReadTable, needed: readonly string[]) => {
+    const names = table.columns.filter((name, at) => needed.includes(name) && judged.columns[at]!.found)
+    if (names.length > 0) throw new ConfigTableRefused('must_leave_out', { columns: names })
+    return judged
   }
-  const { table, facts } = readFlagFile(bytes, { sheet: body.sheet, ...flags })
-  const judged = judgeFlags(table, policy, OWN_WORDS)
-  const names = [0, 1].filter((at) => judged.columns[at]!.found).map((at) => table.columns[at]!)
-  if (names.length > 0) throw new ConfigTableRefused('must_leave_out', { columns: names })
-  return { table, judged, facts }
+  if (as.kind === 'flags') {
+    const { table, facts } = readFlagFile(bytes, { sheet: body.sheet, environment: as.environment, now: as.now })
+    return { table, judged: must(judgeEach(table, policy, OWN_WORDS), table, FLAG_COLUMNS.slice(0, 2)), flags: facts, jobs: null }
+  }
+  if (as.kind === 'jobs') {
+    const { table, facts } = readJobFile(bytes, { sheet: body.sheet, fileName: body.file.name, before: as.before })
+    return { table, judged: must(judgeEach(table, policy, OWN_JOB_WORDS), table, JOB_NAMES), flags: null, jobs: facts }
+  }
+  const table = readTableFile(bytes, body.sheet)
+  return { table, judged: judgeFile(table, policy), flags: null, jobs: null }
 }
 
 export async function requireTable(tx: OrgTx, projectId: string, id: string, lock = false): Promise<TableRow> {
@@ -82,11 +96,22 @@ export async function requireFlags(tx: OrgTx, projectId: string, id: string): Pr
   return table
 }
 
+/** The plan of a night batch (DBR-6); 409 `not_jobs` for any other table. */
+export async function requireJobs(tx: OrgTx, projectId: string, id: string, lock = false): Promise<TableRow> {
+  const table = await requireTable(tx, projectId, id, lock)
+  if (table.kind !== 'jobs') throw conflict('not_jobs', 'This table is no plan of batch jobs.')
+  return table
+}
+
+const kindOf = (body: { flags?: unknown; jobs?: unknown }): ConfigTableKind => (body.flags !== undefined ? 'flags' : body.jobs !== undefined ? 'jobs' : 'settings')
+/** The columns that tell the rows of these kinds apart, whatever a person says. */
+const OWN_KEY: Record<Exclude<ConfigTableKind, 'settings'>, string[]> = { flags: FLAG_COLUMNS.slice(0, 2), jobs: JOB_COLUMNS.slice(0, 1) }
+
 /** What the file holds, and what would be left out of it. Nothing is stored. */
 export async function check(tx: OrgTx, projectId: string, body: CheckConfigTableBody, now: Date): Promise<CheckedConfigTable> {
   const before = body.tableId ? await requireTable(tx, projectId, body.tableId) : null
-  const isFlags = before ? before.kind === 'flags' : body.flags !== undefined
-  const { table, judged, facts } = await read(tx, body, isFlags ? { ...body.flags, now } : null)
+  const kind = before?.kind ?? kindOf(body)
+  const { table, judged, flags, jobs } = await read(tx, body, kind === 'flags' ? { kind, ...body.flags, now } : kind === 'jobs' ? { kind, before: before ? await contentOf(tx, before) : undefined } : { kind })
   const names = (list: readonly string[] | undefined) => new Set((list ?? []).map(foldName))
   const wasLeftOut = names(before?.leftOut)
   const wasKept = names(before?.kept)
@@ -96,7 +121,7 @@ export async function check(tx: OrgTx, projectId: string, body: CheckConfigTable
   })
   const stay = table.columns.flatMap((_, at) => (leave[at] ? [] : [at]))
   const cells = table.rows.map((_, row) => table.columns.map((_, column) => judged.cell(row, column)))
-  const key = isFlags ? [0, 1] : before ? before.key.map((name) => columnAt(table.columns, name)).filter((at) => at >= 0) : guessKey(table.columns, cells, stay)
+  const key = kind !== 'settings' ? OWN_KEY[kind].map((name) => table.columns.indexOf(name)) : before ? before.key.map((name) => columnAt(table.columns, name)).filter((at) => at >= 0) : guessKey(table.columns, cells, stay)
   return {
     sheets: table.sheets,
     sheet: table.sheet,
@@ -111,7 +136,8 @@ export async function check(tx: OrgTx, projectId: string, body: CheckConfigTable
     key: key.map((at) => table.columns[at]!),
     hidden: judged.hidden(stay),
     // what was chosen before is chosen again, as far as the file has it
-    flags: facts && { ...facts, live: before ? before.live.map((name) => sameName(facts.environments, name) ?? '').filter((name) => name !== '') : facts.live },
+    flags: flags && { ...flags, live: before ? before.live.map((name) => sameName(flags.environments, name) ?? '').filter((name) => name !== '') : flags.live },
+    jobs,
   }
 }
 
@@ -126,9 +152,9 @@ interface Chosen {
 }
 
 /** The file with what the person chose: only what may be stored, or `ConfigTableRefused`. `keptBefore`: columns somebody gave a reason for already. */
-async function choose(tx: OrgTx, body: ChoiceBody, isFlags: boolean, key: readonly string[], keptBefore: readonly string[], now: Date): Promise<Chosen> {
-  const { table, judged, facts } = await read(tx, body, isFlags ? { environment: body.flags?.environment, now } : null)
-  const live = facts ? liveOf(table, facts, body) : []
+async function choose(tx: OrgTx, body: ChoiceBody, as: ReadAs, key: readonly string[], keptBefore: readonly string[]): Promise<Chosen> {
+  const { table, judged, flags } = await read(tx, body, as)
+  const live = flags ? liveOf(table, flags, body) : []
   const left = new Set(
     (body.leaveOut ?? []).map((name) => {
       const at = columnAt(table.columns, name)
@@ -137,7 +163,9 @@ async function choose(tx: OrgTx, body: ChoiceBody, isFlags: boolean, key: readon
     }),
   )
   // without its state a flag says nothing
-  if (isFlags && left.has(FLAG_COLUMNS.indexOf('state'))) throw new ConfigTableRefused('flags_no_state')
+  if (as.kind === 'flags' && left.has(FLAG_COLUMNS.indexOf('state'))) throw new ConfigTableRefused('flags_no_state')
+  const needed = as.kind === 'jobs' ? JOB_COLUMNS_NEEDED.find((name) => left.has(table.columns.indexOf(name))) : undefined
+  if (needed) throw new ConfigTableRefused('jobs_needs_column', { column: needed })
   const stay = table.columns.flatMap((_, at) => (left.has(at) ? [] : [at]))
   const nameOf = (at: number) => table.columns[at]!
   const found = stay.filter((at) => judged.columns[at]!.found)
@@ -164,7 +192,7 @@ async function choose(tx: OrgTx, body: ChoiceBody, isFlags: boolean, key: readon
 }
 
 interface ChoiceBody {
-  file: { content: string }
+  file: { name: string; content: string }
   sheet?: string | undefined
   leaveOut?: readonly string[] | undefined
   keepReason?: string | undefined
@@ -220,8 +248,8 @@ export async function create(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChange
   const now = new Date(env.now())
   const system = body.system ?? null
   checkDay(body.takenOn, now, null)
-  const kind: ConfigTableKind = body.flags ? 'flags' : 'settings'
-  const chosen = await choose(tx, body, body.flags !== undefined, body.flags ? FLAG_COLUMNS.slice(0, 2) : body.key, [], now)
+  const kind = kindOf(body)
+  const chosen = await choose(tx, body, kind === 'flags' ? { kind, environment: body.flags?.environment, now } : kind === 'jobs' ? { kind, before: undefined } : { kind }, kind === 'settings' ? body.key : OWN_KEY[kind], [])
   // one at a time in a project, so that the limit and the name hold
   await tx.named('specs.config_tables.create_lock')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for no key update`
   const there = await findTable(tx, projectId, { name: body.name, system }, { removed: true, lock: true })
@@ -233,7 +261,7 @@ export async function create(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChange
   const table = { id: there?.id ?? Bun.randomUUIDv7(), version: (there?.version ?? 0) + 1, kind }
   if (there) {
     await tx.named('specs.config_tables.again')`
-      update config_tables set name = ${body.name}, system = ${system}, kind = ${kind}, live_environments = ${textArray(chosen.live)}::text[], key_columns = (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), version = ${table.version}, removed_at = null, updated_at = ${now}
+      update config_tables set name = ${body.name}, system = ${system}, kind = ${kind}, document_id = case when ${kind}::text = 'jobs' then document_id end, live_environments = ${textArray(chosen.live)}::text[], key_columns = (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), version = ${table.version}, removed_at = null, updated_at = ${now}
       where org_id = ${tx.orgId} and id = ${table.id}`
   } else {
     await tx.named('specs.config_tables.new')`
@@ -249,13 +277,14 @@ export async function importAgain(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsC
   const there = await requireTable(tx, projectId, tableId, true)
   if (there.version !== body.version) throw conflict('changed_meanwhile', 'The table was imported again meanwhile: look at what it holds now first.', { version: there.version })
   checkDay(body.takenOn, now, there.takenOn)
-  const isFlags = there.kind === 'flags'
-  const chosen = await choose(tx, body, isFlags, there.key, there.kept, now)
+  const { kind } = there
+  const was = await contentOf(tx, there)
+  const chosen = await choose(tx, body, kind === 'flags' ? { kind, environment: body.flags?.environment, now } : kind === 'jobs' ? { kind, before: was } : { kind }, there.key, there.kept)
   // its columns are called as they were first: another tool may write their names in another way
   const content = { ...chosen.content, key: there.key, columns: chosen.content.columns.map((name) => there.columns[columnAt(there.columns, name)] ?? name) }
   const table = { id: there.id, version: there.version + 1, kind: there.kind }
   await tx.named('specs.config_tables.next')`update config_tables set version = ${table.version}, live_environments = ${textArray(chosen.live)}::text[], updated_at = ${now} where org_id = ${tx.orgId} and id = ${there.id}`
-  return imported(tx, await write(tx, env, actor, projectId, table, { ...chosen, content }, body, { content: await contentOf(tx, there), keepReason: there.keepReason }, now))
+  return imported(tx, await write(tx, env, actor, projectId, table, { ...chosen, content }, body, { content: was, keepReason: there.keepReason }, now))
 }
 
 /** Takes a table off the project with its rows. Sources that name a cell of it keep what they rest on. */

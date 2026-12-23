@@ -985,9 +985,10 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
   the impact report of a spec): up to 200 names, line ranges and files, answered in the same way. `codeGraph:settingTables` names
   the tables that look like settings (DBR-2, the project's Configuration tables page). `codeGraph:flagReads` says where the code reads
   up to 2,000 feature flags (DBR-5, the page of a list of flags). `codeGraph:unused` names the code that nothing in the repository
-  uses (DBR-8, the project's page of code that is probably never used).
+  uses (DBR-8, the project's page of code that is probably never used). `codeGraph:jobs` answers the batch jobs of the code with the data
+  files that they read and write (DBR-6, the page of a plan of batch jobs), and leaves out files that the agent may not see.
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered, `codeGraph:uses`, `codeGraph:reach`, `codeGraph:settingTables`, `codeGraph:flagReads` and `codeGraph:unused` answer `failed` with `off`, and the graphs are deleted.
+  offered, `codeGraph:uses`, `codeGraph:reach`, `codeGraph:settingTables`, `codeGraph:flagReads`, `codeGraph:unused` and `codeGraph:jobs` answer `failed` with `off`, and the graphs are deleted.
 
 ## History of lines (DBR-3)
 

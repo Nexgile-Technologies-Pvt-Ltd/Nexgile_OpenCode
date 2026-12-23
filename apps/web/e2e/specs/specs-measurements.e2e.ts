@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { connectModel } from './support/connect-model.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored } from './support/spec-editor.ts'
 
@@ -54,21 +55,6 @@ async function fits(page: Page, what: string): Promise<void> {
 async function look(page: Page, picked: ReturnType<typeof file>): Promise<void> {
   await page.locator('[data-measured-file]').setInputFiles(picked)
   await press(page, '[data-measured-look]')
-}
-/** An AI connection of the organisation, so that the drawer shows its box. Nothing is sent to it here. */
-async function connectModel(team: SpecsTeam): Promise<void> {
-  const client = clientOf(team)
-  await client.call('ai.connections.create', {
-    params: { orgId: team.orgId },
-    // a key for no provider; nothing secret about it
-    body: { slug: 'nobody', name: 'Nobody', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://model.example.test/v1', models: ['some-model'], defaultModel: 'some-model', apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
-  })
-  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
-  const { allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } = policy
-  await client.call('ai.policy.put', {
-    params: { orgId: team.orgId },
-    body: { expectedVersion: policy.version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'nobody' },
-  })
 }
 
 test('IMP-8: a month of nights becomes targets with a margin and their source; a second file says "Slower by 18%" and marks the requirement; who may what; axe; 320 px; the kill switch', async ({ browser, specsTeam }) => {

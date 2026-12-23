@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 28
+version: 29
 points: 28
 pass: 23
 ---
@@ -132,6 +132,13 @@ nor on `OLD_API.NEVER_CALLED` in a file with code that is used, and no design li
 row of a table names, is not called unused. `neverWired`, of which no list says anything, has a rule that says that nobody
 knows whether it still runs, and a question. The report lists what was left out for this reason
 (`reverseEngineeringUnusedProblem`).
+
+On a made-up night of 60 batch jobs (DBR-6; the project `RUL` with the repository of
+`apps/platform-api/test/skill-harness/night-batch.ts`), not scored in points: somebody imported the plan of the scheduler.
+The run takes the chain of the payroll, and no other, as its one area. Each of its 11 jobs is in exactly one feature and has
+its rules there: when it starts or after which jobs, and until when it must have ended, each with the cell of the plan as its
+source. `PAYCALC` reads a file that `PAYEXT` writes and the plan does not make it wait, so no rule says that it does and the
+report names it, with `PAYRPT`, whose program is not in the code (`reverseEngineeringJobsProblem`).
 
 On the fixture `brownfield-exports` (DBR-9; the project `EXP` with the `exports-demo` repository, a company whose purchasing
 was set up on the screens of ServiceNow, Power Platform and SAP), not scored in points: the update set holds a workflow, a

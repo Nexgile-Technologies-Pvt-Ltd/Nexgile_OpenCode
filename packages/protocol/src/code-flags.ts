@@ -8,7 +8,7 @@
  * As `codeGraph:uses` (code-uses.ts): names, files and lines, never source, and no graph is an answer too. The runner checks
  * the request first (`checkCodeFlagsRequest`). Browser-safe: types and checks only.
  */
-import { CodeIndexRequestError, line, record, repositoryOf } from './code-request'
+import { namesOf, record, repositoryOf } from './code-request'
 import type { CodeSettingsAnswer } from './code-settings'
 
 /** The names of one request: more flags than this are none that people keep in their heads, and the request stays a line. */
@@ -58,13 +58,5 @@ export type CodeFlagsAnswer =
 /** Checks a `codeGraph:flagReads` request. */
 export function checkCodeFlagsRequest(raw: unknown, repositories: readonly string[]): CodeFlagsRequest {
   const request = record(raw)
-  const repository = repositoryOf(request.repository, repositories)
-  if (!Array.isArray(request.names) || request.names.length === 0 || request.names.length > CODE_FLAGS_LIMITS.names) {
-    throw new CodeIndexRequestError('invalid_argument', `names must be a list of 1 to ${CODE_FLAGS_LIMITS.names} names.`)
-  }
-  const names = [...new Set(request.names.map(name => line(name ?? null, 'Each of names', CODE_FLAGS_LIMITS.nameChars)!))]
-  if (names.reduce((sum, name) => sum + name.length, 0) > CODE_FLAGS_LIMITS.allChars) {
-    throw new CodeIndexRequestError('invalid_argument', `names must have at most ${CODE_FLAGS_LIMITS.allChars} characters together.`)
-  }
-  return { repository, names }
+  return { repository: repositoryOf(request.repository, repositories), names: namesOf(request.names, CODE_FLAGS_LIMITS) }
 }

@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_USES_NO_GRAPH, CreateConfigTableBody, FEATURE_FLAG_VIEWS, FLAG_LIVE_PATHS, ImportConfigTableBody, PlatformApiError, type ConfigTableImport, type FeatureFlagReads } from '@nexgile/platform-client'
+import { CODE_USES_NO_GRAPH, CreateConfigTableBody, FEATURE_FLAG_VIEWS, FLAG_LIVE_PATHS, ImportConfigTableBody, PlatformApiError, type ConfigTableImport, type ConfigTableKind, type FeatureFlagReads } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { About, ImportedNotice, Imports } from '../ConfigTablePage'
 import { FlagReadsStore } from '../flag-reads-store'
@@ -83,13 +83,13 @@ describe('an import of flag states', () => {
   })
 
   test('a refusal speaks of flags and states', () => {
-    const said = (reason: string, flags = true) => say(tablesProblem(refused(422, 'config_table_refused', { reason, rows: [3, 9], row: 7, column: 'flag', count: 5001, max: 5000, takenOn: '2027-04-01' }), flags))
+    const said = (reason: string, kind: ConfigTableKind = 'flags') => say(tablesProblem(refused(422, 'config_table_refused', { reason, rows: [3, 9], row: 7, column: 'flag', count: 5001, max: 5000, takenOn: '2027-04-01' }), kind))
     expect(said('key_not_unique')).toBe('These rows of the file say different states of one flag in one environment: 3, 9. Correct them first.')
     expect(said('too_many_rows')).toBe('The file has 5,001 states, and 5,000 is the most.')
     expect(said('cell_too_long')).toBe('Row 7 of the file has more than 5,000 characters in flag. Correct it, or take the row out.')
-    expect(said('key_not_unique', false)).toStartWith('These rows of the file are the same')
+    expect(said('key_not_unique', 'settings')).toStartWith('These rows of the file are the same')
     expect(said('flags_since')).toBe('A flag of this file was changed on Apr 1, 2027, after the day of the export. Check the day of the export.')
-    const other = tablesProblem(refused(409, 'conflict', { reason: 'not_flags' }), true)
+    const other = tablesProblem(refused(409, 'conflict', { reason: 'not_flags' }), 'flags')
     expect([other.gone, say(other)]).toEqual([true, 'This was not found. It may have been deleted, or you no longer have access.'])
   })
 })
@@ -172,7 +172,7 @@ describe('the page of a list of flags', () => {
         { what: 'gone', key: ['old-basket', 'production'], cells: [{ column: 'state', was: 'on', now: null }] },
       ],
     })
-    const text = wordsOf(render(createElement(Imports, { imports: [item], flags: true })))
+    const text = wordsOf(render(createElement(Imports, { imports: [item], kind: 'flags' })))
     for (const part of ['States that are new: 1. Changed: 1. Gone: 1.', 'state: was “off”, is now “on”', 'state: “20 %”', 'Gone: old-basket · production']) expect(text).toContain(part)
     expect(text).not.toMatch(/new column|column is gone|Rows added/)
     const notice = textOf(render(createElement(ImportedNotice, { result: { table: flagTable({ version: 2, takenOn: '2027-04-04' }), import: item, sourcesChanged: 1 } })))

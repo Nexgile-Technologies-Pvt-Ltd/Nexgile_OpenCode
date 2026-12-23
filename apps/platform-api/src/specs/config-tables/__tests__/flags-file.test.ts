@@ -102,6 +102,8 @@ describe('a table', () => {
     const file = xlsx({ Notes: [['x'], ['y']], Flags: [['Flag', 'Environment', 'State'], ['a', 'prod', 'on']] })
     expect(cells(readBytes(file, { sheet: 'Flags' }))).toEqual([['a', 'prod', 'on', '', '']])
     expect(readBytes(file, { sheet: 'Flags' }).table).toMatchObject({ sheets: ['Notes', 'Flags'], sheet: 'Flags' })
+    // without a name, the first sheet with flags
+    expect(readBytes(file).table).toMatchObject({ sheets: ['Notes', 'Flags'], sheet: 'Flags' })
     expect(refusal(() => readBytes(file, { sheet: 'Gone' }))).toEqual(['no_sheet', {}])
   })
 

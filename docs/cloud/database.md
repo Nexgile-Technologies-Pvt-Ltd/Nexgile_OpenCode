@@ -1474,6 +1474,11 @@ The base tables:
   the last look at a repository's code graph found, one row for each connection; `said` has, for each list, the calls of each
   piece of code, so that a page does not read the lists. `unused_code_kept`: what a person put back into the runs. A look and what was
   put back go with the connection, a list with the project. `recovery_runs.with_unused`: whether a run takes such files. Expand only.
+- `0345_job_plans.sql` and `0346_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
+  table be the plan of a night batch: `config_tables.kind` may be `jobs`, and the new column `config_tables.document_id` is the map that
+  was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
+  (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

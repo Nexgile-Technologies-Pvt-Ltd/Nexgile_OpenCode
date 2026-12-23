@@ -940,9 +940,10 @@ nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `i
 
 ### `read_config_tables`
 
-Read (DBR-2, DBR-5, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
-are settings, such as limits, rates and switches, and lists of feature flags, as people exported and imported them in a `project`
-([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md)). When the code reads a value from a table, the value itself is here. `organisation` and
+Read (DBR-2, DBR-5, DBR-6, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
+are settings, such as limits, rates and switches, lists of feature flags, and plans of batch jobs, as people exported and imported them in a `project`
+([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md),
+[batch-jobs.md](batch-jobs.md)). When the code reads a value from a table, the value itself is here. `organisation` and
 `cursor` are optional, and:
 
 - without `table`: `tables`, each with its `name`, `system`, the day of its export (`takenOn`), the columns that tell its rows
@@ -956,6 +957,10 @@ are settings, such as limits, rates and switches, and lists of feature flags, as
   begins with ("Only while `new-pricing` is on (on in production since 3 March 2026)"). When nobody knows, both are null and
   `ask` is the question for a person. `sameSince` is the day since which it has one state everywhere, when that is more than 90
   days. A rule names the row by `flag` and `environment` and the column `state` as its source;
+- with `table`, the name of a plan of batch jobs (`kind` is `jobs`): `jobs` in the place of the page. Its `page` has the jobs in their order,
+  each after those that it waits for, with the cells of `columns` and its `chain`; `chains` says how many jobs each has, which one is
+  first and last, when it begins, and its longest way with the minutes; `circles` are jobs that wait for each other. A rule names the row by `job` and
+  the column of the cell (`waits for jobs`, `latest end`) as its source. While `specs.job_plans` is off it is a table like any other;
 - with `table`, a list of feature flags, and `candidates: true`: `reads`, where the code of `repository` reads each flag, names that it reads
   and the list does not have (`unknown`), and names that are put together (`unresolved`). For a table of settings this is
   `invalid_input`;
@@ -2396,6 +2401,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DBR-6):** `read_config_tables` answers `jobs` for a plan of batch jobs, whose `kind` is `jobs`: the jobs in their order, their
+  chains and circles.
 - **2026-12 (SCP-13):** the `mode` of a `reverse_engineering` state may be `prototype`: a run about code that nobody works with yet.
   `set_workflow_state` refuses such a state with documents of what is live, `get_workflow_state` says where its specs are, and
   `propose_document` refuses a feature document, a system design and a credential in a chat that follows it.

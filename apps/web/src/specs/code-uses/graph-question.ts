@@ -2,12 +2,12 @@
  * A question that the code graph of the project's agent answers (DBR-4, DBR-2, DBR-8), without React: it is asked when it opens,
  * and again by itself while the agent's machine starts or builds its first graph. Nothing but **Start** wakes the machine.
  */
-import type { CodeUsesAnswer, ConfigTableCandidates, FeatureFlagReads, PlatformClient, UnusedCodeLooked } from '@nexgile/platform-client'
+import type { BatchJobsCode, CodeUsesAnswer, ConfigTableCandidates, FeatureFlagReads, PlatformClient, UnusedCodeLooked } from '@nexgile/platform-client'
 import type { SpecsProblem } from '../specs-errors'
 import { usesProblem } from './model'
 
 export type GraphClient = Pick<PlatformClient, 'call'>
-type GraphAnswer = CodeUsesAnswer | ConfigTableCandidates | FeatureFlagReads | UnusedCodeLooked
+type GraphAnswer = CodeUsesAnswer | ConfigTableCandidates | FeatureFlagReads | UnusedCodeLooked | BatchJobsCode
 
 export interface GraphSnapshot<A extends GraphAnswer> {
   /** Null while the first answer is on its way, and when it was refused (`problem`). */

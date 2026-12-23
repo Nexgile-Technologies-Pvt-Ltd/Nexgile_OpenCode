@@ -2385,7 +2385,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "now": {
                         "anyOf": [
                           {
-                            "maxLength": 1000,
+                            "maxLength": 10000,
                             "type": "string",
                           },
                           {
@@ -2439,7 +2439,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "was": {
-                        "maxLength": 1000,
+                        "maxLength": 10000,
                         "type": "string",
                       },
                     },
@@ -5086,6 +5086,167 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "type": "array",
             },
+            "jobs": {
+              "additionalProperties": false,
+              "properties": {
+                "chains": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "begins": {
+                        "anyOf": [
+                          {
+                            "maxLength": 5,
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "first": {
+                        "maxLength": 10000,
+                        "type": "string",
+                      },
+                      "jobs": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "last": {
+                        "maxLength": 10000,
+                        "type": "string",
+                      },
+                      "longest": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "jobs": {
+                            "items": {
+                              "maxLength": 10000,
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "minutes": {
+                            "anyOf": [
+                              {
+                                "minimum": 0,
+                                "type": "number",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                        },
+                        "required": [
+                          "jobs",
+                          "minutes",
+                        ],
+                        "type": "object",
+                      },
+                      "number": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                    },
+                    "required": [
+                      "number",
+                      "jobs",
+                      "first",
+                      "last",
+                      "begins",
+                      "longest",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "chainsTotal": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "circles": {
+                  "items": {
+                    "items": {
+                      "maxLength": 10000,
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "type": "array",
+                },
+                "columns": {
+                  "items": {
+                    "maxLength": 200,
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "page": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "cells": {
+                        "items": {
+                          "maxLength": 10000,
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                      "chain": {
+                        "anyOf": [
+                          {
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "inCircle": {
+                        "type": "boolean",
+                      },
+                      "lateBy": {
+                        "anyOf": [
+                          {
+                            "minimum": 0,
+                            "type": "number",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "unknownJobs": {
+                        "items": {
+                          "maxLength": 10000,
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "chain",
+                      "cells",
+                      "inCircle",
+                      "unknownJobs",
+                      "lateBy",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+              },
+              "required": [
+                "columns",
+                "page",
+                "chains",
+                "chainsTotal",
+                "circles",
+              ],
+              "type": "object",
+            },
             "next": {
               "anyOf": [
                 {
@@ -5544,6 +5705,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "enum": [
                     "settings",
                     "flags",
+                    "jobs",
                   ],
                   "type": "string",
                 },
@@ -5568,7 +5730,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "page": {
                   "items": {
                     "items": {
-                      "maxLength": 1000,
+                      "maxLength": 10000,
                       "type": "string",
                     },
                     "type": "array",
@@ -5631,6 +5793,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "enum": [
                       "settings",
                       "flags",
+                      "jobs",
                     ],
                     "type": "string",
                   },

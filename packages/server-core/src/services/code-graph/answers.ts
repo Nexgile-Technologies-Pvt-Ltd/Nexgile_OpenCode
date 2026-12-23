@@ -113,6 +113,12 @@ export function hiddenFiles(files: readonly string[], database: string, view: st
   return [...new Set([...hidden, ...hiddenBy(checkerOf(view), files, database, view)])]
 }
 
+/** Those of `files` that the agent may not see, by the same rules; for files that are in no graph. */
+export function mayNotSee(files: readonly string[], view: string, question: Pick<CodeGraphQuestion, 'folder' | 'workspaceRootPath'>): ReadonlySet<string> {
+  const checkers = [question.folder, view].map(workingDirectory => getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory }))
+  return new Set(files.filter(file => checkers.some(checker => checker.isIgnored(file, { cwd: view })) || isSensitiveFile(file, view, { exempt: isSecretsExempt })))
+}
+
 function hiddenBy(checker: AgentIgnoreChecker, files: readonly string[], database: string, view: string): readonly string[] {
   const lists = hiddenLists.get(checker) ?? new Map<string, readonly string[]>()
   hiddenLists.set(checker, lists)

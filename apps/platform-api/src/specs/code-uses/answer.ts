@@ -6,7 +6,7 @@
  */
 import { CODE_USE_KINDS, CODE_USES_LIMITS, CODE_USES_NO_GRAPH, type CodeUse, type CodeUsesAnswer, type CodeUsesThing } from '@nexgile/platform-client'
 import { z } from 'zod'
-import { fitText } from '../agent-chat/citations.ts'
+import { fitText } from '../fit-text.ts'
 
 const text = (max: number) => z.string().transform((s) => fitText(s, max))
 const name = text(CODE_USES_LIMITS.nameChars)

@@ -4,13 +4,13 @@
  * Who edits the project's documents imports a newer export here (**Import again**) or takes the table off the project.
  *
  * A list of feature flags (DBR-5, docs/specs/feature-flags.md) shows its flags in place of its rows, and where the code reads
- * them.
+ * them. A plan of batch jobs (DBR-6, docs/specs/batch-jobs.md) shows its jobs in their order, beside the code (`JobPlan.tsx`).
  *
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CONFIG_TABLE_LIMITS, type ConfigTable, type ConfigTableDetail, type ConfigTableImport, type ConfigTableImported, type ConfigTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
+import { CONFIG_TABLE_LIMITS, type ConfigTable, type ConfigTableDetail, type ConfigTableImport, type ConfigTableImported, type ConfigTableKind, type ConfigTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -31,6 +31,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { FlagList, type ReadFlags } from './FlagList'
 import { FlagReads } from './FlagReads'
 import { ImportTableDialog } from './ImportTableDialog'
+import { JobPlan } from './JobPlan'
 import { CHANGE_KEYS, dayWords, hasColumn, importWords, rowName, tableName, tablesProblem, type Words } from './model'
 
 const L = CONFIG_TABLE_LIMITS
@@ -76,12 +77,13 @@ function Loader({ org, project, tableId, client }: PageProps) {
   const [open, setOpen] = useState<{ what: 'import' | 'remove'; table: ConfigTable } | null>(null)
   const [imported, setImported] = useState<ConfigTableImported | null>(null)
   const graphOn = useFlag('cloud.code_graph', org.orgId)
+  const plansOn = useFlag('specs.job_plans', org.orgId)
   const readFlags = useCallback<ReadFlags>((query) => client.call('specs.configTables.flags', { params: { orgId: org.orgId, projectId: project.id, tableId }, query }), [client, org.orgId, project.id, tableId])
   const onNewer = useCallback(() => void reload(true), [reload])
   const problem = state.status === 'error' ? tablesProblem(state.error) : null
   if (problem?.gone) return <NotFoundPage />
   const detail = state.status === 'ready' ? state.value : null
-  const flags = detail?.table.kind === 'flags'
+  const kind = detail?.table.kind ?? 'settings'
   return (
     <Frame org={org} project={project} title={detail ? <bdi className="wrap-anywhere">{detail.table.name}</bdi> : t('specs.configTables.title')}>
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.configTables.loading')} />}
@@ -89,8 +91,9 @@ function Loader({ org, project, tableId, client }: PageProps) {
       <div role="status" className="empty:hidden" data-config-said={imported?.import.version}>{imported && <ImportedNotice result={imported} />}</div>
       {detail && (
         <>
-          <About detail={detail} checkPath={sourcesToCheckPath(org.slug, project.key)} onImport={() => setOpen({ what: 'import', table: detail.table })} onRemove={() => setOpen({ what: 'remove', table: detail.table })} />
-          {flags ? (
+          <About detail={detail} checkPath={sourcesToCheckPath(org.slug, project.key)} plansOn={plansOn} onImport={() => setOpen({ what: 'import', table: detail.table })} onRemove={() => setOpen({ what: 'remove', table: detail.table })} />
+          {kind === 'jobs' && !plansOn && <div data-config-plans-off=""><Notice tone="info">{t('specs.configTables.jobs.off')}</Notice></div>}
+          {kind === 'flags' ? (
             <>
               <FlagList
                 key={detail.table.version}
@@ -104,10 +107,12 @@ function Loader({ org, project, tableId, client }: PageProps) {
               />
               {graphOn && <FlagReads org={org} project={project} client={client} table={detail.table} />}
             </>
+          ) : kind === 'jobs' && plansOn ? (
+            <JobPlan org={org} project={project} client={client} table={detail.table} onNewer={onNewer} />
           ) : (
             <Rows key={`${detail.table.version}`} detail={detail} read={(query) => client.call('specs.configTables.get', { params, query })} onNewer={() => void reload(true)} />
           )}
-          <Imports imports={detail.imports} flags={flags} />
+          <Imports imports={detail.imports} kind={kind} />
         </>
       )}
       {open?.what === 'import' && (
@@ -149,7 +154,7 @@ function Loader({ org, project, tableId, client }: PageProps) {
 /** What the import that this person just made did. */
 export function ImportedNotice({ result }: { result: ConfigTableImported }) {
   const { t } = useTranslation()
-  const said = importWords(result.import, result.table.kind === 'flags')
+  const said = importWords(result.import, result.table.kind)
   return (
     <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm">
       {t('specs.configTables.imported', { day: dayWords(result.table.takenOn) })} {t(said.key, said.values)}
@@ -167,10 +172,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function About({ detail: { table, allowed }, checkPath, onImport, onRemove }: { detail: Pick<ConfigTableDetail, 'table' | 'allowed'>; checkPath: string; onImport(): void; onRemove(): void }) {
+/** `plansOn`: plans of batch jobs can be imported; the table of one stays while they cannot. */
+export function About({ detail: { table, allowed }, checkPath, plansOn = true, onImport, onRemove }: { detail: Pick<ConfigTableDetail, 'table' | 'allowed'>; checkPath: string; plansOn?: boolean; onImport(): void; onRemove(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const when = formatDateTime(table.importedAt)
+  const mayImport = allowed.includes('import') && (table.kind !== 'jobs' || plansOn)
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-config-about={table.version}>
       <h2 id={id} className="text-label-lg font-semibold">{t('specs.configTables.about.title')}</h2>
@@ -182,8 +189,8 @@ export function About({ detail: { table, allowed }, checkPath, onImport, onRemov
           <Fact label={t('specs.configTables.flags.live')}><span data-config-live-now={table.live.length}>{table.live.join(', ')}</span></Fact>
         ) : (
           <>
-            <Fact label={t('specs.configTables.about.rows')}>{formatNumber(table.rows)}</Fact>
-            <Fact label={t('specs.configTables.about.key')}>{table.key.join(', ')}</Fact>
+            <Fact label={t(table.kind === 'jobs' ? 'specs.configTables.jobs.count' : 'specs.configTables.about.rows')}>{formatNumber(table.rows)}</Fact>
+            {table.kind === 'settings' && <Fact label={t('specs.configTables.about.key')}>{table.key.join(', ')}</Fact>}
           </>
         )}
         <Fact label={t('specs.configTables.about.leftOut')}>{table.leftOut.length > 0 ? table.leftOut.join(', ') : t('specs.configTables.about.nothingLeftOut')}</Fact>
@@ -196,7 +203,7 @@ export function About({ detail: { table, allowed }, checkPath, onImport, onRemov
       )}
       {allowed.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-2">
-          {allowed.includes('import') && <PrimaryButton onClick={onImport} data-config-again="">{t('specs.configTables.again')}</PrimaryButton>}
+          {mayImport && <PrimaryButton onClick={onImport} data-config-again="">{t('specs.configTables.again')}</PrimaryButton>}
           {allowed.includes('remove') && <DangerButton onClick={onRemove} data-config-remove="">{t('specs.configTables.remove')}</DangerButton>}
         </div>
       )}
@@ -297,22 +304,22 @@ export function RowTable({ table, rows }: { table: Pick<ConfigTable, 'name' | 'c
 }
 
 /** Every import, the newest first, with the rows that it changed. */
-export function Imports({ imports, flags = false }: { imports: readonly ConfigTableImport[]; flags?: boolean }) {
+export function Imports({ imports, kind = 'settings' }: { imports: readonly ConfigTableImport[]; kind?: ConfigTableKind }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-config-imports={imports.length}>
       <h2 id={id} className="text-label-lg font-semibold">{t('specs.configTables.imports.title')}</h2>
       <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-        {imports.map((item) => <ImportEntry key={item.version} item={item} flags={flags} />)}
+        {imports.map((item) => <ImportEntry key={item.version} item={item} kind={kind} />)}
       </ol>
     </section>
   )
 }
 
-function ImportEntry({ item, flags }: { item: ConfigTableImport; flags: boolean }) {
+function ImportEntry({ item, kind }: { item: ConfigTableImport; kind: ConfigTableKind }) {
   const { t } = useTranslation()
-  const said: Words = importWords(item, flags)
+  const said: Words = importWords(item, kind)
   const when = formatDateTime(item.importedAt)
   const all = (item.added ?? 0) + (item.changed ?? 0) + (item.gone ?? 0)
   return (

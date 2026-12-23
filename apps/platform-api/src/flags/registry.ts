@@ -977,6 +977,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, mcp/tools/get-code-coverage.ts (what the agent is told) and specs/recovery/jobs.ts (the plan of a run), per organisation',
   },
   {
+    key: 'specs.job_plans',
+    description:
+      'Plans of batch jobs (DBR-6): the export of a scheduler as a configuration table, with the order, the chains and the circles of its jobs, its comparison with the code, the map as a document and its times as measurements. While off, no plan is imported, and these routes answer 403 feature_disabled. The table with its rows, the documents and the measurements that were made stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['jobs', 'jobsCode', 'jobsDocument', 'jobsMeasurements'].map((id) => `specs.configTables.${id}`) },
+    enforcedIn: 'the route gates above and specs/config-tables/routes.ts (where a plan is checked and imported), per organisation and person',
+  },
+  {
     key: 'specs.lost_programs',
     description:
       'Programs whose source is lost (DBR-10): their screens, fields, limits and messages, recorded by people or by the test agent, from which rules with the state "observed" are made. While off, nothing is recorded, tried, accepted or written into a document, no session of the agent starts and one that runs stops (403 feature_disabled). What is there can be read and deleted, and the rules made of it stay.',

@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-945 channels.
+946 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 742 | 0 |
+| Served by runner | 743 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1331,7 +1331,7 @@ Works in the cloud:
 
 ### codeGraph
 
-5 channels: 5 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -1342,6 +1342,7 @@ Works in the cloud:
 | `codeGraph:settingTables` | Served by runner | platform services only | DBR-2: the tables that look like settings, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:flagReads` | Served by runner | platform services only | DBR-5: where the code reads feature flags, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:unused` | Served by runner | platform services only | DBR-8: code that is probably never used, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:jobs` | Served by runner | platform services only | DBR-6: the batch jobs of the code with the data files they read and write, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 
 ### codeReading
 

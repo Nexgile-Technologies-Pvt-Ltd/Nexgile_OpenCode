@@ -2915,8 +2915,8 @@ const TableValuesNote = z.strictObject({
         system: z.string().max(CONFIG_TABLE_LIMITS.systemChars).nullable(),
         row: z.array(z.strictObject({ column: z.string().max(CONFIG_TABLE_LIMITS.columnChars), value: z.string().max(CONFIG_TABLE_LIMITS.cellChars) })).max(CONFIG_TABLE_LIMITS.keyColumns),
         column: z.string().max(CONFIG_TABLE_LIMITS.columnChars),
-        was: z.string().max(CONFIG_TABLE_LIMITS.cellChars),
-        now: z.string().max(CONFIG_TABLE_LIMITS.cellChars).nullable(),
+        was: z.string().max(CONFIG_TABLE_LIMITS.longCellChars),
+        now: z.string().max(CONFIG_TABLE_LIMITS.longCellChars).nullable(),
         /** The day of the export that has it. */
         takenOn: ConfigTableDay,
       }),
@@ -4122,7 +4122,7 @@ const SuggestSpecChangeOutput = z.strictObject({
 })
 
 const ConfigTableFacts = z.strictObject({
-  /** `flags` (DBR-5): which feature flags are on, a row for each flag and environment. */
+  /** `flags` (DBR-5): which feature flags are on, a row for each flag and environment. `jobs` (DBR-6): the plan of a night batch. */
   kind: z.enum(CONFIG_TABLE_KINDS),
   /** Of a list of flags: the environments that customers use. */
   live: z.array(z.string().max(CONFIG_TABLE_LIMITS.environmentChars)),
@@ -4150,15 +4150,28 @@ const FlagForAgent = z.strictObject({
   /** One state in every environment for more than 90 days, since this day. */
   sameSince: ConfigTableDay.nullable(),
 })
+const JobCells = z.string().max(CONFIG_TABLE_LIMITS.longCellChars)
+/** DBR-6: a plan of batch jobs, chain by chain, each job after those that it waits for. */
+const JobsForAgent = z.strictObject({
+  columns: z.array(z.string().max(CONFIG_TABLE_LIMITS.columnChars)),
+  /** `cells`: in the order of `columns`. `lateBy`: minutes that it ends after its latest end by the usual durations. */
+  page: z.array(z.strictObject({ chain: z.number().int().min(1).nullable(), cells: z.array(JobCells), inCircle: z.boolean(), unknownJobs: z.array(JobCells), lateBy: z.number().min(0).nullable() })),
+  /** The chains that jobs of the page are in. */
+  chains: z.array(z.strictObject({ number: z.number().int().min(1), jobs: z.number().int().min(1), first: JobCells, last: JobCells, begins: z.string().max(5).nullable(), longest: z.strictObject({ jobs: z.array(JobCells), minutes: z.number().min(0).nullable() }) })),
+  chainsTotal: z.number().int().min(0),
+  circles: z.array(z.array(JobCells)),
+})
 const ReadConfigTablesOutput = z.strictObject({
   project: z.string().max(20),
   /** Where people import them. */
   url: z.string().max(2048),
   tables: z.array(ConfigTableFacts).max(CONFIG_TABLE_LIMITS.perProject).optional(),
   /** `page`: rows in the order of `columns`. */
-  table: ConfigTableFacts.extend({ page: z.array(z.array(z.string().max(CONFIG_TABLE_LIMITS.cellChars))) }).optional(),
+  table: ConfigTableFacts.extend({ page: z.array(z.array(z.string().max(CONFIG_TABLE_LIMITS.longCellChars))) }).optional(),
   /** Of a table that is a list of flags, in the place of its page. */
   flags: z.array(FlagForAgent).optional(),
+  /** Of a table that is a plan of batch jobs, in the place of its page. */
+  jobs: JobsForAgent.optional(),
   /** Where the code reads the flags of a list. */
   reads: FeatureFlagReads.optional(),
   candidates: ConfigTableCandidates.optional(),

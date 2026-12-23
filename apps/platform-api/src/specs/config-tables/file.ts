@@ -45,7 +45,14 @@ export interface ReadTable {
 const isBlank = (cells: readonly string[]) => cells.every((cell) => cell === '')
 export const foldName = (name: string): string => name.normalize('NFC').toLowerCase()
 
-function rowsOf(bytes: Uint8Array, wanted: string | undefined): { sheets: string[]; sheet: string | null; rows: RawRow[] } {
+/** The headings of a sheet that could be a table: more than one, with a row below them. */
+function headingsOf(sheet: RawSheet): string[] {
+  const [heading, below] = sheet.rows.filter((row) => !isBlank(row.cells.map((cell) => cell.trim())))
+  const names = below ? heading!.cells.map((cell) => cell.trim()).filter((name) => name !== '') : []
+  return names.length > 1 ? names : []
+}
+
+function rowsOf(bytes: Uint8Array, wanted: string | undefined, fits: (headings: string[]) => boolean): { sheets: string[]; sheet: string | null; rows: RawRow[] } {
   let found: RawSheet[]
   try {
     // the heading, and one row more than are allowed
@@ -55,16 +62,20 @@ function rowsOf(bytes: Uint8Array, wanted: string | undefined): { sheets: string
   }
   // a CSV file; one that goes on has a row too many
   if (found[0]!.name === null) return { sheets: [], sheet: null, rows: found[0]!.rows }
-  const sheet = wanted === undefined ? found[0]! : found.find((s) => s.name === wanted)
+  // a workbook often begins with a cover or with notes
+  const sheet = wanted === undefined ? (found.find((s) => fits(headingsOf(s))) ?? found[0]!) : found.find((s) => s.name === wanted)
   if (!sheet) throw new ConfigTableRefused('no_sheet')
   if (sheet.isStopped) throw new ConfigTableRefused('too_large')
   return { sheets: found.map((s) => s.name!).slice(0, L.sheets), sheet: sheet.name, rows: sheet.rows }
 }
 
-/** Reads the file; throws `ConfigTableRefused` for one that is no table of settings. */
-export function readTableFile(bytes: Uint8Array, sheet?: string): ReadTable {
+/**
+ * Reads the file; throws `ConfigTableRefused` for one that is no table of settings. Of a workbook the `sheet`, or without one
+ * the first whose headings are those of what is looked for (`fits`).
+ */
+export function readTableFile(bytes: Uint8Array, sheet?: string, cellChars: number = L.cellChars, fits: (headings: string[]) => boolean = (headings) => headings.length > 1): ReadTable {
   if (bytes.length > L.fileBytes) throw new ConfigTableRefused('too_large')
-  const file = rowsOf(bytes, sheet)
+  const file = rowsOf(bytes, sheet, fits)
   const [heading, ...rows] = file.rows.map((row) => ({ number: row.number, cells: row.cells.map((c) => c.trim()) })).filter((row) => !isBlank(row.cells))
   if (!heading) throw new ConfigTableRefused('empty')
   if (rows.length === 0) throw new ConfigTableRefused('no_rows')
@@ -94,7 +105,7 @@ export function readTableFile(bytes: Uint8Array, sheet?: string): ReadTable {
       number: row.number,
       cells: at.map((column, i) => {
         const cell = row.cells[column] ?? ''
-        if (cell.length > L.cellChars) throw new ConfigTableRefused('cell_too_long', { row: row.number, column: columns[i]!, max: L.cellChars })
+        if (cell.length > cellChars) throw new ConfigTableRefused('cell_too_long', { row: row.number, column: columns[i]!, max: cellChars })
         return cell
       }),
     })),

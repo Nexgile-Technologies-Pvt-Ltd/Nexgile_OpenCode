@@ -291,6 +291,13 @@ document or approves anything.
   is said to be short. Code that nothing uses but that no list confirms stays in the run: its rules carry the mark "nothing in the code
   uses it, and whether it still runs is not known", and the agent asks about it once. The report has a section **Probably unused** with
   what was left out, what you put back and what is not confirmed.
+- **A night batch, one chain at a time** (DBR-6, skill version 29). Which job runs after which stands in a scheduler and not in the
+  code. Import its plan on the page [Configuration tables](config-tables.md), with **Import a plan of batch jobs**
+  ([batch-jobs.md](batch-jobs.md)), and press **Ask the agent for its rules** beside a chain. The chain is the one area of the run.
+  Each job gets rules of its own: when it starts, after which jobs, and until when it must have ended, with the plan as their source, and
+  what it does with its files, with the lines of its programs. A usual duration is what was measured and becomes no rule. Where a job
+  reads what another one writes and the plan does not make it wait, the report says so under **Batch jobs**, and no rule claims it. Without a
+  plan the order of the jobs is said to be not known, and is never guessed from their names.
 - **What the tests say** (DBR-7, skill version 24). Before it writes a feature, the agent looks for the tests that call its
   routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
   second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer

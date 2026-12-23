@@ -16,7 +16,8 @@ table, the row and the day of the export. When a later export has another number
 
 A person a single document is shared with sees that there is a source, and not what it says.
 
-The states of your **feature flags** are such a table too, with a page of their own: [feature-flags.md](feature-flags.md).
+The states of your **feature flags** are such a table too, with a page of their own: [feature-flags.md](feature-flags.md). So is the plan of
+your **night batch**, as a scheduler has it: [batch-jobs.md](batch-jobs.md).
 
 ## Which tables
 
@@ -137,6 +138,7 @@ values stay in Nexgile.
 | `DELETE …/config-tables/:tableId` | removes it |
 | `GET …/config-tables/candidates?repository=…` | the tables that the code reads like settings, or why there is no answer |
 | `GET …/config-tables/:tableId/flags`, `…/reads` | of a list of feature flags ([feature-flags.md](feature-flags.md#api)) |
+| `GET …/config-tables/:tableId/jobs`, `…/jobs/code`, `POST …/jobs/document`, `…/jobs/measurements` | of a plan of batch jobs ([batch-jobs.md](batch-jobs.md#api)) |
 
 These take a session, not an API token. A refused file is 422 `config_table_refused` with `details.reason`: `unreadable`, `old_excel`,
 `no_sheet`, `empty`, `no_rows`, `one_column`, `too_many_rows`, `too_many_columns`, `too_large`, `cell_too_long`, `column_twice`,

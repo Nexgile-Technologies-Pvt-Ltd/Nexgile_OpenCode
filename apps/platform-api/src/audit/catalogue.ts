@@ -4444,6 +4444,12 @@ export const AUDIT_ACTIONS = {
     description: 'DBR-8: a person put a piece of code that is probably never used back into the runs that write documents from code (`kept`), or took that back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', kept: true },
   },
+  'specs.config_table.map_written': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, document_id: Uuid, created: z.boolean(), suggestions: Count, with_code: z.boolean() }),
+    description: 'DBR-6: the map of a plan of batch jobs was written: a new system design document (`created`), or `suggestions` in the one that was there. `with_code`: it says what the code of a repository says too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', created: true, suggestions: 0, with_code: true },
+  },
   // DBR-10: programs whose source is lost (ids, counts and codes; never a name, an address, a value or a message).
   'specs.lost_program.created': {
     targetType: 'lost_program',

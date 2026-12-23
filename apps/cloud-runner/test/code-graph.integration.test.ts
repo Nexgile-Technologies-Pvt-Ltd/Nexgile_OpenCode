@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
-import type { CodeFlagsAnswer, CodeReachAnswer, CodeSettingsAnswer, CodeUnusedAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
+import type { CodeFlagsAnswer, CodeJobsAnswer, CodeReachAnswer, CodeSettingsAnswer, CodeUnusedAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
@@ -102,7 +102,7 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     return llm.requests.slice(from).flatMap(request => toolResultTexts(request.body)).at(-1) ?? ''
   }
   /** Asks as platform-api does for a person. */
-  const asPlatform = async <T>(channel: 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables' | 'codeGraph:flagReads' | 'codeGraph:unused', request: object): Promise<T> => {
+  const asPlatform = async <T>(channel: 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables' | 'codeGraph:flagReads' | 'codeGraph:unused' | 'codeGraph:jobs', request: object): Promise<T> => {
     const service = await connectRpc(runner.rpcUrl, await platform.mintPlatformCall({ service: 'code-index', actSub: randomUUID() }), { workspaceId: wsId })
     try {
       return await service.invoke<T>(channel, wsId, request)
@@ -253,6 +253,13 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     expect(unused.found.some(one => one.name === 'applyDiscount')).toBe(false)
     await expect(asPlatform('codeGraph:unused', { repository: 'acme/other' })).rejects.toThrow(/unknown_repository/)
     await expect(owner.invoke('codeGraph:unused', wsId, { repository: REPO })).rejects.toThrow()
+
+    // DBR-6: the batch jobs; this repository has none, and one of the names is a file of it
+    expect(await asPlatform<CodeJobsAnswer>('codeGraph:jobs', { repository: REPO, names: ['PAYCALC', 'discount'] })).toMatchObject({
+      state: 'answered', graph: { commit: expect.any(String) }, jobs: [], found: [{ name: 'discount', file: 'src/discount.ts', line: 1 }], cut: false,
+    })
+    await expect(asPlatform('codeGraph:jobs', { repository: REPO, names: [] })).rejects.toThrow(/invalid_argument/)
+    await expect(owner.invoke('codeGraph:jobs', wsId, { repository: REPO, names: ['PAYCALC'] })).rejects.toThrow()
   }, 60_000)
 
   storyIt('answers a chat that works above the repositories, as Specs questions do', async () => {

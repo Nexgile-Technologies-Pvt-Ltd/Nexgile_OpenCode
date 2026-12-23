@@ -29,6 +29,7 @@ import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { citedPassage } from '../../knowledge/passages/cite.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
+import { fitText } from '../fit-text.ts'
 import { filePage } from '../repo-sync/host-pages.ts'
 import { chatReleases } from './code-read.ts'
 import { storedNotRead } from './store.ts'
@@ -47,15 +48,6 @@ export interface ResolvedCitations {
   citations: AgentChatCitation[]
   /** The markers that became no link (invalid, or something the person cannot read): remove them from the text. */
   dropped: Set<string>
-}
-
-/** `s` cut to at most `max` UTF-16 units (the schemas' `.max`), never in the middle of a pair. */
-export function fitText(s: string, max: number): string {
-  if (s.length <= max) return s
-  let out = s.slice(0, max)
-  const last = out.charCodeAt(out.length - 1)
-  if (last >= 0xd800 && last <= 0xdbff) out = out.slice(0, -1)
-  return out
 }
 
 interface DocInfo {

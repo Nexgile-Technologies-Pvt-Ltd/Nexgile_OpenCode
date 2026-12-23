@@ -13,6 +13,7 @@ import {
   type ConfigTableChange,
   type ConfigTableFile,
   type ConfigTableImport,
+  type ConfigTableKind,
   type ConfigTableRefusal,
   type CreateConfigTableBody,
   type ImportConfigTableBody,
@@ -49,6 +50,13 @@ export const TABLE_ACCEPT = '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-va
 
 /** A list of feature flags (DBR-5) can be JSON too. */
 export const FLAGS_ACCEPT = `${TABLE_ACCEPT},.json,application/json`
+
+/** What an import says of itself, and what its chooser offers. The plan of a scheduler can be any file: a crontab has no ending. */
+export const IMPORT_WORDS: Readonly<Record<ConfigTableKind, { title: string; help: string; fileHint: string; name: string; nameHint: string; nameMissing: string; accept: string | undefined }>> = {
+  settings: { title: 'specs.configTables.import.title', help: 'specs.configTables.import.help', fileHint: 'specs.configTables.import.fileHint', name: 'specs.configTables.import.name', nameHint: 'specs.configTables.import.nameHint', nameMissing: 'specs.configTables.import.nameMissing', accept: TABLE_ACCEPT },
+  flags: { title: 'specs.configTables.flags.title', help: 'specs.configTables.flags.help', fileHint: 'specs.configTables.flags.fileHint', name: 'specs.configTables.flags.name', nameHint: 'specs.configTables.flags.nameHint', nameMissing: 'specs.configTables.flags.nameMissing', accept: FLAGS_ACCEPT },
+  jobs: { title: 'specs.configTables.jobs.title', help: 'specs.configTables.jobs.help', fileHint: 'specs.configTables.jobs.fileHint', name: 'specs.configTables.jobs.name', nameHint: 'specs.configTables.jobs.nameHint', nameMissing: 'specs.configTables.jobs.nameMissing', accept: undefined },
+}
 
 /** The file went away or was changed since it was chosen. */
 export class FileGone extends Error {}
@@ -118,7 +126,7 @@ export type ImportFaults = Partial<Record<ImportField, Words>>
 export function importFaults(form: ImportForm, checked: CheckedConfigTable, before: ImportedBefore | null, today: string): ImportFaults {
   const faults: ImportFaults = {}
   const flags = checked.flags
-  if (!before && form.name.trim() === '') faults.name = { key: flags ? 'specs.configTables.flags.nameMissing' : 'specs.configTables.import.nameMissing' }
+  if (!before && form.name.trim() === '') faults.name = { key: IMPORT_WORDS[flags ? 'flags' : checked.jobs ? 'jobs' : 'settings'].nameMissing }
   if (form.takenOn === '') faults.takenOn = { key: 'specs.configTables.import.dayMissing' }
   else if (form.takenOn > today) faults.takenOn = { key: 'specs.configTables.refused.future' }
   else if (before && form.takenOn < before.takenOn) faults.takenOn = { key: 'specs.configTables.refused.older', values: { day: dayWords(before.takenOn) } }
@@ -153,9 +161,18 @@ const choiceOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfi
   ...(keptColumns(form, checked).length > 0 ? { keepReason: form.reason.trim() } : {}),
   takenOn: form.takenOn,
   ...(checked.flags ? { flags: { ...(checked.flags.needsEnvironment ? { environment: form.environment.trim() } : {}), live: [...new Set(form.live.map((name) => (name === TYPED ? form.environment.trim() : name)))] } } : {}),
+  ...(checked.jobs ? { jobs: {} } : {}),
 })
 export const createBodyOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfigTable): CreateConfigTableBody => ({ ...choiceOf(file, form, checked), name: form.name.trim(), ...(form.system.trim() ? { system: form.system.trim() } : {}), key: [...form.key] })
 export const againBodyOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfigTable, version: number): ImportConfigTableBody => ({ ...choiceOf(file, form, checked), version })
+
+/** What was read from a file, beside its button. */
+export function heldWords({ rows, columns, flags, jobs }: Pick<CheckedConfigTable, 'rows' | 'columns' | 'flags' | 'jobs'>, file: string): Words {
+  if (flags) return { key: 'specs.configTables.flags.holds', values: { count: flags.flags, file, flags: formatNumber(flags.flags) } }
+  if (jobs?.fills) return { key: 'specs.configTables.jobs.fills', values: { file } }
+  if (jobs) return { key: 'specs.configTables.jobs.holds', values: { count: jobs.jobs, file, jobs: formatNumber(jobs.jobs) } }
+  return { key: 'specs.configTables.import.holds', values: { count: rows, file, rows: formatNumber(rows), columns: formatNumber(columns.length) } }
+}
 
 /** "Email addresses, in 12 rows". */
 export function foundWords(found: { kind: ConfigColumnFind; rows: number }, t: (key: string, values?: Record<string, unknown>) => string): string {
@@ -177,11 +194,16 @@ export const CHANGE_KEYS: Readonly<Record<ConfigTableChange['what'], string>> = 
   gone: 'specs.configTables.imports.what.gone',
 }
 
+const DIFFERENCE_KEYS: Readonly<Record<ConfigTableKind, string>> = {
+  settings: 'specs.configTables.imports.difference',
+  flags: 'specs.configTables.flags.difference',
+  jobs: 'specs.configTables.jobs.difference',
+}
 /** What an import changed, in a sentence. */
-export function importWords({ added, changed, gone }: Pick<ConfigTableImport, 'added' | 'changed' | 'gone'>, flags = false): Words {
+export function importWords({ added, changed, gone }: Pick<ConfigTableImport, 'added' | 'changed' | 'gone'>, kind: ConfigTableKind = 'settings'): Words {
   if (added === null || changed === null || gone === null) return { key: 'specs.configTables.imports.first' }
   if (added + changed + gone === 0) return { key: 'specs.configTables.imports.same' }
-  return { key: flags ? 'specs.configTables.flags.difference' : 'specs.configTables.imports.difference', values: { added: formatNumber(added), changed: formatNumber(changed), gone: formatNumber(gone) } }
+  return { key: DIFFERENCE_KEYS[kind], values: { added: formatNumber(added), changed: formatNumber(changed), gone: formatNumber(gone) } }
 }
 
 const REFUSED: Readonly<Record<ConfigTableRefusal, string>> = {
@@ -211,17 +233,31 @@ const REFUSED: Readonly<Record<ConfigTableRefusal, string>> = {
   flags_which_environment: 'specs.configTables.flags.environmentMissing',
   flags_live: 'specs.configTables.flags.refused.live',
   flags_since: 'specs.configTables.flags.refused.since',
+  jobs_no_name: 'specs.configTables.jobs.refused.noName',
+  jobs_nothing_said: 'specs.configTables.jobs.refused.nothingSaid',
+  jobs_unknown_xml: 'specs.configTables.jobs.refused.unknownXml',
+  jobs_none_known: 'specs.configTables.jobs.refused.noneKnown',
+  jobs_needs_column: 'specs.configTables.jobs.refused.needsColumn',
 }
-/** What is said otherwise of a list of feature flags. */
-const REFUSED_FLAGS: Readonly<Partial<Record<ConfigTableRefusal, string>>> = {
-  unreadable: 'specs.configTables.flags.refused.unreadable',
-  key_not_unique: 'specs.configTables.flags.refused.twoStates',
-  too_many_rows: 'specs.configTables.flags.refused.tooMany',
-  cell_too_long: 'specs.configTables.flags.refused.tooLong',
+const REFUSED_OF: Readonly<Partial<Record<ConfigTableKind, Partial<Record<ConfigTableRefusal, string>>>>> = {
+  flags: {
+    unreadable: 'specs.configTables.flags.refused.unreadable',
+    key_not_unique: 'specs.configTables.flags.refused.twoStates',
+    too_many_rows: 'specs.configTables.flags.refused.tooMany',
+    cell_too_long: 'specs.configTables.flags.refused.tooLong',
+  },
+  jobs: {
+    unreadable: 'specs.configTables.jobs.refused.unreadable',
+    one_column: 'specs.configTables.jobs.refused.nothingSaid',
+    no_rows: 'specs.configTables.jobs.refused.noJobs',
+    key_not_unique: 'specs.configTables.jobs.refused.twice',
+    too_many_rows: 'specs.configTables.jobs.refused.tooMany',
+    cell_too_long: 'specs.configTables.jobs.refused.tooLong',
+  },
 }
 
-/** The words for a file or an import that was refused, and for everything else that can stand in the way. `flags`: of a list of feature flags. */
-export function tablesProblem(error: unknown, flags = false): SpecsProblem {
+/** The words for a file or an import that was refused, and for everything else that can stand in the way. `kind`: of a list of feature flags or a plan of batch jobs some are said otherwise. */
+export function tablesProblem(error: unknown, kind: ConfigTableKind = 'settings'): SpecsProblem {
   if (error instanceof FileGone) return { key: 'specs.configTables.refused.fileGone' }
   const code = codeOf(error)
   const details = detailsOf(error)
@@ -230,7 +266,7 @@ export function tablesProblem(error: unknown, flags = false): SpecsProblem {
     const list = (name: string) => (Array.isArray(details[name]) ? (details[name] as unknown[]) : [])
     const day = detailString(error, 'takenOn')
     return {
-      key: reason && Object.hasOwn(REFUSED, reason) ? ((flags ? REFUSED_FLAGS[reason as ConfigTableRefusal] : undefined) ?? REFUSED[reason as ConfigTableRefusal]) : 'specs.configTables.errors.refused',
+      key: reason && Object.hasOwn(REFUSED, reason) ? (REFUSED_OF[kind]?.[reason as ConfigTableRefusal] ?? REFUSED[reason as ConfigTableRefusal]) : 'specs.configTables.errors.refused',
       values: {
         count: formatNumber(detailNumber(error, 'count') ?? 0),
         max: formatNumber(detailNumber(error, 'max') ?? 0),
@@ -245,10 +281,11 @@ export function tablesProblem(error: unknown, flags = false): SpecsProblem {
   }
   const reason = code === 'conflict' ? reasonOf(error) : undefined
   if (reason === 'name_taken') return { key: 'specs.configTables.errors.nameTaken' }
-  if (reason === 'not_flags') return { key: 'specs.project.errors.notFound', gone: true }
+  if (reason === 'not_flags' || reason === 'not_jobs') return { key: 'specs.project.errors.notFound', gone: true }
   if (reason === 'changed_meanwhile') return { key: 'specs.configTables.errors.changedMeanwhile' }
   if (code === 'limit_reached') return { key: 'specs.configTables.errors.limit', values: { max: formatNumber(detailNumber(error, 'max') ?? L.perProject) } }
   if (code === 'payload_too_large') return { key: REFUSED.too_large, values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } }
   if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.config_tables') return { key: 'specs.configTables.off' }
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.job_plans') return { key: 'specs.configTables.jobs.off' }
   return specsProblem(error)
 }

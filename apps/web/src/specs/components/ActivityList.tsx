@@ -119,6 +119,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.usage_list.imported': 'specs.project.activity.usageListImported',
   'specs.usage_list.removed': 'specs.project.activity.usageListRemoved',
   'specs.unused_code.marked': 'specs.project.activity.unusedCodeMarked',
+  'specs.config_table.map_written': 'specs.project.activity.jobMapWritten',
   // DBR-7: test cases of another tool (the entry holds counts, never a case or the name of a tool that somebody wrote)
   'specs.test_cases.imported': 'specs.project.activity.testCasesImported',
   'specs.ai_test_set.imported': 'specs.project.activity.aiTestSetImported',

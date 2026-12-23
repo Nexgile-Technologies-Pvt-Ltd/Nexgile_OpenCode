@@ -89,6 +89,14 @@ most 100). What only unused code uses is unused too, up to twelve steps deep. Tr
 routes, jobs, programs and routines that are not claimed (`startable`, at most 3,000), so that a list of what production called can say
 of them that they did not run. Names, files and lines only ([unused-code.md](../specs/unused-code.md)).
 
+**Batch jobs.** The page of a plan of batch jobs (DBR-6) and the agent ask for the jobs of the code (`codeGraph:jobs`,
+`packages/code-graph/host/jobs.cjs`): each JCL job with the data files that its steps read and write and the programs that they
+run, with those of the procedures that it runs. `DISP` says which way a file goes; `&&TEMP` and names with a variable in them are left
+out. The request holds the names that a scheduler runs, at most 5,000, and the answer says where the code has a program or a script
+of that name. Scripts that the graph does not read (`.ksh`, `.bat`, `.cmd`, no ending) are found by their file's name in the
+checkout, within bounds (`cut`), and never one that the agent may not see. Names, files and lines only
+([batch-jobs.md](../specs/batch-jobs.md)).
+
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
 lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It

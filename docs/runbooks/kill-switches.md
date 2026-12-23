@@ -2271,7 +2271,8 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 
 ### specs.config_tables
 
-- **When**: configuration tables (DBR-2) or lists of feature flags (DBR-5) misbehave: an import marks rules that nothing changed for, a file that is read
+- **When**: configuration tables (DBR-2), lists of feature flags (DBR-5) or plans of batch jobs (DBR-6; they have a switch of
+  their own too, `specs.job_plans`) misbehave: an import marks rules that nothing changed for, a file that is read
   loads a machine, or a table holds what it must not.
 - **What stops**: no table is listed, shown, imported or removed, and no code is searched for tables that look like settings (every
   `specs.configTables` route answers 403 `feature_disabled`). No cell becomes a source. The tool `read_config_tables` is
@@ -2295,6 +2296,20 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **What stays**: the lists, the last look at each repository and what people put back.
 - **Command and back on**: `kill specs.unused_code`, then `set specs.unused_code --enabled true`. Guide:
   [../specs/unused-code.md](../specs/unused-code.md).
+
+### specs.job_plans
+
+- **When**: plans of batch jobs (DBR-6) misbehave: an export is read wrongly, a map gets suggestions that nobody understands, the
+  measurements get times that no plan has, or a large plan loads a machine.
+- **What stops**: no plan is looked through or imported, and the order of its jobs, the plan beside the code, the map and the
+  handing over of times answer 403 `feature_disabled`. The tool `read_config_tables` shows a plan as the rows of any other table.
+  Other configuration tables work as before.
+- **What people see**: the page of a plan says that plans are turned off for now, and shows its rows. **Import a plan of batch jobs** is
+  not offered.
+- **What stays**: the plans, the maps with their suggestions, and the measurements that were handed over. A plan can still be taken
+  off the project.
+- **Command and back on**: `kill specs.job_plans`, then `set specs.job_plans --enabled true`. Nothing was lost meanwhile. Guide:
+  [../specs/batch-jobs.md](../specs/batch-jobs.md).
 
 ### specs.lost_programs
 

@@ -160,10 +160,11 @@ import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec
 import { MEASURED_TARGET_PROBLEM_WORDS } from '../../src/mcp/tools/suggest-measured-targets.ts'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
-import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
+import { CONFIG_TABLES_OFF, notFlagsText } from '../../src/mcp/tools/read-config-tables.ts'
 import { rowsShown, tableFacts, tablesShown } from '../../src/specs/config-tables/agent.ts'
 import { flagsShown, readsShown } from '../../src/specs/config-tables/flags-agent.ts'
 import { flagsOfRows } from '../../src/specs/config-tables/flags.ts'
+import { jobsShown } from '../../src/specs/config-tables/jobs-agent.ts'
 import { cellIn } from '../../src/specs/config-tables/service.ts'
 import { tablesNamed, type TableRow } from '../../src/specs/config-tables/store.ts'
 import { ODDITIES_OFF, RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
@@ -188,6 +189,7 @@ import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument, starterTitleOnly } from '@nexgile/spec-model/starter-documents'
+import { plannedJobs } from '@nexgile/spec-model/job-plan'
 import type { MeasuredSeries } from '@nexgile/spec-model/measurements'
 import { holdsQualityTargets } from '@nexgile/spec-model/quality-note'
 import { QUALITY_SYSTEM_NAMES, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
@@ -317,6 +319,8 @@ export interface SkillChatSwitches {
 export interface SkillConfigTable {
   /** DBR-5: a list of feature flags, with the environments that customers use. */
   live?: string[]
+  /** DBR-6: a plan of batch jobs, with the columns of `JOB_COLUMNS`. */
+  jobs?: boolean
   name: string
   system?: string
   /** The day of its export. */
@@ -1055,8 +1059,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const configTables = (options.configTables?.imported ?? []).map((t) => ({
     rows: t.rows,
     table: {
-      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), kind: t.live ? 'flags' : 'settings', live: t.live ?? [], name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
-      rowCount: t.rows.length, importedAt: new Date(SKILL_CHAT_NOW), importedBy: FIXTURE_PERSON.id, importedByName: FIXTURE_PERSON.name, removedAt: null, sources: 0, toCheck: 0,
+      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), kind: t.jobs ? 'jobs' : t.live ? 'flags' : 'settings', live: t.live ?? [], name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
+      rowCount: t.rows.length, importedAt: new Date(SKILL_CHAT_NOW), importedBy: FIXTURE_PERSON.id, importedByName: FIXTURE_PERSON.name, removedAt: null, documentId: null, sources: 0, toCheck: 0,
     } satisfies TableRow,
   }))
   /** BRN-7: a fixture's knowledge folder, by name (one level). */
@@ -2506,7 +2510,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (input.candidates === true && str('table') !== undefined) {
           // DBR-5: where the code reads the flags of a list
           const table = named()
-          if (table.kind !== 'flags') throw new Refusal('invalid_input', `\`${table.name}\` is a table of settings.`)
+          if (table.kind !== 'flags') throw new Refusal('invalid_input', notFlagsText(`\`${table.name}\``, table.kind))
           const { reads, next } = readsShown(options.configTables?.reads ?? { state: 'no_graph' as const, reason: 'not_available' as const }, from)
           return { ...head, reads, total: table.rowCount, next }
         }
@@ -2520,6 +2524,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (table.kind === 'flags') {
           const all = flagsOfRows(table, configTables.find((t) => t.table === table)!.rows.map((cells) => ({ cells, since: null }))).filter((f) => words === undefined || f.name.toLowerCase().includes(words))
           return { ...head, ...flagsShown(all, from), total: all.length }
+        }
+        if (table.kind === 'jobs') {
+          const { jobs, total, next } = jobsShown(plannedJobs(table.columns, configTables.find((t) => t.table === table)!.rows), from, str('search') ?? null)
+          return { ...head, jobs, total, next }
         }
         const rows = configTables.find((t) => t.table === table)!.rows.filter((r) => words === undefined || r.some((c) => c.toLowerCase().includes(words)))
         const { page, next } = rowsShown(rows.slice(from), from, rows.length)

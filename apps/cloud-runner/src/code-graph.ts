@@ -22,6 +22,7 @@ import {
   answerCodeReach,
   answerCodeFlags,
   answerCodeUnused,
+  answerCodeJobs,
   answerCodeSettings,
   answerCodeUses,
   CODE_GRAPH_ENGINE,
@@ -39,7 +40,7 @@ import {
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeJobsAnswer, type CodeJobsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -77,6 +78,8 @@ export interface RunnerCodeGraphs {
   flags(request: CodeFlagsRequest, workspaceRootPath: string): Promise<CodeFlagsAnswer>
   /** Code that is probably never used (DBR-8, `codeGraph:unused`). */
   unused(request: CodeUnusedRequest, workspaceRootPath: string): Promise<CodeUnusedAnswer>
+  /** The batch jobs with the files they read and write (DBR-6, `codeGraph:jobs`). */
+  jobs(request: CodeJobsRequest, workspaceRootPath: string): Promise<CodeJobsAnswer>
   dispose(): Promise<void>
 }
 
@@ -181,6 +184,10 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     async unused(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeUnused({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
+    async jobs(request, workspaceRootPath) {
+      if (!isOn()) return { state: 'failed', code: 'off' }
+      return await answerCodeJobs({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
     },
     async dispose() {
       stopListening()

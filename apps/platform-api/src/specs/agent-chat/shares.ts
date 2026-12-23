@@ -27,7 +27,7 @@ import {
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, type SpecsAction } from '../authz.ts'
-import { fitText } from './citations.ts'
+import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
