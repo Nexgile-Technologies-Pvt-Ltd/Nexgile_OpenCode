@@ -77,7 +77,7 @@ describe('the texts', () => {
   })
 
   test("have only addresses of Microsoft, Atlassian and PnP, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|pnp\.github\.io)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|pnp\.github\.io)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

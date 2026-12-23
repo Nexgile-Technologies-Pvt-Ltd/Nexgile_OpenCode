@@ -511,6 +511,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
   },
   {
+    key: 'specs.knowledge_copies',
+    description:
+      'Near-copies of knowledge files (REG-2): while off, no file is compared with the others, the groups of similar files answer 403 feature_disabled, and a file that a person said another one replaces is searched and shown like every other, for people and agents. What people decided stays, and holds again once it is on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.org.copies.list', 'specs.knowledge.project.copies.list', 'specs.knowledge.copies.compare', 'specs.knowledge.copies.decide'] },
+    enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -599,6 +610,17 @@ export const FLAGS = [
     enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.tracker_sync',
+    description:
+      "Keeping work items and Jira tickets in step (JSY-2): while off, no change of a ticket is applied to its work item, what Jira's webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that Jira sets stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackerSync.makeWebhook'] },
+    enforcedIn: 'the route gate above, trackers/sync/routes.ts (a change of the settings other than turning the sync off), and trackers/sync (each application of tickets, each message of a webhook and each look at one, per organisation)',
+  },
+  {
     key: 'specs.agent_tracker_items',
     description:
       'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',
@@ -684,13 +706,13 @@ export const FLAGS = [
   {
     key: 'specs.rule_evidence',
     description:
-      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, and evidence that waits for a host is not checked. Ids and evidence that are there stay, are shown and are exported.',
+      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.ruleIds.create'] },
-    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update) and specs/rule-evidence/jobs.ts, per organisation',
+    gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
+    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -738,6 +760,17 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
+    key: 'specs.guests',
+    description:
+      'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack'] },
+    enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
     key: 'specs.agent_job_guesses',
@@ -818,6 +851,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
+  },
+  {
+    key: 'specs.open_points',
+    description:
+      'Open points of a project (REG-1): while off, its page is hidden and its routes answer 403 feature_disabled, the search and the tools of agents answer none, no agent can propose one, nobody is reminded of one, and an approval waits for none. The points, their decisions and the places they concern are kept; a requirement still shows the decision it rests on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {
     key: 'specs.approval_steps',
@@ -1210,6 +1254,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
+  },
+  {
+    key: 'specs.gitlab_pushes',
+    description:
+      'Pushes to GitLab repositories (RPO-2.2): while off, a push starts nothing, whether a webhook reports it or the look every 15 minutes would find it: no refresh of the code index, no new check of the code links, no automation of the kind "code push". Merge requests of the same webhooks, the index a workspace refreshes when it starts, "Check again", and every push to a GitHub repository go on. On again: the next look finds what was pushed to the default branch meanwhile, as one push.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

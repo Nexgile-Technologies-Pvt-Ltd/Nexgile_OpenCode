@@ -215,14 +215,16 @@ before it is merged.
   added once per repository. It is made as you and stays **off** until you turn it on. Or press **Turn on** where Nexgile
   [offers it](#the-offer-to-turn-it-on): that adds it and turns it on in one step.
 - Once on, it runs on each push to that repository's default branch that changes a file a document's code links point
-  at, or a file in a folder one points at ([design documents](design-documents.md)). Any other push is recorded as
-  skipped before the agent starts, at no cost; a push to another branch starts nothing.
-- A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds
-  the documents whose links point at the changed files (`list_linked_documents`), reads them with their comments, and
-  leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the file ("Source:
-  commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a feature,
-  product or requirements document. It changes no document and proposes no change: **Comment on documents** is Allow,
-  **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
+  at, or a file in a folder one points at ([design documents](design-documents.md)), or a file that a rule's code is in.
+  Any other push is recorded as skipped before the agent starts, at no cost; a push to another branch starts nothing. In a
+  GitLab repository without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
+- A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds the
+  documents whose links point at the changed files (`list_linked_documents`), with the rules whose own code lies in
+  those files ([rule-evidence.md](rule-evidence.md)), compares these rules first, reads the documents with their
+  comments, and leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the
+  file ("Source: commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a
+  feature, product or requirements document. It changes no document and proposes no change: **Comment on documents** is
+  Allow, **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
   checked, the comments it left and why it left none.
 - Its comments read **Automation "Detect code drift" (runs as <person>)**, with the **Automation** badge, so the
   people who read them know which automation wrote them and with whose access.
@@ -273,8 +275,8 @@ a typical month, the same figures as **Add** shows.
   The automation can still be added on the Automations page.
 - **What counts as a check**: an automation that is on and not paused, runs on pushes to the repository, and was added from
   Detect code drift or follows its skill.
-- **What is not offered**: a repository on GitLab or Azure DevOps, or one that is no longer connected, since its pushes start
-  no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
+- **What is not offered**: a repository that is neither on GitHub nor on GitLab, or one that is no longer connected, since its
+  pushes start no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
   `specs.code_drift`, `specs.automations`, `specs.agent_chat` or the offer itself (`specs.code_drift_offer`).
 - A Reverse engineering run says in its report whether the check is on, for each repository.
 

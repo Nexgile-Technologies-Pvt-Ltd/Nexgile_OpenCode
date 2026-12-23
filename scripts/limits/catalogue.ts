@@ -39,6 +39,9 @@ import {
   IDLE_STOP_MINUTES_MIN,
   KNOWLEDGE_ATTACHMENTS_DEPTH,
   KNOWLEDGE_ATTACHMENTS_MAX,
+  KNOWLEDGE_COMPARE_MAX_CHARS,
+  KNOWLEDGE_COPY_FILES_MAX,
+  KNOWLEDGE_COPY_GROUPS_MAX,
   KNOWLEDGE_PASSWORD_MAX_CHARS,
   KNOWLEDGE_PASSWORD_TRIES,
   KNOWLEDGE_PASSWORD_WINDOW_SECONDS,
@@ -58,6 +61,7 @@ import {
   KNOWLEDGE_SYNC_MINUTES,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
+  OPEN_POINT_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
@@ -91,6 +95,7 @@ import {
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
+  GUEST_LIMITS,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
   URGENT_FIX_LIMITS,
@@ -136,6 +141,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
@@ -226,6 +232,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.suggestions.*', 'SPC-04'],
   ['specs.suggestions.pendingDocuments', 'EDT-2'],
   ['specs.sources.*', 'TRC-1'],
+  ['specs.openPoints.*', 'REG-1'],
+  ['specs.sources.confirm', 'RUL-1'],
+  ['specs.sources.codeFiles', 'RUL-1'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
@@ -291,6 +300,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.*', 'SRC-2'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
+  ['specs.guests.*', 'SGN-2'],
+  ['guests.*', 'SGN-2'],
+  ['guest.*', 'SGN-2'],
   ['specs.skills.*', 'SSK-1'],
   ['specs.skills.builtinList', 'SSK-3.1'],
   ['specs.skills.addBuiltin', 'SSK-3.1'],
@@ -494,11 +506,19 @@ export function edgeDefaults(variablesTf = readFileSync(join(ROOT, 'infra', 'tof
   return { perMinute: read('edge_rate_limit_per_minute'), maxBodyMb: read('edge_max_body_mb') }
 }
 
-/** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`). */
+/** The later migrations that give the `default` plan another limit (`update plans set limits = limits || '{…}'::jsonb where id = 'default'`). */
+const LATER_PLAN_LIMITS = ['0211_guests.sql']
+
+/** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`), with the limits later ones add. */
 export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages', 'db', 'migrations', '0021_usage.sql'), 'utf8')): Record<string, unknown> {
   const m = /insert into plans \(id, name, limits\) values \('default', 'Default', '(\{[^']*\})'\)/.exec(migration)
   if (!m) throw new Error('packages/db/migrations/0021_usage.sql does not seed the default plan')
-  return JSON.parse(m[1]!) as Record<string, unknown>
+  const later = LATER_PLAN_LIMITS.map((file) => {
+    const update = /update plans set limits = limits \|\| '(\{[^']*\})'::jsonb where id = 'default'/.exec(readFileSync(join(ROOT, 'packages', 'db', 'migrations', file), 'utf8'))
+    if (!update) throw new Error(`packages/db/migrations/${file} adds no limit to the default plan`)
+    return JSON.parse(update[1]!) as Record<string, unknown>
+  })
+  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later) as Record<string, unknown>
 }
 
 /** `api.max_running_runners` of the OPS-02 tfvars of `env`. */
@@ -532,6 +552,7 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
 
 /** The plan limits that are not deployment settings (those have their own rows): what each counts and refuses. */
 const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
+  'guests.max': { what: 'Guests and addresses invited as one, apart from the members', over: 'the next invitation refused; nobody loses what they were given' },
   'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
@@ -556,7 +577,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       what: `${l.what} (${code(key)})`,
       key: 'organisation',
       limit: `${planValue(key as LimitKey, plan[key])} on \`default\``,
-      window: period === 'month' ? '1 month, from the organisation\'s anchor day' : period === 'day' ? '1 day (UTC)' : key === 'api_tokens.service.max' ? 'at once' : '—',
+      window: period === 'month' ? '1 month, from the organisation\'s anchor day' : period === 'day' ? '1 day (UTC)' : key === 'api_tokens.service.max' || key === 'guests.max' ? 'at once' : '—',
       over: key === 'quota.grace_percent' ? l.over : `${planQuota(key)}: ${l.over}`,
       owner: 'PLT-11',
     }
@@ -813,6 +834,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: "Reading files of a repository while a source's lines are compared", key: 'request or call', limit: duration(CODE_CHECK_BUDGET_MS / 1000), window: '—', over: 'the rest are stored as not checked yet, and compared later', owner: 'RUL-1' },
       { what: 'Comparing lines again while the repository does not answer', key: 'suggestion or document', limit: `${num(EVIDENCE_CHECK_MAX_ATTEMPTS)} tries`, window: '—', over: 'they stay not checked yet', owner: 'RUL-1' },
       { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
+      { what: 'Open points, decided and dismissed ones too', key: 'project', limit: num(OPEN_POINT_LIMITS.perProject), window: '—', over: reached('open_points'), owner: 'REG-1' },
+      { what: 'Sides of an open point', key: 'point', limit: `${num(OPEN_POINT_LIMITS.sidesMin)} to ${num(OPEN_POINT_LIMITS.sidesMax)}`, window: '—', over: '400 `validation_failed`', owner: 'REG-1' },
+      { what: 'Specs, documents and places an open point concerns', key: 'point', limit: num(OPEN_POINT_LIMITS.links), window: '—', over: reached('open_point_links'), owner: 'REG-1' },
+      { what: 'Lines of the history of an open point, comments among them', key: 'point', limit: num(OPEN_POINT_LIMITS.events), window: '—', over: reached('open_point_history'), owner: 'REG-1' },
+      { what: 'Open points in one answer', key: 'request', limit: num(OPEN_POINT_LIMITS.page), window: '—', over: '400 `validation_failed`', owner: 'REG-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
       { what: 'Rehearsals of a spec that moves data', key: 'spec', limit: num(REHEARSAL_LIMITS.perSpec), window: '—', over: reached('rehearsals_per_spec'), owner: 'RPL-2' },
@@ -825,6 +851,11 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'RPL-2',
       },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
+      { what: 'Guests and open invitations of one document or spec', key: 'document or spec', limit: num(GUEST_LIMITS.perTarget), window: '—', over: reached('guests_per_document'), owner: 'SGN-2' },
+      { what: 'Documents one invitation of a guest names', key: 'request', limit: num(GUEST_LIMITS.documentsPerInvitation), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: "The last day of a guest's access", key: 'access', limit: `${num(GUEST_LIMITS.maxDays)} days away (${num(GUEST_LIMITS.defaultDays)} when nobody says otherwise)`, window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'Mail domains guests may come from', key: 'organisation', limit: num(GUEST_LIMITS.domains), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'Invitations of guests, made or sent again', key: 'organisation', limit: `${num(GUEST_INVITATIONS_PER_ORG_HOUR)} an hour, ${num(GUEST_INVITATIONS_PER_ORG_DAY)} a day`, window: '1 h, 1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'SGN-2' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
       { what: 'Entries of the history from before Nexgile, waiting ones too', key: 'document', limit: num(PAST_VERSION_LIMITS.perDocument), window: '—', over: reached('past_versions_per_document'), owner: 'JSY-5' },
@@ -1147,6 +1178,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Time that files from before take to get their vectors', 'platform-api instance', `${num(k.embedFillPercent)} %`, 'KNOWLEDGE_EMBED_FILL_PERCENT', '—', 'the rest of the time is left free; a new file does not wait'),
     { what: 'Passwords entered for a locked file', key: 'file', limit: num(KNOWLEDGE_PASSWORD_TRIES), window: duration(KNOWLEDGE_PASSWORD_WINDOW_SECONDS), over: '429 `rate_limited` (`details.reason`: `password_tries`)', owner: 'DRD-13' },
     { what: 'Password of a locked file', key: 'request', limit: `${num(KNOWLEDGE_PASSWORD_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'DRD-13' },
+    { what: 'Groups of similar knowledge files on a page', key: 'request', limit: num(KNOWLEDGE_COPY_GROUPS_MAX), window: '—', over: 'the page says how many there are; the others follow once these are decided', owner: 'REG-2' },
+    { what: 'Similar knowledge files a decision names, and a group shows', key: 'request', limit: num(KNOWLEDGE_COPY_FILES_MAX), window: '—', over: '400 `validation_failed`; a longer group says how much of it is shown', owner: 'REG-2' },
+    { what: 'Text compared of each of two similar files', key: 'request', limit: `${num(KNOWLEDGE_COMPARE_MAX_CHARS)} characters`, window: '—', over: 'the text after them is not compared, and the page says so', owner: 'REG-2' },
     { what: 'Files attached to a saved email that become knowledge files', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in the email, whose note `attachments_left_out` counts them', owner: 'DRD-11' },
     { what: 'Emails attached to an email, one inside the other', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
     { what: 'Pictures of a knowledge file that people and the agent can describe', key: 'file', limit: num(KNOWLEDGE_PICTURES_MAX), window: '—', over: 'the pictures after them are counted in the file\'s note, without a mark in its text', owner: 'DRD-8' },

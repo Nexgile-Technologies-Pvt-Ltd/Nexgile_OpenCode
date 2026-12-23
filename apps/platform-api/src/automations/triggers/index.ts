@@ -86,9 +86,10 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
           commit: sha(payload.commit),
           before: sha(payload.before),
           linked,
+          compare: payload.compare === true,
           triggerIndex,
           repositoryId: uuidOf(payload.repositoryId),
-        })
+        }, { lastAttempt: ctx.attempt >= ctx.maxAttempts })
       },
     })
   }

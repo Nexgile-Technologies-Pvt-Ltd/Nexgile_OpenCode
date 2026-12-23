@@ -12,6 +12,8 @@ import type { Logger } from '../../observability/logger.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError } from '../collab/index.ts'
+import { ownersOf } from '../../trackers/sync/rules.ts'
+import { pairsNow } from './records.ts'
 import { uuidArray } from './rules.ts'
 import { addDependency, removeDependency, type WorkItemActor, type WorkItemsContext } from './service.ts'
 import { applyDocOps, type DocOp, type DocOpsResult, type PlanItem, type StoredTaskRef } from './tasks-doc.ts'
@@ -100,15 +102,17 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
     pendingLink: boolean
     detached: boolean
     requests: string[] | null
+    ticketOwners: Record<string, unknown> | null
   }>`
     select id, number, status, title, parent_id as "parentId", requirement_ids::text[] as "requirementIds", task_ref as "taskRef",
            pending_link as "pendingLink", detached_at is not null as detached,
-           (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests
+           (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests,
+           (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners"
     from work_items
     where org_id = ${tx.orgId} and spec_id = ${spec.specId}
       and ((task_ref->>'documentId') = ${spec.documentId} or (task_ref is null and status <> 'canceled'))
     order by number`
-  return rows.map((r) => ({ ...r, key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
+  return rows.map(({ ticketOwners, ...r }) => ({ ...r, statusInTicket: ticketOwners !== null && ownersOf(ticketOwners).status === 'jira', key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
 }
 
 /** The task lines of the live document (null when it is gone). */

@@ -1,0 +1,286 @@
+/**
+ * JSY-2.1 (#1090): the rows by which work items and tickets are kept in step: the settings of a project (`tracker_sync`), its
+ * pairs (`tracker_links`), who an account of Jira is (`tracker_people`), and the tickets a webhook named (`tracker_hints`).
+ * Nothing here calls Jira.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_PRIORITIES, type TrackerOwners, type TrackerSync, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemTicket } from '@nexgile/platform-client'
+import { nameKey, priorityProposal } from '../mapping.ts'
+import type { TrackerRow } from '../store.ts'
+import { ownersOf, type Known } from './rules.ts'
+
+// ── the settings ─────────────────────────────────────────────────────────────
+
+export interface SyncRow {
+  on: boolean
+  owners: TrackerOwners
+  /** What a person said of names of priorities. */
+  priorities: Array<{ name: string; to: WorkItemPriority }>
+  changedAt: Date | null
+  hook: { id: string; externalId: string | null; madeAt: Date; heardAt: Date | null; problem: TrackerWebhookProblem | null } | null
+}
+
+const prioritiesOf = (value: unknown): SyncRow['priorities'] =>
+  Array.isArray(value) ? value.filter((p): p is { name: string; to: WorkItemPriority } => typeof p?.name === 'string' && (WORK_ITEM_PRIORITIES as readonly unknown[]).includes(p.to)) : []
+
+/** The settings of a copied project; as they are at first when nobody touched them. */
+export async function syncOf(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<SyncRow> {
+  if (opts.lock) await tx.named('trackers.sync.lock')`select 1 from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} for update`
+  const [row] = await tx.named('trackers.sync.get')<{ state: string; owners: Record<string, unknown>; priorities: unknown; changedAt: Date | null; hookId: string | null; externalId: string | null; madeAt: Date | null; heardAt: Date | null; problem: string | null }>`
+    select state, owners, priorities, changed_at as "changedAt", hook_id as "hookId", hook_external_id as "externalId", hook_made_at as "madeAt", hook_heard_at as "heardAt", hook_problem as problem
+    from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  return {
+    on: row?.state === 'on',
+    owners: ownersOf(row?.owners ?? {}),
+    priorities: prioritiesOf(row?.priorities),
+    changedAt: row?.changedAt ?? null,
+    hook: row?.hookId ? { id: row.hookId, externalId: row.externalId, madeAt: row.madeAt!, heardAt: row.heardAt, problem: row.problem as TrackerWebhookProblem | null } : null,
+  }
+}
+
+/** The settings in place of the ones before; the row is made when there is none. */
+export async function saveSync(tx: OrgTx, trackerId: string, sync: Pick<SyncRow, 'on' | 'owners' | 'priorities'>, by: string, now: Date): Promise<void> {
+  const [state, owners, priorities] = [sync.on ? 'on' : 'off', JSON.stringify(sync.owners), JSON.stringify(sync.priorities)]
+  await tx.named('trackers.sync.save')`
+    insert into tracker_sync (org_id, tracker_id, state, owners, priorities, updated_by, updated_at)
+    values (${tx.orgId}, ${trackerId}, ${state}, ${owners}::text::jsonb, ${priorities}::text::jsonb, ${by}, ${now})
+    on conflict (org_id, tracker_id) do update set state = excluded.state, owners = excluded.owners, priorities = excluded.priorities, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+}
+
+export const meaningOfPriority = (said: SyncRow['priorities']) => {
+  const byName = new Map(said.map((p) => [nameKey(p.name), p.to]))
+  return (name: string): WorkItemPriority | null => byName.get(nameKey(name)) ?? priorityProposal(name)
+}
+
+/** What the tickets of the copy have: the names of their priorities and the accounts they are assigned to, the most used first. */
+export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'address'>, said: SyncRow['priorities']): Promise<Pick<TrackerSync, 'priorities' | 'people'>> {
+  const priorities = await tx.named('trackers.sync.priorities')<{ name: string; tickets: number }>`
+    select facts->>'priority' as name, count(*)::int as tickets from tracker_items
+    where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'priority' group by 1 order by 2 desc, 1 limit ${TRACKER_SYNC_LIMITS.priorities}`
+  const people = await tx.named('trackers.sync.people')<{ accountId: string; name: string; tickets: number; userId: string | null; displayName: string | null }>`
+    select t.account_id as "accountId", t.name, t.tickets, p.user_id as "userId", left(u.display_name, 200) as "displayName"
+    from (select facts->>'assigneeId' as account_id, max(facts->>'assignee') as name, count(*)::int as tickets from tracker_items
+          where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'assigneeId' group by 1) t
+    left join tracker_people p on p.org_id = ${tx.orgId} and p.address = ${tracker.address} and p.account_id = t.account_id left join users u on u.id = p.user_id
+    order by t.tickets desc, t.account_id limit ${TRACKER_SYNC_LIMITS.people}`
+  const [means, decided] = [meaningOfPriority(said), new Set(said.map((p) => nameKey(p.name)))]
+  return {
+    priorities: priorities.map((p) => ({ ...p, to: means(p.name), decided: decided.has(nameKey(p.name)) })),
+    people: people.map(({ userId, displayName, ...p }) => ({ ...p, user: userId ? { userId, displayName } : null })),
+  }
+}
+
+/** Says who accounts of the Jira at `address` are; it counts for each of its projects. Answers how many changed. */
+export async function savePeople(tx: OrgTx, address: string, people: ReadonlyArray<{ accountId: string; name: string; userId: string | null }>, by: string, now: Date): Promise<number> {
+  let changed = 0
+  for (const { accountId, name, userId } of people) {
+    const rows = userId === null
+      ? await tx.named('trackers.people.remove')`delete from tracker_people where org_id = ${tx.orgId} and address = ${address} and account_id = ${accountId} returning 1`
+      : await tx.named('trackers.people.save')`
+          insert into tracker_people as p (org_id, address, account_id, name, user_id, confirmed_by, confirmed_at) values (${tx.orgId}, ${address}, ${accountId}, ${name}, ${userId}, ${by}, ${now})
+          on conflict (org_id, address, account_id) do update set name = excluded.name, user_id = excluded.user_id, confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at
+          where p.user_id <> excluded.user_id returning 1`
+    changed += rows.length
+  }
+  return changed
+}
+
+/** Of these accounts of the Jira, the members they are. */
+export async function personOf(tx: OrgTx, address: string, accountId: string): Promise<string | null> {
+  const [row] = await tx.named('trackers.people.one')<{ userId: string }>`select user_id as "userId" from tracker_people where org_id = ${tx.orgId} and address = ${address} and account_id = ${accountId}`
+  return row?.userId ?? null
+}
+
+/** The projects of the Jira at `address` whose sync is on: what is said of a person counts for each. */
+export async function onAt(tx: OrgTx, address: string): Promise<string[]> {
+  const rows = await tx.named('trackers.sync.on_at')<{ id: string }>`
+    select p.id from tracker_projects p join tracker_sync s on s.org_id = p.org_id and s.tracker_id = p.id where p.org_id = ${tx.orgId} and p.address = ${address} and s.state = 'on'`
+  return rows.map((r) => r.id)
+}
+
+// ── the pairs ────────────────────────────────────────────────────────────────
+
+export async function pairCounts(tx: OrgTx, trackerId: string): Promise<TrackerSync['pairs']> {
+  const [row] = await tx.named('trackers.pairs.counts')<TrackerSync['pairs']>`
+    select count(*)::int as all, count(*) filter (where l.state = 'gone')::int as gone, count(*) filter (where l.state = 'linked' and l.problems <> '[]'::jsonb)::int as problems
+    from tracker_links l join work_item_links w on w.id = l.link_id and w.org_id = l.org_id and w.unlinked_at is null where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId}`
+  return row!
+}
+
+/** Every pair is looked at again: the settings changed, or a person asked. */
+export async function lookAgain(tx: OrgTx, trackerId: string, only: 'all' | 'problems' = 'all'): Promise<void> {
+  await tx.named('trackers.pairs.again')`
+    update tracker_links set seen = null where org_id = ${tx.orgId} and tracker_id = ${trackerId} and seen is not null and (${only === 'all'} or problems <> '[]'::jsonb)`
+}
+
+/** Links of work items of the project to a ticket at this address that are in no pair, the oldest first. */
+export async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'projectId'>, start: string): Promise<Array<{ id: string; itemId: string; url: string }>> {
+  return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
+    select l.id, l.item_id as "itemId", l.ref->>'url' as url
+    from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
+    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(l.ref->>'url', ${start}) and w.status <> 'canceled'
+      and not exists (select 1 from tracker_links t where t.org_id = l.org_id and t.item_id = l.item_id)
+    order by w.number, l.created_at, l.id`
+}
+
+/** Takes the pairs apart whose work item does not link its ticket any more. */
+export async function dropUnlinked(tx: OrgTx, trackerId: string): Promise<number> {
+  const rows = await tx.named('trackers.pairs.drop')`
+    delete from tracker_links t where t.org_id = ${tx.orgId} and t.tracker_id = ${trackerId}
+      and not exists (select 1 from work_item_links l where l.id = t.link_id and l.org_id = t.org_id and l.unlinked_at is null) returning 1`
+  return rows.length
+}
+
+/** Makes a pair for each of these links whose ticket is copied and in no pair; the ticket is found by its key, or one it had before. */
+export async function addPairs(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'projectId'>, links: ReadonlyArray<{ id: string; itemId: string; key: string }>, now: Date): Promise<number> {
+  if (links.length === 0) return 0
+  const given = JSON.stringify(links.map((l, i) => ({ ...l, n: i, pair: Bun.randomUUIDv7() })))
+  const rows = await tx.named('trackers.pairs.add')`
+    with given as materialized (select * from jsonb_to_recordset(${given}::text::jsonb) as g (id uuid, "itemId" uuid, key text, n int, pair uuid)),
+    found as (
+      select distinct on (g.n) g.*, i.external_id, i.key as now_key
+      from given g join tracker_items i on i.org_id = ${tx.orgId} and i.tracker_id = ${tracker.id}
+        and (upper(i.key) = g.key or i.history @> jsonb_build_array(jsonb_build_object('what', 'key', 'from', g.key)))
+      order by g.n, (upper(i.key) = g.key) desc, i.external_id
+    ),
+    once as (select distinct on ("itemId") * from (select distinct on (external_id) * from found order by external_id, n) x order by "itemId", n)
+    insert into tracker_links (id, org_id, tracker_id, project_id, item_id, link_id, external_id, key, created_at)
+    select pair, ${tx.orgId}, ${tracker.id}, ${tracker.projectId}, "itemId", id, external_id, now_key, ${now} from once
+    on conflict do nothing returning 1`
+  return rows.length
+}
+
+export interface DuePair {
+  id: string
+  itemId: string
+}
+
+/** Pairs whose ticket is another one than the one applied last, or is gone or back; the ticket that changed first comes first. */
+export async function duePairs(tx: OrgTx, trackerId: string, limit: number): Promise<DuePair[]> {
+  return tx.named('trackers.pairs.due')<DuePair>`
+    select l.id, l.item_id as "itemId" from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
+    where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and case when i.state = 'here' then l.seen is distinct from i.digest or l.state <> 'linked' else l.state <> 'gone' end
+    order by i.changed_on, l.external_id limit ${limit}`
+}
+
+export interface PairTicket {
+  state: 'here' | 'gone'
+  digest: string
+  key: string
+  title: string
+  statusId: string
+  status: string
+  category: 'todo' | 'doing' | 'done' | null
+  body: string
+  leftOut: string | null
+  dueOn: string | null
+  facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[]; sprint?: string }
+}
+
+/**
+ * Locks a pair and answers its ticket as it is copied now; null when it is settled already or not there any more. The
+ * caller holds the work item's row, so whoever changes the item waits, and two workers never apply one change twice.
+ */
+export async function takePair(tx: OrgTx, pairId: string): Promise<PairTicket | null> {
+  await tx.named('trackers.pairs.lock')`select 1 from tracker_links where org_id = ${tx.orgId} and id = ${pairId} for update`
+  const [row] = await tx.named('trackers.pairs.take')<PairTicket>`
+    select i.state, encode(i.digest, 'hex') as digest, i.key, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
+    from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
+    where l.org_id = ${tx.orgId} and l.id = ${pairId} and case when i.state = 'here' then l.seen is distinct from i.digest or l.state <> 'linked' else l.state <> 'gone' end`
+  return row ?? null
+}
+
+export async function settlePair(tx: OrgTx, pairId: string, to: { digest: string; key: string; known: Known; problems: WorkItemTicket['problems']; changed: boolean }, now: Date): Promise<void> {
+  await tx.named('trackers.pairs.settle')`
+    update tracker_links set state = 'linked', seen = decode(${to.digest}, 'hex'), key = ${to.key}, known = known || ${JSON.stringify(to.known)}::text::jsonb, problems = ${JSON.stringify(to.problems)}::text::jsonb,
+      changed_at = case when ${to.changed} then ${now} else changed_at end
+    where org_id = ${tx.orgId} and id = ${pairId}`
+}
+
+/** The ticket is not in its project any more: the pair says so, and the work item stays as it is. */
+export async function pairGone(tx: OrgTx, pairId: string): Promise<void> {
+  await tx.named('trackers.pairs.gone')`update tracker_links set state = 'gone', problems = '[]'::jsonb where org_id = ${tx.orgId} and id = ${pairId}`
+}
+
+export async function noteChange(tx: OrgTx, trackerId: string, now: Date): Promise<void> {
+  await tx.named('trackers.sync.changed')`update tracker_sync set changed_at = ${now} where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+}
+
+// ── what a webhook named ─────────────────────────────────────────────────────
+
+/** A job that reads the named tickets and is this late is none any more: the next message starts another. */
+const HEAR_LOST_MS = 10 * 60_000
+
+/** One at a time from here on: what is read of the row next is what the one before wrote. */
+const lockHearing = (tx: OrgTx, trackerId: string) => tx.named('trackers.hints.lock')`select 1 from tracker_sync where org_id = ${tx.orgId} and tracker_id = ${trackerId} for update`
+
+/** Notes a good message, and the ticket it named (`externalId`); true when a job has to be queued that reads it. */
+export async function hear(tx: OrgTx, trackerId: string, externalId: string | null, now: Date): Promise<boolean> {
+  if (externalId !== null) {
+    await tx.named('trackers.hints.add')`
+      insert into tracker_hints (org_id, tracker_id, external_id, heard_at) values (${tx.orgId}, ${trackerId}, ${externalId}, ${now})
+      on conflict (org_id, tracker_id, external_id) do update set heard_at = greatest(tracker_hints.heard_at, excluded.heard_at)`
+  }
+  await lockHearing(tx, trackerId)
+  const [row] = await tx.named('trackers.hints.heard')<{ hearAt: Date | null }>`
+    update tracker_sync set hook_heard_at = ${now}, hook_problem = case when hook_problem = 'signature_wrong' then null else hook_problem end
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} returning hear_at as "hearAt"`
+  if (!row || externalId === null || (row.hearAt && row.hearAt.getTime() > now.getTime() - HEAR_LOST_MS)) return false
+  await hearNext(tx, trackerId, now)
+  return true
+}
+
+/** When the job runs next that reads the named tickets; null: none is queued. */
+export async function hearNext(tx: OrgTx, trackerId: string, at: Date | null): Promise<void> {
+  await tx.named('trackers.hints.next_at')`update tracker_sync set hear_at = ${at} where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+}
+
+export interface Hint {
+  externalId: string
+  /** With its microseconds, so that the same ticket named again meanwhile is told apart. */
+  heardAt: string
+}
+export async function hints(tx: OrgTx, trackerId: string, limit: number): Promise<Hint[]> {
+  return tx.named('trackers.hints.next')<Hint>`
+    select external_id::text as "externalId", heard_at::text as "heardAt" from tracker_hints where org_id = ${tx.orgId} and tracker_id = ${trackerId} order by heard_at, external_id limit ${limit}`
+}
+
+/** These tickets were read; one that was named again meanwhile stays. */
+export async function forgetHints(tx: OrgTx, trackerId: string, read: readonly Hint[]): Promise<void> {
+  await tx.named('trackers.hints.forget')`
+    delete from tracker_hints h using jsonb_to_recordset(${JSON.stringify(read)}::text::jsonb) as r ("externalId" bigint, "heardAt" timestamptz)
+    where h.org_id = ${tx.orgId} and h.tracker_id = ${trackerId} and h.external_id = r."externalId" and h.heard_at <= r."heardAt"`
+}
+
+/** Whether tickets are left to read. When none is, the next message queues a job again. */
+export async function moreToHear(tx: OrgTx, trackerId: string): Promise<boolean> {
+  await lockHearing(tx, trackerId)
+  const [row] = await tx.named('trackers.hints.left')<{ left: boolean }>`select exists (select 1 from tracker_hints where org_id = ${tx.orgId} and tracker_id = ${trackerId}) as left`
+  return row!.left
+}
+
+/** What was named is not read: the next question what changed finds it, or nobody wants to know any more. */
+export async function stopHearing(tx: OrgTx, trackerId: string): Promise<void> {
+  await lockHearing(tx, trackerId)
+  await tx.named('trackers.hints.clear')`delete from tracker_hints where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  await hearNext(tx, trackerId, null)
+}
+
+// ── the webhook ──────────────────────────────────────────────────────────────
+
+export async function storeHook(tx: OrgTx, trackerId: string, hook: { id: string; secret: Uint8Array; externalId: string | null; checkAt: Date | null } | null, now: Date): Promise<void> {
+  await tx.named('trackers.hook.store')`
+    insert into tracker_sync (org_id, tracker_id, updated_at) values (${tx.orgId}, ${trackerId}, ${now}) on conflict do nothing`
+  await tx.named('trackers.hook.set')`
+    update tracker_sync set hook_id = ${hook?.id ?? null}::uuid, hook_secret = ${hook?.secret ?? null}::bytea, hook_external_id = ${hook?.externalId ?? null}, hook_made_at = ${hook ? now : null},
+      hook_heard_at = null, hook_check_at = ${hook?.checkAt ?? null}, hook_failures = 0, hook_problem = null
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+}
+
+/** What a look at the webhook in Jira came to; `from`: the one that was looked at, for it may be another one by now. */
+export async function noteHook(tx: OrgTx, trackerId: string, from: string, to: { externalId?: string; problem: TrackerWebhookProblem | null; failed: boolean; checkAt: Date }): Promise<void> {
+  await tx.named('trackers.hook.note')`
+    update tracker_sync set hook_external_id = ${to.externalId ?? from}, hook_check_at = ${to.checkAt}, hook_failures = case when ${to.failed} then hook_failures + 1 else 0 end,
+      hook_problem = case when ${to.problem}::text is null and hook_problem = 'signature_wrong' then hook_problem else ${to.problem}::text end
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and hook_external_id = ${from}`
+}

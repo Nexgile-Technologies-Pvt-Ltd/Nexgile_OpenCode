@@ -14,6 +14,7 @@ import type { Notifier, NotifyResult } from './notify.ts'
 
 /** Types the script cannot send: the invitation goes to an address with a link only PLT-04 makes. */
 export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, string>>> = {
+  'guest.invitation_received': 'it is sent to an email address with an invitation link; invite a guest from a document or a spec',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
 }
 
@@ -44,6 +45,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'guest.document_added':
+      return { documentId: crypto.randomUUID(), documents: 1, role: 'viewer', inviterName: 'A development member' }
+    case 'guest.invitation_accepted':
+      return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':
       return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
     case 'api_token.expiring':
@@ -95,6 +100,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.open_point.assigned':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
+    case 'specs.open_point.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
+    case 'specs.open_point.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }

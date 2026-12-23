@@ -22,7 +22,9 @@ needs, Nexgile shows a warning that names what is too much.
 - To make the app and to agree to its permission you need an administrator role in Microsoft Entra that may grant
   consent for application permissions, such as Privileged Role Administrator or Global Administrator.
 - To give the app its role on a site you need to be a SharePoint Administrator and a member of that site.
-- Ask your colleague for the addresses of the sites, such as `https://contoso.sharepoint.com/sites/handbook`.
+- Ask your colleague for the addresses of the sites, such as `https://contoso.sharepoint.com/sites/handbook`. A person's
+  OneDrive for work is a site too, such as `https://contoso-my.sharepoint.com/personal/mia_contoso_com`. Open it only when
+  that person agrees.
 
 ## Step 1: make the app
 
@@ -109,8 +111,11 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **The certificate and key, or the secret.** Encrypted with a key of your organisation. The app never shows it again,
   also not to your colleague; the service uses it only to sign in. It is deleted when the connection is removed.
 - **The tenant, the app's id, and the names and addresses of the chosen sites**, until the connection is removed.
-- **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions and the text
-  in them, until somebody deletes them or removes the connection with its copies.
+- **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions, the text in
+  them and the name of who changed them last, until somebody deletes them or removes the connection with its copies. In a
+  library with drafts, only published versions are copied.
+- **The names of all folders of a chosen library**, also when only one of its folders is copied. They are deleted when the
+  connection is removed.
 - Backups hold what was deleted for 35 days more.
 
 **Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at

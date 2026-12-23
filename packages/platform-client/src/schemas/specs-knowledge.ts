@@ -23,6 +23,10 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages                       specs.knowledge.pages.list           knowledge.read (the scanned pages of the current version; DRD-5)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.get            knowledge.read (the text that was read on one, or a person's)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.correct        knowledge.manage (corrects it, or takes the correction back)
+ * GET    /api/v1/orgs/:orgId/knowledge-copies                              specs.knowledge.org.copies.list     knowledge.read (the groups of near-copies; REG-2)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies     specs.knowledge.project.copies.list knowledge.read (those with a file of the project)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId             specs.knowledge.copies.compare      knowledge.read (on both; where their texts differ)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -91,6 +95,7 @@ import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } 
 import { ObjectCompleted } from './objects.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
+import { VersionCompareHunk, VersionCompareStats } from './specs-versions.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
 /**
@@ -526,6 +531,8 @@ export const KnowledgeFileSource = z.strictObject({
   /** The original's version the current version holds, and when that was changed there. */
   version: z.string().max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).nullable(),
   modifiedAt: Timestamp.nullable(),
+  /** SRC-3: the name of who changed it there; null when the source does not say. */
+  modifiedBy: z.string().max(200).nullable(),
 })
 export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
 
@@ -584,6 +591,8 @@ export const KnowledgeFile = z.strictObject({
   attachedTo: KnowledgeFileRef.nullable(),
   /** DRD-11: how many files that were attached to it are here, when it is a saved email (`specs.knowledge.get` names them). */
   attachedFiles: z.number().int().min(0),
+  /** REG-2: the file a person said counts instead of this one, while that can be found; null: it counts itself. */
+  replacedBy: KnowledgeFileRef.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -903,6 +912,8 @@ export const KnowledgeHit = z.strictObject({
   match: z.enum(KNOWLEDGE_MATCHES).optional(),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
+  /** REG-2: the file that counts instead of this one. Such hits come after all the others. */
+  replacedBy: KnowledgeFileRef.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -931,6 +942,88 @@ export const KnowledgeQuotes = z.strictObject({
   more: z.boolean(),
 })
 export type KnowledgeQuotes = z.infer<typeof KnowledgeQuotes>
+
+/** REG-2: groups one answer holds, and files of each. */
+export const KNOWLEDGE_COPY_GROUPS_MAX = 100
+export const KNOWLEDGE_COPY_FILES_MAX = 50
+/** REG-2: characters of each text that are compared. */
+export const KNOWLEDGE_COMPARE_MAX_CHARS = 200_000
+
+const Percent = z.number().int().min(0).max(100)
+
+/** REG-2: a file among its near-copies. */
+export const KnowledgeCopy = z.strictObject({
+  id: Id,
+  /** null: one of the organisation's own files. */
+  projectId: Id.nullable(),
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  contentType: KnowledgeContentTypeSchema,
+  sizeBytes: z.number().int().min(0),
+  /** When the original was changed, where its source says that, or when its current version was added. */
+  changedAt: Timestamp,
+  /** How far its text agrees with that of the group's first file, in percent (within about 4); null for that file. */
+  agreement: Percent.nullable(),
+  replacedBy: KnowledgeFileRef.nullable(),
+  /** It was found to be like a file of the group after a person had said that this one counts. */
+  joined: z.boolean(),
+  /** The caller may say that another file counts instead of this one. */
+  canReplace: z.boolean(),
+})
+export type KnowledgeCopy = z.infer<typeof KnowledgeCopy>
+
+export const KnowledgeCopyGroup = z.strictObject({
+  /** The one that counts instead of others first, then those that count too, the newest first, then those that are replaced. */
+  files: z.array(KnowledgeCopy).min(2).max(KNOWLEDGE_COPY_FILES_MAX),
+  /** The files of the group. */
+  total: z.number().int().min(2),
+})
+export type KnowledgeCopyGroup = z.infer<typeof KnowledgeCopyGroup>
+
+/** REG-2: the groups of files whose texts say nearly the same, those with more than one file that counts first. */
+export const KnowledgeCopies = z.strictObject({
+  groups: z.array(KnowledgeCopyGroup).max(KNOWLEDGE_COPY_GROUPS_MAX),
+  total: z.number().int().min(0),
+  /** Groups of `total` in which more than one file counts. */
+  open: z.number().int().min(0),
+  /** Files that were not compared yet: there may be more groups in a moment. */
+  waiting: z.number().int().min(0),
+})
+export type KnowledgeCopies = z.infer<typeof KnowledgeCopies>
+
+const ComparedFile = z.strictObject({
+  id: Id,
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  /** The version the text is of. */
+  version: z.number().int().min(1),
+  /** The text goes on after KNOWLEDGE_COMPARE_MAX_CHARS, and the rest is not compared. */
+  cut: z.boolean(),
+})
+/** REG-2: where the text of `to` (`otherId`) differs from that of `from` (`fileId`), as they are searched, their secrets redacted. */
+export const KnowledgeComparison = z.strictObject({
+  from: ComparedFile,
+  to: ComparedFile,
+  agreement: Percent.nullable(),
+  hunks: z.array(VersionCompareHunk),
+  stats: VersionCompareStats,
+})
+export type KnowledgeComparison = z.infer<typeof KnowledgeComparison>
+
+const Others = z.array(Id).min(1).max(KNOWLEDGE_COPY_FILES_MAX)
+/**
+ * REG-2: what a person says of a file and the others of its group.
+ *
+ * - `only_this`: it counts, and the others are replaced by it;
+ * - `undo`: takes the last `only_this` of the file back: each of the others is what it was before;
+ * - `counts`: it counts again, although another one was to replace it;
+ * - `this_too`: it is no copy of the others: each counts, and they are not shown together again;
+ * - `all`: the same between the others too;
+ * - `ask_again`: takes `this_too` and `all` back.
+ */
+export const KnowledgeCopiesBody = z.discriminatedUnion('decision', [
+  z.strictObject({ decision: z.enum(['only_this', 'this_too', 'all', 'ask_again']), others: Others }),
+  z.strictObject({ decision: z.enum(['undo', 'counts']) }),
+])
+export type KnowledgeCopiesBody = z.infer<typeof KnowledgeCopiesBody>
 
 /** What a knowledge file can be linked to (step 8). */
 export const KNOWLEDGE_LINK_TARGET_TYPES = ['work_item', 'document'] as const
@@ -1083,6 +1176,7 @@ export type KnowledgeScanBody = z.infer<typeof KnowledgeScanBody>
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
 const ScanParams = z.strictObject({ orgId: Id, fileId: Id, page: z.coerce.number().int().min(1).max(1_000_000) })
 const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
+const CopyParams = z.strictObject({ orgId: Id, fileId: Id, otherId: Id })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
 const LinkParams = z.strictObject({ orgId: Id, linkId: Id })
@@ -1331,6 +1425,44 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: ScanParams,
     body: KnowledgeScanBody,
     response: KnowledgeScanText,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.org.copies.list': defineRoute({
+    id: 'specs.knowledge.org.copies.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-copies',
+    params: OrgParams,
+    response: KnowledgeCopies,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.project.copies.list': defineRoute({
+    id: 'specs.knowledge.project.copies.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies',
+    params: ProjectParams,
+    response: KnowledgeCopies,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.copies.compare': defineRoute({
+    id: 'specs.knowledge.copies.compare',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId',
+    params: CopyParams,
+    response: KnowledgeComparison,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.copies.decide': defineRoute({
+    id: 'specs.knowledge.copies.decide',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/copies',
+    params: FileParams,
+    body: KnowledgeCopiesBody,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

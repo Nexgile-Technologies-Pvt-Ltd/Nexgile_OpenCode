@@ -1144,7 +1144,8 @@ these documents against the code"). The agent:
    (and the old paths of renamed ones) with `list_linked_documents`, and stops with "No document links the files this
    push changed." when there is none; for the first run, lists every document with code links (`list_linked_documents`
    without paths) and keeps the design documents, at most 30;
-3. reads each document and its open comments, and decides for each passage its links point at whether the code now
+3. compares first the rules whose own code lies in the changed files, which the same answer names by their ids with the
+   lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document and its open comments, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
    added, or only tests, comments or formatting changed; unsure is no comment;
 4. leaves one `comment_on_document` per passage that drifted, quoting it: what no longer matches, what the document

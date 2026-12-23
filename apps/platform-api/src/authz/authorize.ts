@@ -28,12 +28,19 @@
  * `authz: { action, orgFrom: 'params.orgId', resource? }` and the binder (http/bind-routes.ts) runs `decide()` and
  * then the handler in one `Db.withOrg(orgId, { userId })` transaction. `authorize(ctx, …)` is for a second check
  * inside such a handler, on the same transaction.
+ *
+ * Guests (SGN-2, docs/adr/0025-guests.md) are not members, so rule 1 answers them 404 everywhere. A route that says
+ * `authz: { …, guests: true }` admits a signed-in guest too (`decideGuest`): with the actions their grant gives on the
+ * route's document, and 404 for anything else. A reading route (GET) then runs in the guest's own transaction
+ * (`Db.withGuest`), where row-level security shows only their documents; any other route runs in the organisation's, as
+ * for a member, after the same check there.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Action } from './actions.ts'
+import { guestStay, type GuestStay } from './guest.ts'
 import { POLICY, roleAllows } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
@@ -261,7 +268,10 @@ export async function decide(
 /** What an organisation route's handler gets from the binder: the organisation, the caller's role, the transaction. */
 export interface OrgScope {
   orgId: string
+  /** The caller's organisation role; `viewer`, the lowest, for a guest, who has none (see `guest`). */
   role: OrgRole
+  /** Set for a guest of the organisation (SGN-2): only on a route whose `authz` says `guests: true`. */
+  guest?: GuestStay
   /** The transaction the membership was read in; absent for `transaction: 'authz-only'` routes. */
   tx?: OrgTx
   /** An owner let in without the organisation's enforced identity provider (PLT-18): the caller records it. */
@@ -283,9 +293,28 @@ export interface Authorizer {
    * Opens a `withOrg(target.orgId, { userId })` transaction, decides, and on allow runs `fn` in the same
    * transaction. A denial runs nothing and commits nothing.
    */
-  inOrg<T>(principal: Principal, action: Action, target: AuthzTarget, fn: (scope: OrgScope & { tx: OrgTx }) => Promise<T>, opts?: { name?: string }): Promise<AuthorizedResult<T>>
+  inOrg<T>(principal: Principal, action: Action, target: AuthzTarget, fn: (scope: OrgScope & { tx: OrgTx }) => Promise<T>, opts?: InOrgOptions): Promise<AuthorizedResult<T>>
   /** The decision on a transaction already open for `target.orgId`. */
   check(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget): Promise<Decision>
+  /** The decision for a guest of the organisation (SGN-2), on a transaction already open for `target.orgId`. */
+  checkGuest(tx: OrgTx, userId: string, action: Action, target: AuthzTarget): Promise<Decision>
+}
+
+export interface InOrgOptions {
+  /** The transaction's query name. */
+  name?: string
+  /**
+   * The route admits guests of the organisation (SGN-2): `read` runs in the guest's own transaction, which shows only
+   * their documents; `write` in the organisation's.
+   */
+  guests?: 'read' | 'write'
+}
+
+/** A guest let in: who, and the object the route is about (a document, a thread, a comment or a file of one; null: their own page). */
+export interface GuestVisit extends GuestStay {
+  orgId: string
+  userId: string
+  resource: Pick<ResourceRef, 'type' | 'id'> | null
 }
 
 export interface DbAuthorizerOptions {
@@ -294,6 +323,28 @@ export interface DbAuthorizerOptions {
   onDecision?(action: Action, decision: Decision): void
   /** PLATFORM_SSO_ENFORCEMENT_OFF=1 (`config.sso.enforcementOff`): no single sign-on enforcement. */
   ssoEnforcementOff?: boolean
+  /** Whether guests are let in at all (OPS-16's `specs.guests`); on without it (tests). */
+  guestsOn?(orgId: string, userId: string): boolean
+  /** Called for each guest let in, before the answer leaves: the audit row of what they read (specs/guests/visits.ts). */
+  onGuest?(visit: GuestVisit): Promise<void>
+}
+
+/**
+ * The decision for a guest of `target.orgId` (SGN-2): `not_member` (404) without a stay that counts now; without a
+ * resource, their own page (allowed); else what the resource's resolver gives them, 404 when that is nothing, so that
+ * a document that is not theirs and one that does not exist answer the same.
+ */
+export async function decideGuest(tx: OrgTx, userId: string, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<{ decision: Decision; stay: GuestStay | null }> {
+  if (tx.orgId !== target.orgId) throw new Error(`decideGuest(${action}): the transaction is for another organisation`)
+  const stay = await guestStay(tx, userId)
+  if (!stay) return { decision: NOT_MEMBER, stay }
+  const allow: Decision = { allow: true, role: 'viewer' }
+  const resource = target.resource
+  if (!resource) return { decision: allow, stay }
+  if (resource.orgId !== target.orgId) return { decision: denied('resource', 404), stay }
+  const granted = (await grants.get(resource.type)?.resolve(tx, { kind: 'user', userId, sessionId: '' }, resource)) ?? null
+  if (!granted) return { decision: denied('resource', 404), stay }
+  return { decision: granted.has(action) ? allow : denied('resource', 403), stay }
 }
 
 /** The authorizer of the service: memberships and organisations in PostgreSQL. */
@@ -321,7 +372,31 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
         },
         { userId, name: opts?.name ?? `authz.${action}` },
       )
-      return refusal ? { allowed: false, decision: refusal } : { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
+      if (!refusal) return { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
+      const guests = opts?.guests
+      if (!guests || (refusal as Denied).reason !== 'not_member' || principal.kind !== 'user' || options.guestsOn?.(target.orgId, userId) === false) return { allowed: false, decision: refusal }
+      const visits: GuestVisit[] = []
+      const asGuest = async (tx: OrgTx) => {
+        const { decision, stay } = await decideGuest(tx, userId, action, target, grants)
+        if (!decision.allow || !stay) {
+          refusal = seen(action, decision) as Denied
+          return undefined
+        }
+        refusal = null
+        seen(action, decision)
+        visits.push({ ...stay, orgId: target.orgId, userId, resource: target.resource ? { type: target.resource.type, id: target.resource.id } : null })
+        return fn({ orgId: target.orgId, role: decision.role, guest: stay, tx })
+      }
+      const name = opts?.name ?? `authz.${action}`
+      const guestValue = guests === 'read' ? await db.withGuest(target.orgId, userId, asGuest, { name }) : await db.withOrg(target.orgId, asGuest, { userId, name })
+      if (refusal) return { allowed: false, decision: refusal }
+      // before the answer leaves: a read that cannot be recorded is not given
+      for (const visit of visits) await options.onGuest?.(visit)
+      return { allowed: true, value: guestValue as Awaited<ReturnType<typeof fn>> }
+    },
+    async checkGuest(tx, userId, action, target) {
+      if (options.guestsOn?.(target.orgId, userId) === false) return NOT_MEMBER
+      return seen(action, (await decideGuest(tx, userId, action, target, grants)).decision)
     },
     async check(tx, principal, action, target) {
       return seen(action, await decide(tx, principal, action, target, grants, decideOptions))

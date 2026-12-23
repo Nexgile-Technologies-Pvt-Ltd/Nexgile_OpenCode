@@ -14,10 +14,13 @@
  * - A merged merge request of a branch the export did not make changes nothing; one closed unmerged closes the
  *   export; without a webhook the daily job reads the merge request and sets the sync states.
  * - The routes: a Commenter 403, another organisation 404, the kill switch 403 `feature_disabled`; an editor 202.
+ * - RPO-2.2, import from GitLab through its routes: a merged export imports as unchanged; files changed, added and in
+ *   conflict on GitLab, a branch, chosen folders; files and images too large (GitLab's listing tells no size) are refused and
+ *   the rest goes on; GitLab's limit, a refused token, a removed repository and the switches change nothing.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { git } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { SpecRepoStatusList } from '@nexgile/platform-client'
@@ -34,6 +37,7 @@ import { createAuditSink } from '../../../audit/sink.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { png } from '../../__tests__/attachment-fixtures.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
@@ -225,7 +229,7 @@ beforeAll(async () => {
   // the worker side of a delivery: the gitlab.webhook job publishes on the bus, where SPC-13's follow-up listens
   registerRepoSyncPullRequests({ bus, db: w.t.db, logger: log.logger })
   const registry = new JobRegistry()
-  registerGitLabWebhookJob(registry, () => gitTokens, () => bus)
+  registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => bus)
   worker = startWorker({ logger: log.logger, lifecycle: new Lifecycle(), db: w.t.db, jobs: { pollMs: 25, concurrency: 2, lockSeconds: 30 }, registry })
 }, 120_000)
 
@@ -449,5 +453,152 @@ describe('the routes', () => {
       expect([r.status, r.body.error.code, r.body.error.details.reason]).toEqual([503, 'unavailable', 'github_app_not_configured'])
     }
     expect(await w.t.admin`select 1 from spec_exports where project_id = ${m.projectId}`).toHaveLength(0)
+  })
+})
+
+describe('an import from a GitLab repository (RPO-2.2)', () => {
+  // clear of the hourly limits of the routes
+  beforeEach(() => {
+    w.clock.now += 7_201_000
+  })
+  const importsPath = (m: Made) => `/api/v1/orgs/${A}/spec-projects/${m.projectId}/imports`
+  const preview = (m: Made, body: Record<string, unknown> = {}, who: Person = P.owner, on: WorldApp = app) => on.call(who, 'POST', importsPath(m), { repositoryId: m.repositoryId, ...body })
+  const apply = (id: string, resolutions?: Record<string, unknown>, on: WorldApp = app) => on.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-imports/${id}/apply`, resolutions ? { resolutions } : {})
+  type File = { path: string; status: string; reason: string | null; chunks: unknown[] }
+  const planOf = (files: File[]) => Object.fromEntries(files.map((f) => [f.path, f.reason ? `${f.status}:${f.reason}` : f.status]))
+  /** The project's specs exported and merged on GitLab, its sync states set as the merge webhook does. */
+  async function merged(m: Made): Promise<string> {
+    const { exportId } = await start(m)
+    await runExport(env(), A, exportId)
+    const { branch, prNumber } = await exportRow(exportId)
+    expect((await gitlabApi(m, 'PUT', `/merge_requests/${prNumber}/merge`, {})).status).toBe(200)
+    await followOpenGitLabExports(env(), w.t.db, () => true, log.logger)
+    expect((await exportRow(exportId)).status).toBe('merged')
+    return branch!
+  }
+
+  test('specs exported to GitLab are imported again: unchanged; then a file changed there, a new spec, a conflict and a skill', async () => {
+    const m = await newProject()
+    const dir = `.nexgile/specs/${m.slug}`
+    await merged(m)
+    gitlab.requests.length = 0
+    const same = await preview(m)
+    expect(same.status).toBe(201)
+    expect(planOf(same.body.files)).toEqual({ [`${dir}/design.md`]: 'unchanged', [`${dir}/requirements.md`]: 'unchanged', [`${dir}/tasks.md`]: 'unchanged', [`${dir}/workflow.json`]: 'unchanged' })
+    // one listing for each of the four folders an import reads (specs, steering, skills, features), not the whole repository
+    expect(gitlab.requests.filter((r) => r.endsWith('/repository/tree')).length).toBe(4)
+
+    await edit(m.docs.design!, DESIGN.replace('A sign-in page.', 'A sign-in page with a logo.'))
+    const other = REQUIREMENTS.replace('Members sign in.', 'Members sign out.')
+    const commit = gitlab.commitFiles(
+      m.gitlabProject,
+      'main',
+      {
+        [`${dir}/tasks.md`]: TASKS.replace('- [ ] 1.', '- [x] 1.'),
+        [`${dir}/design.md`]: DESIGN.replace('A sign-in page.', 'A sign-in dialog.'),
+        '.nexgile/specs/sign-out/requirements.md': other,
+        '.nexgile/skills/check-orders/SKILL.md': '---\nname: check-orders\ndescription: Checks orders\n---\n\n# Check orders\n\nRead the orders.\n',
+        'src/index.ts': 'export {}\n',
+      },
+      'Specs changed on GitLab',
+    )
+    const seenPlan = await preview(m)
+    expect(seenPlan.status).toBe(201)
+    expect(seenPlan.body.commitSha).toBe(commit)
+    expect(planOf(seenPlan.body.files)).toEqual({
+      '.nexgile/skills/check-orders/SKILL.md': 'new',
+      [`${dir}/design.md`]: 'conflict',
+      [`${dir}/requirements.md`]: 'unchanged',
+      [`${dir}/tasks.md`]: 'tasks_status_only',
+      [`${dir}/workflow.json`]: 'unchanged',
+      '.nexgile/specs/sign-out/requirements.md': 'new',
+    })
+    expect((await apply(seenPlan.body.id)).body.error.code).toBe('unresolved_conflicts')
+    const done = await apply(seenPlan.body.id, { [`${dir}/design.md`]: { take: 'theirs' } })
+    expect([done.status, done.body.status]).toEqual([200, 'applied'])
+    expect(await markdownOf(m.docs.design!)).toContain('A sign-in dialog.')
+    expect(await markdownOf(m.docs.tasks!)).toContain('- [x] 1. Add the sign-in page')
+    const [made] = (await w.t.admin`select s.slug, d.markdown from specs s join spec_documents d on d.spec_id = s.id and d.kind = 'requirements' where s.project_id = ${m.projectId} and s.slug = 'sign-out'`) as Array<{ slug: string; markdown: string }>
+    expect(made!.markdown).toBe(other)
+    expect(planOf((await preview(m)).body.files)).toEqual(Object.fromEntries(Object.keys(planOf(seenPlan.body.files)).map((p) => [p, 'unchanged'])))
+  })
+
+  test('a branch, a commit and chosen folders; a repository without specs has nothing to import', async () => {
+    const m = await newProject()
+    const empty = await preview(m)
+    expect([empty.status, empty.body.files]).toEqual([201, []])
+    const on = (text: string) => ({ '.nexgile/specs/one/requirements.md': REQUIREMENTS.replace('Members sign in.', text), '.nexgile/specs/two/requirements.md': REQUIREMENTS, '.nexgile/steering/product.md': '# Product\n\nA shop.\n' })
+    const commit = gitlab.commitFiles(m.gitlabProject, 'specs/import', on('From a branch.'), 'Specs', 'main')
+    expect((await preview(m)).body.files).toEqual([])
+    for (const ref of ['specs/import', commit]) {
+      const r = await preview(m, { ref, paths: ['.nexgile/specs/one'] })
+      expect([r.status, r.body.commitSha, planOf(r.body.files)]).toEqual([201, commit, { '.nexgile/specs/one/requirements.md': 'new' }])
+    }
+    const gone = await preview(m, { ref: 'no-such-branch' })
+    expect([gone.status, gone.body.error.details.reason]).toEqual([404, 'ref_not_found'])
+  })
+
+  test('too large, which only shows while reading: the file is refused with its reason, no more of it is read, and the rest is imported', async () => {
+    const m = await newProject()
+    const dir = '.nexgile/specs/big'
+    gitlab.commitFiles(
+      m.gitlabProject,
+      'main',
+      {
+        [`${dir}/requirements.md`]: `${REQUIREMENTS}\n![Small](assets/small.png) ![Big](assets/big.png)\n`,
+        [`${dir}/design.md`]: `# Design Document\n\n${'x'.repeat(600 * 1024)}\n`,
+        [`${dir}/api/orders.yaml`]: `# ${'y'.repeat(2 * 1024 * 1024)}\n`,
+        [`${dir}/assets/small.png`]: png(20, 10),
+        [`${dir}/assets/big.png`]: png(20, 10, 11 * 1024 * 1024),
+        '.nexgile/skills/huge/SKILL.md': `# Huge\n\n${'z'.repeat(300 * 1024)}\n`,
+        '.nexgile/steering/binary.md': new Uint8Array([0xff, 0xfe, 0x00, 0x80]),
+      },
+      'Large files',
+    )
+    const r = await preview(m)
+    expect(r.status).toBe(201)
+    expect(planOf(r.body.files)).toEqual({
+      [`${dir}/requirements.md`]: 'new',
+      [`${dir}/design.md`]: 'refused:too_large',
+      [`${dir}/api/orders.yaml`]: 'refused:too_large',
+      [`${dir}/assets/small.png`]: 'new',
+      [`${dir}/assets/big.png`]: 'refused:asset_too_large',
+      '.nexgile/skills/huge/SKILL.md': 'refused:too_large',
+      '.nexgile/steering/binary.md': 'refused:invalid_text',
+    })
+    expect((r.body.files as Array<{ path: string; spec: string | null }>).filter((f) => f.path.startsWith(dir)).every((f) => f.spec === 'big')).toBe(true)
+  })
+
+  test("GitLab's limit, a token it refuses, a repository that was removed and the switches: refused with the reason, nothing recorded", async () => {
+    const m = await newProject()
+    const dir = '.nexgile/specs/one'
+    gitlab.commitFiles(m.gitlabProject, 'main', { [`${dir}/requirements.md`]: REQUIREMENTS }, 'Specs')
+    const reasonOf = (r: { status: number; body: { error: { code: string; details?: { reason?: string; flag?: string } } } }) => [r.status, r.body.error.code, r.body.error.details?.reason ?? r.body.error.details?.flag]
+    gitlab.failNext(1, 429, { retryAfter: '30', path: /blobs/ })
+    expect(reasonOf(await preview(m))).toEqual([503, 'unavailable', 'gitlab_rate_limited'])
+    gitlab.failNext(1, 502, { path: /tree/ })
+    expect(reasonOf(await preview(m))).toEqual([503, 'unavailable', 'gitlab_unavailable'])
+    gitlab.failNext(1, 401, { path: /branches/ })
+    const refusedToken = await preview(m)
+    expect(reasonOf(refusedToken)).toEqual([409, 'conflict', 'gitlab_access_unavailable'])
+    expect(await w.t.admin`select 1 from spec_imports where project_id = ${m.projectId}`).toHaveLength(0)
+
+    const ok = await preview(m)
+    expect(ok.status).toBe(201)
+    for (const [flag, code] of [['specs.gitlab_code', 'feature_disabled'], ['specs.repo_sync', 'feature_disabled']] as const) {
+      const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([[flag, { enabled: false }]])), logger: w.deps.logger })
+      await flags.start()
+      const off = w.app({ deps: { gitTokens, flags } })
+      expect(reasonOf(await preview(m, {}, P.owner, off))).toEqual([403, code, flag])
+      expect(reasonOf(await apply(ok.body.id, undefined, off))).toEqual([403, code, flag])
+      flags.stop?.()
+    }
+    await w.t.admin`update repositories set removed_at = ${new Date(w.clock.now)} where id = ${m.gitRepositoryId}`
+    const removed = await preview(m)
+    expect(reasonOf(removed)).toEqual([409, 'conflict', 'repository_removed'])
+    expect(removed.body.error.message).toBe('The repository was removed from the GitLab connection.')
+    // an editor of the project imports nothing (as from GitHub), another organisation does not find it
+    expect((await preview(m, {}, P.editor)).status).toBe(403)
+    expect((await preview(m, {}, P.outsider)).status).toBe(404)
   })
 })

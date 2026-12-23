@@ -57,6 +57,8 @@
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
+ *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
+ *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
@@ -153,6 +155,9 @@ export type SpecsRoute =
   | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
+  /** REG-1: the project's open points, and one of them by its number. */
+  | { page: 'openPoints'; key: string }
+  | { page: 'openPoint'; key: string; number: number }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
@@ -305,6 +310,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'security') {
     if (third === undefined) return { page: 'securityFindings', key }
     return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'open-points') {
+    if (third === undefined) return { page: 'openPoints', key }
+    const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
+    return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -534,6 +544,16 @@ export function securityFindingsPath(orgSlug: string, key: string): string {
 /** IMP-10: a security finding, by its id. */
 export function securityFindingPath(orgSlug: string, key: string, findingId: string): string {
   return `${securityFindingsPath(orgSlug, key)}/${enc(findingId)}`
+}
+
+/** The project's open points (REG-1); `search` is the filters' (`?state=decided`). */
+export function openPointsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/open-points${search}`
+}
+
+/** One open point: the same address as the emails, the agent and the search give. */
+export function openPointPath(orgSlug: string, key: string, number: number): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}`
 }
 
 /** The project's releases and baselines (SCP-4). */

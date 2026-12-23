@@ -302,7 +302,7 @@ describe('RUL-1: the evidence of the features', () => {
     const [doc] = (await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'feature' and name = 'refunds'`) as Array<{ id: string }>
     expect(await evidenceOf(doc!.id)).toEqual([
       // the repository it names is not connected there: its name stays, for the day it is
-      ['REQ-REF-001', 'code', 'imported', { repository: expect.stringMatching(/^src-\d+\/specs$/), repositoryId: false, path: 'src/refund.ts', lineFrom: 3, lineTo: 3, commit, routine: 'refund', part: 'the limit', text: null, state: 'unchecked', checkedAt: null, url: null }],
+      ['REQ-REF-001', 'code', 'imported', { repository: expect.stringMatching(/^src-\d+\/specs$/), repositoryId: false, path: 'src/refund.ts', lineFrom: 3, lineTo: 3, commit, routine: 'refund', part: 'the limit', text: null, state: 'unchecked', checkedAt: null, url: null, changedAt: null, commitGone: false, now: null }],
       ['REQ-REF-002', 'statement', 'imported', null],
     ])
     expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${doc!.id}`).length).toBe(1)

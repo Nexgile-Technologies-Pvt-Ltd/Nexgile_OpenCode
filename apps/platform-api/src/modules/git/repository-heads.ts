@@ -1,0 +1,81 @@
+/**
+ * RPO-2.2: what the platform last heard of a GitLab repository's default branch (`repositories.head_*`), so that a push the
+ * webhook reports and one the look finds (gitlab-push-look.ts) are the same push, and start one thing.
+ */
+import type { OrgTx } from '@nexgile/db'
+
+export interface HeadReport {
+  branch: string
+  commit: string
+  /** What reports it: the webhook's delivery, or the look. A delivery that is tried again reports the same. */
+  source: string
+  /** When the webhook's delivery arrived, or the look. */
+  at: Date
+}
+
+interface HeadRow {
+  branch: string | null
+  commit: string | null
+  source: string | null
+  checkedAt: Date | null
+}
+
+/** Keeps that a webhook reported a push of the repository, to any branch or tag. */
+export async function keepPushReported(tx: OrgTx, repositoryId: string, at: Date): Promise<void> {
+  await tx.named('git.heads.reported')`
+    update repositories set push_reported_at = greatest(push_reported_at, ${at}), pushed_at = greatest(pushed_at, ${at})
+    where org_id = ${tx.orgId} and id = ${repositoryId}`
+}
+
+/**
+ * Keeps the head of the default branch a webhook's delivery reports, and tells whether its push is to be published. It is
+ * not when something else already reported this very head: the push was published then. (A head without a source is one a
+ * first look saw, which published nothing.) A delivery that comes late, after a newer report, is published and leaves the
+ * newer head.
+ */
+export async function reportHead(tx: OrgTx, repositoryId: string, r: HeadReport): Promise<boolean> {
+  const [known] = await tx.named('git.heads.known')<HeadRow>`
+    select head_branch as branch, head_commit as commit, head_source as source, head_checked_at as "checkedAt"
+    from repositories where org_id = ${tx.orgId} and id = ${repositoryId} for update`
+  if (!known) return false
+  const same = known.commit === r.commit && known.branch === r.branch
+  if (same && known.source !== null && known.source !== r.source) return false
+  if (known.source !== null && known.checkedAt !== null && known.checkedAt > r.at) return true
+  await tx.named('git.heads.report')`
+    update repositories set head_branch = ${r.branch}, head_commit = ${r.commit}, head_source = ${r.source}, head_checked_at = ${r.at}
+    where org_id = ${tx.orgId} and id = ${repositoryId}`
+  return true
+}
+
+/** A repository whose default branch is to be looked at. */
+export interface HeadToLookAt {
+  id: string
+  installationId: string
+  defaultBranch: string
+  headBranch: string | null
+  headCommit: string | null
+}
+
+/**
+ * Keeps what a look found. `moved` when the branch went from the commit known before to another one; `first` when nothing
+ * was known of this branch, so that nothing can be said to be pushed; `same`; or `overtaken` when a delivery reported a
+ * head meanwhile, which is newer than what the look read.
+ */
+export async function keepLook(tx: OrgTx, repo: HeadToLookAt, r: Omit<HeadReport, 'branch'>): Promise<'moved' | 'first' | 'same' | 'overtaken'> {
+  const known = repo.headBranch === repo.defaultBranch ? repo.headCommit : null
+  const result = known === null ? 'first' : known === r.commit ? 'same' : 'moved'
+  const rows = await tx.named('git.heads.look')`
+    update repositories
+    set head_branch = ${repo.defaultBranch}, head_commit = ${r.commit}, head_checked_at = ${r.at},
+        head_source = case ${result}::text when 'same' then head_source when 'moved' then ${r.source} end,
+        pushed_at = case ${result}::text when 'moved' then greatest(pushed_at, ${r.at}) else pushed_at end
+    where org_id = ${tx.orgId} and id = ${repo.id}
+      and head_commit is not distinct from ${repo.headCommit}::text and head_branch is not distinct from ${repo.headBranch}::text
+    returning id`
+  return rows.length === 0 ? 'overtaken' : result
+}
+
+/** A look that got no answer, or found no such branch: the repository takes its next turn, and keeps the head known before. */
+export async function keepNoHead(tx: OrgTx, repositoryId: string, at: Date): Promise<void> {
+  await tx.named('git.heads.none')`update repositories set head_checked_at = ${at} where org_id = ${tx.orgId} and id = ${repositoryId}`
+}

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { knowledgeFolderNameProblem, knowledgeNameProblem, KnowledgeExternalId } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { SourceItem } from '../connectors/connector.ts'
-import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS } from '../sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanPage, cleanPerson, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS, type SourceFilters } from '../sync-rules.ts'
 
 const MINUTE = 60_000
 const T0 = Date.UTC(2026, 11, 22, 10, 0, 0)
@@ -114,11 +114,60 @@ describe('what a source says', () => {
   })
 
   test('a page names each original once: the last line about it counts', () => {
-    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], () => MB)
-    expect(page.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
+    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], { limitOf: () => MB })
+    expect(page.folders).toEqual([])
+    expect(page.changes.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
       ['a', 'copy', '2'],
       ['b', 'withdraw', null],
     ])
+  })
+
+  test('a folder is kept apart from the originals, with a name that a folder here may have', () => {
+    const { changes, folders } = cleanPage(
+      [
+        { externalId: 'f1', folder: true, name: 'Q3/Q4 plans', parentId: null },
+        item({ externalId: 'a', parentId: 'f1', folderPath: undefined }),
+        { externalId: 'f2', folder: true, name: 'x'.repeat(300), parentId: 'f1' },
+        { externalId: 'f2', gone: true },
+        { externalId: 'f1', folder: true, name: 'Plans', parentId: 'y'.repeat(501) },
+      ],
+      { limitOf: () => MB },
+    )
+    expect(folders).toEqual([{ externalId: 'f1', name: 'Plans', parent: cleanId('y'.repeat(501)) }])
+    // what a page says is gone may be a folder's id: the line stays with the originals, too
+    expect(changes.map((c) => [c.externalId, c.action])).toEqual([['a', 'copy'], ['f2', 'withdraw']])
+    // its digest has its folders in it, so there is none before they are known
+    expect(changes[0]).toMatchObject({ listed: null, item: { parent: 'f1', folders: [] } })
+    expect(knowledgeFolderNameProblem(cleanPage([{ externalId: 'f', folder: true, name: `${'x'.repeat(300)}`, parentId: null }], { limitOf: () => MB }).folders[0]!.name)).toBeNull()
+  })
+
+  test('the filters a person chose leave out by type, size and date, after what cannot be copied at all', () => {
+    const problem = (over: Partial<SourceItem>, filters: SourceFilters) => {
+      const [change] = cleanPage([item(over)], { limitOf: () => 50 * MB, filters }).changes
+      return change?.action === 'copy' ? change.problem : change
+    }
+    expect(problem({}, {})).toBeNull()
+    expect([problem({}, { types: ['text/markdown'] }), problem({}, { types: ['application/pdf'] }), problem({}, { types: [] })]).toEqual([null, 'filter_type', 'filter_type'])
+    expect([problem({ sizeBytes: MB }, { maxBytes: MB }), problem({ sizeBytes: MB + 1 }, { maxBytes: MB }), problem({ sizeBytes: null }, { maxBytes: MB })]).toEqual([null, 'filter_size', null])
+    const since = { changedSince: '2026-06-01T00:00:00.000Z' }
+    expect([
+      problem({ modifiedAt: new Date('2026-06-01T00:00:00Z') }, since),
+      problem({ modifiedAt: new Date('2026-05-31T23:59:59Z') }, since),
+      problem({ modifiedAt: null }, since),
+    ]).toEqual([null, 'filter_date', null])
+    expect(problem({ contentType: 'video/mp4' }, { types: ['application/pdf'] })).toBe('unsupported_type')
+    expect(problem({ sizeBytes: 60 * MB }, { maxBytes: MB })).toBe('too_large')
+    // the connector knows best
+    expect(problem({ contentType: 'video/mp4', leftOut: 'not_published' }, {})).toBe('not_published')
+  })
+
+  test('the name of who changed it is one line of words, or null', () => {
+    expect(cleanPerson(' Ada\nLovelace\u202E ')).toBe('Ada Lovelace')
+    expect([cleanPerson(''), cleanPerson(' \u0007 '), cleanPerson(null), cleanPerson(undefined)]).toEqual([null, null, null, null])
+    expect(cleanPerson('é'.repeat(300))).toHaveLength(200)
+    expect(cleanItem(item({ modifiedBy: 'Ada' })).by).toBe('Ada')
+    expect('by' in cleanItem(item())).toBe(false)
+    expect(sourceItemOf('x', cleanItem(item({ modifiedBy: 'Ada' }))).modifiedBy).toBe('Ada')
   })
 })
 

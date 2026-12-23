@@ -20,6 +20,7 @@ const MATRIX: Record<Action, string> = {
   'member.invite': '✓ ✓ · ·',
   'member.remove': '✓ ✓ · ·',
   'member.role.update': '✓ ✓ · ·',
+  'guest.manage': '✓ ✓ · ·',
   'repo.list': '✓ ✓ ✓ ✓',
   'git.installation.manage': '✓ ✓ · ·',
   'knowledge.connect': '✓ ✓ · ·',

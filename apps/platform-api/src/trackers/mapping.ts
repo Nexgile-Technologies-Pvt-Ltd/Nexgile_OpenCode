@@ -10,7 +10,7 @@
  * `outcomeOf` puts each ticket into exactly one of the numbers a person sees (`TrackerNumbers`), so that they always add up
  * to the tickets of the copy. Nothing here reads the database, and the skills' harness uses the same functions.
  */
-import type { TrackerCategory, TrackerFieldRef, TrackerLeftOut, TrackerLevel, TrackerMapping, TrackerNumbers, TrackerStatusTarget, TrackerTypeTarget, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { TrackerCategory, TrackerFieldRef, TrackerLeftOut, TrackerLevel, TrackerMapping, TrackerNumbers, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
 
 export interface FoundType {
   id: string
@@ -56,6 +56,16 @@ export function statusProposal(status: Pick<FoundStatus, 'name' | 'category'>): 
 
 /** Whether a resolution means that the ticket was closed without being built. */
 export const droppedProposal = (resolution: string): boolean => DROPPED.test(nameKey(resolution))
+
+const PRIORITIES: ReadonlyArray<[WorkItemPriority, RegExp]> = [
+  ['none', /^(?:none|not set|undefined|unprioriti[sz]ed|keine?|aucune|ninguna|なし|无)$/],
+  ['urgent', /highest|urgent|blocker|critical|immediate|kritisch|dringend|höchste|critique|bloquante?|crítica|muy alta|最高|緊急|紧急/],
+  ['low', /lowest|\blow\b|minor|trivial|niedrig|gering|unwesentlich|\bbasse\b|mineure|\bbaja\b|menor|低/],
+  ['high', /\bhigh\b|major|\bhoch\b|schwer|haute|majeure|\balta\b|mayor|importante?|高/],
+  ['medium', /medium|normal|mittel|moyenne|media|中/],
+]
+/** What a priority's name means; null for one that says nothing, such as `P2`. */
+export const priorityProposal = (name: string): WorkItemPriority | null => PRIORITIES.find(([, words]) => words.test(nameKey(name)))?.[0] ?? null
 
 const ACCEPTANCE = /acceptance|akzeptanz|abnahmekriteri|critères? d['’]acceptation|criterios? de aceptación|受け入れ|验收/
 const ESTIMATE = /story ?points?|estimat|schätzung|aufwand|estimación/
@@ -165,6 +175,14 @@ export type Outcome =
 
 const WORK_ITEM_TYPE = { story: 'feature', task: 'chore', bug: 'bug' } as const satisfies Partial<Record<TrackerTypeTarget, WorkItemType>>
 
+/** What a ticket's status and resolution become, whatever its type and age. */
+export function stateOf(m: ResolvedMapping): (ticket: Pick<MappedTicket, 'statusId' | 'status' | 'category' | 'resolution'>) => TrackerStatusTarget {
+  const statuses = new Map(m.statuses.map((s) => [s.id, s.to]))
+  const dropped = new Map(m.resolutions.map((r) => [nameKey(r.name), r.dropped]))
+  return (ticket) =>
+    ticket.resolution !== null && (dropped.get(nameKey(ticket.resolution)) ?? droppedProposal(ticket.resolution)) ? 'canceled' : (statuses.get(ticket.statusId) ?? statusProposal({ name: ticket.status, category: ticket.category }))
+}
+
 /** What a ticket's type becomes. A ticket may have a type or status that the project's list does not name any more. */
 export function typeOf(m: ResolvedMapping): (ticket: Pick<MappedTicket, 'typeId' | 'type'>) => TrackerTypeTarget {
   const byId = new Map(m.types.map((t) => [t.id, t.to]))
@@ -173,8 +191,7 @@ export function typeOf(m: ResolvedMapping): (ticket: Pick<MappedTicket, 'typeId'
 
 export function outcomeOf(m: ResolvedMapping): (ticket: MappedTicket) => Outcome {
   const type = typeOf(m)
-  const statuses = new Map(m.statuses.map((s) => [s.id, s.to]))
-  const dropped = new Map(m.resolutions.map((r) => [nameKey(r.name), r.dropped]))
+  const stateIn = stateOf(m)
   return (ticket) => {
     // first, so that a mapping that changes later moves no accepted ticket to another number
     if (ticket.imported) return { is: 'imported' }
@@ -182,8 +199,8 @@ export function outcomeOf(m: ResolvedMapping): (ticket: MappedTicket) => Outcome
     if (to === 'left_out') return { is: 'left_out', why: 'type' }
     if (to === 'feature') return { is: 'feature' }
     if (ticket.old) return { is: 'left_out', why: 'old' }
-    const state = statuses.get(ticket.statusId) ?? statusProposal({ name: ticket.status, category: ticket.category })
-    if (state === 'canceled' || (ticket.resolution !== null && (dropped.get(nameKey(ticket.resolution)) ?? droppedProposal(ticket.resolution)))) return { is: 'left_out', why: 'dropped' }
+    const state = stateIn(ticket)
+    if (state === 'canceled') return { is: 'left_out', why: 'dropped' }
     if (state === 'done') return { is: 'done' }
     return { is: 'propose', type: WORK_ITEM_TYPE[to], startIn: state }
   }

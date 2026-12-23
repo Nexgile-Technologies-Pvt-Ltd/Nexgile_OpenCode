@@ -109,7 +109,7 @@ async function setup(): Promise<Setup> {
   if (!gitTokensForJobs) {
     gitTokensForJobs = gitTokens
     const registry = new JobRegistry()
-    registerGitLabWebhookJob(registry, () => gitTokensForJobs!, () => bus)
+    registerGitLabWebhookJob(registry, () => ({ ...gitTokensForJobs!, pushesEnabled: () => true }), () => bus)
     worker = startWorker({ logger: capture.logger, lifecycle: new Lifecycle(), db: w.t.db, jobs: { pollMs: 25, concurrency: 2, lockSeconds: 30 }, registry })
   }
   return { org, owner, admin, editor, viewer, gitlab, app, gitTokens, metrics, installationId: created.body.installation.id, projectId, repositoryId: created.body.repositories[0].id }

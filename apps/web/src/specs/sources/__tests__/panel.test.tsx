@@ -7,12 +7,14 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { AddSourceFields, ChoiceList, type ChoiceListProps } from '../AddSourceDialog'
+import { AddSourceFields } from '../AddSourceDialog'
+import { ChoiceList, type ChoiceListProps } from '../SourceTarget'
 import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
 import { groupSources, placesOfList } from '../model'
-import { workItemHref } from '../SourceList'
-import { mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
-import { A, B, C, code, hidden, ORG, places, source, text } from './fixtures'
+import { EvidenceFilesView } from '../EvidenceFiles'
+import { openPointHref, workItemHref } from '../SourceList'
+import { mayConfirmSources, mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
+import { A, B, C, CHANGED, code, DOCUMENT, hidden, ORG, places, source, text } from './fixtures'
 
 const noop = () => undefined
 const anchors = places(text([1, A], [2, B], [2, C]))
@@ -68,10 +70,56 @@ describe('a source in the list', () => {
     expect(view([code({ text: '<img src=x onerror=alert(1)>' })])).toContain('&lt;img src=x onerror=alert(1)&gt;')
   })
   test('lines of code that are not checked yet, wrong, changed or gone say so; without a commit, a link or a text nothing is made up', () => {
-    for (const state of ['unchecked', 'wrong', 'changed', 'gone'] as const) expect(textOf(view([code({ state })]))).toContain(en(`specs.sources.code.${state}`))
+    for (const state of ['unchecked', 'wrong', 'changed', 'gone'] as const) expect(textOf(view([code({ state })]))).toContain(en(`specs.sources.code.${state}`, { date: '' }))
     const bare = view([code({ state: 'unchecked', commit: null, url: null, text: null, routine: null, part: null, lineTo: 41 })])
     expect(textOf(bare)).toContain('octo-org/shop · line 41')
     for (const part of ['<a ', 'commit', 'data-source-code-text', 'data-source-part']) expect(bare).not.toContain(part)
+  })
+  test('RUL-1.2: lines that a push changed: old and new, each with its place and link, the lines that differ with a sign; still right for who may say so', () => {
+    const markup = view([code({ ...CHANGED })], { onStillRight: noop })
+    const said = textOf(markup)
+    for (const part of ['A push changed these lines (', 'As it was named · octo-org/shop · mayRefund · lines 41 to 43 · commit c0ffee1', 'As it is now · lines 44 to 46 · commit beef001', '− const LIMIT = 14', '+ const LIMIT = 30', 'Open on GitHub src/billing/refund.ts:41-43 (opens in a new tab)', 'Open on GitHub src/billing/refund.ts:44-46', 'Still right']) expect(said).toContain(part)
+    // the line both have has no sign
+    expect(markup.match(/data-source-code-differs/g)).toHaveLength(2)
+    expect(markup).toContain('aria-label="The code as it was named, at src/billing/refund.ts:41-43"')
+    expect(markup).toContain('aria-label="The code as it is now, at src/billing/refund.ts:44-46"')
+    expect(markup).toContain('aria-label="Still right: src/billing/refund.ts:41-43"')
+    expect(view([code({ ...CHANGED })], { onStillRight: noop, confirming: 'another' })).not.toMatch(/<button[^>]*disabled=""[^>]*data-source-still-right/)
+    expect(view([code({ ...CHANGED })])).not.toContain('data-source-still-right')
+    // a refusal stands at the source it is about
+    const [mine, other] = [code({ ...CHANGED }), code({ ...CHANGED, path: 'src/other.ts' })]
+    const refused = view([mine, other], { onStillRight: noop, confirmProblem: { sourceId: other.id, problem: { key: 'specs.sources.errors.changedAgain' } } })
+    expect(refused.match(/data-source-confirm-problem/g)).toHaveLength(1)
+    expect(refused.indexOf('data-source-confirm-problem')).toBeGreaterThan(refused.indexOf(`data-source="${other.id}"`))
+    expect(textOf(refused)).toContain('A push changed these lines again.')
+    // another file: named beside the new lines
+    expect(textOf(view([code({ ...CHANGED, now: { ...CHANGED.now!, path: 'src/money.ts' } })]))).toContain('As it is now · src/money.ts · lines 44 to 46')
+    // lines that are gone, or as they were, have no new ones to say yes to
+    for (const state of ['checked', 'gone', 'wrong'] as const) expect(view([code({ state })], { onStillRight: noop })).not.toContain('data-source-still-right')
+  })
+  test('RUL-1.2: a commit that a forced push took away is said to be gone, and has no link', () => {
+    const markup = view([code({ ...CHANGED, commitGone: true, url: null })])
+    expect(textOf(markup)).toContain('The commit c0ffee1 is no longer in the repository')
+    expect(markup.match(/data-source-open=/g)).toHaveLength(1)
+    expect(markup).toContain('data-source-open="now"')
+    expect(textOf(markup)).toContain('const LIMIT = 14')
+  })
+  test('RUL-1.2: how many sources are to check, and only those on a press', () => {
+    const sources = [code({ ...CHANGED }), source(), code({ state: 'gone', changedAt: '2026-12-04T10:00:00.000Z' }), source({ anchor: '1.2', anchorText: B })]
+    const all = view(sources, { onOnlyToCheck: noop })
+    expect(textOf(all)).toContain('2 sources to check')
+    expect(all).toMatch(/aria-pressed="false"[^>]*data-sources-only-to-check/)
+    expect(all.match(/data-source="/g)).toHaveLength(4)
+    const only = view(sources, { onOnlyToCheck: noop, onlyToCheck: true })
+    expect(only).toMatch(/aria-pressed="true"[^>]*data-sources-only-to-check/)
+    expect(only.match(/data-source="/g)).toHaveLength(2)
+    // the count of the tab stays the count of all
+    expect(textOf(only)).toContain('Sources (4)')
+    // nothing to check (any more): no line, and everything is listed
+    const none = view([source(), source({ anchor: '1.2', anchorText: B })], { onOnlyToCheck: noop, onlyToCheck: true })
+    expect(none).not.toContain('data-sources-to-check')
+    expect(none.match(/data-source="/g)).toHaveLength(2)
+    expect(view(sources, { onOnlyToCheck: noop, versionName: 'v1' })).not.toContain('data-sources-to-check')
   })
   test('a file that was deleted, or that is not in this project, has no download', () => {
     const deleted = view([source({ fileState: 'deleted' })])
@@ -101,6 +149,19 @@ describe('a source in the list', () => {
     expect(textOf(view([source({ changedAfterNamed: true })]))).toContain(en('specs.sources.changedAfterNamed'))
     expect(textOf(view([source({ source: 'agent', sourceRef: { agentChatId: ORG } })]))).toContain('Named by')
   })
+  test('REG-1: an open point, and the decision it became, lead to the point; the point itself is not taken away here', () => {
+    const file = { fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null }
+    const open = view([source({ ...file, kind: 'open_point', name: 'OP-12 Is it 14 or 30 days?', refId: DOCUMENT, quote: null })])
+    expect(open).toContain('href="/o/acme/specs/SHOP/open-points/OP-12"')
+    expect(open).not.toContain('data-source-remove')
+    const decided = view([source({ ...file, kind: 'statement', name: 'OP-12', refId: DOCUMENT, quote: '30 days hold.' })])
+    expect(decided).toContain('href="/o/acme/specs/SHOP/open-points/OP-12"')
+    expect(decided).toContain('30 days hold.')
+    // what a person wrote is no point, whatever it starts with
+    expect(openPointHref({ kind: 'statement', name: 'OP-12', refId: null }, '/o/acme-dev/specs/NEX/s/x')).toBeNull()
+    expect(openPointHref({ kind: 'open_point', name: 'OP-x', refId: DOCUMENT }, '/o/acme-dev/specs/NEX/s/x')).toBeNull()
+  })
+
   test('the address of an item only from a page of its own project', () => {
     expect(workItemHref('SHOP-7 Ask', '/o/acme/specs/SHOP/s/x/requirements')).toBe('/o/acme/specs/SHOP/items/SHOP-7')
     for (const [name, path] of [['PAY-7 Ask', PAGE], ['Ask SHOP-7', PAGE], [null, PAGE], ['SHOP-7', '/o/acme/specs/shared/x']] as const) expect(workItemHref(name, path)).toBeNull()
@@ -123,6 +184,9 @@ describe('the tab', () => {
     expect([viewer.includes('data-source-add'), viewer.includes('data-source-remove'), viewer.includes('data-sources-locked')]).toEqual([false, false, false])
     expect(textOf(view([source()], { mayEdit: false, onRemove: null, locked: true }))).toContain(en('specs.sources.errors.locked'))
     expect([mayEditSources({ allowed: ['document.edit'], locked: false }), mayEditSources({ allowed: ['document.edit'], locked: true }), mayEditSources({ allowed: ['document.suggest'], locked: false })]).toEqual([true, false, false])
+  })
+  test('RUL-1.2: who may say that changed lines are still right: who may edit, also on an approved document, not somebody it is only shared with', () => {
+    expect([mayConfirmSources({ allowed: ['document.edit'] }), mayConfirmSources({ allowed: ['document.edit'], shared: true }), mayConfirmSources({ allowed: ['document.suggest', 'document.comment'] })]).toEqual([true, false, false])
   })
   test("a version's sources: named so, nothing to add, no place to go to", () => {
     const markup = view([source()], { versionName: 'Before the review', onPlace: null, onRemove: null })
@@ -184,5 +248,23 @@ describe('the form', () => {
     expect(radios.match(/type="radio"/g)).toHaveLength(2)
     expect(radios).toMatch(/checked=""[^>]*data-choice="f2"|data-choice="f2"[^>]*checked=""/)
     expect(radios).toContain('aria-invalid="true"')
+  })
+})
+
+describe('the files that hold evidence (RUL-1)', () => {
+  const repo = (over: object = {}) => ({ repositoryId: '00000000-0000-4000-8000-000000000e01', fullName: 'octo-org/shop', files: 3, withEvidence: 1, without: ['src/a.ts', 'src/b.ts'], error: null, ...over })
+  const shown = (...repositories: Array<ReturnType<typeof repo>>) => render(createElement(EvidenceFilesView, { files: { repositories } }))
+  test('how many of the linked files, which do not, and how many more than are named', () => {
+    const said = textOf(shown(repo()))
+    for (const part of ['1 of 3 linked files hold code that a rule rests on.', '2 files without', 'src/a.ts', 'src/b.ts']) expect(said).toContain(part)
+    expect(said).not.toContain('octo-org/shop')
+    expect(textOf(shown(repo({ files: 200, withEvidence: 1 })))).toContain('And 197 more.')
+    expect(shown(repo({ withEvidence: 3, without: [] }))).not.toContain('<details')
+    // two repositories: each by its name
+    expect(textOf(shown(repo(), repo({ repositoryId: '00000000-0000-4000-8000-000000000e02', fullName: 'octo-org/pay', files: 1, withEvidence: 1, without: [] })))).toContain('1 of 1 linked file holds code that a rule rests on. octo-org/pay')
+  })
+  test('nothing while it is not known, without a linked file, and of a repository that cannot be read', () => {
+    expect(render(createElement(EvidenceFilesView, { files: null }))).toBe('')
+    for (const none of [shown(), shown(repo({ files: 0, withEvidence: 0, without: [] })), shown(repo({ files: null, withEvidence: null, without: [], error: 'paused' }))]) expect(none).toBe('')
   })
 })

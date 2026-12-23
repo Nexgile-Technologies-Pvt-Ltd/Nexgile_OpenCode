@@ -237,6 +237,25 @@ by one that starts after the last part that was kept. The rows go when the file 
   `KNOWLEDGE_FILE_MAX_BYTES` (413), so deploy it first.
 - **Turn it off**: `specs.knowledge_long_files` ([kill-switches.md](kill-switches.md#specsknowledge_long_files)).
 
+## Copies that say nearly the same
+
+REG-2. `knowledge.compare` runs every 15 seconds in the worker, for at most a minute. It takes the ready files whose
+`knowledge_files.compared_version` is not the one of `knowledge/copies/fingerprint.ts`, newest change first: files from before the
+update, new texts and files that moved. For each it writes 128 numbers of the text into `knowledge_fingerprints` (the text cannot be read back
+from them) and the files that agree into `knowledge_similar_files`. Comparing one file with 10,000 others takes well under a second.
+
+- **Files are not compared**: how many wait? `select count(*) from knowledge_files where status = 'ready' and compared_version = 0`,
+  as the organisation. It must fall from minute to minute. When it stands still, look at the job: `select status, attempts, last_error,
+  run_at from jobs where kind = 'knowledge.compare' order by created_at desc limit 3`.
+- **An agent does not quote a file that people see**: somebody said that another file replaces it. `select id, superseded_by,
+  superseded_at from knowledge_files where superseded_by is not null`, as the organisation; the audit log has
+  `specs.knowledge.copies_decided`. A person with the right to change the file presses **Let it count again**.
+- **Files are together that have nothing to do with each other**, or copies are not found: note the ids and the agreement
+  (`select * from knowledge_similar_files where file_id = '<id>' or other_id = '<id>'`), never the text. **They all count** takes the
+  group away for these files. The limits are in `knowledge/copies/groups.ts`.
+- **Compare everything again**, after a change to the way texts are compared: raise `FINGERPRINT_VERSION`; the job does the rest.
+- **Turn it off**: `specs.knowledge_copies` ([kill-switches.md](kill-switches.md#specsknowledge_copies)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
@@ -389,6 +408,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   `/guides/connect-sharepoint`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
+- **`knowledge.connection_looked_at`**: a sync was refused, or let in again, and the connection looked at its sites once
+  more. Its card then says which place is closed.
 - **`version_too_old`**: the customer's Confluence Data Center is older than 7.18 and has no list we can read to its end.
   They upgrade it; nothing on our side helps.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or

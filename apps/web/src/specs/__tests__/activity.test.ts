@@ -31,6 +31,18 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.area_step.restored', actorUserId: null, data: { answer: 'replaced' } }))).toBe('Someone brought back the next step of an area')
   })
 
+  test('REG-1: what happened to an open point, by its key and nothing of its words', () => {
+    const point = { point: 'OP-12' }
+    const words = (verb: string, data: Record<string, unknown> = point) => say(entry({ verb, objectType: 'open_point', data }))
+    expect(words('specs.open_point.created')).toBe('Alice added the open point OP-12')
+    expect(words('specs.open_point.updated')).toBe('Alice changed the open point OP-12')
+    expect(words('specs.open_point.decided')).toBe('Alice settled or reopened the open point OP-12')
+    expect(words('specs.open_point.commented')).toBe('Alice commented on the open point OP-12')
+    expect(words('specs.open_point.linked')).toBe('Alice linked the open point OP-12 to what it concerns')
+    expect(words('specs.open_point.unlinked')).toBe('Alice removed a link of the open point OP-12')
+    expect(words('specs.open_point.created', { point: '<b>' })).not.toContain('<b>')
+  })
+
   test('each verb SPC-01 records', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")
@@ -79,6 +91,18 @@ describe('activityWords', () => {
       'Alice opened a finished request of another project again',
       'Alice changed the settings for requests from other projects',
     ])
+  })
+
+  test('guests (SGN-2), without an address', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.guest.${verb}`, objectType: 'guest', objectId: 'g', data: { project_id: 'p', role: 'commenter' }, ...over }))
+    expect(['invited', 'invitation_resent', 'invitation_revoked', 'access_changed', 'access_ended'].map(v => about(v))).toEqual([
+      'Alice invited a guest',
+      'Alice sent the invitation of a guest again',
+      'Alice withdrew the invitation of a guest',
+      'Alice changed what a guest may do',
+      "Alice ended a guest's access",
+    ])
+    expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
   })
 
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {

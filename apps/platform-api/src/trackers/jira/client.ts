@@ -29,6 +29,8 @@ const PAGE_TIMEOUT_MS = 60_000
 /** Ids in one page: Cloud gives 5,000 when nothing else is asked for, a Data Center 1,000 unless it is set to another number. */
 const IDS_CLOUD = 5_000
 const IDS_DATA_CENTER = 1_000
+/** Tickets that a search of Cloud gives as they are now. */
+export const RECONCILED = 50
 
 const asJson = (body: object) => ({ method: 'POST' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_BYTES })
 const behind = (after: string | null) => (after === null ? '' : ` AND id > ${after}`)
@@ -96,10 +98,10 @@ function shared(session: ConnectionSession, product: Product, api: string) {
       return shapeOf({ types: Array.isArray(found.issueTypes) ? found.issueTypes : perType, statuses, perType, fields, linkTypes: links.status === 200 ? answerOf(links) : null })
     },
     where: (q: Pick<TicketQuery, 'project' | 'since'>, after: string | null) => `project = ${q.project}${behind(after)}${q.since ? ` AND updated >= "${jqlDate(q.since, timeZone)}"` : ''} ORDER BY id ASC`,
-    fieldsOf: (q: Pick<TicketQuery, 'fields' | 'epicField'>) => [...TICKET_FIELDS, ...(q.epicField ? [q.epicField] : []), ...q.fields],
-    ticketsOf: (answer: unknown, q: Pick<TicketQuery, 'fields' | 'epicField'>): ReadTicket[] => {
+    fieldsOf: (q: Pick<TicketQuery, 'fields' | 'epicField' | 'sprintField'>) => [...TICKET_FIELDS, ...(q.epicField ? [q.epicField] : []), ...(q.sprintField ? [q.sprintField] : []), ...q.fields],
+    ticketsOf: (answer: unknown, q: Pick<TicketQuery, 'fields' | 'epicField' | 'sprintField'>): ReadTicket[] => {
       if (!isObject(answer) || !Array.isArray(answer.issues)) throw new TrackerError('not_understood')
-      return listOf(answer.issues).flatMap((issue) => ticketOf(product, issue, q.fields, q.epicField) ?? [])
+      return listOf(answer.issues).flatMap((issue) => ticketOf(product, issue, q.fields, q) ?? [])
     },
     idsOf: (answer: unknown): string[] => {
       if (!isObject(answer) || !Array.isArray(answer.issues)) throw new TrackerError('not_understood')
@@ -164,7 +166,9 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
     },
     some: (ids, q) =>
       byHalves(ids, async (some) => {
-        const res = await search({ jql: `project = ${q.project} AND id in (${some.join(', ')}) ORDER BY id ASC`, maxResults: some.length, fields: jira.fieldsOf(q), expand: 'changelog' })
+        // a search of Cloud is some seconds behind, except for up to 50 tickets that are named
+        const now = some.length <= RECONCILED ? { reconcileIssues: some.map(Number) } : {}
+        const res = await search({ jql: `project = ${q.project} AND id in (${some.join(', ')}) ORDER BY id ASC`, maxResults: some.length, fields: jira.fieldsOf(q), expand: 'changelog', ...now })
         if (res.status === 400) return null
         const answer = read(res)
         // Jira may give fewer than were asked for on a page: the rest is asked for again

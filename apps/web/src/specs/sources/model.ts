@@ -102,7 +102,10 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   comment: 'specs.sources.kind.comment',
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
+  open_point: 'specs.sources.kind.openPoint',
 }
+/** The kinds a form asks for, a document of the project among them (REG-1). */
+export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const
 
 /** RUL-1: what is said of lines of code beside them; nothing while they are as they were named. */
 export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
@@ -113,10 +116,36 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
   gone: 'specs.sources.code.gone',
 }
 
+/** Whether a source has to be looked at: what it rested on is not there any more, or is not what it was. */
+export const toCheck = (source: RequirementSource): boolean => source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')
+
+/** The groups with only the sources that have to be looked at. */
+export const groupsToCheck = (groups: readonly SourceGroup[]): SourceGroup[] => groups.map((g) => ({ ...g, sources: g.sources.filter(toCheck) })).filter((g) => g.sources.length > 0)
+
+/** Which lines of two pieces of code the other one does not have, in their order; spaces at the ends do not count. */
+export function changedLines(before: string, after: string): { before: boolean[]; after: boolean[] } {
+  const [a, b] = [before, after].map((text) => text.split('\n').map((line) => line.trim())) as [string[], string[]]
+  // the longest run of lines both have (at most 20 lines each)
+  const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) common[i]![j] = a[i] === b[j] ? common[i + 1]![j + 1]! + 1 : Math.max(common[i + 1]![j]!, common[i]![j + 1]!)
+  const out = { before: a.map(() => true), after: b.map(() => true) }
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) {
+      out.before[i++] = false
+      out.after[j++] = false
+    } else if (common[i + 1]![j]! >= common[i]![j + 1]!) i++
+    else j++
+  }
+  return out
+}
+
+/** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host. */
+export const codeHost = (url: string): 'GitHub' | 'GitLab' => (/\/-\/blob\//.test(url) ? 'GitLab' : 'GitHub')
+
 /** `src/billing/refund.ts:41-43`. */
 export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>): string => `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
 
-const PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
+export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   anchor_not_found: 'specs.sources.errors.anchorNotFound',
   anchor_repeated: 'specs.sources.errors.anchorRepeated',
   anchor_unchanged: 'specs.sources.errors.refused',
@@ -143,8 +172,10 @@ export function sourceProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'source_refused') {
     const problem = detailString(error, 'problem')
-    return { key: problem && Object.hasOwn(PROBLEM_KEYS, problem) ? PROBLEM_KEYS[problem as RequirementSourceProblem] : 'specs.sources.errors.refused' }
+    return { key: problem && Object.hasOwn(SOURCE_PROBLEM_KEYS, problem) ? SOURCE_PROBLEM_KEYS[problem as RequirementSourceProblem] : 'specs.sources.errors.refused' }
   }
+  if (code === 'conflict' && detailString(error, 'reason') === 'changed_again') return { key: 'specs.sources.errors.changedAgain' }
+  if (code === 'conflict' && detailString(error, 'reason') === 'no_lines') return { key: 'specs.sources.errors.noLines' }
   if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
   if (code === 'limit_reached') return { key: 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }

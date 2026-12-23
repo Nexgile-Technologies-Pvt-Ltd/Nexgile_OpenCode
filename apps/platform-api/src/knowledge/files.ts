@@ -31,6 +31,8 @@ import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
+import { compareAgain, forgetCopies } from './copies/compare-job.ts'
+import { copiesOn } from './copies/switch.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
@@ -111,6 +113,7 @@ export interface FileRow {
   sourceState: 'current' | 'withdrawn' | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  sourceModifiedBy: string | null
   /** DSI-6: the current version's personal data. */
   personalData: string | null
   personalDataFound: unknown
@@ -120,6 +123,9 @@ export interface FileRow {
   attachedToName: string | null
   /** How many files here were attached to it. */
   attachedFiles: number
+  /** REG-2: the file that counts instead of it (copies/store.ts). */
+  replacedBy: string | null
+  replacedByName: string | null
 }
 
 const iso = (d: Date) => d.toISOString()
@@ -144,6 +150,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     disconnected: r.disconnected === true,
     version: r.sourceVersion,
     modifiedAt: r.sourceModifiedAt ? iso(r.sourceModifiedAt) : null,
+    modifiedBy: r.sourceModifiedBy,
   }
 }
 
@@ -174,8 +181,13 @@ export function fileJson(r: FileRow): KnowledgeFile {
     personalData: summaryOf(r),
     attachedTo: r.attachedTo && r.attachedToName ? { id: r.attachedTo, name: r.attachedToName } : null,
     attachedFiles: r.attachedFiles,
+    replacedBy: r.replacedBy && r.replacedByName ? { id: r.replacedBy, name: r.replacedByName } : null,
   }
 }
+
+/** REG-2: `w` is the file that counts instead of `f`: the search finds it wherever it finds `f`. */
+export const replacesIt = (tx: OrgTx) =>
+  tx.fragment`w.id = f.superseded_by and w.org_id = f.org_id and w.status in ('ready', 'uploading', 'processing', 'held') and (w.project_id is null or w.project_id = f.project_id) and ${copiesOn(tx.orgId)}`
 
 /** One live file of the organisation with its current version's type and size, or null. */
 export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean } = {}): Promise<FileRow | null> {
@@ -193,13 +205,15 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
-      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles"
+      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
+      w.id as "replacedBy", w.name as "replacedByName"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
@@ -303,10 +317,10 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
 }
 
 /** `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6). */
-export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null }): Promise<void> {
+export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null; sourceModifiedBy?: string | null }): Promise<void> {
   await tx.named('knowledge.versions.insert')`
-    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at)
-    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz)`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at, source_modified_by)
+    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz, ${v.sourceModifiedBy ?? null}::text)`
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
@@ -542,13 +556,15 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
-      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles"
+      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
+      w.id as "replacedBy", w.name as "replacedByName"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
       and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})
@@ -673,7 +689,11 @@ export async function updateFile(
     update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
       language = ${language}::text, updated_at = now()
     where id = ${fileId} and org_id = ${tx.orgId}`
-  if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
+  if (moved) {
+    await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
+    // REG-2: other files are there to be like it
+    await compareAgain(tx, fileId)
+  }
   // KB-3: the document's title is the note's name
   if (renamed && file.documentId) {
     await tx.named('knowledge.documents.rename')`
@@ -741,10 +761,13 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
   await tx.named('knowledge.files.delete')`
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
+  await forgetCopies(tx, fileId)
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
   // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
   await tx.named('knowledge.requirement_sources.name')`
     update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  // REG-1: and so do the sides of open points
+  await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`

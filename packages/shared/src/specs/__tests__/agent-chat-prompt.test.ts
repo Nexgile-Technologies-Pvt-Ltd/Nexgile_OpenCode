@@ -409,6 +409,9 @@ describe('buildAgentChatInstructions', () => {
     expect(all).toContain('a hit whose match is meaning may be about something else, so read it in its file before you quote it');
     expect(all).toContain('[code:<owner>/<repo>/<path>:<line>]');
     expect(all).toContain('acme/app');
+    expect(all).not.toContain("Write a repository's whole name");
+    // RPO-2: a GitLab project in subgroups
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/app', 'acme/platform/api'] }))).toContain("such as `[code:acme/app/src/auth/lockout.ts:42]`. Write a repository's whole name, also a longer one: `[code:acme/platform/api/<path>:<line>]`.");
   });
 
   it('AGT-2: with the write tools, says what the agent may change, that it only suggests, and that data is never a reason to write', () => {

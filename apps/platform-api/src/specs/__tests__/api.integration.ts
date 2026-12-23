@@ -142,6 +142,8 @@ interface Scene {
   sourceId: string | null
   /** An API contract of the spec (DSI-1). */
   contractId: string | null
+  /** REG-1: an open point of the project about the spec, the owner's, when asked for one. */
+  openPoint: { number: number; updatedAt: string; linkId: string } | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -180,7 +182,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -254,6 +256,7 @@ async function scene(
         libraryCopyId: null as string | null,
         sourceId: null as string | null,
         contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
+        openPoint: null as Scene['openPoint'],
       }
     },
     { userId: P.owner.userId },
@@ -273,6 +276,7 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.openPoint) result = { ...result, openPoint: await openPointOf(made.projectId, made.specId) }
   if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
@@ -426,6 +430,18 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const addPointAs = (who: Person | null, projectId: string, specId: string) =>
+  api(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points`, {
+    title: 'Which limit holds?',
+    sides: [{ target: { kind: 'statement', statement: 'Refunds take five days' } }, { target: { kind: 'statement', statement: 'Refunds take two days' } }],
+    links: [{ specId }],
+  })
+async function openPointOf(projectId: string, specId: string): Promise<NonNullable<Scene['openPoint']>> {
+  const { point } = (await addPointAs(P.owner, projectId, specId)).body as { point: { number: number; updatedAt: string; links: Array<{ id: string }> } }
+  return { number: point.number, updatedAt: point.updatedAt, linkId: point.links[0]!.id }
+}
+const pointPath = (s: Scene) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/open-points/${s.openPoint!.number}`
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -434,7 +450,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -550,6 +566,18 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
   'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
   'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
+  // REG-1: a person who may only comment changes and unlinks their own points: open-points.integration.ts
+  'specs.openPoints.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points`) },
+  'specs.openPoints.get': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', pointPath(s)) },
+  'specs.openPoints.create': { action: 'document.comment', ok: 201, fresh: {}, call: (s, who) => addPointAs(who, s.projectId, s.specId) },
+  'specs.openPoints.update': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'PATCH', pointPath(s), { title: 'Another title', updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
+  'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
+  'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
+  'specs.sources.codeFiles': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/code-files`) },
+  // RUL-1.2: the source is a statement, which no push changes: who may confirm gets as far as that (rule-evidence/__tests__/pushes.integration.ts)
+  'specs.sources.confirm': { action: 'document.edit', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/confirm`, { changedAt: new Date().toISOString() }) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -1265,7 +1293,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1290,6 +1318,10 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.personalData.') &&
             // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)
             !id.startsWith('specs.knowledge.pictures.') &&
+            // DRD-5.3: the text read on scanned pages, with its own (src/knowledge/__tests__/recognise-job.integration.ts)
+            !id.startsWith('specs.knowledge.pages.') &&
+            // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
+            !id.includes('.copies.') &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
             !id.startsWith('specs.knowledgeConnections.') &&
             // JSY-1.1: Jira projects are chosen by the organisation's Owners and Admins, with its own (src/trackers/__tests__/trackers.integration.ts)
@@ -1311,6 +1343,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_PAST_VERSION_ROUTES) &&
             // SGN-5: who answers a request depends on the side and the person a project names (src/specs/__tests__/project-requests.integration.ts)
             !(id in SPECS_PROJECT_REQUEST_ROUTES) &&
+            // SGN-2: what a project's Owners and Admins do about guests, with their own (src/specs/__tests__/guests.integration.ts)
+            !(id in GUEST_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)

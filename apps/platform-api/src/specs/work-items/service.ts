@@ -18,6 +18,9 @@
  * them on the record is refused, 400), and a status change, a cancel or a restore of it, like an item made on the
  * record for a spec, enqueues the spec's write-back (queue.ts) in the same transaction. `applyFromTasks` is the other
  * way: what the document changed, with history source `tasks_md` and no actor.
+ *
+ * Tickets of Jira (JSY-2): a field that the item's ticket sets is changed by `applyFromTicket` only. Everybody else who
+ * sends another value of it, a person, an agent, a client or a rule, is refused with one sentence (409 `set_in_tracker`).
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -51,10 +54,12 @@ import { findCycle, graphOf } from './dependencies.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
-import { findItem, itemJson, keyOf, keysOf, readItem, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
+import { findItem, hasTaskLine, itemJson, keyOf, keysOf, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
+import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
+import type { FromTicket } from '../../trackers/sync/rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -149,7 +154,7 @@ type ItemVerb = 'specs.work_item.created' | 'specs.work_item.updated' | 'specs.w
 
 /** The activity and audit row of a change: the key, the field names, a status change's words. */
 async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: WorkItemRow, actor: { source: WorkItemEventSource | SpecsActor['source']; userId: string | null; actor?: WorkItemActor }, fields: readonly WorkItemField[], status?: { from?: WorkItemStatus; to: WorkItemStatus }): Promise<void> {
-  const source = actor.source === 'tasks_md' ? 'system' : actor.source
+  const source = actor.source === 'tasks_md' || actor.source === 'tracker' ? 'system' : actor.source
   await recordSpecsEvent(tx, c, {
     projectId: item.projectId,
     verb,
@@ -399,15 +404,18 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const project = (await findLiveProject(tx, row.projectId)) as ProjectRef | null
   if (!project) throw new ApiError('not_found')
   if (opts.source !== 'tasks_md' && hasTaskLine(row)) refuseTaskOwned(row, patch)
+  const inTicket = setByTicket(row)
   // WI-4: a status of the project's own sets its category too
   const asked = await resolveStatus(tx, row.projectId, patch, 'body')
   if (asked) patch = { ...patch, status: asked.status }
   const wantedStatusId = asked?.statusId ?? undefined
+  refuseTicketOwned(row, inTicket, patch)
 
   const to = patch.status ?? row.status
   if (to === 'in_progress' && row.status !== 'in_progress') {
     const claim = await claimInProgress(tx, row, actor, { takeOver: patch.takeOver === true, ...(patch.assigneeId !== undefined ? { assigneeId: patch.assigneeId } : {}) })
-    if (claim.assigneeId) patch = { ...patch, assigneeId: claim.assigneeId }
+    // a claim says who works on it, unless its ticket does
+    if (claim.assigneeId && !inTicket.has('assignee')) patch = { ...patch, assigneeId: claim.assigneeId }
   }
   if (patch.title !== undefined && chars(patch.title) > WORK_ITEM_LIMITS.titleChars) throw invalid('body.title', `must be at most ${WORK_ITEM_LIMITS.titleChars} characters`)
   const reasonGiven = patch.blockedReason !== undefined ? nonEmpty(patch.blockedReason) : undefined
@@ -446,7 +454,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const statusChanged = set('status')
   const d = patch.description ?? {}
   const blockedBy = to === 'blocked' ? (statusChanged || reasonChanged ? actor.userId : row.blockedBy) : null
-  const blockedSource = to === 'blocked' ? (statusChanged || reasonChanged ? (opts.source && opts.source !== 'tasks_md' && opts.source !== 'github' ? opts.source : actor.source) : row.blockedSource) : null
+  const blockedSource = to === 'blocked' ? (statusChanged || reasonChanged ? (opts.source && opts.source !== 'tasks_md' && opts.source !== 'github' && opts.source !== 'tracker' ? opts.source : actor.source) : row.blockedSource) : null
   const canceledFrom = to === 'canceled' ? (row.status === 'canceled' ? row.canceledFrom : row.status) : null
   const canceledFromStatusId = to === 'canceled' ? (row.status === 'canceled' ? (row.canceledFromStatusId ?? null) : (row.statusId ?? null)) : null
   // the trigger keeps the status with its category: the one asked for, the one it had (a restore: the one before the
@@ -496,11 +504,6 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   return after
 }
 
-/** Whether an item is linked to a task line now (not detached, not canceled: a canceled item's line is removed). */
-export function hasTaskLine(row: Pick<WorkItemRow, 'taskRef' | 'detachedAt' | 'status'>): boolean {
-  return !!row.taskRef?.taskId && !row.detachedAt && row.status !== 'canceled'
-}
-
 /** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */
 function refuseTaskOwned(row: WorkItemRow, patch: ItemPatch): void {
   const owned = 'is set by its task line in tasks.md'
@@ -510,6 +513,33 @@ function refuseTaskOwned(row: WorkItemRow, patch: ItemPatch): void {
     const same = patch.parent === null ? row.parentId === null : patch.parent === row.parentId || (row.parentNumber !== null && patch.parent.toUpperCase() === keyOf({ projectKey: row.projectKey, number: row.parentNumber }))
     if (!same) throw invalid('body.parent', owned)
   }
+}
+
+/** JSY-2: the fields that the item's ticket sets. */
+export function setByTicket(row: Parameters<typeof ticketJson>[0]): ReadonlySet<WorkItemField> {
+  return new Set(ticketJson(row)?.sets)
+}
+
+/** 409 for another value of a field that the item's ticket sets, the same sentence for everybody who sends one. */
+function refuseTicketOwned(row: WorkItemRow, owned: ReadonlySet<WorkItemField>, patch: ItemPatch): void {
+  const ticket = ticketJson(row)
+  if (owned.size === 0 || !ticket) return
+  const labels = (names: readonly string[]) => names.map((n) => n.toLowerCase()).sort()
+  const wanted: Partial<Record<WorkItemField, boolean>> = {
+    // the category, which the ticket sets; which of its own statuses of that category an item has is Nexgile's matter
+    status: patch.status !== undefined && patch.status !== row.status,
+    assignee: patch.assigneeId !== undefined && patch.assigneeId !== row.assigneeId,
+    title: patch.title !== undefined && patch.title !== row.title,
+    purpose: patch.description?.purpose !== undefined && patch.description.purpose !== row.purpose,
+    priority: patch.priority !== undefined && patch.priority !== row.priority,
+    dueDate: patch.dueDate !== undefined && patch.dueDate !== row.dueDate,
+    labels: patch.labels !== undefined && !sameValue(labels(patch.labels), labels(row.labels.map((l) => l.name))),
+    phase: patch.phaseId !== undefined && patch.phaseId !== row.phaseId,
+  }
+  const fields = [...owned].filter((f) => wanted[f])
+  if (fields.length === 0) return
+  const { key, url } = ticket
+  throw new ApiError('set_in_tracker', `Jira sets this field. Change it in ${key}.`, { details: { fields, key, url } })
 }
 
 /** Store an item's `task_ref` (sync.ts and restore; no history: it is the link, not a field people change). */
@@ -543,7 +573,8 @@ export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: str
   if (change.title !== undefined) add('title', row.title, change.title)
   if (change.parentId !== undefined) add('parent', row.parentId, change.parentId)
   if (change.requirementIds !== undefined) add('requirementIds', row.requirementIds, change.requirementIds)
-  if (change.status !== undefined && row.status !== 'canceled') add('status', row.status, change.status)
+  // its ticket sets the status: the sync puts the box back
+  if (change.status !== undefined && row.status !== 'canceled' && !setByTicket(row).has('status')) add('status', row.status, change.status)
   if (change.detached !== undefined) add('detached', row.detachedAt !== null, change.detached)
   const to = changes.some((ch) => ch.field === 'status') ? (change.status as WorkItemStatus) : row.status
   if (to !== 'blocked' && row.status === 'blocked' && row.blockedReason !== null) changes.push({ field: 'blockedReason', old: row.blockedReason, new: null })
@@ -566,11 +597,76 @@ export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: str
     where id = ${row.id} and org_id = ${tx.orgId}`
   await writeEvents(tx, row, 'tasks_md', null, changes, at)
   const after = (await readItem(tx, row.id)) as WorkItemRow
+  // the line set the title until now, or does so again
+  if (row.ticket && change.detached !== undefined) await applyAgain(tx, row.id, row.projectId)
   await writeStatusEvent(tx, row, after, 'tasks_md', null, at)
   const statusChanged = to !== row.status
   await recordItem(tx, c, 'specs.work_item.updated', after, { source: 'tasks_md', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
   await touchProject(tx, row.projectId, at)
   return after
+}
+
+// ---- its ticket in Jira (JSY-2) ----
+
+/** The most a person reads of why an item is blocked there: the ticket says it, in Jira. */
+const blockedThere = (key: string) => `Blocked in Jira (${key}).`
+
+/**
+ * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
+ * ticket's key as `source_ref` and no actor, the activity and audit row, a new version, and the task line's checkbox
+ * written back. Jira's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
+ * notified, because Jira tells its people itself. Answers why nothing of it was applied, or null.
+ */
+export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkItemRow, change: FromTicket, key: string): Promise<'children_open' | 'labels_too_many' | null> {
+  const to = change.status ?? row.status
+  if (to === 'canceled' && row.status !== 'canceled' && hasTaskLine(row) && (await openLinkedChildren(tx, row.id)).length > 0) return 'children_open'
+  let labels: Array<{ id: string; name: string }> | undefined
+  if (change.labels !== undefined) {
+    try {
+      const ids = await labelIds(tx, c, { userId: null }, row.projectId, change.labels)
+      labels = change.labels.map((name, i) => ({ id: ids[i] as string, name }))
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'limit_reached') return 'labels_too_many'
+      throw err
+    }
+  }
+  const { purpose, ...fields } = change
+  const changes = diff(row, { ...fields, ...(purpose !== undefined ? { description: { purpose } } : {}) }, { labels })
+  if (changes.length === 0) return null
+  const blockedReason = to !== 'blocked' ? null : row.status === 'blocked' ? row.blockedReason : blockedThere(key)
+  if (blockedReason !== row.blockedReason) changes.push({ field: 'blockedReason', old: row.blockedReason, new: blockedReason })
+  const at = new Date(c.now())
+  const statusChanged = to !== row.status
+  await tx.named('specs.work_items.from_ticket')`
+    update work_items set
+      title = ${change.title ?? row.title},
+      status = ${to},
+      status_id = ${row.status === 'canceled' && statusChanged ? (row.canceledFromStatusId ?? null) : (row.statusId ?? null)}::uuid,
+      canceled_from = ${to !== 'canceled' ? null : statusChanged ? row.status : row.canceledFrom},
+      canceled_from_status_id = ${to !== 'canceled' ? null : statusChanged ? (row.statusId ?? null) : (row.canceledFromStatusId ?? null)}::uuid,
+      priority = ${change.priority ?? row.priority},
+      assignee_user_id = ${change.assigneeId !== undefined ? change.assigneeId : row.assigneeId}::uuid,
+      phase_id = ${change.phaseId !== undefined ? change.phaseId : row.phaseId}::uuid,
+      due_date = ${change.dueDate !== undefined ? change.dueDate : row.dueDate}::date,
+      purpose = ${purpose ?? row.purpose},
+      blocked_reason = ${blockedReason},
+      blocked_by = ${to === 'blocked' && !statusChanged ? row.blockedBy : null}::uuid,
+      blocked_source = ${to !== 'blocked' ? null : statusChanged ? 'system' : row.blockedSource},
+      version = version + 1,
+      updated_at = ${at}
+    where id = ${row.id} and org_id = ${tx.orgId}`
+  if (labels !== undefined && changes.some((ch) => ch.field === 'labels')) await setLabels(tx, row.id, labels.map((l) => l.id))
+  if (statusChanged && row.taskRef) {
+    if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
+    await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
+  }
+  await writeEvents(tx, row, 'tracker', null, changes, at, key)
+  const after = (await readItem(tx, row.id)) as WorkItemRow
+  await writeStatusEvent(tx, row, after, 'tracker', null, at, key)
+  const verb: ItemVerb = !statusChanged ? 'specs.work_item.updated' : to === 'canceled' ? 'specs.work_item.canceled' : row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
+  await recordItem(tx, c, verb, after, { source: 'tracker', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
+  await touchProject(tx, row.projectId, at)
+  return null
 }
 
 // ---- GitHub (SPC-12) ----
@@ -623,7 +719,7 @@ export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, 
  */
 export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, sourceRef: string): Promise<WorkItemRow | null> {
   const row = await readItem(tx, itemId, { forUpdate: true })
-  if (!row || row.status === to) return null
+  if (!row || row.status === to || setByTicket(row).has('status')) return null
   if (to === 'blocked' || to === 'canceled' || row.status === 'blocked' || row.status === 'canceled') return null
   if (to === 'done' && !(await hasMergedPullRequest(tx, row.id))) return null
   const at = new Date(c.now())
@@ -650,6 +746,12 @@ export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, item
   return after
 }
 
+/** The items not done that are linked to the sub-tasks of the item's line. */
+const openLinkedChildren = (tx: OrgTx, itemId: string) => tx.named('specs.work_items.open_linked_children')<{ id: string; number: number }>`
+  select id, number from work_items
+  where org_id = ${tx.orgId} and parent_id = ${itemId} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
+  order by number`
+
 /** 409 `version_conflict` carrying the item as it is now. */
 async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> {
   return new ApiError('version_conflict', undefined, { details: { current: itemJson(row) } })
@@ -666,10 +768,7 @@ export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   if (!row) throw new ApiError('not_found')
   if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
   if (row.status !== 'canceled' && hasTaskLine(row)) {
-    const children = await tx.named('specs.work_items.open_linked_children')<{ id: string; number: number }>`
-      select id, number from work_items
-      where org_id = ${tx.orgId} and parent_id = ${row.id} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
-      order by number`
+    const children = await openLinkedChildren(tx, row.id)
     if (children.length > 0 && opts.children !== true) {
       throw new ApiError('conflict', 'Its task line has sub-tasks with open items; cancel them too (children: true) or move them first.', {
         details: { reason: 'has_children', children: children.slice(0, 100).map((ch) => keyOf({ projectKey: row.projectKey, number: ch.number })) },
@@ -827,6 +926,8 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
   const link: LinkRow = { id, itemId: row.id, kind: body.kind, ref, origin, createdBy: actor.userId, createdAt: at }
   await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: null, new: linkSummary(link) }], at, clientRefOf(actor))
   await recordLink(tx, c, 'specs.work_item.linked', row, actor, link)
+  // JSY-2: a ticket's address makes the two a pair
+  if (body.kind === 'external') await applySoonFor(tx, row.projectId)
   return { link, created: true }
 }
 

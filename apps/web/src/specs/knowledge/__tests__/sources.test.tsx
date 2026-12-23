@@ -120,9 +120,10 @@ describe('what a source is doing', () => {
   })
 
   test('every code of the server has words of its own; one this page does not know reads as a general sentence', () => {
-    for (const code of ['unauthorized', 'unavailable', 'throttled', 'storage_full', 'lost', 'connector_missing']) expect(runErrorKey(code)).not.toBe(runErrorKey('new_code'))
+    for (const code of ['unauthorized', 'unavailable', 'throttled', 'storage_full', 'lost', 'connector_missing', 'place_gone']) expect(runErrorKey(code)).not.toBe(runErrorKey('new_code'))
     for (const code of ['internal', 'listing_stuck', 'marker_expired', 'constructor', null]) expect(runErrorKey(code)).toBe('specs.knowledge.sources.failed.other')
-    for (const reason of ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'source_max_files', 'source_max_bytes', 'storage_full']) expect(en(notCopiedKey(reason))).not.toBe(en(notCopiedKey('new_reason')))
+    const reasons = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'blocked', 'filter_type', 'filter_size', 'filter_date', 'filter_folder', 'source_max_files', 'source_max_bytes', 'storage_full']
+    expect(new Set([...reasons, 'new_reason'].map((reason) => en(notCopiedKey(reason)))).size).toBe(reasons.length + 1)
     expect(notCopiedKey('__proto__')).toBe('specs.knowledge.sources.reasons.other')
   })
 

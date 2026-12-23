@@ -14,6 +14,7 @@ export function fakeDb(options: { ping?: () => Promise<void> } = {}): Db & { clo
   const db = {
     closed: false,
     withOrg: refuse,
+    withGuest: refuse,
     withUser: refuse,
     system: refuse,
     notify: refuse,

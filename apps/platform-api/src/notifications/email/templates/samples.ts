@@ -12,6 +12,7 @@ const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_
 const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
 const THEME_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', themeKey: 'THM-3' }
 const KNOWLEDGE_SOURCE = { sourceId: '0195d8a4-6c1e-7a00-8000-0000000000f7', sourceName: 'Policies library', projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX' }
+const OPEN_POINT = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', pointKey: 'OP-12' }
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
@@ -25,6 +26,17 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     expiresAt: '2026-12-07T10:00:00.000Z',
   },
   'member.joined': { memberId: '0195d8a4-6c1e-7a00-8000-0000000000e1', memberName: 'Alex Kim', role: 'viewer' },
+  'guest.invitation_received': {
+    invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d2',
+    orgName: SAMPLE_ORG.name,
+    inviterName: 'Sam Rivera',
+    role: 'approver',
+    endsOn: '2027-03-22',
+    acceptUrl: `${SAMPLE_PUBLIC_URL}/guest-invite#token=${'A'.repeat(43)}`,
+    expiresAt: '2026-12-30T10:00:00.000Z',
+  },
+  'guest.document_added': { documentId: '0195d8a4-6c1e-7a00-8000-0000000000d3', documents: 1, role: 'commenter', inviterName: 'Sam Rivera' },
+  'guest.invitation_accepted': { guestId: '0195d8a4-6c1e-7a00-8000-0000000000d4', guestName: 'Kim Client', domain: 'client.test', projectId: '0195d8a4-6c1e-7a00-8000-0000000000d5', projectKey: 'NC' },
   'thread.needs_you': thread,
   'thread.failed': thread,
   'thread.finished': thread,
@@ -69,6 +81,9 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.phase.step_reminder': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Security' },
   'specs.phase.sent_back': { ...SPEC_DOCUMENT, actorName: 'Ada Admin', stepName: 'Security' },
   'specs.phase.approval_outdated': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Legal' },
+  'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
+  'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
+  'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },
   'specs.theme_case.returned': THEME_CASE,
   'specs.theme_case.value_check': THEME_CASE,
   'specs.knowledge_source.failing': KNOWLEDGE_SOURCE,

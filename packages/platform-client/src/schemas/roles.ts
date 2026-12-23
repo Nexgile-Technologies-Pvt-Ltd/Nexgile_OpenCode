@@ -28,6 +28,8 @@ const ADMINS = [
   'member.invite',
   'member.remove',
   'member.role.update',
+  // SGN-2: see every guest, end their access, and set the rules for them
+  'guest.manage',
   'git.installation.manage',
   'knowledge.connect',
   'secret.org.manage',
@@ -63,7 +65,7 @@ export function roleAllows(role: OrgRole, action: string): boolean {
  * not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

@@ -1453,6 +1453,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
             url: `https://app.test/documents/${link.documentId}`,
             links: out,
+            // RUL-1.2: no fixture names the code behind a rule
+            rules: [],
+            ruleCount: 0,
           })),
           unlinkedPaths: grouped.unlinkedPaths,
           truncated: grouped.truncated,

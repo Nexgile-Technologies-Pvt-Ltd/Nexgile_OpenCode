@@ -26,6 +26,7 @@ import {
   AUTOMATION_WORK_ITEM_STATUSES,
   type AgentPromptToolPolicy,
   type AutomationActionType,
+  type GitProvider,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -63,6 +64,13 @@ export interface FormPerson {
   name: string | null
 }
 
+export interface AutomationRepository {
+  id: string
+  fullName: string
+  /** Absent from an older server. */
+  provider?: GitProvider
+}
+
 export interface AutomationFormProps {
   draft: AutomationDraft
   onChange(patch: Partial<AutomationDraft>): void
@@ -72,8 +80,8 @@ export interface AutomationFormProps {
   canSetRisky: boolean
   members: readonly FormPerson[]
   specs: readonly { id: string; title: string }[]
-  /** The project's repositories (`gitRepositoryId`, `fullName`). */
-  repositories: readonly { id: string; fullName: string }[]
+  /** The project's repositories (`gitRepositoryId`, `fullName`, the host's kind). */
+  repositories: readonly AutomationRepository[]
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
   skills?: readonly { name: string; title: string }[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
@@ -229,7 +237,7 @@ function TriggerFields({
   draft: TriggerDraft
   off: boolean
   problem(field: FieldKey): string | null
-  repositories: readonly { id: string; fullName: string }[]
+  repositories: readonly AutomationRepository[]
   specs: readonly { id: string; title: string }[]
   onChange(patch: Partial<TriggerDraft>): void
 }) {
@@ -266,7 +274,7 @@ function TriggerFields({
               <option key={r.id} value={r.id}>{r.fullName}</option>
             ))}
           </Select>
-          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
+          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t(repositories.find((r) => r.id === d.repositoryId)?.provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : 'specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
           <Check id={`${uid}-linked`} field={key('linkedFilesOnly')} label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
         </>
       )}

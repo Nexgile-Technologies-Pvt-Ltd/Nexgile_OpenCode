@@ -92,6 +92,9 @@ describe('what can be chosen', () => {
     const found = await quoteChoices(client, ORG, FILE, ' ten ')
     expect(new Set(found.items.map((q) => q.id)).size).toBe(2)
     expect([found.items.map((q) => q.note), found.version, calls[0]!.input.query]).toEqual([['A', 'B'], 3, { q: 'ten' }])
+    // a narrower search that still shows the sentence shows the same choice, so it stays chosen
+    answers['specs.knowledge.quotes'] = { version: 3, more: false, items: [{ text: found.items[1]!.text, headingPath: found.items[1]!.headingPath }] }
+    expect((await quoteChoices(client, ORG, FILE, 'ten days')).items.map((q) => q.id)).toEqual([found.items[1]!.id])
     answers['specs.knowledge.quotes'] = { version: null, more: false, items: [] }
     expect(await quoteChoices(client, ORG, FILE, '')).toEqual({ version: null, more: false, items: [] })
   })

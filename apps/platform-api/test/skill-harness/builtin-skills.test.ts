@@ -3247,6 +3247,12 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'list_document_comments', 'comment_on_document', 'suggest_spec_change']))
     // `system_design` is a kind of document, not a tool
     expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // RUL-1.2: the rules whose code the push touched come first, by name; each field the text speaks of is one the tool answers
+    const answer = SPECS_MCP_TOOLS.list_linked_documents.output.shape.documents.element.shape
+    const rule = answer.rules.element.shape
+    const fields = [...Object.keys(answer), ...Object.keys(rule), ...Object.keys(rule.code.element.shape)]
+    for (const field of ['rules', 'ruleCount', 'id', 'text', 'code', 'state', 'now']) expect([field, fields.includes(field), driftSkill.markdown.includes(`\`${field}\``)]).toEqual([field, true, true])
+    expect(driftSkill.markdown.indexOf('Look at the `rules` of each document first')).toBeLessThan(driftSkill.markdown.indexOf('For each document it lists, call `read_spec_document`'))
     // the skill's text fits the run's first message whole
     expect(bodyOfMarkdown(driftSkill.markdown).length).toBeLessThan(AUTOMATION_LIMITS.agentSkillChars)
     expect([drift.key, drift.repository, drift.pushes.map((p) => p.name)]).toEqual(['GRT', 'acme-dev/hello-world', ['raise-rate-limit', 'readme-only']])

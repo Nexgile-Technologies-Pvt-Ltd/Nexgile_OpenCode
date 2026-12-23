@@ -12,9 +12,14 @@
  * `webhook_deliveries`, provider `gitlab`, delivery id `<installation id>:<webhook id>`) and its `gitlab.webhook` job
  * in one transaction → 202. The same delivery again answers 200 and changes nothing.
  *
- * The job (`gitlab.webhook`, payload `{ provider: 'gitlab', deliveryId }`) publishes `Push Hook` and
+ * The job (`gitlab.webhook`, payload `{ provider: 'gitlab', deliveryId }`) publishes `Push Hook`, `Tag Push Hook` and
  * `Merge Request Hook` events of the connection's repositories on the Git event bus with `provider: 'gitlab'`; other
  * events, and events of projects that are not the connection's, end `ignored`. The body is dropped when the job ends.
+ *
+ * RPO-2.2: a push is kept as reported (`repositories.push_reported_at`), so the 15-minute look (gitlab-push-look.ts) leaves
+ * the repository out for a day. One to the default branch is published only when nothing reported the same commit before
+ * (repository-heads.ts): the look, or a second webhook on the project's group. While the kill switch `specs.gitlab_pushes`
+ * is off for the organisation, pushes end `ignored`; merge requests go on.
  */
 import { errorText } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -24,13 +29,15 @@ import type { GitEventBus } from './event-bus.ts'
 import { finishDelivery, installationForWebhook, recordDelivery, startDelivery } from './github/store.ts'
 import type { GitServices } from './index.ts'
 import { checkSecretToken, checkSignature } from './gitlab-webhook-signature.ts'
+import { defaultBranchCommit, pushOf } from './push.ts'
+import { keepPushReported, reportHead } from './repository-heads.ts'
 import { webhookSecretOf } from './token-store.ts'
 
 export const GITLAB_WEBHOOK_JOB = 'gitlab.webhook'
 /** Deliveries of one connection a second (OPS-13); more are answered 202 and dropped. */
 export const GITLAB_WEBHOOKS_PER_CONNECTION_SECOND = 20
 /** The events published on the bus. */
-export const PUBLISHED_EVENTS = ['Push Hook', 'Merge Request Hook'] as const
+export const PUBLISHED_EVENTS = ['Push Hook', 'Tag Push Hook', 'Merge Request Hook'] as const
 
 const WEBHOOK_ID = /^[0-9A-Za-z_.:-]{1,60}$/
 const EVENT_NAME = /^[A-Za-z][A-Za-z ]{0,63}$/
@@ -127,8 +134,13 @@ export async function receiveGitLabWebhook(input: GitLabReceiveInput): Promise<G
   return { kind: 'stored', outcome }
 }
 
+export interface GitLabWebhookJobDeps extends Pick<GitTokenDeps, 'db' | 'onWebhook'> {
+  /** `specs.gitlab_pushes` for the organisation. */
+  pushesEnabled(orgId: string): boolean
+}
+
 /** The `gitlab.webhook` job: publishes the delivery when it is a push or merge request of the connection's repositories. */
-export async function runGitLabWebhookJob(deps: Pick<GitTokenDeps, 'db' | 'onWebhook'>, bus: GitEventBus, payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+export async function runGitLabWebhookJob(deps: GitLabWebhookJobDeps, bus: GitEventBus, payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const deliveryId = typeof payload.deliveryId === 'string' ? payload.deliveryId : null
   if (!deliveryId || payload.provider !== 'gitlab') throw new Error('gitlab.webhook needs payload { provider: "gitlab", deliveryId }')
   const row = await startDelivery(deps.db, 'gitlab', deliveryId)
@@ -142,12 +154,22 @@ export async function runGitLabWebhookJob(deps: Pick<GitTokenDeps, 'db' | 'onWeb
     const body = objectOf(row.payload)
     const projectId = objectOf(body?.project)?.id
     if (inst && body && (PUBLISHED_EVENTS as readonly string[]).includes(row.event) && typeof projectId === 'number' && Number.isSafeInteger(projectId)) {
+      const push = pushOf({ provider: 'gitlab', event: row.event, payload: body })
       const repositoryId = await deps.db.withOrg(
         inst.orgId,
         async (tx) => {
-          const [r] = await tx.named('gitlab.webhook.repository')<{ id: string }>`
-            select id from repositories where installation_id = ${inst.id} and provider = 'gitlab' and external_id = ${`${projectId}@${inst.id}`} and removed_at is null`
-          return r?.id ?? null
+          const [r] = await tx.named('gitlab.webhook.repository')<{ id: string; defaultBranch: string | null }>`
+            select id, default_branch as "defaultBranch" from repositories where installation_id = ${inst.id} and provider = 'gitlab' and external_id = ${`${projectId}@${inst.id}`} and removed_at is null`
+          if (!r || !push) return r?.id ?? null
+          // not kept as reported while off: the look goes on from the head known before, once it is on again
+          if (!deps.pushesEnabled(inst.orgId)) return null
+          await keepPushReported(tx, r.id, row.receivedAt)
+          const commit = defaultBranchCommit(push, r.defaultBranch)
+          if (commit !== null && push.branch !== null && !(await reportHead(tx, r.id, { branch: push.branch, commit, source: deliveryId, at: row.receivedAt }))) {
+            ctx.log.info('This push of a GitLab repository was noticed before', { event: 'gitlab_push_known', delivery_id: deliveryId, repository_id: r.id })
+            return null
+          }
+          return r.id
         },
         { name: 'gitlab.webhook.repository' },
       )
@@ -167,7 +189,7 @@ export async function runGitLabWebhookJob(deps: Pick<GitTokenDeps, 'db' | 'onWeb
   }
 }
 
-export function registerGitLabWebhookJob(registry: JobRegistry, deps: () => Pick<GitTokenDeps, 'db' | 'onWebhook'>, bus: () => GitEventBus): void {
+export function registerGitLabWebhookJob(registry: JobRegistry, deps: () => GitLabWebhookJobDeps, bus: () => GitEventBus): void {
   if (registry.has(GITLAB_WEBHOOK_JOB)) return
   registry.register(GITLAB_WEBHOOK_JOB, {
     samplePayload: { provider: 'gitlab', deliveryId: '01934f5e-7a1b-7c3d-8e9f-00000000000a:msg_2KWPBgLlAfxdpx2AI54pPJ85f4W' },

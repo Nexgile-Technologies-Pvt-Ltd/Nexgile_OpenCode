@@ -97,7 +97,7 @@ const decoded = (part: string): string => {
 
 /**
  * The site's address from what a person gives: the site's own, or the one of a page or library in it, which the browser
- * shows. `https://contoso.sharepoint.com` is the root site.
+ * shows. `https://contoso.sharepoint.com` is the root site. A person's OneDrive for work counts as a site (SRC-3).
  */
 export function siteOf(text: string): string | null {
   let url: URL
@@ -107,12 +107,13 @@ export function siteOf(text: string): string | null {
     return null
   }
   const host = url.hostname.toLowerCase()
-  // a person's OneDrive (`contoso-my`) is not a site of the organisation
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || !SHAREPOINT_HOST.test(host) || /-my\.sharepoint\.com$/.test(host)) return null
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || !SHAREPOINT_HOST.test(host)) return null
   const parts = url.pathname.split('/').filter(Boolean).map(decoded)
   // an address of a shared file (`/:w:/r/sites/…`) says its site after the first two parts
   if (/^:[a-z]:$/i.test(parts[0] ?? '')) parts.splice(0, 2)
   if (parts.some((p) => p === '..' || p === '.' || p.includes('/') || p.includes(':'))) return null
+  // a person's OneDrive for work is a site of its own: `contoso-my.sharepoint.com/personal/mia_contoso_com`
+  if (/-my\.sharepoint\.com$/.test(host)) return parts[0]?.toLowerCase() === 'personal' && parts[1] ? `https://${host}/personal/${encodeURIComponent(parts[1])}` : null
   const own = ['sites', 'teams'].includes(parts[0]?.toLowerCase() ?? '') ? 2 : 0
   if (own > parts.length) return null
   let end = parts.length

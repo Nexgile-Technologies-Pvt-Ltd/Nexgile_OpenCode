@@ -77,7 +77,10 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
   const locale = i18n.language || 'en'
   const { prSync, pullRequests } = settings
   const last = pullRequests.lastDeliveryAt ? relativeTime(pullRequests.lastDeliveryAt, now, locale) : null
-  const noComment = pullRequests.repositories.filter(r => !r.removed && !r.canComment)
+  // only GitHub's pull requests are linked to items (`provider` is absent from an older server)
+  const linked = pullRequests.repositories.filter(r => (r.provider ?? 'github') === 'github')
+  const hasLinked = linked.length > 0 || pullRequests.repositories.length === 0
+  const noComment = linked.filter(r => !r.removed && !r.canComment)
   return (
     <div className="flex flex-col gap-6" data-pr-settings="">
       <ProjectSettingsHeading title={t('specs.prs.settings.title')} description={t('specs.prs.settings.description')} />
@@ -105,9 +108,11 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
       </section>
       <section aria-labelledby={`${uid}-repos`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id={`${uid}-repos`} className="text-label font-semibold">{t('specs.prs.settings.repositories')}</h3>
-        <p className="text-label-sm text-foreground/70" data-pr-last-delivery={pullRequests.lastDeliveryAt ?? ''}>
-          {last && pullRequests.lastDeliveryAt ? t('specs.prs.settings.lastDelivery', { when: last }) : t('specs.prs.settings.noDelivery')}
-        </p>
+        {hasLinked && (
+          <p className="text-label-sm text-foreground/70" data-pr-last-delivery={pullRequests.lastDeliveryAt ?? ''}>
+            {last && pullRequests.lastDeliveryAt ? t('specs.prs.settings.lastDelivery', { when: last }) : t('specs.prs.settings.noDelivery')}
+          </p>
+        )}
         {pullRequests.repositories.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-pr-no-repositories="">{t('specs.prs.settings.noRepositories')}</p>
         ) : (
@@ -116,6 +121,14 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
               const waiting = r.rescanAvailableAt !== null && Date.parse(r.rescanAvailableAt) > now
               const scanned = r.rescannedAt ?? r.backfilledAt
               const when = scanned ? relativeTime(scanned, now, locale) : null
+              if (!linked.includes(r)) {
+                return (
+                  <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
+                    <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
+                    <span className="text-foreground/70" data-pr-repository-not-linked="">{t('specs.prs.settings.notLinked')}</span>
+                  </li>
+                )
+              }
               return (
                 <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
                   <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
@@ -139,7 +152,7 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
             })}
           </ul>
         )}
-        {canRescan && <p className="text-label-sm text-foreground/70">{t('specs.prs.settings.rescanHint')}</p>}
+        {canRescan && hasLinked && <p className="text-label-sm text-foreground/70">{t('specs.prs.settings.rescanHint')}</p>}
       </section>
     </div>
   )

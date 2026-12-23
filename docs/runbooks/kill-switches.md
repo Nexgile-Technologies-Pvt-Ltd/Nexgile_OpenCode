@@ -535,6 +535,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.gitlab_code`, then `set specs.gitlab_code --enabled true`; the next change to a
   document, or "Check again", checks its links again. The lists of files that were read stay and are used again.
 
+### specs.gitlab_pushes
+
+- **When**: pushes to GitLab repositories (RPO-2.2) go wrong: a webhook or the look every 15 minutes starts index refreshes,
+  link checks or automations that nobody expects or too many of them, or the look loads a GitLab with its calls. Pushes to
+  GitHub repositories are not concerned.
+- **Stops**: what a push to a GitLab repository starts (a refresh of the code index, a new check of the code links,
+  automations with the trigger "Code push"), and the look (`git.pushes.sweep`, `git.pushes.look`, `git.pushes.found`).
+  **Keeps working**: merge requests of the same webhooks (exports, drift checks), the index a workspace refreshes when it
+  starts, "Check again", and automations started by hand or by a schedule.
+- **Command and back on**: `kill specs.gitlab_pushes`, then `set specs.gitlab_pushes --enabled true`. The next look finds
+  what was pushed to the default branches meanwhile and starts it as one push. Pushes to other branches while it was off
+  are not made up for.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
@@ -621,6 +634,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.requirement_sources` (or `set specs.requirement_sources --deny-org <slug>` for
   one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
   [sources.md](../specs/sources.md).
+
+### specs.open_points
+
+- **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
+  points too often, or decisions end up as the source of the wrong criterion.
+- **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
+  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
+  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  the decision it rests on.
+- **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
+  then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
+  within the hour. Docs: [open-points.md](../specs/open-points.md).
 
 ### specs.approval_steps
 
@@ -780,6 +805,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   press **Try again** on the files that failed meanwhile. Runbook:
   [specs-knowledge.md](specs-knowledge.md#very-long-files).
 
+### specs.knowledge_copies
+
+- **When**: near-copies of knowledge files (REG-2) misbehave: files are listed together that have nothing in common, an agent
+  misses a file that should count, or the comparison takes the database's time.
+- **What people see**: the line about similar files and the words "Replaced by …" are gone, and every file is searched and
+  quoted like every other, also those that a person said another one replaces. The groups answer 403 `feature_disabled`, and no file is
+  compared. **Keeps working**: the files, their search, and everything else of Knowledge. What people decided stays stored.
+- **Command and back on**: `kill specs.knowledge_copies`, then `set specs.knowledge_copies --enabled true`; the decisions hold again
+  at once, and files that came meanwhile are compared. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#copies-that-say-nearly-the-same).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -834,9 +870,13 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: **Number the rules** is gone and its route (`POST .../documents/:id/rule-ids`) answers 403
   `feature_disabled`; a source of the kind `code` is refused. Agents are not asked for evidence, and what they name is
   left out, which their answer says. The update of a feature after a finished spec takes the agent's ids as they are.
+  Pushes are not followed: lines of code that a push changes are not marked, **Still right** and the count of files with
+  evidence are gone (`POST .../sources/:sourceId/confirm`, `GET .../documents/:id/code-files` answer 403), and Detect
+  code drift finds documents by their links alone.
   **Keeps working**: every other source; ids and evidence that are there are shown, follow their rules and are exported.
 - **Command and back on**: `kill specs.rule_evidence`, then `set specs.rule_evidence --enabled true`. Evidence that was
-  waiting for a host when it was turned off stays not checked yet. Per organisation with a rule. Guide:
+  waiting for a host when it was turned off stays not checked yet. Pushes that arrived while it was off are caught up
+  with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
 ### specs.urgent_fixes
@@ -864,6 +904,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.project_requests`, then `set specs.project_requests --enabled true`. Notices of
   requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
   **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
+
+### specs.guests
+
+- **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
+  invitations go out in numbers.
+- **What people see**: **Invite a guest** answers 403 `feature_disabled`, an invitation link says it does not work, and a
+  guest is answered like anyone who is not a member: their page and every document of it say they do not exist. A
+  document a guest has open right now stays open until its connection breaks (a deploy, a laptop that sleeps). To close
+  open documents within seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
+  accesses there. **Keeps working**: the lists of guests, ending an access,
+  withdrawing an invitation, the settings, and everything guests wrote or approved.
+- **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
+  an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
+  [../specs/guests.md](../specs/guests.md).
 
 ### specs.knowledge_previews
 

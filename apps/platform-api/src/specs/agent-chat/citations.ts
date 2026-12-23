@@ -62,6 +62,7 @@ interface DocInfo {
 }
 
 interface RepoInfo {
+  provider: 'github' | 'gitlab' | 'generic'
   fullName: string
   htmlUrl: string
   defaultBranch: string | null
@@ -79,8 +80,23 @@ export function codeUrl(repo: RepoInfo, path: string, line: number | null, commi
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
   const ref = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : (repo.defaultBranch ?? 'HEAD')
-  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/blob/${encodePath(ref)}/${encodePath(path)}${line ? `#L${line}` : ''}`
+  // GitLab's own pages of a project are under `/-/`
+  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${encodePath(ref)}/${encodePath(path)}${line ? `#L${line}` : ''}`
   return url.length <= 2048 ? url : null
+}
+
+/**
+ * RPO-2: the connected repository a code marker names, and the path in it. The parser takes a marker's first two parts for
+ * the repository; a GitLab project in subgroups (`group/sub/name`) has more: the longest connected name the marker begins
+ * with is the one meant. Null when it begins with none.
+ */
+export function citedRepository<T>(repositories: ReadonlyMap<string, T>, cited: { repository: string; path: string }): { repository: T; path: string } | null {
+  const parts = `${cited.repository}/${cited.path}`.split('/')
+  for (let n = parts.length - 1; n > 0; n--) {
+    const repository = repositories.get(parts.slice(0, n).join('/').toLowerCase())
+    if (repository) return { repository, path: parts.slice(n).join('/') }
+  }
+  return null
 }
 
 /**
@@ -158,13 +174,14 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       notRead ??= who.messageId ? await answerNotRead(tx, who.messageId) : new Set()
-      const repo = repos.get(c.repository.toLowerCase())
-      const url = repo && !notRead.has(repo.fullName.toLowerCase()) ? codeUrl(repo, c.path, c.line, opts.commits?.get(c.repository.toLowerCase()) ?? null) : null
-      if (!repo || !url) {
+      const cited = citedRepository(repos, c)
+      const name = cited?.repository.fullName.toLowerCase() ?? ''
+      const url = cited && !notRead.has(name) ? codeUrl(cited.repository, cited.path, c.line, opts.commits?.get(name) ?? null) : null
+      if (!cited || !url) {
         dropped.add(c.marker)
         continue
       }
-      citations.push({ kind: 'code', marker: c.marker, repository: fitText(repo.fullName, 200), path: c.path, line: c.line, url })
+      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: c.line, url })
     }
   }
   return { citations, dropped }
@@ -234,7 +251,7 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
 /** The repositories connected to the project (not removed), by `owner/name` in lower case. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
   const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
-    select r.full_name as "fullName", r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
+    select r.provider, r.full_name as "fullName", r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
   return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))

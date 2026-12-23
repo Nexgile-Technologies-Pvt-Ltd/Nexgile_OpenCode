@@ -11,11 +11,13 @@
  * when its repository is connected to the item's project, and the item's status follows it (docs/specs/pull-requests.md).
  * `:repositoryId` is the connected repository (`SpecProjectRepository.id`). A re-scan reads the repository's open pull
  * requests and those merged in the last 30 days again, at most once per 10 minutes per repository (429
- * `rescan_too_soon` with `Retry-After` and `details.retryAfterSeconds`).
+ * `rescan_too_soon` with `Retry-After` and `details.retryAfterSeconds`). A repository that is not on GitHub has none: 409
+ * `conflict` with `details.reason` `provider_not_supported`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { GIT_PROVIDERS } from './git.ts'
 import { PullRequestRef, WORK_ITEM_LIMITS, WORK_ITEM_LINK_ORIGINS, WorkItemRef } from './specs-work-items.ts'
 
 /** Minutes between two re-scans of one repository. */
@@ -39,6 +41,8 @@ export const PrSyncRepository = z.strictObject({
   /** The connected repository (`SpecProjectRepository.id`): the re-scan's `:repositoryId`. */
   id: Id,
   fullName: z.string().max(512),
+  /** The repository's Git host: only GitHub's pull requests are linked to items. Absent from an older server. */
+  provider: z.enum(GIT_PROVIDERS).optional(),
   /** The repository left the GitHub App's installation (PLT-05): nothing is read from it. */
   removed: z.boolean(),
   /** The installation granted pull requests write, so the PR comment can be posted. */

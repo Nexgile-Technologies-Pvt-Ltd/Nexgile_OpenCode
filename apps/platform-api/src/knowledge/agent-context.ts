@@ -9,6 +9,8 @@
  * text, so a file linked to the target document that has none comes as a snippet of its notes alone: the job must not
  * draft as if the file were not there.
  *
+ * REG-2: a file that another one replaces gives no snippet.
+ *
  * While the kill switch `specs.knowledge` is off the search finds nothing; when it fails, the job goes on without
  * snippets (dispatcher.ts).
  */
@@ -106,7 +108,7 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
     const query = agentKnowledgeQuery(input)
     if (!query) return { snippets: [], used: [] }
     const preferFileIds = input.documentId ? await linkedFileIds(tx, 'document', input.documentId) : []
-    const hits = await options.retriever.search(tx, {
+    const { hits } = await options.retriever.searchCounting(tx, {
       projectId: input.projectId,
       viewerId: input.viewerId,
       query,
