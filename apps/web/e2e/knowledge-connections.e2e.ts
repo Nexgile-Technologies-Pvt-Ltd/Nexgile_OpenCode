@@ -92,7 +92,9 @@ test('an Admin sends the guide, connects SharePoint, sees which site is closed, 
     const it = await visitor.newPage()
     await it.goto(`${stack.web}${guide}`)
     await expect(it.getByRole('heading', { level: 1, name: 'Connect SharePoint to Nexgile Specs' })).toBeVisible()
-    await expect(it.getByRole('cell', { name: 'Sites.Selected', exact: true }).or(it.getByRole('rowheader', { name: 'Sites.Selected', exact: true }))).toBeVisible()
+    // the first table is what a connection may do; the guide has another one, for publishing (SRC-17)
+    const rights = it.getByRole('table').first()
+    await expect(rights.getByRole('cell', { name: 'Sites.Selected', exact: true }).or(rights.getByRole('rowheader', { name: 'Sites.Selected', exact: true }))).toBeVisible()
     await expectNoSeriousViolations(it)
   } finally {
     await visitor.close()
