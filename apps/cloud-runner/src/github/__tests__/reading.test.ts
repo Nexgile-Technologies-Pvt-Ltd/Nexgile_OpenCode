@@ -15,7 +15,7 @@ import { bareRepoPath } from '../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { codeIndexPath, createRunnerCodeIndex, type RunnerCodeIndex } from '../../code-index.ts'
 import { onLogEvent, setLogWriters } from '../../log.ts'
-import { Checkouts, cloneProgress, type ReadingCheckout, type ReadingCheckoutHooks } from '../checkouts.ts'
+import { Checkouts, cloneProgress, runnerGitTransportArgs, type ReadingCheckout, type ReadingCheckoutHooks } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
 import { readGitHubHost, type GitHubHost } from '../host.ts'
 import { ReadingRepositories, readingLimitBytes, UnknownReadingRepository, type ReadingOptions } from '../reading.ts'
@@ -132,7 +132,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
         ids = repositoryIds
       },
     })
-    const index = createRunnerCodeIndex({ workspaceRoot: root, cacheDir: join(dir, name, 'code-index'), checkouts: () => checkouts.connected(), env: () => env, watch: false, lowPriority: false, ...(room ? { room } : {}) })
+    const index = createRunnerCodeIndex({ workspaceRoot: root, cacheDir: join(dir, name, 'code-index'), checkouts: () => checkouts.connected(), gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: HELPERS, allowHttp: true }), env: () => env, watch: false, lowPriority: false, ...(room ? { room } : {}) })
     running.push(index)
     const main = names.slice(0, 5).map(n => repo(n, root))
     const more = names.slice(5).map(n => repo(n, root))
