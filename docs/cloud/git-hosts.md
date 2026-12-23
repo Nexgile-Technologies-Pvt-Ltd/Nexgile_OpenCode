@@ -232,6 +232,9 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
   Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
 - Specs' export opens a merge request too ([below](#spec-export-as-a-merge-request)).
+- Ask the agent and the automations read a GitLab project in those checkouts as they read a GitHub repository, also one
+  in subgroups (RPO-2). A runner image from before 23 December 2026 refused such a project's turns
+  (`runner_error:HANDLER_ERROR`): it needs the current image.
 
 ## Spec export as a merge request
 

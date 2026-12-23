@@ -51,7 +51,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -122,10 +122,10 @@ const cancels: string[] = []
 let script: Script = defaultScript
 const turnsByChat = new Map<string, RunnerTurn>()
 
-/** The fake runner's `specs:agentChatSend`: records the request and plays `script` on it. */
+/** The fake runner's `specs:agentChatSend`: checks the request as a runner does, records it and plays `script` on it. */
 function runnerSendHandler(): FakeRunnerHandler {
   return (args) => {
-    const req = args[1] as SpecAgentChatRequest
+    const req = checkSpecAgentChatRequest(args[1])
     requests.push(req)
     if (req.mcp) kept(req.mcp.token)
     let seq = 0
@@ -632,8 +632,9 @@ describe('the Specs tools', () => {
     try {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
-      // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$)/)
+      // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card; so is
+      // IMP-10's report_security_finding: only the people named for it see the finding, findings.integration.ts)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|report_security_finding$)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })
@@ -1742,6 +1743,59 @@ describe('the project and the instance', () => {
     const req = requests.find((r) => r.messageId === s.messageId)!
     expect(req.workingDirectory).toBeUndefined()
     expect(req.repositories).toBeUndefined()
+  })
+
+  test("RPO-2: a GitLab project in subgroups: the runner takes its whole path, and the answer's code links lead to the project, at the commit read", async () => {
+    const installationId = Bun.randomUUIDv7()
+    const stamp = Date.now().toString(36)
+    const now = new Date(w.clock.now)
+    // a project two groups deep, and a second one whose path begins like the first one's
+    const deep = { id: Bun.randomUUIDv7(), fullName: `Acme-${stamp}/Platform/API` }
+    const beside = { id: Bun.randomUUIDv7(), fullName: `Acme-${stamp}/Platform/API-docs` }
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installationId}, ${A}, 'gitlab', ${`gl-${stamp}`}, 'acme', 'group', 'selected', ${{ scopes: ['api'] }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+    for (const [i, r] of [deep, beside].entries()) {
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+        values (${r.id}, ${A}, ${installationId}, 'gitlab', ${String(Date.now() + 10 + i)}, ${r.fullName}, 'main', true, ${`https://gitlab.test/${r.fullName}`}, ${`https://gitlab.test/${r.fullName}.git`}, ${now}, ${now})`
+    }
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const project = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createProject(tx, sctx, actor, { name: 'On GitLab', key: 'AGG', description: 'RPO-2', visibility: 'private' })
+        for (const r of [deep, beside]) await connectRepository(tx, sctx, actor, made.id, { gitRepositoryId: r.id })
+        return made.id
+      },
+      { userId: P.owner.userId },
+    )
+    await agentWorkspace(project, 'On GitLab agent')
+    const lower = deep.fullName.toLowerCase()
+    script = (t) =>
+      void setTimeout(
+        () =>
+          t.push({
+            kind: 'done',
+            text: `The limit [code:${deep.fullName}/src/todo.ts:7], any case [code:${lower}/README.md], the other one [code:${beside.fullName}/index.md], a group alone [code:Acme-${stamp}/Platform/Other/x.ts:1].`,
+            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 },
+            commits: { [deep.fullName]: 'c'.repeat(40) },
+          }),
+        5,
+      )
+    const chatId = await newChat(P.owner, { project })
+    const s = await sent(P.owner, chatId, 'What is the limit?')
+    const done = await ended(s.messageId)
+    expect(done).toMatchObject({ status: 'done', errorCode: null })
+    const req = requests.find((r) => r.messageId === s.messageId)!
+    expect(req.repositories).toEqual([deep.fullName, beside.fullName])
+    expect(req.prompt).toContain(`Write a repository's whole name, also a longer one: \`[code:${deep.fullName}/<path>:<line>]\`.`)
+    expect(done.citations).toEqual([
+      expect.objectContaining({ kind: 'code', repository: deep.fullName, path: 'src/todo.ts', line: 7, url: `https://gitlab.test/${deep.fullName}/-/blob/${'c'.repeat(40)}/src/todo.ts#L7` }),
+      expect.objectContaining({ kind: 'code', repository: deep.fullName, path: 'README.md', line: null, url: `https://gitlab.test/${deep.fullName}/-/blob/${'c'.repeat(40)}/README.md` }),
+      expect.objectContaining({ kind: 'code', repository: beside.fullName, path: 'index.md', line: null, url: `https://gitlab.test/${beside.fullName}/-/blob/main/index.md` }),
+    ])
+    expect(done.text).toEndWith('a group alone.')
   })
 
   test('two people at once each get their own answer', async () => {

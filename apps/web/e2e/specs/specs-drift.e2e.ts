@@ -20,7 +20,8 @@
  *   run stops; the focus on the question, Escape and Cancel back to Add, Enter to ask again, 320 px, axe); **Add and run
  *   the first check** adds it off and starts the run, which the status links and whose page names it (axe); a
  *   repository with nothing to read adds it without asking; a Viewer reads the entry without Add.
- * - With runner containers and a scripted model: the first run lists the designs with code links and comments on the
+ * - With runner containers and a scripted model, on the fake GitHub and on the fake GitLab (RPO-2; skipped without
+ *   `cloud:dev --gitlab=fake`): the first run lists the designs with code links and comments on the
  *   design's limits passage; a push to main that changes the limit leads to a comment on the design's passage in
  *   technical words and one on the feature's in product words, each naming the commit and the file, as the automation
  *   (**Automation "Detect code drift" (runs as <person>)** in the comments panel, axe); a push that touches no linked
@@ -496,50 +497,111 @@ const DRIFT = 'detect-code-drift'
 const DESIGN_LIMIT = 'A list holds at most 50 items.'
 /** The feature's passage on the same limit, in product words. */
 const FEATURE_LIMIT = 'A person can keep up to 50 items in one list.'
-const TODO_DESIGN = ['# Todo service', '', '## Limits', '', `${DESIGN_LIMIT} The code is in [todo](/src/todo.ts).`, ''].join('\n')
-const TODO_FEATURE = ['# Todo lists', '', '## How many items', '', `${FEATURE_LIMIT} See [the code](/src/todo.ts).`, ''].join('\n')
+const TODO_FILE = 'src/todo.ts'
+const todoDesign = (file: string) => ['# Todo service', '', '## Limits', '', `${DESIGN_LIMIT} The code is in [todo](/${file}).`, ''].join('\n')
+const todoFeature = (file: string) => ['# Todo lists', '', '## How many items', '', `${FEATURE_LIMIT} See [the code](/${file}).`, ''].join('\n')
 
 const automationsPage = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
 const usdText = (amount: number) => `$${amount.toFixed(2)}`
 
-/**
- * A project with the fake's `specs-demo` connected first and `hello-world` second, a system design of specs-demo whose
- * limits passage links `src/todo.ts`, and a feature whose passage on the same limit links it too (their links stored).
- */
-async function driftProject(team: SpecsTeam, fakeGithub: FakeGithubHelpers, key: string) {
+/** A repository with the todo code, on one of the hosts, and a push to its default branch (the commit, once its webhook was sent). */
+interface PushRepository {
+  repository: { id: string; fullName: string }
+  /** The file the documents link. */
+  file: string
+  /** A file that no document links. */
+  otherFile: string
+  push(files: Record<string, string>, message: string): Promise<string>
+}
+
+/** The fake GitHub's `specs-demo`, with `hello-world` beside it. */
+async function githubTodo(team: SpecsTeam, fakeGithub: FakeGithubHelpers): Promise<PushRepository & { hello: { id: string; fullName: string } }> {
   const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
-  const demo = installed.repositories.find(r => r.fullName.endsWith('/specs-demo'))!
-  const hello = installed.repositories.find(r => r.fullName.endsWith('/hello-world'))!
+  const repository = installed.repositories.find(r => r.fullName.endsWith('/specs-demo'))!
+  return {
+    repository,
+    hello: installed.repositories.find(r => r.fullName.endsWith('/hello-world'))!,
+    file: TODO_FILE,
+    otherFile: 'notes/meeting.md',
+    async push(files, message) {
+      const commit = await fakeGithub.pushCommit(repository.fullName, files, message)
+      expect((await fakeGithub.sendWebhook('push', undefined, { repo: repository.fullName })).status).toBeLessThan(300)
+      return commit
+    },
+  }
+}
+
+/** RPO-2: the fake GitLab's project, in a folder of this run (it keeps its repository between starts). It sends no webhooks: they are signed here. */
+async function gitlabTodo(team: SpecsTeam): Promise<PushRepository> {
+  const token = fakeGitlabToken()
+  const folder = `drift-push-${randomBytes(4).toString('hex')}`
+  const project = `/api/v4/projects/${encodeURIComponent(FAKE_GITLAB_PROJECT)}`
+  const there = new Set<string>()
+  const commit = async (files: Record<string, string>, message: string) => {
+    const res = await fakeGitlabRequest('POST', `${project}/repository/commits`, { token, body: { branch: 'main', commit_message: message, actions: Object.entries(files).map(([file_path, content]) => ({ action: there.has(file_path) ? 'update' : 'create', file_path, content })) } })
+    expect(res.status, `the commit "${message}"`).toBe(201)
+    for (const path of Object.keys(files)) there.add(path)
+    return res.body as { id: string; parent_ids: string[] }
+  }
+  const file = `${folder}/${TODO_FILE}`
+  await commit({ [file]: 'export const items: string[] = []\n' }, 'The todo code')
+  const client = clientOf(team)
+  const connected = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' } })
+  const signing = newGitlabSigningToken()
+  await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: connected.installation.id }, body: { signingToken: signing.text } })
+  const projectId = ((await fakeGitlabRequest('GET', project, { token })).body as { id: number }).id
+  return {
+    repository: connected.repositories.find(r => r.fullName === FAKE_GITLAB_PROJECT)!,
+    file,
+    otherFile: `${folder}/notes/meeting.md`,
+    async push(files, message) {
+      const made = await commit(files, message)
+      const d = signedGitlabDelivery('Push Hook', { object_kind: 'push', before: made.parent_ids[0], after: made.id, ref: 'refs/heads/main', checkout_sha: made.id, project_id: projectId, project: { id: projectId, path_with_namespace: FAKE_GITLAB_PROJECT, default_branch: 'main', visibility_level: 0 }, commits: [{ id: made.id, message, added: [], modified: Object.keys(files), removed: [] }], total_commits_count: 1 }, signing.key)
+      expect((await fetch(`${stack.api}/api/v1/webhooks/gitlab/${connected.installation.id}`, { method: 'POST', headers: d.headers, body: d.body })).status).toBe(202)
+      return made.id
+    },
+  }
+}
+
+/**
+ * A project with the repository connected first and the fake GitHub's `hello-world` second (when it is asked for), a system
+ * design of the repository whose limits passage links its todo file, and a feature whose passage on the same limit links it
+ * too (their links stored).
+ */
+async function driftProject(team: SpecsTeam, todo: PushRepository, key: string, hello?: { id: string; fullName: string }) {
+  const demo = todo.repository
   const project = await createProject(team, { name: 'Drift on push', key, visibility: 'organisation' })
   const client = clientOf(team)
   const at = { orgId: team.orgId, projectId: project.id }
   await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: demo.id } })
   const design = await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', name: 'todo', title: 'Todo service', scope: 'service' } })
-  await seedDocument(team, design.id, TODO_DESIGN)
+  await seedDocument(team, design.id, todoDesign(todo.file))
   // seeded text has no links stored until the document moves: a new export path (its links are from the root)
   await client.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: design.id }, body: { exportPath: '.nexgile/steering/design-todo-service.md' } })
   // a feature has no export path to move: the owner adds a line in its editor, and its next revision stores its links
   const feature = await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name: 'todo-lists', title: 'Todo lists' } })
-  await seedDocument(team, feature.id, TODO_FEATURE)
+  await seedDocument(team, feature.id, todoFeature(todo.file))
   const page = team.owner.page
   await page.goto(`${specsPaths.project(team.orgSlug, key)}/features/todo-lists`)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await caretAtEndOf(page, 'See the code')
   await page.keyboard.press('Enter')
   await page.keyboard.type('Reviewed with the team.')
-  await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: hello.id } })
+  if (hello) await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: hello.id } })
   for (const id of [design.id, feature.id]) {
     await expect
       .poll(async () => (await client.call('specs.designDocs.links', { params: { orgId: team.orgId, documentId: id } })).items.map(l => l.href), { message: `the links of ${id}`, timeout: 30_000, intervals: [500] })
-      .toEqual(['/src/todo.ts'])
+      .toEqual([`/${todo.file}`])
   }
-  return { project, demo, hello, design: design.id, feature: feature.id }
+  return { project, demo, design: design.id, feature: feature.id }
 }
 
 test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads, the cost, where a run stops; keyboard, 320 px, axe), then starts it and links its run; a repository with nothing to read adds it without asking; a Viewer reads it', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-  const { project, demo, hello } = await driftProject(team, fakeGithub, 'DA')
+  const todo = await githubTodo(team, fakeGithub)
+  const { hello } = todo
+  const { project, demo } = await driftProject(team, todo, 'DA', hello)
   const client = clientOf(team)
   const listed = (await client.call('specs.automations.recommended', { params: { orgId: team.orgId, projectId: project.id } })).items.find(e => e.id === DRIFT)!
   expect(listed.firstRun).toMatchObject({ documents: 1, repositories: [{ repositoryId: demo.id, documents: 1, estimatedCostUsd: 0.05 }] })
@@ -620,10 +682,11 @@ test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads
 test.describe('drift on push with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('SYNC-1.2: the first run comments on the design that disagrees with the code; a push that changes the limit comments on the design (technical) and the feature (product words) with the commit and file, as Automation "Detect code drift" (runs as <person>); a push of no linked file starts no model turn; axe', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+  for (const host of ['GitHub', 'GitLab'] as const) test(`${host === 'GitLab' ? 'RPO-2, on GitLab, ' : ''}SYNC-1.2: the first run comments on the design that disagrees with the code; a push that changes the limit comments on the design (technical) and the feature (product words) with the commit and file, as Automation "Detect code drift" (runs as <person>); a push of no linked file starts no model turn; axe`, async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.skip(host === 'GitLab' && !(await fakeGitlabAnswers()), NEEDS_FAKE_GITLAB)
     // a cold agent workspace starts its runner container
     test.setTimeout(1_200_000)
-    const ids = { design: '', feature: '', key: '', repo: '' }
+    const ids = { design: '', feature: '', key: '', repo: '', file: '' }
     const turns = { first: 0, push: 0, all: 0 }
     const seen: { listed?: string; changes?: string } = {}
     const comment = { first: '', design: '', feature: '' }
@@ -661,11 +724,11 @@ test.describe('drift on push with runner containers', () => {
       }
       if (results.length === 1) {
         seen.changes = results[0]
-        return { toolCalls: [{ name: list, arguments: { project: ids.key, repository: repositoryId, paths: ['src/todo.ts'] } }] }
+        return { toolCalls: [{ name: list, arguments: { project: ids.key, repository: repositoryId, paths: [ids.file] } }] }
       }
       if (results.length === 2) {
-        comment.design = `src/todo.ts now limits a list to MAX_ITEMS = 100; the design says 50.\n\nThe design: at most 50 items. The code: \`MAX_ITEMS = 100\`.\n\nSource: commit ${commit.slice(0, 7)}, src/todo.ts`
-        comment.feature = `People can now keep up to 100 items in a list, not 50.\n\nThe feature says 50; the product now allows 100.\n\nSource: commit ${commit.slice(0, 7)}, src/todo.ts`
+        comment.design = `${ids.file} now limits a list to MAX_ITEMS = 100; the design says 50.\n\nThe design: at most 50 items. The code: \`MAX_ITEMS = 100\`.\n\nSource: commit ${commit.slice(0, 7)}, ${ids.file}`
+        comment.feature = `People can now keep up to 100 items in a list, not 50.\n\nThe feature says 50; the product now allows 100.\n\nSource: commit ${commit.slice(0, 7)}, ${ids.file}`
         return {
           toolCalls: [
             { name: commentOn, arguments: { document: ids.design, quote: { exact: DESIGN_LIMIT }, body: comment.design } },
@@ -673,20 +736,21 @@ test.describe('drift on push with runner containers', () => {
           ],
         }
       }
-      return { content: 'Checked 2 documents: Todo service, Todo lists. Comments: both limits passages (50 is now 100).' }
+      return { content: `Checked 2 documents: Todo service, Todo lists. Comments: both limits passages (50 is now 100) [code:${ids.repo}/${ids.file}:1].` }
     }, { reply: 'ok' })
 
     const team = await specsTeam(browser, [])
     await shareConnection(team, model)
-    const { project, demo, design, feature } = await driftProject(team, fakeGithub, 'DP')
-    Object.assign(ids, { design, feature, key: project.key, repo: demo.fullName })
+    const todo = host === 'GitLab' ? await gitlabTodo(team) : await githubTodo(team, fakeGithub)
+    const { project, demo, design, feature } = await driftProject(team, todo, 'DP')
+    Object.assign(ids, { design, feature, key: project.key, repo: demo.fullName, file: todo.file })
     const client = clientOf(team)
     const page = team.owner.page
     const commentsOn = async (documentId: string) =>
       (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items.flatMap(t => t.comments)
 
     // Add with the first run, from the page (the first run names the file alone: no push started it)
-    comment.first = 'src/todo.ts sets no limit on a list; the design says 50.\n\nThe design: at most 50 items. The code: no limit.\n\nSource: src/todo.ts'
+    comment.first = `${todo.file} sets no limit on a list; the design says 50.\n\nThe design: at most 50 items. The code: no limit.\n\nSource: ${todo.file}`
     await page.goto(automationsPage(team.orgSlug, project.key))
     const card = page.locator(`[data-recommended="${DRIFT}"]`)
     await card.locator('[data-recommended-add]').click()
@@ -706,26 +770,31 @@ test.describe('drift on push with runner containers', () => {
 
     // turned on, a push that changes the limit: one comment on each passage, as the automation
     expect((await client.call('specs.automations.enable', { params: { orgId: team.orgId, automationId } })).automation.enabled).toBe(true)
-    const commit = await fakeGithub.pushCommit(demo.fullName, { 'src/todo.ts': 'export const MAX_ITEMS = 100\n' }, 'Raise the list limit to 100')
-    expect((await fakeGithub.sendWebhook('push', undefined, { repo: demo.fullName })).status).toBeLessThan(300)
+    const commit = await todo.push({ [todo.file]: 'export const MAX_ITEMS = 100\n' }, 'Raise the list limit to 100')
     const pushedAt = Date.now()
     await expect(async () => expect((await runsOf()).map(r => r.status)).toEqual(['succeeded', 'succeeded'])).toPass({ timeout: 600_000, intervals: [3_000] })
     const pushMs = Date.now() - pushedAt
     const pushRun = (await runsOf())[0]!
     expect(pushRun.triggerSummary).toMatchObject({ type: 'code_push', repositoryId: demo.id, commit })
     expect(turns.push).toBe(1)
-    expect(seen.changes, 'get_push_changes read the push').toContain('src/todo.ts')
+    expect(seen.changes, 'get_push_changes read the push').toContain(todo.file)
     expect(seen.changes).toContain('MAX_ITEMS = 100')
     const onDesign = (await commentsOn(design)).filter(c => c.body === comment.design)
     const onFeature = (await commentsOn(feature)).filter(c => c.body === comment.feature)
     expect([onDesign.length, onFeature.length]).toEqual([1, 1])
     for (const c of [...onDesign, ...onFeature]) {
       expect(c).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: 'Detect code drift', runId: pushRun.id } })
-      expect(c.body).toContain(`Source: commit ${commit.slice(0, 7)}, src/todo.ts`)
+      expect(c.body).toContain(`Source: commit ${commit.slice(0, 7)}, ${ids.file}`)
     }
     expect(onFeature[0]!.body).not.toContain('MAX_ITEMS')
     // no suggestion: the automation may not suggest changes
     expect(await pendingOf(team, design)).toEqual([])
+
+    // the run's page: its answer links the file on its host, at the commit the agent read (a GitLab project by its whole path)
+    await page.goto(`${automationsPage(team.orgSlug, project.key)}/runs/${pushRun.id}`)
+    const cited = page.locator('[data-citation="code"]')
+    await expect(cited).toHaveAttribute('href', new RegExp(`^https?://[^/]+/${demo.fullName}/${host === 'GitLab' ? '-/' : ''}blob/[0-9a-f]{40}/${todo.file}#L1$`))
+    await expect(cited).toHaveAttribute('title', `${demo.fullName}/${todo.file}:1`)
 
     // the comments panel names the automation and the person it runs as
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
@@ -749,12 +818,11 @@ test.describe('drift on push with runner containers', () => {
 
     // a push that touches no linked file: skipped, no model turn, no cost
     const modelTurns = turns.all
-    await fakeGithub.pushCommit(demo.fullName, { 'notes/meeting.md': '# Notes\n' }, 'Notes only')
-    expect((await fakeGithub.sendWebhook('push', undefined, { repo: demo.fullName })).status).toBeLessThan(300)
+    await todo.push({ [todo.otherFile]: '# Notes\n' }, 'Notes only')
     await expect(async () => expect((await runsOf()).map(r => [r.status, r.skippedReason])[0]).toEqual(['skipped', 'no_linked_documents'])).toPass({ timeout: 60_000, intervals: [1_000] })
     expect((await runsOf())[0]!.costUsd).toBeNull()
     expect(turns.all, 'no model turn for a push of no linked file').toBe(modelTurns)
 
-    console.log(`[sync-1.2] e2e: first run succeeded ${firstMs} ms after Add; the push's run succeeded ${pushMs} ms after the push, with 2 comments`)
+    console.log(`[sync-1.2] e2e on ${host}: first run succeeded ${firstMs} ms after Add; the push's run succeeded ${pushMs} ms after the push, with 2 comments`)
   })
 })

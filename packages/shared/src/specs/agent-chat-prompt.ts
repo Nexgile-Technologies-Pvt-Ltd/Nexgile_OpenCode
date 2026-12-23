@@ -1183,7 +1183,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
-  if (input.repositories.length > 0) lines.push('- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.');
+  if (input.repositories.length > 0) {
+    // RPO-2: a GitLab project in subgroups has a longer name than `<owner>/<repo>`
+    const nested = input.repositories.find((r) => r.split('/').length > 2);
+    lines.push(
+      '- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.' +
+        (nested ? ` Write a repository's whole name, also a longer one: \`[code:${oneLine(nested)}/<path>:<line>]\`.` : ''),
+    );
+  }
   lines.push(
     'Use only ids the tools or this prompt gave you. Never write a marker for something you did not read.',
     '',

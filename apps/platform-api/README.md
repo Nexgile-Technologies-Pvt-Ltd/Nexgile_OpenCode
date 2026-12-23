@@ -1823,7 +1823,7 @@ the same as a chat that is not there, to project members, admins and other organ
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
   block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
-  read; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
+  read, RPO-2: a GitLab project by its whole path, `[code:group/sub/name/<path>:<line>]`, under its `/-/blob/` address; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
   spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
