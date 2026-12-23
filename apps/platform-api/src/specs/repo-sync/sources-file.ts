@@ -8,7 +8,8 @@
  * are written only when everyone who reads the project's documents may read the file (one of the project, or of the
  * organisation); any other is `"restricted": true` without them, as a file attached to somebody's chat always is.
  * Nobody's name is written. Lines of code (RUL-1) are named by repository, path, lines and commit: the code itself is
- * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written.
+ * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. An open point is not
+ * written, nor is why the code of a rule was changed (DBR-3.2, `change`): others may read the repository.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
  * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
@@ -221,6 +222,8 @@ export interface SourcesFileEnv {
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
+/** The kinds an export writes. Any other one stays here: `entryOf` has no entry for it, and one without a kind makes the whole file unreadable. */
+const WRITTEN_KINDS = `{${NAMED_SOURCE_KINDS.join(',')}}`
 
 /** The `sources.json` of each of these specs that has, or once had, a source, by the spec's id. */
 export async function loadSourcesFiles(tx: OrgTx, projectId: string, specIds: readonly string[]): Promise<Map<string, string>> {
@@ -260,7 +263,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     left join knowledge_versions v on v.file_id = r.file_id and v.org_id = r.org_id and v.version = r.file_version
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
-      and r.kind <> 'open_point'
+      and r.kind = any(${WRITTEN_KINDS}::text[])
     order by r.id`
 }
 
