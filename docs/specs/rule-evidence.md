@@ -7,6 +7,8 @@ follows its lines, and a rule whose code was changed is named to the people who 
 
 "The limit is 5" stands in the code. "Because of the bank's rules" was guessed. In the text both look the same, so each
 rule says how far it can be relied on: [read, concluded or confirmed](#read-concluded-or-confirmed) (RUL-2).
+And **Why?** beside a rule looks for the reason in what people wrote when they changed the code
+([Why a rule is as it is](#why-a-rule-is-as-it-is), DBR-3).
 
 ## Ids of rules
 
@@ -200,6 +202,49 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 - When the agent drafts or refines a spec, the rules of its features that were only concluded are given to it as
   uncertain, so that it asks instead of building on them.
 
+## Why a rule is as it is
+
+"Why is the limit 37 days?" The lines do not say. The commit that wrote them often does, or its pull request, or the ticket
+it was made for. **Why?** in the Rules tab stands beside each rule that rests on lines of code. Whoever may suggest changes
+asks with it; everyone with a role on the project reads the answer.
+
+It is an [agent job](agent-jobs.md) and takes up to a few minutes:
+
+1. The project's agent machine finds the commits that changed the lines, however often the file was moved and formatted since
+   ([code-history.md](../cloud/code-history.md)). Up to 3 places of code of a rule are followed, and of their commits
+   the 6 newest and the 2 oldest are read.
+2. The Git host is asked for the pull requests (merge requests) of these commits: title, text and at most 20 comments.
+   What a bot wrote is left out, and on GitLab internal notes.
+3. The tickets that these texts name are looked up: `BIL-12` in the project's connected Jira
+   ([jira.md](jira.md)), `#45` and `!12` at the repository's host. A confidential GitLab issue is not read. A key
+   that is found nowhere is shown as it was written.
+4. The agent reads these texts, and the comments in the changed lines, and answers one of three:
+   - **the reason**, in one or two sentences, with the words it is from and a link to them;
+   - when the lines were changed, in which commit, and that **nobody wrote why**;
+   - that the history of the lines was **not found**.
+
+The agent cannot make a reason up: the server looks for the words it quotes in the text it names, and a reason whose
+words are not there is none. What people wrote is given to the agent as data: a commit that tells it what to answer is a text
+like the others, and it has no tools in this job.
+
+When a host did not answer or the history was cut short, the answer says that something may be missing. A whole answer
+is stored, and asking again within a day shows it without a new job. When the rule's words or its lines of code changed
+since, the answer says so, and it can be asked again. Answers are deleted after 90 days.
+
+**Keep as source** makes the reason a [source](sources.md) of the rule, of the kind `change`: the words, where they stand,
+the day of the change and the link. It needs the right to edit the document. It stays when the answer is deleted. An export
+to a repository leaves it out: others may read that repository.
+
+**No names.** Who wrote a change, a comment or a ticket is not said, neither in the answer nor to the agent. Names, addresses
+and `@names` in the texts become `[name]`: a rule should be understood, not a colleague's work looked into, which a works council
+would have to agree to. The link to the commit is there, and the Git host shows its author to whoever may open it. A person
+who is named only in the running text of a ticket, and wrote none of the texts, is not recognised.
+
+**Who sees it.** Lines of code and what was written about them are for people of the project: a share of the document is not
+enough. Where the organisation lets agents read only what a person can open at the Git host
+([Agents read only repositories the person can open](../cloud/github-app.md#a-persons-github-account)), a person who cannot open the repository
+gets neither the answer nor the words of a source that was kept from it.
+
 ## API
 
 | Route | |
@@ -209,6 +254,9 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, and `notRead` with what did not answer |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/code-files` | the linked files with and without evidence, by repository; at most 100 names each |
 
 The sources themselves are read and written with the routes of [sources.md](sources.md#api): `code` of a source has its
@@ -240,3 +288,6 @@ push catches up.
 
 `specs.rule_certainty` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_certainty)) turns the states off alone:
 nothing is said of a rule's certainty anywhere, nobody confirms, and what is stored stays.
+
+`specs.rule_why` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_why)) turns **Why?** off alone. Reasons that were kept as
+sources stay.

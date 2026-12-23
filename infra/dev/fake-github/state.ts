@@ -52,6 +52,9 @@ export interface Pull {
   reviewComments: ReviewComment[]
 }
 
+/** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */
+export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; createdAt: string }
+
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
 export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string }
 export interface ReviewComment { id: number; author: string; body: string; path: string; line: number; createdAt: string; resolved: boolean }
@@ -88,6 +91,7 @@ export class FakeState {
   /** OAuth codes issued by the authorize page, one use each. */
   readonly oauthCodes = new Map<string, string>()
   readonly pulls: Pull[] = []
+  readonly issues: Issue[] = []
   readonly checkRuns: CheckRun[] = []
   readonly statuses: CommitStatus[] = []
   /** Installations uninstalled through `DELETE /app/installations/:id` (OPS-07's deletion job), in call order. */
@@ -402,6 +406,19 @@ export class FakeState {
     return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
   }
 
+  /** The next number of a repository, which its issues and pull requests share. */
+  private takeNumber(fullName: string): number {
+    const number = this.nextNumber.get(fullName) ?? 1
+    this.nextNumber.set(fullName, number + 1)
+    return number
+  }
+
+  createIssue(fullName: string, input: { title: string; body: string; author: string }): Issue {
+    const issue: Issue = { ...input, repo: fullName, number: this.takeNumber(fullName), id: this.id(), createdAt: this.iso() }
+    this.issues.push(issue)
+    return issue
+  }
+
   /** Opens a PR (REST and the `createPullRequest` mutation). Throws a GitHub validation message. */
   createPull(fullName: string, input: { title: string; body?: string; head: string; base?: string; draft?: boolean; author: string }): Pull {
     const repo = this.repo(fullName)
@@ -416,8 +433,7 @@ export class FakeState {
     if (this.pullsOf(fullName).some(p => p.state === 'open' && p.head === head && p.base === base)) {
       throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', code: 'custom', message: `A pull request already exists for ${owner}:${head}.` }])
     }
-    const number = this.nextNumber.get(repo.fullName) ?? 1
-    this.nextNumber.set(repo.fullName, number + 1)
+    const number = this.takeNumber(repo.fullName)
     const now = this.iso()
     const id = this.id()
     const p: Pull = {

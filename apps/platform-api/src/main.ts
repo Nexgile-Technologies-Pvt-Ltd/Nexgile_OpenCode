@@ -125,6 +125,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
+import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
@@ -663,6 +664,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
+    registerExplainRuleKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // DBR-1.2: an upload read into a repository, its comparison with the project's other repositories (also after a push), and the sweep of lost ones

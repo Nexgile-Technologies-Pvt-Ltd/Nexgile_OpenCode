@@ -129,7 +129,7 @@ function masked({ version, from, to }: LinesAt): (at: number) => string {
 }
 
 /** Lines before and after a change as a diff with three lines around each difference. */
-function difference(before: LinesAt | null, after: LinesAt): string[] {
+export function difference(before: LinesAt | null, after: LinesAt): string[] {
   const now = masked(after)
   const rows: Array<{ sign: ' ' | '-' | '+'; at: number; text: string }> = []
   if (before) {
@@ -162,12 +162,12 @@ const redactText = eventTextRedactor({})
 /** `Co-authored-by: …` and the like: they name people. */
 const PEOPLE = /^[ \t]*[A-Za-z][A-Za-z-]*-by:.*$/gim
 
-/** What people wrote about a change, without who they are. */
-function written(words: string): string[] {
+/** What people wrote about a change, without who they are and without credentials. */
+export function written(words: string): string {
   const plain = maskSecretLines(redactText(words.replace(PEOPLE, ''))).text.replace(/\n{3,}/g, '\n\n').trim()
-  const cut = plain.length > CODE_HISTORY_LIMITS.messageChars ? `${plain.slice(0, CODE_HISTORY_LIMITS.messageChars)}…` : plain
-  return (cut || '(no text)').split('\n').map(one => `    ${one}`.trimEnd())
+  return plain.length > CODE_HISTORY_LIMITS.messageChars ? `${plain.slice(0, CODE_HISTORY_LIMITS.messageChars)}…` : plain
 }
+const indented = (words: string): string[] => (written(words) || '(no text)').split('\n').map(one => `    ${one}`.trimEnd())
 
 const place = ({ file, from, to }: LinesAt) => `${file}, ${from === to ? `line ${from}` : `lines ${from}-${to}`}`
 
@@ -177,21 +177,26 @@ function changeText(change: LineChange, number: number): string[] {
   return [
     `${number}. ${change.date.slice(0, 10)}, commit ${change.commit}: ${change.how === 'changed' ? 'changed' : before ? 'came in, in place of others' : 'came in'}`,
     '  Its text:',
-    ...written(change.message),
+    ...indented(change.message),
     `  ${where}:`,
     ...difference(before, after),
   ]
 }
 
-function commentsText(comments: readonly CodeComment[], range: CodeRange, isSame: boolean, commit: string | null): string[] {
-  if (comments.length === 0) return []
+/** The comments that an answer has room for, by line: the ones nearest to the lines when the file is the same (`isSame`), else the first. */
+export function nearestComments(comments: readonly CodeComment[], range: CodeRange, isSame: boolean): CodeComment[] {
   const distance = (at: number) => (at < range.from ? range.from - at : at > range.to ? at - range.to : 0)
   const nearest = isSame ? [...comments].sort((a, b) => distance(a.line) - distance(b.line)) : [...comments]
-  const listed = nearest.slice(0, CODE_HISTORY_LIMITS.notes).sort((a, b) => a.line - b.line)
+  return nearest.slice(0, CODE_HISTORY_LIMITS.notes).sort((a, b) => a.line - b.line)
+}
+
+function commentsText(comments: readonly CodeComment[], range: CodeRange, isSame: boolean, commit: string | null): string[] {
+  if (comments.length === 0) return []
+  const listed = nearestComments(comments, range, isSame)
   const more = comments.length - listed.length
   return [
     `Notes in comments of this file${isSame || !commit ? '' : `, as it was at commit ${commit.slice(0, 12)}`}${more > 0 ? ` (${more} more further away)` : ''}:`,
-    ...listed.flatMap(one => [`  line ${one.line}, ${one.marker === 'CITE' ? 'names a document' : one.marker}:`, ...written(one.text)]),
+    ...listed.flatMap(one => [`  line ${one.line}, ${one.marker === 'CITE' ? 'names a document' : one.marker}:`, ...indented(one.text)]),
   ]
 }
 
@@ -230,11 +235,13 @@ export function historyText(history: CodeHistory, about: { repository?: string; 
 let running: Promise<unknown> = Promise.resolve()
 
 /** One question at a time in this process: each may read many old versions. */
-export function answerCodeHistory(access: CodeHistoryAccess, asked: CodeHistoryAsked): Promise<string> {
-  const mine = running.then(() => answer(access, asked))
+export function oneByOne<T>(question: () => Promise<T>): Promise<T> {
+  const mine = running.then(question)
   running = mine.catch(() => undefined)
   return mine
 }
+
+export const answerCodeHistory = (access: CodeHistoryAccess, asked: CodeHistoryAsked): Promise<string> => oneByOne(() => answer(access, asked))
 
 async function answer(access: CodeHistoryAccess, { args, folder, workspaceRootPath, signal }: CodeHistoryAsked): Promise<string> {
   const file = text(args.file)
@@ -263,12 +270,12 @@ async function answer(access: CodeHistoryAccess, { args, folder, workspaceRootPa
   return historyText(history, {
     repository: found.repository,
     asked: { from, to },
-    comments: comments ? { ...comments, isSame: await hasSameContent(root, comments.commit, history) } : null,
+    comments: comments ? { ...comments, isSame: await sameContent(root, comments.commit, history) } : null,
   })
 }
 
 /** Whether the file has the same content at `commit`, so that a comment's line there is its line here. */
-async function hasSameContent(root: string, commit: string | null, { file, blob }: CodeHistory): Promise<boolean> {
+export async function sameContent(root: string, commit: string | null, { file, blob }: Pick<CodeHistory, 'file' | 'blob'>): Promise<boolean> {
   if (!commit) return false
   const run = await git(root, ['rev-parse', '--verify', '--quiet', `${commit}:${file}`], { signal: AbortSignal.timeout(5_000) })
   return run.ok && run.out.toString('utf8').trim() === blob

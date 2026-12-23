@@ -38,6 +38,10 @@
  *   name `api`; otherwise `GET /personal_access_tokens/self` says, and a GitLab without that endpoint is left to
  *   answer the first write (the commit) with 403 `insufficient_scope`, before anything is written.
  *
+ * - DBR-3.2, what was written about a change: `pullRequestsOf` (`GET /repository/commits/:sha/merge_requests`, then each
+ *   one's notes, the oldest first) and `readIssue` (`GET /issues/:iid` or `/merge_requests/:iid`). A confidential issue
+ *   and an internal note are nobody's to read here: the token may read what not every member of the project may.
+ *
  * - SYNC-6's drift checks on merge requests: `listMergeRequestFiles` (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or
  *   later), `driftMergeRequest` (`GET /merge_requests/:iid`), `latestCommitStatus` and `setCommitStatus`
  *   (`GET /repository/commits/:sha/statuses`, `POST /statuses/:sha`), the merge request's notes
@@ -53,7 +57,7 @@
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -263,6 +267,25 @@ export interface GitLabHostClientOptions {
   /** Most tree entries one listing reads (`GITLAB_TREE_MAX_ENTRIES`). */
   maxTreeEntries?: number
 }
+
+/** A merge request, an issue or a note, as far as it is read. */
+interface GitLabText {
+  iid?: unknown
+  state?: unknown
+  title?: unknown
+  description?: unknown
+  body?: unknown
+  web_url?: unknown
+  confidential?: unknown
+  internal?: unknown
+  system?: unknown
+  author?: { username?: unknown; name?: unknown } | null
+}
+const listed = (list: unknown): GitLabText[] => (Array.isArray(list) ? list.filter((e): e is GitLabText => e !== null && typeof e === 'object') : [])
+/** The account of a project's or a group's access token. */
+const isBot = (t: GitLabText) => typeof t.author?.username === 'string' && /^(?:project|group)_\d+_bot/.test(t.author.username)
+const namesOf = (t: GitLabText) => (isBot(t) ? [] : [t.author?.username, t.author?.name].filter((n): n is string => typeof n === 'string'))
+const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: `${sign}${t.iid}`, title: changeText(t.title), body: changeText(t.description), url: typeof t.web_url === 'string' ? t.web_url : null, comments: [], people: namesOf(t) })
 
 export class GitLabHostClient implements GitHostClient {
   private access: Promise<GitLabAccess> | null = null
@@ -474,6 +497,26 @@ export class GitLabHostClient implements GitHostClient {
     const date = Array.isArray(list) ? list[0]?.committed_date : undefined
     const at = typeof date === 'string' ? new Date(date) : null
     return at && !Number.isNaN(at.getTime()) ? at : null
+  }
+
+  async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {
+    if (!SHA.test(commitSha)) throw new TypeError('pullRequestsOf takes a commit id')
+    const found = listed(await this.call<unknown>({ op: 'commits.merge_requests', path: `/repository/commits/${commitSha}/merge_requests`, query: { per_page: 20 } }, 'null'))
+    const requests = found.filter((r) => Number.isSafeInteger(r.iid)).sort((a, b) => Number(b.state === 'merged') - Number(a.state === 'merged'))
+    return Promise.all(
+      requests.slice(0, max).map(async (r) => {
+        const notes = listed(await this.call<unknown>({ op: 'merge_requests.notes', path: `/merge_requests/${Number(r.iid)}/notes`, query: { sort: 'asc', order_by: 'created_at', per_page: 100 } }, 'null'))
+        // GitLab's own notes, and those that not everybody with the project may read
+        const said = notes.filter((n) => n.system !== true && n.internal !== true && n.confidential !== true && !isBot(n)).slice(0, CHANGE_COMMENTS_MAX)
+        return { ...gitlabText('!', r), comments: said.map((n) => changeText(n.body)), people: [r, ...said].flatMap(namesOf) }
+      }),
+    )
+  }
+
+  async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {
+    const found = await this.call<GitLabText>(kind === 'issue' ? { op: 'issues.get', path: `/issues/${number}` } : { op: 'merge_requests.get', path: `/merge_requests/${number}` }, 'null')
+    // the project's token reads confidential issues, which its members may not
+    return found && typeof found === 'object' && found.confidential !== true ? gitlabText(kind === 'issue' ? '#' : '!', { ...found, iid: number }) : null
   }
 
   /** The best common ancestor of two commits; null when they have none. */

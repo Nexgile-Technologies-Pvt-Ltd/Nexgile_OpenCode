@@ -28,6 +28,11 @@
  * (`conclusionSource`). It and lines of code keep the key of the words they were named for (`wording_key`): of other words
  * they show nothing (rule-certainty.ts). People do not name one: a person who knows confirms the rule.
  *
+ * DBR-3.2: a source of the kind `change` is what somebody wrote about the change of a rule's code, kept from the answer to
+ * "Why?" (`rule-why/service.ts`, `changeSource`). It is read with a role on the project; while the organisation limits
+ * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
+ * is not exported: the repository of the export may be read by others.
+ *
  * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
@@ -70,12 +75,13 @@ import {
 } from '@nexgile/spec-model'
 import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
 import * as Y from 'yjs'
-import { memberIdOf, orgScope, scopesOf } from '../authz/authorize.ts'
+import { memberIdOf, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { orgGitSettings } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
@@ -83,6 +89,7 @@ import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
 import { sourcesDue } from '../knowledge/version-texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import { personScopeCheck } from './agent-jobs/person-scope.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { coverageEnv } from './design-docs/routes.ts'
@@ -164,6 +171,8 @@ export const QUOTE_PROBLEMS: Readonly<Record<QuoteProblem, RequirementSourceProb
 export interface SourceReader {
   userId: string
   scopes?: readonly string[] | null | undefined
+  /** The Git repositories (lower-case ids) they can open at their host, when that was asked (`PersonScope.readable`); a `change` needs it while BRN-4 is on. */
+  opens?: ReadonlySet<string> | null | undefined
 }
 
 export function readerOf(principal: Principal): SourceReader {
@@ -198,6 +207,25 @@ export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kin
 
 /** RUL-2: why an agent concluded a rule, as a source stores it. */
 export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
+
+/** DBR-3.2: the words that say why the code of a rule was changed: where they stand (`name`), and the day of the change. */
+export const changeSource = (c: { connectionId: string | null; name: string; date: string; url: string | null; quote: string }): CheckedSource => ({
+  ...EMPTY,
+  kind: 'change',
+  refId: c.connectionId,
+  url: c.url && c.url.length <= L.urlChars ? c.url : null,
+  label: `${cutChars(oneLine(c.name), L.labelChars - 13)} (${c.date.slice(0, 10)})`,
+  quote: cutChars(c.quote, L.quoteChars),
+})
+
+/** Whether a place has this source, of a kind that quotes words. */
+export async function hasSource(tx: OrgTx, documentId: string, anchor: string, s: CheckedSource): Promise<boolean> {
+  const rows = await tx.named('specs.sources.has')<{ id: string }>`
+    select id from requirement_sources
+    where org_id = ${tx.orgId} and document_id = ${documentId} and anchor = ${anchor} and kind = ${s.kind} and removed_at is null and activated_at is not null
+      and ref_id is not distinct from ${s.refId}::uuid and url is not distinct from ${s.url}::text and quote_sha256 = ${sha256Hex(s.quote ?? '')} limit 1`
+  return rows.length > 0
+}
 
 /** What a new source can name that the database alone can check: lines of code are read from their host (`checkCodeSources`). */
 export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' }>
@@ -567,6 +595,15 @@ export async function insertSources(
 
 // ── reading ─────────────────────────────────────────────────────────────────
 
+/** Of the project's repositories (`spec_project_repositories`), those whose changes the reader may read; null: every one (BRN-4 is off, or there is none). */
+async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly string[]): Promise<ReadonlySet<string> | null> {
+  if (ids.length === 0 || !(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+  if (!reader.opens) return new Set()
+  const rows = await tx.named('specs.sources.change_repositories')<{ id: string; repositoryId: string }>`
+    select id, git_repository_id::text as "repositoryId" from spec_project_repositories where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return new Set(rows.flatMap((r) => (reader.opens!.has(r.repositoryId.toLowerCase()) ? [r.id] : [])))
+}
+
 /** What a reader may see of each row: rights are read now, for all of them at once. */
 export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: string, projectId: string, rows: readonly SourceRow[], at?: ReadonlyMap<string, string>): Promise<RequirementSource[]> {
   if (rows.length === 0) return []
@@ -612,6 +649,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       select id, title, number, kind, state from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
     for (const p of found) points.set(p.id, p)
   }
+
+  const open = await openedChanges(tx, reader, role ? refs('change') : [])
 
   return rows.map((r) => {
     const base = {
@@ -688,6 +727,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         if (lines) return full({ code: lines, url: lines.url })
         break
       }
+      case 'change':
+        if (role && (open === null || (r.refId !== null && open.has(r.refId)))) return full({})
+        break
       case 'open_point': {
         // read by everyone with a role on the project, like the point itself
         const point = r.refId ? points.get(r.refId) : undefined
@@ -920,25 +962,41 @@ function codeOr([outcome]: readonly CodeOutcome[]): CheckedSource {
 
 /** A person's (or their token's) new source. */
 export async function addSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, body: CreateRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
-  if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
-  const suggestionId = body.suggestionId ?? null
   const target = body.target
-  if (target.kind === 'code' && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+  if (target.kind === 'code' && sourcesOn(env, orgId, actor.userId) && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+  return attachSource(env, principal, actor, orgId, documentId, { anchor: body.anchor, suggestionId: body.suggestionId ?? null }, async (projectId) => {
+    // the host is asked outside a transaction: it may take seconds
+    const code = target.kind === 'code' ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target])) : null
+    return async (tx, reader) => code ?? checkSourceTarget(tx, reader, projectId, target as StoredTarget)
+  })
+}
+
+/** Writes one source at a place of a document. `prepare` runs before the transaction that writes, what it answers in it: what the source is. */
+export async function attachSource(
+  env: RequirementSourcesEnv,
+  principal: Principal,
+  actor: SpecsChangeActor,
+  orgId: string,
+  documentId: string,
+  at: { anchor: string; suggestionId: string | null },
+  prepare: (projectId: string) => Promise<(tx: OrgTx, reader: SourceReader) => Promise<CheckedSource>>,
+): Promise<{ projectId: string; source: RequirementSource }> {
+  if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
+  const { suggestionId } = at
   const { projectId } = await env.db.withOrg(orgId, (tx) => checkWrite(tx, principal, documentId, suggestionId), { userId: actor.userId, name: 'specs.sources.check' })
   const places = await livePlaces(env, orgId, documentId, suggestionId)
   if (!places) throw new ApiError('not_found')
-  const anchor = resolveSourceAnchor(body.anchor, places)
+  const anchor = resolveSourceAnchor(at.anchor, places)
   if (!anchor) throw new SourceRefused('anchor_not_found')
-  if (isAmbiguousAnchor(body.anchor, anchor)) throw new SourceRefused('anchor_repeated')
-  // the host is asked outside a transaction: it may take seconds
-  const code = target.kind === 'code' ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target])) : null
+  if (isAmbiguousAnchor(at.anchor, anchor)) throw new SourceRefused('anchor_repeated')
+  const check = await prepare(projectId)
   return env.db.withOrg(
     orgId,
     async (tx) => {
       // the rights again, in the transaction that writes
       const doc = await checkWrite(tx, principal, documentId, suggestionId)
       const reader = readerOf(principal)
-      const checked = code ?? (await checkSourceTarget(tx, reader, doc.projectId, target as StoredTarget))
+      const checked = await check(tx, reader)
       const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId }], new Date(env.now()))
       if (!made || 'problem' in made) {
         if (made?.problem === 'limit') throw new ApiError('limit_reached', 'This document has as many sources as it may have here.', { details: { limit: 'requirement_sources', max: made.max ?? L.perDocument } })
@@ -1041,18 +1099,30 @@ const FILE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: L.filesPerMi
 
 export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
   const env = () => requirementSourcesEnv(deps)
+  const scopeOf = personScopeCheck({ db: deps.db, git: deps.git })
+  /** Reads sources; again with what the person can open at the Git host, when a `change` was hidden for want of it (BRN-4). The host is asked outside a transaction. */
+  const readSources = async <T extends { projectId: string; items: RequirementSource[] } | null>(ctx: RequestContext, orgId: string, name: string, read: (tx: OrgTx, reader: SourceReader) => Promise<T>): Promise<T> => {
+    const reader = readerOf(ctx.principal)
+    const now = (as: SourceReader) => deps.db.withOrg(orgId, (tx) => read(tx, as), { userId: reader.userId, name })
+    const first = await now(reader)
+    if (!first?.items.some((s) => s.kind === 'change' && !s.readable)) return first
+    const scope = await scopeOf({ orgId, projectId: first.projectId, userId: reader.userId })
+    return scope ? now({ ...reader, opens: scope.readable }) : first
+  }
   const on = (ctx: RequestContext, orgId: string) => sourcesOn(env(), orgId, readerOf(ctx.principal).userId)
   return {
     'specs.sources.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { tx } = orgScope(ctx)
-        const doc = await readSourceDocument(tx, params.documentId)
-        if (!doc) throw new ApiError('not_found')
-        traceProject(ctx, doc.projectId)
-        return on(ctx, params.orgId) ? listSources(tx, readerOf(ctx.principal), doc, query) : { items: [], nextCursor: null }
+        const { projectId, ...page } = await readSources(ctx, params.orgId, 'specs.sources.list', async (tx, reader) => {
+          const doc = await readSourceDocument(tx, params.documentId)
+          if (!doc) throw new ApiError('not_found')
+          return { projectId: doc.projectId, ...(on(ctx, params.orgId) ? await listSources(tx, reader, doc, query) : { items: [], nextCursor: null }) }
+        })
+        traceProject(ctx, projectId)
+        return page
       },
     },
 
@@ -1105,11 +1175,11 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.sources.version': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const found = await versionSources(orgScope(ctx).tx, readerOf(ctx.principal), params.versionId)
+        const found = await readSources(ctx, params.orgId, 'specs.sources.version', (tx, reader) => versionSources(tx, reader, params.versionId))
         if (!found) throw new ApiError('not_found')
         traceProject(ctx, found.projectId)
         return { items: on(ctx, params.orgId) ? found.items : [] }

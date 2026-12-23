@@ -113,6 +113,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
+  change: 'specs.sources.kind.change',
   conclusion: 'specs.sources.kind.conclusion',
 }
 /** The kinds a form asks for, a document of the project among them (REG-1). */

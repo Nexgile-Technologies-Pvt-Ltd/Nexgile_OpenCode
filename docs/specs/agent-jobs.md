@@ -356,6 +356,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   source. While `specs.open_points` is off the agent is not asked.
 - `point_changes` (REG-4) is not started here: **Suggest the changes** on the page of an assumption that was wrong starts it.
   It writes suggestions for the requirements that rest on the assumption, up to 100 of them, and proposes follow-ups of finished work items. It reads those documents and nothing else, and has no tools and no repository.
+- `explain_rule` (DBR-3.2) is not started here either: **Why?** beside a rule starts it
+  ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)). Before the agent is asked, the agent machine and the Git host are asked for the
+  commits, pull requests and tickets. Where they have nothing to say the job ends without a turn and costs nothing. It has
+  no tools and no repository. This page's routes answer its numbers only.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -1114,6 +1114,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
   RPC_CHANNELS.codeReading.SEARCH,
+  // codeHistory — DBR-3.2: which commits changed some lines, on the cloud runner, for the same service
+  RPC_CHANNELS.codeHistory.LINES,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

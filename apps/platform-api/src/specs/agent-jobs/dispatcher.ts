@@ -72,6 +72,7 @@ import {
   type AgentJobRequestPlan,
   type AgentJobsEnv,
   type FinishInput,
+  type RunnerQuestions,
 } from './service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { promptTerms } from '../terms.ts'
@@ -530,13 +531,21 @@ async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, 
 }
 
 /**
- * SAG-06: the plan's `prepare` (the prompt made outside the transaction). Null when the job ended or was put back (then
- * the PLT-02 job is failed, to be tried again).
+ * SAG-06: the plan's `prepare`, or DBR-3.2's `collect` (the prompt made outside the transaction). Null when the job ended
+ * or was put back (then the PLT-02 job is failed, to be tried again).
  */
-async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string>): Promise<string | null> {
+async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string | AgentJobOutcome>): Promise<string | null> {
   try {
-    return await prepare()
+    const made = await prepare()
+    if (typeof made === 'string') return made
+    await endJob(env, job.orgId, job.id, endOf(made))
+    return null
   } catch (err) {
+    // `collect` asks the runner
+    if (err instanceof RunnerCallError) {
+      await unreachable(env, ctx, job, err, detailOf(err))
+      return null
+    }
     if (err instanceof AgentJobTargetGone) {
       await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: err.code, errorDetail: err.detail })
       return null
@@ -599,7 +608,11 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
+  const { collect } = p.plan
+  const runner: RunnerQuestions = { ask: (channel, payload, timeoutMs) => env.runnerCalls.callRunner(target, channel, [runnerWs.id, payload], { service: 'specs-agent', actingFor, timeoutMs }) }
+  const collected = collect ? await preparedPrompt(env, ctx, job, () => collect(runner)) : undefined
+  if (collected === null) return
+  const prompt = collected ?? (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
   if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))
@@ -787,6 +800,12 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
   }
 }
 
+/** How a job ends with what its kind made of it. */
+function endOf(outcome: AgentJobOutcome) {
+  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
+  return 'error' in outcome ? { status: outcome.status ?? ('failed' as const), errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts } : { status: 'succeeded' as const, ...counts }
+}
+
 const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit: 'cost_limit', timeout: 'timeout', canceled: 'canceled', turn_failed: 'turn_failed' }
 
 /** The runner's answer: a failed turn ends with its code; a reply becomes suggestions through the kind. */
@@ -813,16 +832,10 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
-  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
-  const ended = await endJob(
-    env,
-    job.orgId,
-    job.id,
-    'error' in outcome ? { status: outcome.status ?? 'failed', errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts, usage } : { status: 'succeeded', ...counts, usage },
-  )
-  if (!ended && counts.suggestionCount > 0) {
+  const ended = await endJob(env, job.orgId, job.id, { ...endOf(outcome), usage })
+  if (!ended && outcome.suggestionCount) {
     // cancelled while its suggestions were written: they stay pending until a person accepts or rejects them (logged, ids only)
-    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: counts.suggestionCount })
+    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: outcome.suggestionCount })
   }
 }
 

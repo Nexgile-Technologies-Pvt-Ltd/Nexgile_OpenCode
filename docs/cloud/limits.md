@@ -706,6 +706,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
+| `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
+| `specs.ruleWhy.get` (GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
+| `specs.ruleWhy.keep` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1254,6 +1257,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading files of a repository while a source's lines are compared | request or call | 8 s | — | the rest are stored as not checked yet, and compared later | RUL-1 |
 | Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
+| **Why?** of one rule while nothing of it changed | rule | one job | 24 hours | the stored answer | DBR-3 |
+| Places of code that **Why?** follows; commits of these it reads | question | 3; the 6 newest and 2 oldest | — | the rest is not read | DBR-3 |
+| Tickets **Why?** looks up; comments it reads of a pull request | question | 10; 20 | — | the rest is not read; a ticket is shown by its key | DBR-3 |
+| Asking the Git host for **Why?** | question | 4 calls at once | 45 s in all | the answer says that something may be missing | DBR-3 |
 | Rules sent to one person that wait for their answer, in all projects | person and organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_waiting`), with who has how many (`details.people`); nothing of the send is stored | RUL-3 |
 | Rules sent at once | request | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_send`) | RUL-3 |
 | Features one send names, and the people each goes to | request | 500; 10 | — | 400 `validation_failed` | RUL-3 |

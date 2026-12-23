@@ -834,6 +834,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
+    key: 'specs.rule_why',
+    description:
+      '"Why?" beside a rule (DBR-3.2): why the lines of code a rule rests on were changed, from the commits, their pull requests at GitHub or GitLab and the tickets these name. While off, its routes answer 403 feature_disabled, the button is hidden, and a question at work ends without an answer. Answers and the sources that were kept from them stay. Also off while specs.rule_evidence is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ruleWhy.get', 'specs.ruleWhy.ask', 'specs.ruleWhy.keep'] },
+    enforcedIn: 'the route gates above, specs/rule-why/service.ts and the agent job kind explain_rule, per organisation',
+  },
+  {
     key: 'specs.rule_checks',
     description:
       'Checks of single rules (RUL-3): rules of features sent to the people who know them, each with a queue of their own, where they say whether a rule is right. While off, its routes answer 403 feature_disabled, the pages and what sends rules are hidden, nobody is reminded, and an accepted correction confirms nothing. What was sent and answered is kept, and so are the confirmations that came of it. Also off while specs.rule_certainty is.',

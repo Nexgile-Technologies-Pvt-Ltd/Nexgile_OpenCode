@@ -17,7 +17,8 @@ an answer in the document, not only in the note of an old suggestion.
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
-  with the place, and is not counted as a source.
+  with the place, and is not counted as a source. What somebody wrote when they **changed the code** of a rule becomes a source
+  with **Keep as source** under the answer to **Why?** ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)), and only there.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -44,7 +45,9 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code and an open point: a role on the project.
+- lines of code and an open point: a role on the project;
+- the reason of a change: a role on the project, and where the organisation lets agents read only what a person can open at
+  the Git host, only who can open the repository.
 
 ## On the page
 

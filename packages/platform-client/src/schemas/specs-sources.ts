@@ -46,8 +46,10 @@ export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
  * once it is, a `statement` with the decision takes its place. Both name the point: `refId`, and its key in `name`.
+ * `change` (DBR-3.2): why the code of a rule was changed, kept from the answer to "Why?" (specs-rule-why.ts): the words
+ * of a commit, a pull request, a ticket or a comment (`quote`), its `name` with the date of the change, and its `url`.
  */
-export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point'] as const
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -319,7 +321,7 @@ export const RequirementSource = z.strictObject({
   fileVersion: z.number().int().min(1).nullable(),
   /** The file's version now, to say that a newer one exists. */
   fileCurrentVersion: z.number().int().min(1).nullable(),
-  /** The work item, the comment or the attachment. */
+  /** The work item, the comment or the attachment; of a `change`, the project's repository. */
   refId: Id.nullable(),
   url: z.string().max(L.urlChars).nullable(),
   headingPath: z.array(z.string().max(L.headingChars)).max(L.headings).nullable(),

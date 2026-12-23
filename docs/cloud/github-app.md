@@ -237,6 +237,7 @@ expires, and concurrent requests for one key share one call. It is never written
 | `spec_link_check` | contents and metadata read | SPC-09 |
 | `repository_sync` | metadata read | this module's sync job |
 | `repository_read` | contents and metadata read | the branch list |
+| `change_reason` | pull requests, issues and metadata read | DBR-3.2: what was written about the change of a rule's code ([Why a rule is as it is](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) |
 | `person_access` | metadata read | BRN-4: which permission a person's linked GitHub account has on a private repository ([A person's GitHub account](#a-persons-github-account)) |
 
 Refused before GitHub is called (`GitHubTokenRefusedError`): a permission the App is not

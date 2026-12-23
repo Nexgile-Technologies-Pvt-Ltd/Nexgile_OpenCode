@@ -95,6 +95,8 @@ export interface CheckableRule {
   id: string
   documentId: string
   ref: string | null
+  /** Its place among the document's sources; null for a rule without an id. */
+  anchor: string | null
   text: string
   textKey: string
   section: 'requirements' | 'behaviour'
@@ -111,7 +113,7 @@ export interface CheckableRule {
 export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
   if (documentIds?.length === 0) return []
   return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
-    select r.id, r.document_id as "documentId", r.ref, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
+    select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
            e.pieces, e.evidence_key as "evidenceKey"
     from (${RULES(
       tx,

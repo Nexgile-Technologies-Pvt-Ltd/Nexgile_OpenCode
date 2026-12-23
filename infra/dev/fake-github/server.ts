@@ -24,6 +24,7 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
+import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
@@ -567,6 +568,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (answered) return answered
     }
 
+    // DBR-3.2: issues made by hand (issues.ts)
+    const devIssue = await devIssuesRoute(state, fixtures.users[0]?.login ?? state.botLogin, req, seg, b)
+    if (devIssue) return devIssue
+
     if (method === 'GET' && seg[0] === 'users' && seg.length === 2) {
       const found = loginJson(state, seg[1]!, b)
       return found ? json(found) : notFound()
@@ -669,6 +674,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (!p) return notFound()
         return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
       }
+      const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
+      if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
       if (comments) return comments
       const gitData = await gitDataRoute(state, actor, req, repo.fullName, rest, b, url)

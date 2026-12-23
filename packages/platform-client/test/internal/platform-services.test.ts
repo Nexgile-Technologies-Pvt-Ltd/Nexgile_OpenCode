@@ -59,6 +59,7 @@ describe('PLATFORM_SERVICES', () => {
           'codeReading:open',
           'codeReading:status',
           'codeReading:search',
+          'codeHistory:lines',
         ],
         pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },

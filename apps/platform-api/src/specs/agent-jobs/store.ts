@@ -133,6 +133,15 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
+/**
+ * A report as the job routes answer it. What an `explain_rule` job read (DBR-3.2) stays out: its own route checks first
+ * that the person may read the repository it is from.
+ */
+function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (result?.kind !== 'explain_rule') return result
+  return { kind: result.kind, counts: result.counts, ...(result.cleared ? { cleared: true } : {}) }
+}
+
 /** The answer of every agent job route (`AgentJob`); `withResult` adds a check's report (`specs.agentJobs.get`). */
 export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
   return {
@@ -163,7 +172,7 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     startedAt: iso(r.startedAt),
     finishedAt: iso(r.finishedAt),
     baseCommit: r.baseCommit,
-    ...(opts.withResult ? { result: r.result as never } : {}),
+    ...(opts.withResult ? { result: reportJson(r.result) as never } : {}),
     sources: jobSourceViews(r.sources),
   }
 }

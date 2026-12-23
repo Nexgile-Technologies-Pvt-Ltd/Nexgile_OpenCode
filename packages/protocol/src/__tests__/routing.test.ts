@@ -192,6 +192,16 @@ describe('channels of the repositories an agent opens on demand (RPO-5.1)', () =
   })
 })
 
+describe('the channel of the history of lines (DBR-3.2)', () => {
+  test('it is remote-eligible, and the cloud table serves it on the runner to platform services only', () => {
+    const channel = RPC_CHANNELS.codeHistory.LINES
+    expect(channel).toBe('codeHistory:lines')
+    expect(isRemoteEligible(channel)).toBe(true)
+    expect(isLocalOnly(channel)).toBe(false)
+    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+  })
+})
+
 describe('work item thread channel (HND-02)', () => {
   // platform-api's handoff service starts a work item's thread on the workspace's runner through PLT-15's callRunner;
   // in the threads group, it is remote-eligible like the rest

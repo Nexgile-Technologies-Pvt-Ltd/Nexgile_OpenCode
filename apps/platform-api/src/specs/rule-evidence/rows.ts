@@ -88,8 +88,20 @@ interface CodeRow {
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
+/** Where a repository is on its host. */
+export interface CodeRepositoryAddress {
+  provider: string | null
+  htmlUrl: string | null
+}
+
+/** A commit on the repository's host; null for a host whose addresses are not known, and for an imported database. */
+export function commitUrl({ provider, htmlUrl }: CodeRepositoryAddress, commit: string): string | null {
+  if (!htmlUrl || !/^https?:\/\//.test(htmlUrl) || (provider !== 'github' && provider !== 'gitlab')) return null
+  return `${htmlUrl.replace(/\/+$/, '')}/${provider === 'gitlab' ? '-/' : ''}commit/${commit}`
+}
+
 /** The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a host whose addresses are not known. */
-export function codeLinesUrl(repo: { provider: string | null; htmlUrl: string | null }, code: { path: string; lineFrom: number; lineTo: number; commit: string | null }): string | null {
+export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; lineFrom: number; lineTo: number; commit: string | null }): string | null {
   if (!repo.htmlUrl || !code.commit || !['github', 'gitlab', 'import'].includes(repo.provider ?? '')) return null
   if (!/^https?:\/\//.test(repo.htmlUrl)) return null
   const lines = code.lineTo > code.lineFrom ? `#L${code.lineFrom}-${repo.provider === 'gitlab' ? '' : 'L'}${code.lineTo}` : `#L${code.lineFrom}`

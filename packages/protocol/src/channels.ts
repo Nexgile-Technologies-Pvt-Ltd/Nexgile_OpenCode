@@ -923,6 +923,14 @@ export const RPC_CHANNELS = {
     // (workspaceId, CodeReadingSearchRequest) → CodeReadingSearchResult
     SEARCH: 'codeReading:search',
   },
+  /**
+   * Which commits changed some lines of a repository (DBR-3.2: protocol/code-history.ts), answered only by a cloud runner
+   * and called only by platform-api's specs-agent service; the agent asks with its `code_history` tool.
+   */
+  codeHistory: {
+    // (workspaceId, CodeHistoryRequest) → CodeHistoryAnswer
+    LINES: 'codeHistory:lines',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',
