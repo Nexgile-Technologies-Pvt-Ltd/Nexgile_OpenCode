@@ -11,7 +11,7 @@ It works with **Azure DevOps Services**, whose address starts with `https://dev.
 It does not work with Azure DevOps Server, which you run yourself, and not with repositories of the kind TFVC.
 
 This is for **repositories**. Work items are read with a sign-in of their own:
-[Connect Azure DevOps Boards](../specs/connect-azure-boards.md).
+[Connect Azure DevOps Boards](/guides/connect-azure-boards).
 
 ## What you need
 

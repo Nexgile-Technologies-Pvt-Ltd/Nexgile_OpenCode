@@ -70,6 +70,9 @@ tested against (SSK-3.2; its README gives the layout).
 `journeys/` is not a repository either: it holds the ideas the idea-to-code eval takes to merged code, each with its own
 small repository and the acceptance tests nobody in the run sees (`bun run eval:journey`; its README gives the layout).
 
+`ticket-exports/` neither: made-up lists of tickets as ServiceNow and Rally export them, for the import of such a file (JSY-4,
+[skills.md](../../../docs/specs/skills.md#an-export-of-servicenow-or-rally)).
+
 Each repository is built as one commit on `main` with a fixed author and date, so its commit id
 is the same on every machine. A file whose name ends in `.fixture` is committed without that
 suffix: the failing test is stored as `src/greet.test.ts.fixture`, so this repository's own

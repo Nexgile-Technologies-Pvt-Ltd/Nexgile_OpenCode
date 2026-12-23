@@ -177,6 +177,13 @@ export async function markTheseGone(tx: OrgTx, trackerId: string, ids: readonly 
   return rows.count ?? 0
 }
 
+/** Which of these copied projects have a ticket with this key. */
+export async function trackersWith(tx: OrgTx, trackerIds: readonly string[], key: string): Promise<string[]> {
+  const rows = await tx.named('trackers.with_key')<{ id: string }>`
+    select distinct tracker_id::text as id from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${trackerIds.join(',')}}`}::uuid[]) and key = ${key} and state = 'here'`
+  return rows.map((row) => row.id)
+}
+
 export async function countHere(tx: OrgTx, trackerId: string): Promise<number> {
   const [row] = await tx.named('trackers.here')<{ n: number }>`select count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here'`
   return row?.n ?? 0

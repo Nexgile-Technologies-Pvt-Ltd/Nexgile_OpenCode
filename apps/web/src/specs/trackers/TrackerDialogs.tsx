@@ -154,7 +154,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
                     <li key={project.externalId} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 text-label-sm" data-tracker-choice={project.key}>
                       <span className="flex min-w-0 flex-1 basis-40 flex-col">
                         <span className="font-medium wrap-anywhere">{project.name}</span>
-                        <span className="font-mono text-caption text-foreground/70 wrap-anywhere">{project.key}</span>
+                        {project.key !== project.name && <span className="font-mono text-caption text-foreground/70 wrap-anywhere">{project.key}</span>}
                       </span>
                       <SecondaryButton
                         className="min-h-9 !px-3 !text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-60"

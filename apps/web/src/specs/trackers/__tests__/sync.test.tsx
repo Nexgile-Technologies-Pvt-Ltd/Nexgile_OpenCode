@@ -302,7 +302,7 @@ describe('the webhook', () => {
 
   test('JSY-4: Azure DevOps: the header with the secret and the five events with the names of its form, and no filter', () => {
     const html = webhook({ tracker: AZURE, webhook: hook() }, { secret: 'made-up-secret' })
-    expect([...html.matchAll(/data-sync-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'events', 'details'])
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'events', 'details'])
     for (const part of ['X-Nexgile-Secret:made-up-secret', 'Work item created, Work item updated, Work item deleted, Work item restored, Work item commented on', 'Minimal, None and None', 'Project settings, Service hooks']) expect(textOf(html)).toContain(part)
     for (const over of [{}, { webhook: hook() }, ...TRACKER_WEBHOOK_PROBLEMS.map((problem) => ({ webhook: hook({ problem }) }))]) expect(textOf(webhook({ ...over, tracker: AZURE }))).not.toMatch(/Jira|JQL|\{\{/)
     expect(textOf(webhook({ tracker: AZURE }))).toContain('Make it in Azure DevOps')

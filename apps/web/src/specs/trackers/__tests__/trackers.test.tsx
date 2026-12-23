@@ -203,6 +203,9 @@ describe('JSY-4: a project of Azure DevOps', () => {
       expect(ofAzure).not.toContain('Jira')
       expect(ofAzure).toContain('Azure DevOps')
     }
+    // a project there has no key, so its name stands once
+    expect(textOf(card(azure)).match(/Rückgaben & Zahlung/g)).toHaveLength(1)
+    expect(textOf(card())).toContain('SHOP')
     expect(projectHref({ ...azure })).toBe('https://dev.azure.com/fabrikam/R%C3%BCckgaben%20%26%20Zahlung')
     expect(projectHref(tracker())).toBe('https://fabrikam.atlassian.net/browse/SHOP')
   })

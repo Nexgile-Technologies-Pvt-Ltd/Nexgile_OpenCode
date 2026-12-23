@@ -151,6 +151,19 @@ describe('the copy', () => {
     expect((await call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`, { proposalId: 'p1' })).status).toBe(200)
     expect((await mappingOf(id)).numbers).toMatchObject({ propose: 0, imported: 2, features: 1, leftOut: { dropped: 1 } })
   })
+
+  test('with several projects copied, a number alone finds its work item: it is one of the whole organisation', async () => {
+    const [shopId, billsId] = [azureProject('Web shop'), azureProject('Bills')]
+    const [card, invoice] = [boards.add('Web shop', { title: 'Pay by card' }), boards.add('Bills', { title: 'Print an invoice' })]
+    const connectionId = await connect('azure')
+    for (const externalId of [shopId, billsId]) await drain((await add(connectionId, externalId)).id)
+    const turn = await turnOf(P.editor)
+    const said = async (args: Record<string, unknown>) => textOf(await turn.call('read_tracker_item', { project: 'SHO', ...args }))
+    expect([await said({ ticket: `#${card}` }), await said({ ticket: String(invoice) })]).toEqual([expect.stringContaining('Pay by card'), expect.stringContaining('Print an invoice')])
+    expect(await said({ ticket: `#${invoice}`, tracker: 'Web shop' })).toContain(`has no ticket #${invoice}`)
+    expect(await said({ ticket: '#999999' })).toContain('has no ticket #999999')
+    expect(await said({ ticket: 'Pay by card' })).toContain('Name the one you mean')
+  })
 })
 
 describe('from Azure DevOps to a work item', () => {

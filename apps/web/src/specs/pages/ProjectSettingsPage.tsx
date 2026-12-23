@@ -34,7 +34,7 @@
  *   SGN-5's `requests/RequestSettings.tsx`.
  * - Programmes (`project.manage`, for a project that is not a programme; while `specs.programmes` is on): SGN-4's
  *   `programmes/ProgrammesSettings.tsx`.
- * - Jira tickets (everyone who can see the project; changing them for the organisation's Owners and Admins; while
+ * - Tickets (everyone who can see the project; changing them for the organisation's Owners and Admins; while
  *   `specs.trackers` is on): JSY-1.1's `trackers/TrackersSettings.tsx`.
  * - Figma (everyone who can see the project; choosing files for the organisation's Owners and Admins; while
  *   `specs.figma_frames` is on): DSI-5's `figma/FigmaSettings.tsx`.

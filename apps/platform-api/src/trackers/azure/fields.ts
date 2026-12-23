@@ -7,7 +7,7 @@
  * - **Its key** is its number, written as people write it there: `#1234`. The number is one of the whole organisation.
  * - **Its text** is the steps of a bug, in types that have them, and else the description.
  * - **It says its state and type by name only.** What they are comes from the project's types (`AzureTypes`): a state of one
- *   name may be in progress for a requirement and resolved for a bug.
+ *   name may be new for a requirement and in progress for a bug.
  * - **The reason** says why it is in its state, also in the first one. It is a resolution once the work item is done.
  * - **A day** was picked in somebody's time zone and is written as its midnight in UTC: the nearest day is the one they saw.
  */
@@ -45,8 +45,12 @@ export interface TypeThere extends AzureType {
 /** The project's types, by name. */
 export type AzureTypes = ReadonlyMap<string, TypeThere>
 
-/** States have no id: the same name in the same category is one state for every type. */
-const stateId = (name: string, category: string | null): string => createHash('sha256').update(`${name.normalize('NFC').toLowerCase()}\n${category ?? ''}`).digest('hex').slice(0, 20)
+/**
+ * States have no id: the same name in the same category is one state for every type. Resolved counts as in progress for that,
+ * because a person sees one word for both: Agile and CMMI have the state Resolved in progress for a requirement and resolved
+ * for a bug.
+ */
+const stateId = (name: string, category: string | null): string => createHash('sha256').update(`${name.normalize('NFC').toLowerCase()}\n${category === 'Resolved' ? 'InProgress' : (category ?? '')}`).digest('hex').slice(0, 20)
 
 export function statesOf(value: unknown): AzureState[] {
   return listOf(value).flatMap((s): AzureState[] => {

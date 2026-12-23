@@ -75,7 +75,7 @@ export function TrackerCard(p: TrackerCardProps) {
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 id={`${id}-name`} tabIndex={-1} className="min-w-0 rounded text-label font-medium outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-tracker-name="">{tracker.name}</h3>
-          <span className="font-mono text-caption text-foreground/70 wrap-anywhere">{tracker.key}</span>
+          {tracker.key !== tracker.name && <span className="font-mono text-caption text-foreground/70 wrap-anywhere">{tracker.key}</span>}
           <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-caption ${TONES[status.tone]}`} data-tracker-status="">{t(status.key)}</span>
         </div>
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-foreground/70">

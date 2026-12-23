@@ -23,7 +23,7 @@ function mapped(types: FakeType[], resolutions: string[] = []) {
 const EXPECTED: Record<AzureProcess, { types: Record<string, string>; statuses: unknown[]; estimate: string; acceptance: boolean }> = {
   Agile: {
     types: { Epic: 'feature', Feature: 'feature', 'User Story': 'story', Bug: 'bug', Task: 'task', Issue: 'task', 'Test Case': 'left_out' },
-    statuses: [['New', 'todo', 'backlog'], ['Active', 'doing', 'in_progress'], ['Resolved', 'doing', 'in_review'], ['Closed', 'done', 'done'], ['Removed', 'done', 'canceled'], ['Resolved', 'doing', 'in_review'], ['Design', 'todo', 'backlog'], ['Ready', 'doing', 'in_progress']],
+    statuses: [['New', 'todo', 'backlog'], ['Active', 'doing', 'in_progress'], ['Resolved', 'doing', 'in_review'], ['Closed', 'done', 'done'], ['Removed', 'done', 'canceled'], ['Design', 'todo', 'backlog'], ['Ready', 'doing', 'in_progress']],
     estimate: 'Story Points', acceptance: true,
   },
   Scrum: {
@@ -33,7 +33,7 @@ const EXPECTED: Record<AzureProcess, { types: Record<string, string>; statuses: 
   },
   CMMI: {
     types: { Epic: 'feature', Feature: 'feature', Requirement: 'story', Bug: 'bug', 'Change Request': 'story', Issue: 'task', Review: 'task', Risk: 'left_out', Task: 'task', 'Test Case': 'left_out' },
-    statuses: [['Proposed', 'todo', 'backlog'], ['Active', 'doing', 'in_progress'], ['Resolved', 'doing', 'in_review'], ['Closed', 'done', 'done'], ['Resolved', 'doing', 'in_review'], ['Design', 'todo', 'backlog'], ['Ready', 'doing', 'in_progress']],
+    statuses: [['Proposed', 'todo', 'backlog'], ['Active', 'doing', 'in_progress'], ['Resolved', 'doing', 'in_review'], ['Closed', 'done', 'done'], ['Design', 'todo', 'backlog'], ['Ready', 'doing', 'in_progress']],
     estimate: 'Size', acceptance: false,
   },
   Basic: {

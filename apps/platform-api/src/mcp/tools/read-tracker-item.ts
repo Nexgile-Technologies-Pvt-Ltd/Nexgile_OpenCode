@@ -20,6 +20,7 @@ import { asideOfTicket, commentsBefore, readingOf, TRACKER_COMMENTS_FLAG, type C
 import { groupTickets, type GroupTicket } from '../../trackers/groups.ts'
 import type { ResolvedMapping } from '../../trackers/mapping.ts'
 import { importQuery } from '../../trackers/mappings.ts'
+import { trackersWith } from '../../trackers/items.ts'
 import { findTracker } from '../../trackers/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -173,9 +174,15 @@ export const noTicket = (tracker: string, ticket: string) => new McpToolFailure(
 export async function chosenTracker(tx: Parameters<typeof copiedProjects>[0], project: { id: string; key: string }, input: { tracker?: string | undefined; ticket: string }) {
   const trackers = await copiedProjects(tx, project.id)
   if (trackers.length === 0) throw new McpToolFailure('not_found', `No tickets are copied into ${project.key}.`)
-  // SHOP-14 is of SHOP; #14 only says that it is a work item of Azure DevOps
+  // SHOP-14 is of SHOP; #14 is a work item of Azure DevOps, whose number is one of the whole organisation there
   const prefix = input.ticket.slice(0, Math.max(0, input.ticket.lastIndexOf('-'))).toLowerCase()
-  const could = input.ticket.startsWith('#') ? trackers.filter((t) => t.kind === 'azure_devops') : trackers.filter((t) => t.kind !== 'azure_devops' && t.key.toLowerCase() === prefix)
+  const number = /^#?\d+$/.test(input.ticket)
+  let could = trackers.filter((t) => (number ? t.kind === 'azure_devops' : t.kind !== 'azure_devops' && t.key.toLowerCase() === prefix))
+  if (number && could.length > 1 && input.tracker === undefined) {
+    const having = await trackersWith(tx, could.map((t) => t.id), ticketKeyIn('azure_devops', input.ticket))
+    could = could.filter((t) => having.includes(t.id))
+    if (could.length === 0) throw noTicket('Azure DevOps', input.ticket)
+  }
   const tracker = namedTracker(trackers, input.tracker, project.key) ?? (could.length === 1 ? could[0] : undefined)
   if (!tracker) throw new McpToolFailure('invalid_input', SEVERAL_TRACKERS)
   return { tracker, row: (await findTracker(tx, tracker.id))! }
