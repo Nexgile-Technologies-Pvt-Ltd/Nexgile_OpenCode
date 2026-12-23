@@ -35,7 +35,7 @@ export interface Pages<Q extends object, T, P extends PageOf<T>> {
   busy: boolean
   problem: SpecsProblem | null
   /** The line that counts the items: the focus goes there when the button of the last page is gone. */
-  count: RefObject<HTMLParagraphElement | null>
+  count: RefObject<HTMLParagraphElement>
   show(next: Partial<Q>): void
   loadMore(): Promise<void>
   reload(): void

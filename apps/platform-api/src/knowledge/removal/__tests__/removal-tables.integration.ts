@@ -48,6 +48,8 @@ const GOES = [
   'knowledge_links',
   'knowledge_fingerprints',
   'knowledge_sync_items',
+  // that it is a thread somebody saved from a chat: where it is there (SRC-13)
+  'knowledge_threads',
   // its paragraph under a quote, before and after a change
   'requirement_source_files',
   // a file marked as Standards: its rules, and what the checks said of each
@@ -196,6 +198,7 @@ async function fileEverywhere(mark: string) {
   await sql`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item) values (${org}, ${source}, ${`original-${n}`}, ${run}, 'copy', 'skipped', ${{ name: `${mark} closure.md` }}::jsonb)`
   await sql`insert into knowledge_source_nodes (org_id, source_id, node_id, kind, name, url, listing) values (${org}, ${source}, ${`original-${n}`}, 'page', ${`${mark} closure`}, ${`https://docs.example.test/${mark}`}, ${run})`
 
+  await sql`insert into knowledge_threads (id, org_id, source_id, external_id, url, saved_at) values (gen_random_uuid(), ${org}, ${source}, ${`original-${n}`}, ${`https://chat.example.test/${mark}`}, now())`
   const doc = Bun.randomUUIDv7()
   const other = Bun.randomUUIDv7()
   for (const [id, name, markdown] of [
@@ -289,7 +292,8 @@ describe('a file whose words stand everywhere', () => {
     // the document of a person quotes it, as after a removal
     expect(await tablesWith(sentenceOf(mark).slice(0, 60))).toEqual(['spec_documents'])
     expect(await tablesWith(`${mark} deal`)).toEqual([])
-    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'spec_documents'].includes(t))).toEqual([])
+    // (of a thread that somebody saved, `knowledge_threads` has the link only: the next sync looks at it again)
+    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'knowledge_threads', 'spec_documents'].includes(t))).toEqual([])
     for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
     expect((await files(source)).map((f) => f.id)).toEqual([file])
     const [row] = (await w.t.admin`select status, refused_reason as reason, (select count(*)::int from knowledge_versions v where v.file_id = f.id) as versions from knowledge_files f where id = ${file}`) as Array<{ status: string; reason: string; versions: number }>

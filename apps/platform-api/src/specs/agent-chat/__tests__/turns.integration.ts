@@ -3217,6 +3217,7 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
     ['SCP-1: Demand list', 'builtin/demand-list', 'Find the demands of the tender', 'demand_list'],
     ['SCP-12: Missing topics', 'builtin/missing-topics', 'Which topics are missing altogether?', 'missing_topics'],
     ['RPO-10: Compare releases', 'builtin/compare-releases', 'What changed between release 4 and release 5?', 'compare_releases'],
+    ['SCP-13: Prototype to product', 'builtin/prototype-to-product', 'Turn this prototype into a first version we can sell', 'reverse_engineering'],
   ])('%s has the same caps, as long as its chat runs it, and is no guided workflow', async (_name, source, question, caps) => {
     const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>
     const chatId = await newChat(P.editor)

@@ -135,6 +135,18 @@ export function credentialLines(text: string): CredentialLines[] {
   return found.sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
+/** A run of letters and digits as long as a key's. */
+const LONG_RUN = /[A-Za-z0-9]{16,}/g;
+
+/**
+ * SCP-13: whether a text holds a run of at least 16 letters and digits that take turns at least four times, as the keys of
+ * most services do. It finds a key whose shape no rule knows, and a commit or a checksum too, so it is only for a text
+ * that needs none of them.
+ */
+export function holdsMixedRun(text: string): boolean {
+  return (text.match(LONG_RUN) ?? []).some(run => (run.match(/[A-Za-z](?=[0-9])|[0-9](?=[A-Za-z])/g)?.length ?? 0) >= 4);
+}
+
 /** What stands in the place of a line with a secret (DRD-9). */
 export const HIDDEN_SECRET_LINE = '[line hidden: looks like a secret]';
 

@@ -33,6 +33,7 @@ import { knowledgeConnectionHandlers } from './knowledge/connections/routes.ts'
 import { knowledgeRemovalHandlers } from './knowledge/removal/routes.ts'
 import { knowledgeLabelHandlers } from './knowledge/labels/routes.ts'
 import { knowledgeMailHandlers } from './knowledge/mail/routes.ts'
+import { knowledgeThreadHandlers } from './knowledge/threads/routes.ts'
 import { knowledgeSharedHandlers } from './knowledge/shared/routes.ts'
 import { configTableHandlers } from './specs/config-tables/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
@@ -87,6 +88,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...relayHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
+    ...knowledgeThreadHandlers(deps),
     ...knowledgeSharedHandlers(deps),
     ...knowledgeLabelHandlers(deps),
     ...trackerHandlers(deps),

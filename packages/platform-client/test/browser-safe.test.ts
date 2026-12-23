@@ -1023,6 +1023,15 @@
  * import, looks in the code, callers by hand, the plan of a breaking change, and what a change of a contract touches)
  * adds 9,831 bytes minified and 2,749 gzip (975,480 and 229,519 on Linux before them, with RPO-15; 985,311 and 232,268
  * with them). The budget is now 963 KB minified and 227 KB gzip (955 and 225 before).
+ *
+ * SRC-13 (2026-12-23), threads from Slack: the route `webhooks.slack`, the limits of a thread, the kind `slack` with
+ * its rights and the switch add 1327 bytes minified and 390 gzip (985,311 and 232,268 on Linux before them, with
+ * IMP-4; 986,638 and 232,658 with them). The budget is now 964 KB minified and 228 KB gzip (963 and 227 before).
+ *
+ * DBR-6 (2026-12-23): the plan of a night batch (schemas/specs-config-tables.ts: four routes with the jobs in their
+ * order, the chains, the plan beside the code, the map and the measurements; mcp-tools.ts: what the agent reads of it)
+ * add 4,042 bytes minified and 854 gzip (986,638 and 232,658 on Linux before them, with SRC-13; 990,680 and 233,512 with
+ * them). The budget is now 968 KB minified and 229 KB gzip (964 and 228 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1038,7 +1047,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 963 * 1024, gzipBytes: 227 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 968 * 1024, gzipBytes: 229 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

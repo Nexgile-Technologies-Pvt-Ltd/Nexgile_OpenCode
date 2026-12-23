@@ -15,6 +15,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
+import { KNOWLEDGE_THREAD_ROUTES } from './schemas/knowledge-threads.ts'
 import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
 import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
@@ -274,6 +275,7 @@ export const ROUTES = {
   ...RELAY_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
   ...KNOWLEDGE_MAIL_ROUTES,
+  ...KNOWLEDGE_THREAD_ROUTES,
   ...KNOWLEDGE_LABEL_ROUTES,
   ...KNOWLEDGE_SHARED_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,

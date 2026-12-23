@@ -1373,11 +1373,6 @@ The base tables:
   feature flags, which are configuration tables. `config_tables.kind`: `settings` or `flags`; `config_tables.live_environments`: the
   environments that customers use, at most 50; `config_table_rows.same_since`: the day of the first export in a row with the
   state of now, null of any other table. Expand only.
-- `0341_job_plans.sql` and `0342_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
-  table be the plan of a night batch: `config_tables.kind` may be `jobs`, and the new column `config_tables.document_id` is the map that
-  was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
-  (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.
-  Expand only.
 - `0326_rule_tests.sql` (RUL-8, [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today)) adds `system` (`new`, `old`,
   `other`, or null for a run that does not say) and `system_name` to `test_runs`, and to `test_case_rules` the words the rule had
   when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
@@ -1456,6 +1451,15 @@ The base tables:
   summaries of logs with the days they cover and the callers of each route (at most 5,000 pairs an import, 60 imports an API);
   `spec_api_callers`, callers that people add; and `spec_api_change_plans`, the plan for what a contract breaks. The first six go
   with the last contract that has the name (`specs.purge`), a plan with its contract. Expand only.
+- `0341_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md)) adds `knowledge_threads` on the tenant
+  convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
+  has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
+  workspace that a message of Slack names. Expand only.
+- `0342_job_plans.sql` and `0343_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
+  table be the plan of a night batch: `config_tables.kind` may be `jobs`, and the new column `config_tables.document_id` is the map that
+  was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
+  (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

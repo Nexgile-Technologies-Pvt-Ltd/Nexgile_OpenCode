@@ -55,6 +55,10 @@
  * go with the suggestions as sources do. The ids of a proposed feature's rules are its own from then on: one that the
  * project gave before becomes the next free one, in the text and its evidence, and the answer says so (rule-ids.ts).
  *
+ * SCP-13: in a chat that follows a run about a prototype (specs/agent-chat/workflow-caps.ts `isPrototypeRunOpen`) no
+ * feature document and no system design is proposed, since nothing of a prototype is live, and a text with a credential
+ * answers `secret_found`, also one of a shape that no rule knows: a key in the prototype's code is told without its value.
+ *
  * RPO-8: in an automation's run `propose_document` proposes nothing, since nobody reads the answer: its call waits under
  * Needs attention (always Confirm, agent-turn.ts), and the call a person approved makes the system design document as
  * the run-as person, with the text as suggestions, as Create does in a chat. Only system design documents. `beforeHold`
@@ -79,6 +83,7 @@ import {
   type AgentChatProposedTestCase,
 } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { projectDocNameOf } from '@nexgile/spec-model/project-docs'
@@ -88,6 +93,7 @@ import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
+import { isPrototypeRunOpen } from '../../specs/agent-chat/workflow-caps.ts'
 import {
   addTurnProposal,
   assigneeNamed,
@@ -131,6 +137,7 @@ import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts
 import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
+import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
@@ -265,6 +272,18 @@ const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {
   feature: null,
 }
 
+/** SCP-13: the refusal of a document of what is live, for an answer that follows a run about a prototype. */
+export const PROTOTYPE_NOT_LIVE =
+  "type: this chat's run is about a prototype, which nobody works with yet, so no document says that the product does it. Propose a spec of the first version instead. When the person says that people do work with the code, start a run of another mode (set_workflow_state) first."
+
+/** SCP-13: `secret_found` for a text about a prototype that holds a credential, or what looks like the key of any service. */
+export function refuseKeysOfPrototype(text: string): void {
+  refuseSecrets(text)
+  if (holdsMixedRun(text)) {
+    throw new McpToolFailure('secret_found', 'The text holds a long run of letters and digits that looks like a key, so nothing was saved: write the file and the line it is in instead, and what it opens.', { rule: 'mixed_run' })
+  }
+}
+
 type ProposeDocumentInput = SpecsMcpToolInput<'propose_document'>
 type CheckedDocument = NewDocumentProposal & { sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }
 
@@ -359,6 +378,11 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       return { ...base, documentType: 'note', name: input.title, specType: null, flow: null, scope: null }
     }
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
+    // SCP-13: nothing of a prototype is live, and a key that stands in its code is told without its value
+    if (await isPrototypeRunOpen(tx, { projectId: place.projectId, chatId: place.turn.chatId })) {
+      if (input.type === 'feature' || input.type === 'system_design') throw new McpToolFailure('invalid_input', PROTOTYPE_NOT_LIVE)
+      refuseKeysOfPrototype(`${input.title}\n${input.summary}\n${input.markdown}`)
+    }
     if (input.type === 'spec') {
       const slug = slugifySpecName(input.title)
       const latin = SPEC_NAME_REGEX.test(slug)

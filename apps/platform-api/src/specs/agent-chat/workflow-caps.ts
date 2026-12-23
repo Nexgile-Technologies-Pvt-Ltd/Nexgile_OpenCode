@@ -43,6 +43,8 @@ import { readableSkill } from './skills.ts'
 export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.freeze({
   'builtin/get-started': 'get_started',
   'builtin/reverse-engineering': 'reverse_engineering',
+  // SCP-13: a run of the same workflow about code that nobody works with yet
+  'builtin/prototype-to-product': 'reverse_engineering',
   'builtin/demand-list': 'demand_list',
   'builtin/parity': 'parity',
   'builtin/missing-topics': 'missing_topics',
@@ -91,6 +93,25 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
     order by created_at desc, id desc
     limit 1`
   return last ? workflowOfSkill(tx, who, last.skillId) : null
+}
+
+/**
+ * SCP-13: whether a chat follows a run about a prototype that is still open: the project's saved run is one, and a
+ * question of the chat chose, or an answer of it read, a skill that goes on with such a run. Another chat of the project
+ * is not held by it.
+ */
+export async function isPrototypeRunOpen(tx: OrgTx, turn: { projectId: string; chatId: string }): Promise<boolean> {
+  const sources = Object.keys(WORKFLOW_SKILL_SOURCES).filter((source) => WORKFLOW_SKILL_SOURCES[source] === 'reverse_engineering')
+  const rows = await tx.named('specs.agent_chat.prototype_run')<{ open: boolean }>`
+    select true as open from spec_workflow_runs r
+    where r.org_id = ${tx.orgId} and r.project_id = ${turn.projectId} and r.workflow = 'reverse_engineering'
+      and r.state ->> 'mode' = 'prototype' and r.state ->> 'step' <> 'done'
+      and exists (
+        select 1 from spec_agent_chat_messages m
+        join spec_documents d on d.org_id = m.org_id and d.id = any(m.skill_ids) and d.kind = 'skill'
+        where m.org_id = r.org_id and m.chat_id = ${turn.chatId} and d.skill_source in (select jsonb_array_elements_text(${JSON.stringify(sources)}::text::jsonb))
+      )`
+  return rows.length > 0
 }
 
 /**

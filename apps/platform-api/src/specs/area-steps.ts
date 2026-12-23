@@ -175,7 +175,8 @@ async function readFacts(tx: OrgTx, projectId: string, areas: readonly ProductAr
   const runs = some('stays')
     ? await tx.named('specs.area_steps.reverse_engineering')<{ state: unknown }>`
         select state from spec_workflow_runs
-        where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'reverse_engineering' and state ->> 'step' = 'done'`
+        where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'reverse_engineering' and state ->> 'step' = 'done'
+          and state ->> 'mode' is distinct from 'prototype'`
     : []
   const parity = some('replaced')
     ? await tx.named('specs.area_steps.parity')<AreaFacts['parity'][number]>`

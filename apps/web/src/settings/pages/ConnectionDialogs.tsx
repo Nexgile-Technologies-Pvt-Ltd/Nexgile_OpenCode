@@ -16,6 +16,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type KnowledgeConnection } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -42,7 +43,7 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -59,6 +60,7 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   token: 'web.settings.connections.form.token',
   keyFile: 'web.settings.connections.google.key',
   organisationKey: 'web.settings.connections.form.organisationKey',
+  signingSecret: 'web.settings.connections.slack.signingSecret',
   ends: 'web.settings.connections.form.ends',
 }
 
@@ -120,6 +122,9 @@ function useFocusQuestion({ excess, form, fields }: FormState) {
 export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: readonly string[]; relays: boolean; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  useFlag('specs.knowledge_threads', org.orgId)
+  // unlike the hook, only an answer that says it is on: a newer app may ask an older service
+  const chats = flagsStore.isSetOn(org.orgId, 'specs.knowledge_threads')
   const state = useConnectionForm(emptyForm(), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
@@ -147,8 +152,9 @@ export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: 
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
+          <KindChoice kind={state.form.kind} chats={chats} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
+          {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           <NameField {...state.fields} />
           <AddressFields {...state.fields} />
           <CredentialFields {...state.fields} />

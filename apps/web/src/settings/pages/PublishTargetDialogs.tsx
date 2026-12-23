@@ -37,6 +37,7 @@ const labelsOf = (form: PublishForm): Readonly<Record<ConnectionField, string>> 
   // no place to publish to has one of these
   keyFile: 'web.settings.connections.google.key',
   organisationKey: 'web.settings.connections.form.organisationKey',
+  signingSecret: 'web.settings.connections.slack.signingSecret',
   ends: 'web.settings.connections.form.ends',
   places: placeWords(form.kind).label,
 })

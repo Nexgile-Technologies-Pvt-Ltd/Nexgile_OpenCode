@@ -1,4 +1,4 @@
--- 0341_job_plans: DBR-6 (#1017), the plan of a night batch as a configuration table
+-- 0342_job_plans: DBR-6 (#1017), the plan of a night batch as a configuration table
 -- (apps/platform-api/src/specs/config-tables/jobs.ts, docs/specs/batch-jobs.md).
 --
 -- config_tables.kind: `jobs` is such a plan, whose columns are those of JOB_COLUMNS (packages/spec-model/src/job-plan.ts),

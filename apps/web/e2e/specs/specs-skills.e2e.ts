@@ -427,7 +427,7 @@ test('SSK-3.1 built-in skills as shipped: copies at the shipped version, nothing
   // before Tests, Tests last), then title
   const shipped = new Map(BUILTIN_SKILLS.map((s) => [s.source, s.version]))
   expect(copies.map((s) => [s.source, s.sourceVersion, s.newerVersion])).toEqual(copies.map((s) => [s.source, shipped.get(s.source ?? ''), null]))
-  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/import-from-jira', 'builtin/plan', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/compare-old-specs', 'builtin/compare-releases', 'builtin/decision-log', 'builtin/design-system', 'builtin/find-contradictions', 'builtin/find-oddities', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/requirements-done', 'builtin/bring-copies-together', 'builtin/demand-list', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/organise-features', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'builtin/wireframe-requirement', 'builtin/check-design-references', 'builtin/data-migration-mapping', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/fix-design-from-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/duplicate-check', 'builtin/extract-work-items', 'builtin/phase-planning', 'builtin/review-current-phase', 'builtin/what-is-left-to-build', 'writing-rules/work-items', 'builtin/groom-themes', 'builtin/theme-business-case', 'builtin/theme-work-item', 'builtin/triage-feedback', 'builtin/draft-test-cases', 'builtin/run-tests'])
+  expect(copies.map((s) => s.source)).toEqual(['builtin/get-started', 'builtin/import-from-jira', 'builtin/plan', 'builtin/prototype-to-product', 'builtin/reverse-engineering', 'builtin/agent-operating-guide', 'builtin/compare-old-specs', 'builtin/compare-releases', 'builtin/decision-log', 'builtin/design-system', 'builtin/find-contradictions', 'builtin/find-oddities', 'builtin/meeting-notes', 'builtin/product-research', 'builtin/release-notes', 'builtin/requirements-done', 'builtin/bring-copies-together', 'builtin/demand-list', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/organise-features', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles', 'builtin/quick-requirements-qa', 'writing-rules/requirements', 'builtin/review-requirements', 'builtin/wireframe-requirement', 'builtin/check-design-references', 'builtin/data-migration-mapping', 'writing-rules/design', 'builtin/detect-code-drift', 'builtin/fix-design-from-drift', 'builtin/link-design-to-code', 'builtin/quick-design-qa', 'builtin/requirements-and-design-in-step', 'builtin/review-design', 'builtin/duplicate-check', 'builtin/extract-work-items', 'builtin/phase-planning', 'builtin/review-current-phase', 'builtin/what-is-left-to-build', 'writing-rules/work-items', 'builtin/groom-themes', 'builtin/theme-business-case', 'builtin/theme-work-item', 'builtin/triage-feedback', 'builtin/draft-test-cases', 'builtin/run-tests'])
   const params = { orgId: team.orgId, projectId: project.id }
   const owner = clientOf(team)
   expect((await owner.call('specs.skills.builtinList', { params })).items).toEqual([])
@@ -534,7 +534,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
   // a new project's copies: each writing-rules skill is tied to its own kind without a rules line; Plan, the guide,
   // the two Quick Q&A skills (GRN-3), the two review skills (GRN-4), Requirements and design in step (SYNC-2.1), Check
   // design references (SYNC-3), Draft
-  // test cases (TST-2.2), Get started (GRN-1.2), Reverse engineering (BRN-1.2), KB-4's four knowledge skills, Detect code
+  // test cases (TST-2.2), Get started (GRN-1.2), Reverse engineering (BRN-1.2), Prototype to product (SCP-13), KB-4's four knowledge skills, Detect code
   // drift (SYNC-1.2), Link design to code (BRN-3.3), Extract work items (WI-1), What is left to build (BRN-5), Import
   // from Jira (BRN-6), Wireframe this requirement (UX-1), Design system (UX-3) and Are the requirements done? (GRN-8), chosen
   // rather than read before every change, and Run tests
@@ -544,6 +544,7 @@ test('SSK-2.2 skill rules: the Skill tab says what a skill is tied to; an Editor
     ['get-started', [], []],
     ['import-from-jira', [], []],
     ['plan', [], []],
+    ['prototype-to-product', [], []],
     ['reverse-engineering', [], []],
     ['agent-operating-guide', [], []],
     ['compare-old-specs', [], []],

@@ -143,7 +143,8 @@ export const REVERSE_ENGINEERING_STEPS = ['preconditions', 'mode', 'scope', 'fea
 export type ReverseEngineeringStep = (typeof REVERSE_ENGINEERING_STEPS)[number]
 /** The steps at which the run writes: only once its scope and feature tree are confirmed. */
 const WRITING_STEPS: readonly ReverseEngineeringStep[] = ['steering', 'features', 'report', 'done']
-export const REVERSE_ENGINEERING_MODES = ['cooperative', 'autonomous'] as const
+/** SCP-13: `prototype` is a run about code that nobody works with yet: it writes specs, and no document of what is live. */
+export const REVERSE_ENGINEERING_MODES = ['cooperative', 'autonomous', 'prototype'] as const
 export type ReverseEngineeringMode = (typeof REVERSE_ENGINEERING_MODES)[number]
 /** The product and steering documents a run writes (BRN-1). */
 export const REVERSE_ENGINEERING_STEERING = ['product', 'tech', 'structure', 'problem', 'users'] as const
@@ -273,6 +274,15 @@ export const ReverseEngineeringSave = ReverseEngineeringState
   .refine((s) => s.mode !== 'cooperative' || (s.scope?.areas.length ?? 0) <= 1, {
     message: 'a cooperative run analyses one area: keep the one the person named (else the first not covered) and save each other area in leftOut with later: true, for a later run',
     path: ['scope', 'areas'],
+  })
+  // SCP-13: nothing of a prototype is live, so its run has no document that says what the product does
+  .refine((s) => s.mode !== 'prototype' || (s.step !== 'steering' && (s.steering?.length ?? 0) === 0), {
+    message: 'a run about a prototype writes no product or steering document: nothing of it is live. After the confirmed scope comes the step features',
+    path: ['step'],
+  })
+  .refine((s) => s.mode !== 'prototype' || (s.overview === undefined && (s.features ?? []).every((f) => f.featureDocument === undefined && f.designDocument === undefined)), {
+    message: "a run about a prototype writes one spec for each feature, and no feature or design document: a feature's name is the spec's address",
+    path: ['features'],
   })
   // RPO-5.2: an area is one repository or a part of it, where it names one
   .superRefine((s, ctx) => {

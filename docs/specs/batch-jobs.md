@@ -129,7 +129,7 @@ next plan marks the requirement when the time is another one. At most 200 names,
 ## The rules of the jobs
 
 **Ask the agent for its rules** beside a chain opens a new chat with the request written and the skill
-[Reverse engineering](reverse-engineering.md) (version 26) chosen. Read the request and send it. The run takes this chain as its one area, reads the
+[Reverse engineering](reverse-engineering.md) (version 27) chosen. Read the request and send it. The run takes this chain as its one area, reads the
 jobs in the order of the plan, and suggests for each job its own rules, with the lines of code and the plan as sources: what starts it,
 what it needs, what it changes, and what happens when it fails. What the plan or the code does not say becomes a question. Any agent gets the plan
 from the tool `read_config_tables` ([mcp.md](mcp.md#read_config_tables)).
@@ -166,7 +166,7 @@ from the tool `read_config_tables` ([mcp.md](mcp.md#read_config_tables)).
 ## For operators
 
 - **What is stored**: `config_tables.kind` = `jobs` and `document_id`, the map ([database.md](../cloud/database.md), migrations
-  `0341_job_plans.sql` and `0342_job_plans_document_index.sql`). The rows have the eleven columns above, whatever the file was. The order, the
+  `0342_job_plans.sql` and `0343_job_plans_document_index.sql`). The rows have the eleven columns above, whatever the file was. The order, the
   chains and the estimates are worked out when they are asked for, and are not stored.
 - **Names of jobs, files, owners and remarks are never logged**, and no audit entry has one. `specs.config_table.map_written` says that a map
   was written, how many suggestions it got, and whether the code was asked.

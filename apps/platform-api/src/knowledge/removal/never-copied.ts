@@ -39,11 +39,14 @@ export async function neverCopyAgain(tx: OrgTx, of: OriginalSystem, externalId: 
 }
 
 /** Which of these originals of the source must not be copied. */
-export async function neverCopied(tx: OrgTx, sourceId: string, externalIds: readonly string[]): Promise<Set<string>> {
+export const neverCopied = (tx: OrgTx, sourceId: string, externalIds: readonly string[]): Promise<Set<string>> => neverCopiedFrom(tx, () => systemOf(tx, sourceId), externalIds)
+
+/** The same before there is a source. */
+export async function neverCopiedFrom(tx: OrgTx, system: () => OriginalSystem | null | Promise<OriginalSystem | null>, externalIds: readonly string[]): Promise<Set<string>> {
   const out = new Set<string>()
   if (externalIds.length === 0) return out
   const [any] = await tx.named('knowledge.never_copied.any')`select 1 from knowledge_never_copied where org_id = ${tx.orgId} limit 1`
-  const of = any && (await systemOf(tx, sourceId))
+  const of = any && (await system())
   if (!of) return out
   const byKey = new Map(externalIds.map((id) => [originalKey(tx.orgId, of, id), id]))
   const rows = await tx.named('knowledge.never_copied.find')<{ key: string }>`

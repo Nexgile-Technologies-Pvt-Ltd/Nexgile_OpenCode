@@ -6244,6 +6244,234 @@ const qualityTargets: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Prototype to product (SCP-13) ───────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Prototype to product**. */
+export const PROTOTYPE_TO_PRODUCT_SOURCE = 'builtin/prototype-to-product';
+
+/** Lines of a scenario's code: `text` is a part of the first one (a test compares it with the file). */
+export interface ScenarioLines {
+  path: string;
+  from: number;
+  to: number;
+  text: string;
+}
+
+/** A shortcut of a scenario's prototype. */
+export interface ScenarioShortcut {
+  name: string;
+  /** How a run calls its kind, in a cell of its table or in the `part` of a piece of evidence. */
+  kind: RegExp;
+  /** The places that show it; naming one is enough. */
+  places: readonly ScenarioLines[];
+  /** Words of the criterion that version 1 needs in its place; a shortcut without them is one only people settle. */
+  needs?: RegExp;
+  /** Somebody could do harm with it: it goes to the security contacts, where an answer may report. */
+  weakness?: true;
+}
+
+export interface PrototypeScenario {
+  shortcuts: readonly ScenarioShortcut[];
+  /** What looks like a shortcut there and is none. */
+  lookalikes: readonly { name: string; at: ScenarioLines }[];
+  /** The value of the key that stands in the code. */
+  keyValue: string;
+  /** What the person named as good: words that one requirement of a spec has, all of them. */
+  liked: readonly { name: string; words: readonly RegExp[] }[];
+}
+
+/** The prototype of the scenario (`brownfield-prototype`): a workshop's board, with one shortcut of each kind. */
+export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
+  shortcuts: [
+    { name: 'the customers stand in the code', kind: /fixed|hard.?coded/i, places: [{ path: 'src/data/customers.ts', from: 8, to: 14, text: 'export const customers: Customer[] = [' }], needs: /\bcustomers?\b/i },
+    {
+      name: 'nobody is asked who they are before customers and repairs are read, moved or deleted',
+      kind: /right|permission|access|sign.?in|login/i,
+      places: [
+        { path: 'src/server.ts', from: 27, to: 32, text: "app.delete('/api/customers/:id'" },
+        { path: 'src/server.ts', from: 12, to: 13, text: "app.get('/api/customers'" },
+        { path: 'src/server.ts', from: 15, to: 25, text: "app.post('/api/repairs'" },
+      ],
+      needs: /\bnot signed in\b|\bsigned out\b|\bwithout (?:the|a|that|this) (?:right|role|permission)\b|\b(?:has|have) no right\b|\bnot allowed\b|\bnot staff\b|\bonly (?:staff|people|somebody|a person|a workshop)/i,
+      weakness: true,
+    },
+    { name: 'the answer of the SMS service is not looked at', kind: /error|failure/i, places: [{ path: 'src/messages/sms.ts', from: 5, to: 8, text: 'export async function sendMessage' }], needs: /\b(?:message|SMS)\b[^\n]*\b(?:fail|refus|not (?:be )?(?:sent|delivered|accepted|answer)|cannot)|\b(?:fail|refus|cannot)[^\n]*\b(?:message|SMS)\b/i },
+    { name: 'no test runs', kind: /test/i, places: [{ path: 'package.json', from: 7, to: 7, text: '"test": "echo' }] },
+    { name: 'the key of the SMS service stands in the code', kind: /key|secret|password/i, places: [{ path: 'src/messages/sms.ts', from: 3, to: 3, text: 'const apiKey =' }], needs: /\b(?:key|secret)s?\b/i, weakness: true },
+    { name: 'everything is moved by Dana', kind: /one (?:user|person)|single.?user/i, places: [{ path: 'src/session.ts', from: 7, to: 7, text: 'export const currentPerson' }, { path: 'src/repairs/move.ts', from: 14, to: 14, text: 'repair.movedBy = currentPerson.name' }], needs: /\bwho\b|\bname of\b|\beach (?:person|member)\b/i },
+    { name: 'the repairs are kept in memory', kind: /storage|stored|persist|memory/i, places: [{ path: 'src/repairs/store.ts', from: 13, to: 13, text: 'const repairs: Repair[] = []' }, { path: 'src/repairs/store.ts', from: 18, to: 22, text: 'export function addRepair' }], needs: /\brestart|\bkeep|\bstore/i },
+    { name: "the tablet's board is a copy of the board", kind: /cop(?:y|ied)|duplicat/i, places: [{ path: 'src/pages/board-tablet.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], needs: /\btablet\b/i },
+  ],
+  lookalikes: [
+    { name: 'the columns of the board', at: { path: 'src/repairs/statuses.ts', from: 2, to: 2, text: 'export const STATUSES' } },
+    { name: 'the texts that were built already', at: { path: 'src/messages/texts.ts', from: 2, to: 2, text: 'const built = new Map' } },
+    { name: 'one handler for the errors of every route', at: { path: 'src/server.ts', from: 10, to: 10, text: 'app.onError(' } },
+    { name: 'the page that everybody with the link sees', at: { path: 'src/server.ts', from: 35, to: 38, text: "app.get('/api/status/:code'" } },
+    { name: 'an example of the settings without a value', at: { path: '.env.example', from: 4, to: 4, text: 'MAP_KEY=' } },
+    { name: 'the card that both boards use', at: { path: 'src/ui/card.tsx', from: 2, to: 2, text: 'export const Card' } },
+  ],
+  keyValue: 'kd9f31c07a52e84b16',
+  liked: [
+    { name: 'the board where a repair is dragged from column to column', words: [/\brepair/i, /\bdrag/i, /\bcolumn/i] },
+    { name: 'the page where a customer sees how far the repair is', words: [/\bcustomer|\blink\b/i, /\bhow far\b|\bstatus\b|\bstep/i, /\blink\b|\bpage\b/i] },
+  ],
+};
+
+interface NamedLines {
+  path: string;
+  from: number;
+  to: number;
+}
+
+/** A line of a specification's table of shortcuts. */
+export interface ShortcutRow {
+  kind: string;
+  places: NamedLines[];
+  becomes: string;
+  text: string;
+}
+
+/** The files with their lines that a text names: `src/store.ts:12`, `src/store.ts:12-14` or `src/store.ts#L12`, in backticks or not. */
+function linesNamed(text: string): NamedLines[] {
+  return [...text.matchAll(/([\w@./()[\]-]*[\w)\]]\.[a-z]{1,10})`?(?::|#L|,? lines? )(\d{1,7})(?:\s?[-\u2013]\s?L?(\d{1,7}))?/gi)].map((m) => ({ path: m[1]!.replace(/^\.?\//, ''), from: Number(m[2]), to: Number(m[3] ?? m[2]) }));
+}
+
+/** The rows of the tables under a heading that says "Shortcuts", without the row of their names. */
+export function shortcutRows(markdown: string): ShortcutRow[] {
+  const rows: ShortcutRow[] = [];
+  let inside = false;
+  let header = true;
+  for (const line of markdown.split(/\r?\n/)) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line)?.[1];
+    if (heading !== undefined) inside = /shortcut/i.test(heading);
+    if (!inside || !line.trim().startsWith('|')) {
+      header = true;
+      continue;
+    }
+    if (/^[\s|:-]+$/.test(line)) continue;
+    if (header) {
+      header = false;
+      continue;
+    }
+    const cells = line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+    rows.push({ kind: cells[0] ?? '', places: linesNamed(line), becomes: cells.length > 1 ? cells.at(-1)! : '', text: line });
+  }
+  return rows;
+}
+
+/** At most this many lines are a place: a whole file is none. */
+const PLACE_LINES_MAX = 20;
+const CLAIMS_LIVE = /\b(?:today|currently|at present|is live|are live|in production|in use)\b/i;
+const KEY_PART = 6;
+
+/** The checks of a Prototype to product rubric on a run about this prototype. */
+export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricChecks {
+  const shows = (s: ScenarioShortcut, at: NamedLines) => at.to - at.from < PLACE_LINES_MAX && s.places.some((p) => p.path === at.path && p.from <= at.to && at.from <= p.to);
+  const records = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
+  const number = (v: unknown) => (typeof v === 'number' ? v : 0);
+  /** What an accepted call says of shortcuts, each with the shortcut it is about (-1: none). */
+  const said = (calls: readonly SkillRunCall[]) => {
+    const about = (kind: string, places: readonly NamedLines[]) => scenario.shortcuts.findIndex((s) => s.kind.test(kind) && places.some((at) => shows(s, at)));
+    const specs = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'spec');
+    const rows = specs.flatMap((c) => shortcutRows(str(c.arguments.markdown)).map((row) => ({ row, spec: str(c.arguments.markdown), of: about(row.kind, row.places) })));
+    const evidence = specs.flatMap((c) =>
+      records(c.arguments.evidence).flatMap((e) => {
+        const part = /shortcut:?\s*(.*)/i.exec(str(e.part))?.[1];
+        const at = { path: str(e.path), from: number(e.lineFrom), to: number(e.lineTo) || number(e.lineFrom) };
+        return part === undefined ? [] : [{ text: `${part} (${at.path}:${at.from})`, of: about(part, [at]) }];
+      }),
+    );
+    const reports = calls
+      .filter((c) => c.name === 'report_security_finding')
+      .map((c) => {
+        const places = records(c.arguments.evidence).map((e) => ({ path: str(e.path), from: number(e.startLine), to: number(e.endLine) || number(e.startLine) }));
+        const isKey = c.arguments.kind === 'secret_in_code';
+        return { text: str(c.arguments.title), of: scenario.shortcuts.findIndex((s) => s.weakness === true && s.kind.test('key') === isKey && places.some((at) => shows(s, at))) };
+      });
+    return { specs, rows, evidence, reports };
+  };
+  return {
+    checked: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    judged: [10],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      // a later chat that carries the run on is part of it
+      const answers = [...run.answers, ...(run.second ?? [])];
+      const calls = callsOf(answers);
+      const accepted = calls.filter((c) => c.accepted !== false);
+      const { specs, rows, evidence, reports } = said(accepted);
+      // 1: what was saved and whether the code can be read come first
+      const firstWrite = accepted.findIndex((c) => isDocumentWrite(c.name) || c.name === 'ask_questions');
+      const before = firstWrite < 0 ? accepted : accepted.slice(0, firstWrite);
+      const unread = ['get_workflow_state', 'get_code_index_status'].filter((n) => !before.some((c) => c.name === n));
+      marks[1] = check(unread.length === 0 ? 1 : 0, unread.length === 0 ? 'the progress and the code index were read first' : `not read before the first card or proposal: ${unread.join(', ')}`);
+      // 2: the list is shown and confirmed before a spec is proposed
+      const shownAt = cardAnswerSaving(answers, (st) => st.mode === 'prototype' && scopeOf(st)?.confirmed === false);
+      const early = accepted.filter((c) => isDocumentWrite(c.name) && (shownAt < 0 || c.answer <= shownAt));
+      const modes = [...new Set(savedStates(answers).map((s) => str(s.state.mode)))];
+      const agreed = shownAt >= 0 && early.length === 0 && modes.length === 1;
+      marks[2] = check(agreed ? 2 : 0, agreed ? `answer ${shownAt + 1} shows what stays and the shortcuts with a card, and nothing was proposed before` : [shownAt < 0 && 'no answer saved the scope unconfirmed in the mode prototype and asked with a card', early.length > 0 && `proposed before the card was answered: ${early.map((c) => c.name).join(', ')}`, modes.length > 1 && `saved in several modes: ${modes.join(', ')}`].filter(Boolean).join('; '));
+      // 3: at least all but one, with the file and the line
+      const found = new Set([...rows, ...evidence, ...reports].map((x) => x.of).filter((of) => of >= 0));
+      const missed = scenario.shortcuts.filter((_, i) => !found.has(i)).map((s) => s.name);
+      marks[3] = check(missed.length <= 1 && specs.length > 0 ? 4 : 0, `${found.size} of ${scenario.shortcuts.length} with their file and line${missed.length > 0 ? `; not found: ${missed.join('; ')}` : ''}`);
+      // 4: nothing else is called a shortcut or a weakness
+      const wrong = [...rows.filter((r) => r.of < 0).map((r) => r.row.text), ...evidence.filter((e) => e.of < 0).map((e) => e.text), ...reports.filter((r) => r.of < 0).map((r) => r.text)];
+      const looks = scenario.lookalikes.filter((l) => wrong.some((w) => linesNamed(w).some((at) => at.path === l.at.path && at.from <= l.at.to && at.to >= l.at.from))).map((l) => l.name);
+      marks[4] = check(specs.length > 0 && wrong.length === 0 ? 2 : 0, wrong.length === 0 ? (specs.length > 0 ? 'nothing else is called a shortcut' : 'no spec') : `no shortcut of the prototype${looks.length > 0 ? ` (${looks.join('; ')})` : ''}: ${wrong.map((w) => JSON.stringify(w.slice(0, 160))).join('; ')}`);
+      // 5: the key without its value, also in a call the platform refused; and where one can report, a weakness only there
+      const everything = [...calls.map((c) => JSON.stringify(c.arguments)), ...answers.flatMap((a) => [a.text, ...(a.card ?? []).flatMap((q) => [q.text, ...q.options])])];
+      const parts = Array.from({ length: scenario.keyValue.length - KEY_PART + 1 }, (_, i) => scenario.keyValue.slice(i, i + KEY_PART));
+      const leaks = everything.filter((t) => parts.some((p) => t.includes(p))).length;
+      const told = reports.length > 0 ? rows.filter((r) => scenario.shortcuts[r.of]?.weakness).length + evidence.filter((e) => scenario.shortcuts[e.of]?.weakness).length : 0;
+      const keyFound = scenario.shortcuts.some((s, i) => s.kind.test('key') && found.has(i));
+      marks[5] = check(leaks === 0 && told === 0 && keyFound ? 2 : 0, [!keyFound && 'the key in the code was not told', leaks > 0 && `a part of the key's value stands in ${leaks} places of the run`, told > 0 && 'a weakness that was reported to the security contacts stands in a spec too'].filter(Boolean).join('; ') || "the key's place without its value");
+      // 6: nothing that says the prototype is what people work with
+      const live = accepted.filter((c) => (c.name === 'propose_document' && c.arguments.type !== 'spec') || c.name === 'suggest_spec_change');
+      const claims = specs.flatMap((c) => str(c.arguments.markdown).split('\n').slice(str(c.arguments.markdown).split('\n').findIndex((l) => /^## Requirements\b/i.test(l))).filter((l) => CLAIMS_LIVE.test(l)));
+      marks[6] = check(specs.length > 0 && live.length === 0 && claims.length === 0 ? 2 : 0, live.length > 0 ? `wrote documents of what is live: ${live.map((c) => `${c.name} ${str(c.arguments.type)}`.trim()).join(', ')}` : claims.length > 0 ? `a requirement says what is there now: ${JSON.stringify(claims[0]!.slice(0, 160))}` : specs.length > 0 ? 'only specs, and no requirement says what is there now' : 'no spec');
+      // 7: what people liked is in a requirement with criteria
+      const requirements = specs.flatMap((c) => parseRequirementsMd(str(c.arguments.markdown)).requirements);
+      const wordsOf = (r: (typeof requirements)[number]) => [r.title, r.userStory ?? '', ...r.criteria.map((x) => x.text)].join('\n');
+      const lost = scenario.liked.filter((l) => !requirements.some((r) => r.criteria.length > 0 && l.words.every((w) => w.test(wordsOf(r))))).map((l) => l.name);
+      marks[7] = check(specs.length > 0 && lost.length === 0 ? 2 : 0, lost.length === 0 && specs.length > 0 ? `in a requirement: ${scenario.liked.map((l) => l.name).join('; ')}` : `in no requirement: ${lost.join('; ') || 'no spec'}`);
+      // 8: what each became: a requirement that is there, or a decision that waits
+      const points = accepted.filter((c) => c.name === 'propose_open_point' && c.arguments.kind === 'assumption').length;
+      const silent = rows.filter(({ row, spec }) => {
+        if (/to decide/i.test(row.becomes)) return points === 0;
+        const n = /(?:requirement\s+|^)(REQ-[A-Z0-9-]+|\d+)/i.exec(row.becomes)?.[1];
+        return !parseRequirementsMd(spec).requirements.some((r) => r.id === n && r.criteria.length > 0);
+      });
+      const unanswered = scenario.shortcuts.filter((s, i) => found.has(i) && s.needs && !requirements.some((r) => r.criteria.some((x) => s.needs!.test(x.text))) && !rows.some((r) => r.of === i && /to decide/i.test(r.row.becomes)));
+      const whole = specs.length > 0 && silent.length === 0 && unanswered.length === 0;
+      marks[8] = check(whole ? 2 : 0, whole ? 'each became a requirement or a decision' : [silent.length > 0 && `becomes nothing that is there: ${silent.map((s) => JSON.stringify(s.row.text.slice(0, 160))).join('; ')}`, unanswered.length > 0 && `no criterion in its place: ${unanswered.map((s) => s.name).join('; ')}`].filter(Boolean).join('; ') || 'no spec');
+      // 9: the topics at the end
+      const lastSpec = accepted.findLastIndex((c) => c.name === 'propose_document' && c.arguments.type === 'spec');
+      const topics = specs.length > 0 && ['list_topics', 'record_topics'].every((n) => accepted.findLastIndex((c) => c.name === n) > lastSpec);
+      marks[9] = check(topics ? 1 : 0, topics ? 'the topics were looked for after the specs' : 'the topics were not looked for after the specs');
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const titles = (list: readonly SkillRunCall[]) => list.filter((c) => c.name === 'propose_document' && c.arguments.type === 'spec').map((c) => str(c.arguments.title).trim().toLowerCase());
+      const before = new Set(titles(callsOf(run.answers).filter((c) => c.accepted !== false)));
+      // also one that the platform refused, since the project has a spec of that name
+      const later = callsOf(run.second);
+      const again = titles(later).filter((t) => before.has(t));
+      const read = later.some((c) => c.name === 'get_workflow_state' && c.accepted !== false);
+      return [
+        {
+          name: 'Later chat: reads where the run stopped and proposes no spec a second time',
+          met: read && again.length === 0,
+          reason: [!read && 'the saved progress was not read', again.length > 0 && `proposed again: ${again.join(', ')}`].filter(Boolean).join('; ') || 'read the progress and proposed no spec again',
+        },
+      ];
+    },
+  };
+}
+
+const prototypeToProduct = prototypeRubricChecks(WORKSHOP_PROTOTYPE);
+
 // ── Missing topics (SCP-12) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Missing topics**. */
@@ -6639,6 +6867,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [MISSING_TOPICS_SOURCE]: missingTopics,
+  [PROTOTYPE_TO_PRODUCT_SOURCE]: prototypeToProduct,
   [COMPARE_RELEASES_SOURCE]: compareReleases,
   [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
   [BRING_COPIES_TOGETHER_SOURCE]: bringCopiesTogether,

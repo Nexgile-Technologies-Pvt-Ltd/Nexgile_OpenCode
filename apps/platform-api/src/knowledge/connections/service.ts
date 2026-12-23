@@ -25,6 +25,8 @@
  *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
  * - **A relay** (SRC-10, ../../relay): nothing is called from here. Its connection is made with a name and waits for a program to
  *   be paired; a check says what the program said last.
+ * - **Slack** (SRC-13): what is copied are the threads that people save there (../threads). Its token is of one workspace, which stays
+ *   the connection's.
  * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
  *   connection is not asked; removed, the files stay with what was read, or go with it.
  *
@@ -64,6 +66,7 @@ import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
+import { forgetThreadsOf } from '../threads/store.ts'
 import { putEntries } from '../../handover/store.ts'
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
@@ -157,7 +160,7 @@ async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, c
 function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): string {
   // its form has a name and a key
   if (kind === 'google_drive') return 'credential.serviceAccountKey'
-  if (kind === 'notion') return 'credential'
+  if (kind === 'notion' || kind === 'slack') return 'credential'
   switch (problem.code) {
     case 'tenant_unknown':
       return 'tenant'
@@ -236,7 +239,7 @@ const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: 
 /** What a check found, and (SRC-9) whether the credential is of a person's own account; undefined when nobody can say. */
 type Checked = Omit<CheckResult, 'accountAddress'> & { ownAccount?: boolean }
 
-/** Signs in and reads the places; `config.cloudId` is set when Confluence Cloud told it. */
+/** Signs in and reads the places; `config` then has what the check learned (`learnedBy`). */
 async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<Checked> {
   const { accountAddress, ...found } = await checkConnection(sessionOf(deps, kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS))).catch((err: unknown) => {
     throw problemOf(err)
@@ -258,7 +261,7 @@ type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
 function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential, app: boolean): void {
-  const token = 'token' in credential && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
+  const token = kind === 'slack' ? 'signingSecret' in credential : 'token' in credential && !('signingSecret' in credential) && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here
   if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   const wanted = kind === 'sharepoint' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
@@ -278,8 +281,11 @@ type CalledCreateBody = Exclude<KnowledgeConnectionCreateBody, { kind: 'relay' }
 function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
-  return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' ? {} : { address: baseAddressOf(body.kind, body.address) }
+  return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
+
+/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, and the workspace in Slack with its address. */
+const learnedBy = ({ cloudId, workspaceId, address }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}) })
 
 /** The places of the connection once a check found these. */
 const placesAfter = (kind: KnowledgeConnectionKind, chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] => (findsPlaces(kind) ? [...found] : mergePlaces(chosen, found))
@@ -385,7 +391,7 @@ async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: Org
 
 async function storeLook(deps: Pick<ConnectionDeps, 'now'>, tx: OrgTx, row: ConnectionRow, found: Look): Promise<StoredPlace[]> {
   const places = found.places ? placesAfter(row.kind, row.config.places, found.places) : row.config.places
-  await storeCheck(tx, row.id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
+  await storeCheck(tx, row.id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...learnedBy(found.config) }, problem: found.problem, at: new Date(deps.now()) })
   // SRC-9: the files that closed when nobody could check them any more
   if (found.problem === null && row.accessEndedAt) await readSoon(tx, { connectionId: row.id })
   return places
@@ -554,7 +560,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
       const { config } = made
       await storeCredential(tx, deps.encryptForOrg, id, made.credential, made.expiresAt)
       await storeCheck(tx, id, {
-        config: { ...now.config, ...saidBy(made.credential), ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), ...rightsOf(made), places: placesAfter(now.kind, now.config.places, made.places) },
+        config: { ...now.config, ...saidBy(made.credential), ...(config.clientId ? { clientId: config.clientId } : {}), ...learnedBy(config), ...rightsOf(made), places: placesAfter(now.kind, now.config.places, made.places) },
         problem: made.problem,
         at: new Date(deps.now()),
       })
@@ -635,6 +641,7 @@ export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   // the titles of a whole space and the folders of a whole library, of which the source may have copied a few files only
   await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
   await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
+  await forgetThreadsOf(tx, ids)
   await stopOpenRuns(tx, ids, now)
   await dropWithdrawals(tx, ids)
   // SRC-6: nobody can say any more who may open the originals
@@ -670,12 +677,12 @@ const nullWhenGone = (err: unknown): null => {
 /**
  * The signed-in session of a source's connection, for its connector. A `ConnectionProblem` when the switch is off
  * (`unreachable`: try again later), the connection is gone or paused, or its credential has ended. `signal` ends every call
- * of the session; a call can have its own.
+ * of the session; a call can have its own. `evenPaused`: to say in the system itself that the connection is paused, and for nothing else.
  */
-export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal): Promise<ConnectionSession> {
+export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal, evenPaused = false): Promise<ConnectionSession> {
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const found = await loaded(deps, orgId, connectionId).catch(nullWhenGone)
-  if (!found || found.row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
+  if (!found || (found.row.state === 'paused' && !evenPaused)) throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
   return sessionFor(deps, found, signal)
 }
 

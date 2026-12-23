@@ -131,10 +131,11 @@ import { passageOf } from '../../src/specs/open-points/service.ts'
 import { neededBy, neededText, rulesOfDrafts, type DraftableRule, type NamedRuleOfCase } from '../../src/testing/rule-drafts.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
-import { nameTaken, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
+import { nameTaken, PROTOTYPE_NOT_LIVE, refuseKeysOfPrototype, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
 import { areaPromptLines, type ListedDocument } from '../../src/specs/recovery/prompt.ts'
 import { RECOVERY_SKILL_SOURCE, recoveryTurnPrompts } from '../../src/specs/agent-chat/recovery-turn.ts'
+import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
 import { releaseNamed, repositoryOf, withLinks } from '../../src/mcp/tools/code-releases.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
@@ -1444,6 +1445,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const type = String(input.type)
       const name = type === 'note' ? String(input.title) : type === 'spec' ? '' : String(input.name ?? docNameOf(String(input.title)) ?? '')
       if (name) store.proposals.push({ turn, type, name: name.toLowerCase(), title: String(input.title ?? '').toLowerCase() })
+      // SCP-13: a spec by its address, for a run about a prototype
+      if (type === 'spec') store.proposals.push({ turn, type, name: slugifySpecName(String(input.title)), title: String(input.title).toLowerCase() })
     }
     return { proposal: { id, kind } }
   }
@@ -1602,7 +1605,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
           ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
           // RPO-13: whether later pushes are checked, from the step report on
-          ...(run && workflow === 'reverse_engineering' && (run.state.step === 'report' || run.state.step === 'done') ? { codeDrift: codeDriftOf() } : {}),
+          ...(run && workflow === 'reverse_engineering' && (run.state.step === 'report' || run.state.step === 'done') && run.state.mode !== 'prototype' ? { codeDrift: codeDriftOf() } : {}),
           // RPL-4: where the folder of each area of Get started's run is
           ...(name === 'get_workflow_state' && run && workflow === 'get_started' && Array.isArray(run.state.areas)
             ? { held: heldOf({ features: (run.state.areas as Array<{ name: string; document?: string }>).map((a) => ({ name: a.name, featureDocument: a.document ?? docNameOf(a.name) ?? a.name })) }) }
@@ -2084,6 +2087,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (links) throw new Refusal('invalid_input', links)
         } else {
           if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
+          if (isPrototypeRunOpen()) {
+            if (type === 'feature' || type === 'system_design') throw new Refusal('invalid_input', PROTOTYPE_NOT_LIVE)
+            try {
+              refuseKeysOfPrototype(`${title}\n${str('summary')}\n${str('markdown')}`)
+            } catch (err) {
+              throw new Refusal('secret_found', (err as Error).message)
+            }
+          }
           if (type === 'spec') {
             const slug = slugifySpecName(title)
             if (!SPEC_NAME_REGEX.test(slug)) throw new Refusal('invalid_input', 'title: a spec needs a title with letters or digits.')
@@ -3174,6 +3185,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return { on: repositories.filter(isOn).map((r) => r.fullName), off: repositories.filter((r) => !isOn(r)).map((r) => r.fullName), cannot: [] }
   }
 
+  /** SCP-13 (specs/agent-chat/workflow-caps.ts): whether this chat follows a run about a prototype that is not done. */
+  function isPrototypeRunOpen(): boolean {
+    const state = store.workflows.get('reverse_engineering')?.state
+    const follows = (name: string) => WORKFLOW_SKILL_SOURCES[skillOf(name)?.skillSource ?? ''] === 'reverse_engineering'
+    return state?.mode === 'prototype' && state.step !== 'done' && turns.some((t) => [t.chosen, ...t.reads].some((n) => n !== null && follows(n)))
+  }
+
   /**
    * BRN-2.2: where each document a saved Reverse engineering run names is now, as workflow-state.ts finds it: a project
    * document of that name (any case), else a proposal of an answer that stands, else missing; the report is a note.
@@ -3181,11 +3199,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
    */
   function heldOf(state: Record<string, unknown>) {
     const features = Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>) : []
+    // SCP-13: a run about a prototype writes a spec for each feature, whose name is the spec's address
+    if (state.mode === 'prototype') {
+      const isNamed = (slug: string | undefined, title: string, name: string) => slug === name || title.toLowerCase() === name
+      const documents = features.map((f) => {
+        const name = String(f.name).toLowerCase()
+        const created = docs().some((d) => d.spec && isNamed(d.spec.slug, d.spec.title, name))
+        const status: 'created' | 'proposed' | 'missing' = created ? 'created' : store.proposals.some((p) => p.type === 'spec' && isNamed(p.name, p.title ?? '', name)) ? 'proposed' : 'missing'
+        return { name: String(f.name), status }
+      })
+      return { documents, report: null }
+    }
     const names = (row: { name?: string | null; title?: string | null }, ref: string) => {
       const own = ref.toLowerCase()
       return [own, docNameOf(ref)].includes(row.name?.toLowerCase() ?? '') || row.title?.toLowerCase() === own
     }
-    const has = (name: string, note: boolean) => store.proposals.some((p) => (note ? p.name === name.toLowerCase() : names(p, name)) && (p.type === 'note') === note)
+    const has = (name: string, note: boolean) => store.proposals.some((p) => (note ? p.name === name.toLowerCase() : names(p, name)) && (p.type === 'note') === note && p.type !== 'spec')
     const seen = new Set<string>()
     const documents: Array<{ name: string; status: 'created' | 'proposed' | 'missing' }> = []
     for (const name of [...features.flatMap((f) => [f.featureDocument, f.designDocument]), state.overview].filter((n): n is string => typeof n === 'string')) {

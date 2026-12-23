@@ -1,12 +1,13 @@
 /**
  * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
- * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915) and the fake Azure DevOps Boards (JSY-4, #1093) has the shape its documentation gives it (SRC-2.2, #895).
+ * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915), the fake Slack (SRC-13, #916) and the fake Azure DevOps Boards
+ * (JSY-4, #1093) has the shape its documentation gives it (SRC-2.2, #895).
  * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, type Documented } from './fakes/documented.ts'
+import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, SLACK_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeAzureDevOps } from './fakes/fake-azure-devops.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
@@ -14,6 +15,7 @@ import { createFakeGoogle } from './fakes/fake-google-drive.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
 import { createFakeNotion } from './fakes/fake-notion.ts'
+import { createFakeSlack } from './fakes/fake-slack.ts'
 import { shapeProblems } from './fakes/shape.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
@@ -445,6 +447,48 @@ test('Notion: a token, pages with their text, databases with their rows, a searc
   }
 })
 
+test('Slack: its answers about threads, channels and people, a dialog, errors, and what it sends to an app', async () => {
+  const slack = createFakeSlack()
+  const reader = slack.app('Nexgile Specs')
+  const [mia, eddie] = [slack.person('Mia Member', 'mia@fabrikam.test'), slack.person('Eddie Editor', 'eddie@fabrikam.test')]
+  const channel = slack.channel('refunds', { members: [mia, eddie, reader] })
+  const first = channel.post(mia, 'Who approves a refund over 500?')
+  const answer = channel.post(eddie, 'The team lead.', { thread: first, files: ['Rules.pdf'] })
+  channel.post(mia, 'Thanks.', { thread: first })
+  channel.post(reader, 'Saved.', { thread: first })
+  for (const ts of [first, answer]) channel.edit(ts, 'Changed.')
+  const server = await serveSources([slack])
+  const show = (name: keyof typeof SLACK_ANSWERS, value: unknown) => same('slack', name, SLACK_ANSWERS[name], value)
+  const ask = async (method: string, fields: Record<string, string>): Promise<any> =>
+    (await server.ask(`https://slack.com/api/${method}`, { method: 'POST', headers: { authorization: `Bearer ${reader.token}` }, body: new URLSearchParams(fields) })).json()
+  const open = async (body: object): Promise<any> =>
+    (await server.ask('https://slack.com/api/views.open', { method: 'POST', headers: { authorization: `Bearer ${reader.token}`, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(body) })).json()
+  const sent = (post: { body: string }) => JSON.parse(new URLSearchParams(post.body).get('payload')!)
+  const plain = (text: string) => ({ type: 'plain_text', text })
+  try {
+    show('me', await ask('auth.test', {}))
+    show('replies', { ...(await ask('conversations.replies', { channel: channel.id, ts: first, limit: '2' })), messages: (await ask('conversations.replies', { channel: channel.id, ts: first })).messages.slice(0, 1) })
+    const { messages } = await ask('conversations.replies', { channel: channel.id, ts: answer })
+    expect(messages).toHaveLength(4)
+    for (const message of messages.slice(1)) show('answers', message)
+    show('channel', await ask('conversations.info', { channel: channel.id }))
+    show('members', await ask('conversations.members', { channel: channel.id, limit: '1' }))
+    show('person', await ask('users.info', { user: mia.id }))
+    show('people', await ask('users.list', { limit: '1' }))
+    show('link', await ask('chat.getPermalink', { channel: channel.id, message_ts: answer }))
+    const action = show('action', sent(slack.action(reader, mia, channel, first)))
+    const view = { type: 'modal', callback_id: 'save', private_metadata: '{}', title: plain('Save'), submit: plain('Save'), close: plain('Cancel'), blocks: [{ type: 'input', block_id: 'project', label: plain('Project'), element: { type: 'static_select', action_id: 'project', options: [{ text: plain('Shop'), value: 'shop' }] } }] }
+    show('opened', await open({ trigger_id: action.trigger_id, view }))
+    show('notOpened', await open({ trigger_id: action.trigger_id, view }))
+    show('submitted', sent(slack.submit(slack.dialogs[0]!, 'Shop')))
+    show('error', await ask('conversations.replies', { channel: channel.id, ts: '1.000001' }))
+    server.fail({ path: '/auth.test' }, { kind: 'status', status: 429 })
+    show('tooMany', await ask('auth.test', {}))
+  } finally {
+    await server.stop()
+  }
+})
+
 describe('Azure DevOps Boards', () => {
   test('types, a query, work items with their changes and comments, a new one, and a service hook with its message', async () => {
     const azure = createFakeAzureDevOps()
@@ -483,10 +527,10 @@ describe('Azure DevOps Boards', () => {
 })
 
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, slack: SLACK_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
-  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|docs\.slack\.dev|developer\.atlassian\.com|docs\.atlassian\.com)\//)
 })
 
 test('a missing field, another kind of value and an undocumented field are found', () => {

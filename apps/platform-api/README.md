@@ -2420,7 +2420,8 @@ the same as a chat that is not there, to project members, admins and other organ
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
   `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity`,
-  `builtin/missing-topics` or `builtin/compare-releases`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `builtin/missing-topics`, `builtin/compare-releases` or, as a run of `reverse_engineering`,
+  `builtin/prototype-to-product`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -4948,6 +4949,21 @@ anyone else gets 404, signed out 401.
   person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
   the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
   files as for any `.eml`.
+- **Threads from Slack** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the kind `slack` (the bot
+  token of an app that the customer makes from the manifest in the form, and its signing secret). Nothing is read until a person sends it in.
+  - `webhooks.slack` (`slack/webhook.ts`): the message names the workspace, and the secret of one of its connections must have signed
+    it (`slack/signature.ts`). It opens a dialog with the person's projects and saves the pick (`save.ts`). Who they are here is asked of
+    Slack: the address of their account. No word of the message is taken from it.
+  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind `slack` in the project, one for each
+    connection, with the level `conversation` and the readers of the origin. The row goes with the file (`forgetThread`), so a deleted thread stays away.
+  - *The sync* (`slack/connector.ts`): Slack does not say what changed, so each thread is read again and its version is the digest of its
+    text. A run after a **Save** reads what is new only. A thread without a message, or in a channel without the app, is gone.
+  - *One version*: `forgetEarlier` (`store.ts`, called by `ingest.ts`) deletes the versions before, with the passages that answers cite of them: what
+    somebody took back in Slack stands nowhere here.
+  - *Who reads it* (`slack/readers.ts`): the members of the channel, and of a public one every full member of the workspace.
+  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown.
+  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts`, on the made-up Slack of `test/fakes/fake-slack.ts`, which is
+    compared with Slack's documentation. No test ran against a real workspace yet (#1104).
 - **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
   `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
@@ -5118,7 +5134,7 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
   network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
     `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
@@ -5147,7 +5163,7 @@ anyone else gets 404, signed out 401.
     changed, under an address where none is, answer 403 without the capability and 404 with it. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
     `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
-    `connect-google-drive.md`, `connect-notion.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connect-google-drive.md`, `connect-notion.md`, `connect-slack.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
@@ -5845,8 +5861,8 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   (`@nexgile/spec-model/feature-flags`, which also has the words for each path, so that the page, the agent and the rubric say
   the same). `flag-reads.ts` asks the runner's `codeGraph:flagReads`; `flags-agent.ts` is what `read_config_tables` answers. Routes:
   `specs.configTables.{flags,flagReads}`, 409 `not_flags` for another table.
-- **Plans of batch jobs** (DBR-6, #1017, [docs/specs/batch-jobs.md](../../docs/specs/batch-jobs.md), migrations `0341_job_plans.sql` and
-  `0342_job_plans_document_index.sql`) are tables with `kind = 'jobs'` and the columns of `@nexgile/spec-model/job-plan`. `jobs-file.ts` (pure) reads
+- **Plans of batch jobs** (DBR-6, #1017, [docs/specs/batch-jobs.md](../../docs/specs/batch-jobs.md), migrations `0342_job_plans.sql` and
+  `0343_job_plans_document_index.sql`) are tables with `kind = 'jobs'` and the columns of `@nexgile/spec-model/job-plan`. `jobs-file.ts` (pure) reads
   tables and JSON, `jobs-scheduler.ts` Control-M and Windows, `jobs-cron.ts` a crontab; of a command only its program's name is kept. The order,
   the chains, the circles and the estimates come from `planOf` of `@nexgile/spec-model/job-plan`, and are never stored (`jobs.ts`).
   `jobs-code.ts` asks the runner's `codeGraph:jobs` and compares (`@nexgile/spec-model/job-plan-code`). `jobs-document.ts` writes the map

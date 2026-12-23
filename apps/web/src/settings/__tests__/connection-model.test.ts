@@ -38,8 +38,9 @@ const APP = '7c1d5f0e-0000-4000-a000-000000000001'
 const CERTIFICATE = '-----BEGIN CERTIFICATE-----\nmade up\n-----END CERTIFICATE-----'
 const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
+const SIGNING_SECRET = 'f1'.repeat(16)
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'figma' | 'google' | 'notion' | 'relay', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'figma' | 'google' | 'notion' | 'relay' | 'slack', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -51,6 +52,7 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   azureCertificate: { ...emptyForm('azure_devops'), name: 'Boards', address: 'fabrikam', tenant: 'fabrikam.test', clientId: APP, certificate: CERTIFICATE, privateKey: KEY },
   figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
   notion: { ...emptyForm('notion'), name: 'Pages', token: ' made-up-notion-token ' },
+  slack: { ...emptyForm('slack'), name: 'Chat', token: ' made-up-bot-token ', signingSecret: ` ${SIGNING_SECRET}\n` },
   google: { ...emptyForm('google_drive'), name: 'Drives', keyFile: `\n${KEY_FILE}\n` },
   relay: { ...emptyForm('relay'), name: ' Head office ' },
 }
@@ -87,6 +89,8 @@ describe('what is sent', () => {
     expect(createBody({ ...forms.figma, address: 'https://left.over.test', places: 'left over' }, false)).toEqual({ kind: 'figma', name: 'Designs', credential: { token: 'made-up-token' }, credentialExpiresAt: new Date(2027, 0, 30).toISOString() })
     // SRC-12: what is shared with Notion's connection is found, so nothing but its token is sent
     expect(createBody({ ...forms.notion, address: 'https://left.over.test', places: 'left over', keyFile: 'left over' }, false)).toEqual({ kind: 'notion', name: 'Pages', credential: { token: 'made-up-notion-token' }, credentialExpiresAt: null })
+    // SRC-13: people send in the threads of Slack; its messages are signed with a secret of the app's
+    expect(createBody({ ...forms.slack, address: 'https://left.over.test', places: 'left over', organisationKey: 'left-over' }, true)).toEqual({ kind: 'slack', name: 'Chat', credential: { token: 'made-up-bot-token', signingSecret: SIGNING_SECRET }, credentialExpiresAt: null, acceptExcessRights: true })
     // SRC-12: Google finds the drives itself, and its key is one file
     expect(createBody({ ...forms.google, address: 'https://left.over.test', places: 'left over', token: 'left-over' }, false)).toEqual({ kind: 'google_drive', name: 'Drives', credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
     // SRC-10: a relay signs in with what its own file says, so nothing is sent but its name
@@ -120,6 +124,8 @@ describe('what is sent', () => {
     expect(connectProblems({ ...forms.cloud, organisationKey: 'a b' }, [], NOW)).toEqual({ organisationKey: { key: 'web.settings.connections.form.secretInvalid' } })
     expect(credentialBody(forms.cloud, false)).toEqual({ credential: { token: 'made-up-token' }, credentialExpiresAt: null })
     expect(credentialBody(forms.notion, true)).toEqual({ credential: { token: 'made-up-notion-token' }, credentialExpiresAt: null, acceptExcessRights: true })
+    expect(credentialBody(forms.slack, false)).toEqual({ credential: { token: 'made-up-bot-token', signingSecret: SIGNING_SECRET }, credentialExpiresAt: null })
+    expect(createBody({ ...forms.notion, signingSecret: SIGNING_SECRET }, false)).toMatchObject({ credential: { token: 'made-up-notion-token' } })
     expect(credentialBody(forms.google, false)).toEqual({ credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
     expect(credentialFormProblems({ ...forms.secret, clientId: '' }, NOW)).toEqual({})
     expect(Object.keys(credentialFormProblems({ ...forms.secret, clientId: 'x', secret: '' }, NOW)).sort()).toEqual(['clientId', 'secret'])
@@ -136,6 +142,7 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('google_drive')).toEqual(['keyFile', 'name'])
     expect(fields('notion')).toEqual(['name', 'token'])
     expect(fields('relay')).toEqual(['name'])
+    expect(fields('slack')).toEqual(['name', 'signingSecret', 'token'])
     expect(fields('azure_devops')).toEqual(['address', 'certificate', 'clientId', 'name', 'privateKey', 'tenant'])
     expect(fields('azure_devops', { proof: 'secret' })).toEqual(['address', 'clientId', 'name', 'secret', 'tenant'])
     expect(fields('azure_devops', { proof: 'token' })).toEqual(['address', 'name', 'token'])
@@ -168,6 +175,13 @@ describe('what is wrong before anything is sent', () => {
     }
   })
 
+  test('SRC-13: the signing secret of a Slack app is 32 letters and digits, in either case; the token is none', () => {
+    const said = (signingSecret: string) => words(wrong(forms.slack, { signingSecret }))
+    expect(said(' ')).toEqual([['signingSecret', 'Enter the signing secret.']])
+    for (const odd of ['xoxb-1-made-up', SIGNING_SECRET.slice(1), `${SIGNING_SECRET}g`, 'f1 '.repeat(16), 'f'.repeat(65)]) expect([odd, said(odd)]).toEqual([odd, [['signingSecret', 'This is no signing secret. It has 32 characters, all of them digits or letters from a to f.']]])
+    for (const fine of [SIGNING_SECRET.toUpperCase(), 'f'.repeat(64)]) expect(said(fine)).toEqual([])
+  })
+
   test('the end: a day that has come is refused, the next one is fine, and none is fine', () => {
     for (const ends of ['2026-12-22', '2020-01-01', '2026-02-31', 'tomorrow']) expect([ends, Object.keys(wrong(forms.secret, { ends }))]).toEqual([ends, ['ends']])
     for (const ends of ['2026-12-23', '']) expect([ends, wrong(forms.secret, { ends })]).toEqual([ends, {}])
@@ -183,7 +197,7 @@ describe('what is wrong before anything is sent', () => {
   })
 
   test('nothing of a credential is left when a dialog closes', () => {
-    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google, forms.notion].map(withoutCredential))).not.toMatch(/made-up|made up|BEGIN|service_account/)
+    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google, forms.notion, forms.slack].map(withoutCredential))).not.toMatch(/made-up|f1f1|made up|BEGIN|service_account/)
     expect(withoutCredential(forms.secret)).toMatchObject({ name: ' Handbook ', places: forms.secret.places })
   })
 })
@@ -215,6 +229,10 @@ describe('what the server refuses', () => {
       [forms.google, 'credential.serviceAccountKey', 'api_disabled', 'keyFile'],
       [forms.notion, 'credential', 'personal_token', 'token'],
       [forms.notion, 'credential', 'credential_refused', 'token'],
+      [forms.slack, 'credential', 'personal_token', 'token'],
+      [forms.slack, 'credential', 'other_workspace', 'token'],
+      [forms.slack, 'credential.token', 'credential_refused', 'token'],
+      [forms.slack, 'credential.signingSecret', 'no_reason_of_ours', 'signingSecret'],
       [forms.azureToken, 'credential', 'credential_refused', 'token'],
       [forms.azureSecret, 'credential', 'credential_refused', 'secret'],
       [forms.azureCertificate, 'credential', 'certificate_unknown', 'certificate'],
@@ -233,6 +251,8 @@ describe('what the server refuses', () => {
     // nor does Notion's administrator open "chosen places"
     for (const reason of ['credential_refused', 'places_closed']) expect(problemKey(reason, 'notion')).not.toBe(problemKey(reason, 'confluence_cloud'))
     expect(en(problemKey('personal_token', 'notion'))).toContain('a person’s own token')
+    // each of Slack names Slack, or the token as Slack calls it
+    for (const reason of ['credential_refused', 'personal_token', 'policy_blocked', 'other_workspace']) expect(en(problemKey(reason, 'slack'))).toMatch(/Slack|Bot User OAuth Token/)
     expect(problemKey('constructor', 'google_drive')).toBe(problemKey('constructor'))
   })
 

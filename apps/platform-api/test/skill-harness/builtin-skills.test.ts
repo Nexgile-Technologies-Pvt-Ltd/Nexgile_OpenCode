@@ -110,6 +110,8 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'phase-planning': true,
   plan: true,
   'product-research': true,
+  // prototype.test.ts
+  'prototype-to-product': true,
   'quality-targets': true,
   'questions-for-roles': true,
   'quick-design-qa': true,

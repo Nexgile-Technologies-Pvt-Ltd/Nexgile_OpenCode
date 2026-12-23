@@ -60,6 +60,7 @@ import { getStartedScenario } from './skills-real/get-started.ts'
 import { organiseFeaturesScenario } from './skills-real/organise-features.ts'
 import { fixDesignFromDriftScenario } from './skills-real/fix-design-from-drift.ts'
 import { planScenario } from './skills-real/plan.ts'
+import { prototypeToProductScenario } from './skills-real/prototype-to-product.ts'
 import { quickDesignQaScenario } from './skills-real/quick-design-qa.ts'
 import { quickRequirementsQaScenario } from './skills-real/quick-requirements-qa.ts'
 import { reverseEngineeringScenario } from './skills-real/reverse-engineering.ts'
@@ -91,7 +92,7 @@ import { clientOf, expect, test, type SpecsTeam, type SpecsTeamBuilder } from '.
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario, compareOldSpecsScenario, findContradictionsScenario, findOdditiesScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario, compareOldSpecsScenario, findContradictionsScenario, findOdditiesScenario, prototypeToProductScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 

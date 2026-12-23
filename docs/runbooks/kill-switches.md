@@ -1098,6 +1098,22 @@ it is on for an organisation, its projects can have an address, and an email tha
   is told. **Keeps working**: the files that came by email, and saved emails that people upload. The addresses are kept: back on,
   they work again.
 
+### specs.knowledge_threads
+
+Not a kill switch: threads that people send from Slack with **Save to Specs** (SRC-13), off by default. While it is on for an
+organisation, its Owners and Admins can connect a Slack workspace, and an Editor or above can send a thread to a project.
+
+- **Before it is on for anybody**: the steps of SRC-13 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real workspace.
+- **To offer it**: to one organisation, `set specs.knowledge_threads --allow-org <slug>`; to everyone,
+  `set specs.knowledge_threads --enabled true --percent 100`.
+- **When to take it away**: threads arrive that nobody meant to send, or Slack asks us to stop. `kill specs.knowledge_threads`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What people see**: Slack is gone from **Settings**, **Connections**, **Connect a system** after a reload, and who chooses **Save to
+  Specs** reads that it is turned off. **Keeps working**: the connections that are there, and the threads that came, which are still kept
+  as they are in Slack. To stop reading Slack too, pause the connection, or `kill specs.knowledge_connections` for every system.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#threads-from-slack).
+
 ### specs.knowledge_recordings
 
 Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While

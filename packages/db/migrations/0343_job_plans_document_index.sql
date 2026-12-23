@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- DBR-6 (#1017): the plan that a map was written of, by its document (0341), for the foreign key. Built concurrently so that
+-- DBR-6 (#1017): the plan that a map was written of, by its document (0342), for the foreign key. Built concurrently so that
 -- writes go on during the build, and dropped concurrently first, because a failed build leaves an invalid index and the file
 -- runs again from the top.
 drop index concurrently if exists config_tables_document_idx;

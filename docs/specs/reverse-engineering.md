@@ -21,7 +21,8 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    example "Write this project's documents from its code." (**Get started** sends you here when you say the product
    exists, and for each area that stays of a product [partly built, partly new](getting-started.md#partly-built-partly-new).) Add "autonomously" to skip the cards.
 3. **Choose how to work**, then **confirm the scope** and **the feature tree** on their cards (cooperative), or let it
-   settle them (autonomous). Nothing is written before both are settled.
+   settle them (autonomous). Nothing is written before both are settled. Nobody works with this code yet? Then choose
+   **Prototype**: see [A prototype](#a-prototype).
 4. **Review what it wrote.** The answer ends with its suggestions on the product, tech and structure documents and a
    **Create** button on each proposed document: a feature document and a design document per feature. Press
    **Create** on each, in any order (a feature created before its parent moves under it when the parent is created),
@@ -79,7 +80,7 @@ It holds:
 | Part | What it is |
 |---|---|
 | Step | `preconditions`, `mode`, `scope`, `feature_tree`, `steering`, `features`, `report` or `done` |
-| Mode | `cooperative` (you confirm the scope and the feature tree) or `autonomous` (no cards; questions become comments) |
+| Mode | `cooperative` (you confirm the scope and the feature tree), `autonomous` (no cards; questions become comments) or `prototype` ([A prototype](#a-prototype), SCP-13) |
 | Scope | the areas analysed (a name, paths and file count each), what the project's documents already cover, what is left out (each marked `later` when it is an area left for a later run), the estimated cost, and whether it is confirmed |
 | Feature tree | each feature's name (the name of its feature document, which its design document's name starts with), its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
 | Steering documents | which of product, tech, structure, problem and users were proposed |
@@ -104,7 +105,8 @@ choose another name (BRN-1: a real model told only "choose another name" made se
 
 ## Cooperative and autonomous
 
-After the check, the agent asks how to work, in a Questions card with two options
+After the check, the agent asks how to work, in a Questions card with three options, of which the third is for a
+[prototype](#a-prototype)
 ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). When your question already says it ("autonomously",
 "without asking me", "step by step with me"), it takes that mode and asks nothing. A skipped card means cooperative.
 
@@ -123,6 +125,60 @@ After the check, the agent asks how to work, in a Questions card with two option
 
 Either way, the platform refuses the writing steps until the mode, a confirmed scope and a confirmed tree are saved
 ([Where its progress is kept](#where-its-progress-is-kept)).
+
+## A prototype
+
+A prototype convinced everyone, and on Monday it is called version 1. Its code shows what the product could be, and leaves
+out what nobody needed for a demo: the customers stand in the code, anybody can delete anything, everything is gone after a
+restart. Documents that describe such code as it is would make a rule of each of these. So a run about a prototype
+(SCP-13) writes something else: the **specs of the first version**, which keep what people liked and turn every shortcut
+into a requirement or a decision.
+
+Choose the skill **Prototype to product** in the question box, or **Prototype** on the first card of Reverse engineering.
+Say what people liked about it: "Make version 1 out of our prototype. Everybody loved the board where you drag a repair from
+column to column." A project made before this skill came gets it on its **Skills** tab with **Add built-in skill**. Then:
+
+1. **The list.** The agent reads the code and shows, for each part of the product, what version 1 keeps, and a table of what
+   was only for show: the kind, what the prototype does, the file and the line, and what version 1 needs.
+2. **One card.** You confirm the list, and take the decisions that only people can take, such as who may delete a customer. A
+   decision you skip stays open.
+3. **A spec for each part**, at most six. Each has a section **From the prototype**: what people liked, with the requirement
+   that holds it, and the table of its shortcuts with what each became. The requirements name the lines they come from
+   ([rule-evidence.md](rule-evidence.md)). Press **Create** on each, then say "continue".
+4. **What is still open.** Each decision that nobody took becomes an assumption on the page **Open points**
+   ([open-points.md](open-points.md)), and the topics that no document decides are looked for, since nobody misses undo or
+   an export in a demo ([missing-topics.md](missing-topics.md)).
+
+| Shortcut | What the agent looks for |
+|---|---|
+| Fixed data | Customers, prices or orders that stand in the code and are shown as if somebody had entered them |
+| Missing rights | A route or an action that reads or changes data and never looks at who asks |
+| No error handling | An answer of another system, a file or a database that nobody looks at, while the page says "Sent" |
+| No tests | No test file, or a test script that runs none |
+| Keys in the code | A password, a token or a key that stands in a file |
+| One user only | Everything belongs to one person or company that stands in the code |
+| No storage | What people enter is gone after a restart |
+| Copied screens | Two screens with nearly the same code |
+
+- **Nothing of it is live.** Such a run writes no feature document, no design document, no product and no steering document:
+  the platform refuses the first two in a chat that follows the run (`invalid_input`), and a saved state that names one. The run is
+  not counted as a description of the code either: an area of [Get started](getting-started.md#partly-built-partly-new) stays
+  to do, and nobody is offered to compare pushes with documents.
+- **A key is told without its value.** The document says the file, the line and what the key opens. In a chat that follows such a
+  run, a proposed text with something that looks like a credential, or with a run of 16 or more letters and digits that take
+  turns, is refused (`secret_found`). Version 1 needs a new key, since everybody who could read the code has seen this one.
+- **Missing rights and keys go to the security contacts** where the agent can report a weakness
+  ([security-findings.md](security-findings.md)): they are not in the spec's table, which says only what version 1
+  needs. While that is off, they stand in the table like the others.
+- People who work with the code every day rely on what it does, so it is no prototype any more: the agent says so and offers
+  the other two ways.
+- A Commenter can start a run and agree on the list. The specs need an Editor or above, who says "continue".
+- Its progress is saved in the same place, so a project has one run at a time: a prototype's or another. The features of
+  the saved tree are the specs, by their address.
+
+It does not change the prototype's code and plans no rewriting. The skill's text is
+[`prototype-to-product.md`](../../packages/spec-model/src/skills/builtin/prototype-to-product.md), and each project can change
+its copy: add to the table what your team's prototypes leave out ([skills.md](skills.md#prototype-to-product)).
 
 ## What it writes
 
@@ -229,6 +285,13 @@ document or approves anything.
   import the states on the page [Configuration tables](config-tables.md), with **Import flag states**
   ([feature-flags.md](feature-flags.md)). The report names flags that no code reads, reads without a known state, names that are
   put together while the code runs, and flags with one state for more than 90 days.
+- **A night batch, one chain at a time** (DBR-6, skill version 27). Which job runs after which stands in a scheduler and not in the
+  code. Import its plan on the page [Configuration tables](config-tables.md), with **Import a plan of batch jobs**
+  ([batch-jobs.md](batch-jobs.md)), and press **Ask the agent for its rules** beside a chain. The chain is the one area of the run.
+  Each job gets rules of its own: when it starts, after which jobs, and until when it must have ended, with the plan as their source, and
+  what it does with its files, with the lines of its programs. A usual duration is what was measured and becomes no rule. Where a job
+  reads what another one writes and the plan does not make it wait, the report says so under **Batch jobs**, and no rule claims it. Without a
+  plan the order of the jobs is said to be not known, and is never guessed from their names.
 - **What the tests say** (DBR-7, skill version 24). Before it writes a feature, the agent looks for the tests that call its
   routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
   second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer

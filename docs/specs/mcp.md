@@ -936,9 +936,10 @@ nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `i
 
 ### `read_config_tables`
 
-Read (DBR-2, DBR-5, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
-are settings, such as limits, rates and switches, and lists of feature flags, as people exported and imported them in a `project`
-([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md)). When the code reads a value from a table, the value itself is here. `organisation` and
+Read (DBR-2, DBR-5, DBR-6, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
+are settings, such as limits, rates and switches, lists of feature flags, and plans of batch jobs, as people exported and imported them in a `project`
+([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md),
+[batch-jobs.md](batch-jobs.md)). When the code reads a value from a table, the value itself is here. `organisation` and
 `cursor` are optional, and:
 
 - without `table`: `tables`, each with its `name`, `system`, the day of its export (`takenOn`), the columns that tell its rows
@@ -952,6 +953,10 @@ are settings, such as limits, rates and switches, and lists of feature flags, as
   begins with ("Only while `new-pricing` is on (on in production since 3 March 2026)"). When nobody knows, both are null and
   `ask` is the question for a person. `sameSince` is the day since which it has one state everywhere, when that is more than 90
   days. A rule names the row by `flag` and `environment` and the column `state` as its source;
+- with `table`, the name of a plan of batch jobs (`kind` is `jobs`): `jobs` in the place of the page. Its `page` has the jobs in their order,
+  each after those that it waits for, with the cells of `columns` and its `chain`; `chains` says how many jobs each has, which one is
+  first and last, when it begins, and its longest way with the minutes; `circles` are jobs that wait for each other. A rule names the row by `job` and
+  the column of the cell (`waits for jobs`, `latest end`) as its source. While `specs.job_plans` is off it is a table like any other;
 - with `table`, a list of feature flags, and `candidates: true`: `reads`, where the code of `repository` reads each flag, names that it reads
   and the list does not have (`unknown`), and names that are put together (`unresolved`). For a table of settings this is
   `invalid_input`;
@@ -1530,9 +1535,13 @@ and a feature document start with their title only, so the sections are their ow
 text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
 checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
 (`invalid_input`). `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
-the project become the next numbers, in the text and in the evidence, and the answer says which. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+the project become the next numbers, in the text and in the evidence, and the answer says which. In a chat that follows a run
+about a prototype (SCP-13: the project's saved run has the mode `prototype` and is not `done`, and a question of the chat chose,
+or an answer of it read, the skill Prototype to product or Reverse engineering), a `feature` and a `system_design` are refused with
+`invalid_input`, since nothing of a prototype is live, and a title, summary or text that looks like it holds a credential, or
+holds 16 or more letters and digits in a row that take turns at least four times, with `secret_found`. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
-use, a title with nothing to make a name of, too many sections), `source_refused`, `limit_reached` (30 proposals in an
+use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
 The epic BRN (#615): for a `system_design`, the answer adds a note naming each code link that is no file or folder of
@@ -1964,7 +1973,7 @@ and `updatedAt`.
   first or `all`), `features` (each `name`, its own `step` and the `spec` slug and `featureDocument` name once they
   exist) and a `note` for the next chat.
 - `reverse_engineering`'s `state` (BRN-1.1): `step` (`preconditions`, `mode`, `scope`, `feature_tree`, `steering`,
-  `features`, `report` (BRN-2.2) or `done`), `mode` (`cooperative` or `autonomous`), `scope` (`areas` analysed, each a
+  `features`, `report` (BRN-2.2) or `done`), `mode` (`cooperative`, `autonomous` or, since SCP-13, `prototype`), `scope` (`areas` analysed, each a
   `name` with its `paths` and `files`; `covered`, what the project's documents already cover, by name; `leftOut`, areas
   like `areas`, each with `later: true` when it is left for a later run (BRN-2.2: one area a run); `budgetUsd`, the
   estimated cost of the run, at most 1,000; and `confirmed`), `featureTreeConfirmed`, `features` (the feature tree:
@@ -1992,6 +2001,11 @@ and `updatedAt`.
   write", in the tree's order: those of whose two documents one is neither in the project nor proposed (the features
   to propose again aside).
 
+- **A run about a prototype** (SCP-13, `mode` `prototype`): each of its `features` is a spec of the first version, whose address is
+  the feature's name. `held` (`get_workflow_state` only) has them by that name: `created` when the project has a spec with that
+  address, with the address the name gives or with that title, else `proposed` or `missing` as above, and `report` null. The
+  text names the skill that goes on with such a run, says after each spec where it is and lists "Specs still to propose". `codeDrift`
+  is absent, since nothing of a prototype is live.
 - **Whether the documents are kept in step** (RPO-13, both tools): at the steps `report` and `done` of a Reverse engineering
   run, `codeDrift` has the project's repositories by name: `on` (the automation Detect code drift reads their pushes),
   `off`, and `cannot` (their pushes start no automation: not on GitHub or GitLab, or no longer connected). The text says the same,
@@ -2021,7 +2035,8 @@ that has them; the whole at most 48 KB as JSON; a state that fits
 another workflow only is refused with `invalid_input`, naming the workflow it was checked as; since the epic BRN (#615)
 a Reverse engineering state is also refused when its step is `feature_tree` without the mode and a confirmed scope, or
 when a `cooperative` scope holds more than one area; since RPO-5.2 also when an area names its `repository` and has a path in
-another, or a link stays in one repository) and `requestId`, with `organisation` optional. The first save starts the run
+another, or a link stays in one repository; since SCP-13 also when the mode is `prototype` and the step is `steering`, or it names
+`steering` documents, an `overview`, or a feature's `featureDocument` or `designDocument`) and `requestId`, with `organisation` optional. The first save starts the run
 and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
 does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
 token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
@@ -2373,6 +2388,11 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DBR-6):** `read_config_tables` answers `jobs` for a plan of batch jobs, whose `kind` is `jobs`: the jobs in their order, their
+  chains and circles.
+- **2026-12 (SCP-13):** the `mode` of a `reverse_engineering` state may be `prototype`: a run about code that nobody works with yet.
+  `set_workflow_state` refuses such a state with documents of what is live, `get_workflow_state` says where its specs are, and
+  `propose_document` refuses a feature document, a system design and a credential in a chat that follows it.
 - **2026-12 (SCP-14):** `propose_goal_links`, a write tool of the Ask the agent chat only: the requirements that serve no goal of the
   project yet, and the goals the agent proposes for them. `tools/list` leaves out `"minItems": 1`, and the descriptions of
   `propose_demands`, `propose_demand_links`, `list_quality_questions` and `suggest_quality_targets` say the same in fewer words.

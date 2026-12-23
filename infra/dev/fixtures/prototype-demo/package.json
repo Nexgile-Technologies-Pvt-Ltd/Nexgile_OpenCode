@@ -1,0 +1,13 @@
+{
+  "name": "workshop-board-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/server.ts",
+    "test": "echo \"no tests yet\""
+  },
+  "dependencies": {
+    "hono": "4.6.0",
+    "preact": "10.24.0"
+  }
+}

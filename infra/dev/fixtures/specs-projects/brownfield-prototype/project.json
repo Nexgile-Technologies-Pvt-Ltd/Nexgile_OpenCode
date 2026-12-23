@@ -1,0 +1,7 @@
+{
+  "name": "Workshop board",
+  "key": "WKB",
+  "description": "The board of a bicycle workshop, which a prototype in the prototype-demo repository shows to its people. Nobody works with it yet. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "prototype-demo"
+}

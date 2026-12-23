@@ -1,7 +1,7 @@
 /**
  * SRC-2 (#893): connections of an organisation to its document systems (Google Drive and Notion with SRC-12, #915), to its Jira (JSY-1,
- * #1086) or Azure DevOps Boards (JSY-4, #1093), to Figma (DSI-5, #1099) and to a relay in its own network (SRC-10, #913), for Owners and
- * Admins (`knowledge.connect`):
+ * #1086) or Azure DevOps Boards (JSY-4, #1093), to Figma (DSI-5, #1099), to a relay in its own network (SRC-10, #913) and
+ * to Slack (SRC-13, #916), for Owners and Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -72,12 +72,16 @@ import {
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 import { RELAY_CODE, RELAY_SOURCE_KINDS } from './relay.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma', 'slack'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
 /** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
 export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter', 'azure_devops'] as const satisfies readonly KnowledgeConnectionKind[]
 export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
 export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
+/** SRC-13: the chats that people save a thread from (`schemas/knowledge-threads.ts`). Nothing in them is chosen here: a thread comes when somebody sends it. */
+export const CHAT_CONNECTION_KINDS = ['slack'] as const satisfies readonly KnowledgeConnectionKind[]
+export type ChatConnectionKind = (typeof CHAT_CONNECTION_KINDS)[number]
+export const isChatKind = (kind: string): kind is ChatConnectionKind => (CHAT_CONNECTION_KINDS as readonly string[]).includes(kind)
 
 /**
  * `ok`: the last check signed in and could read; `failing`: it could not (`lastErrorCode` says why); `expired`: the
@@ -89,13 +93,14 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
 /**
  * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
  * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-google-drive.md`, `connect-confluence.md`,
- * `connect-notion.md`, `connect-jira.md`, `connect-azure-boards.md`, `connect-figma.md`) name. A call that needs another right adds it here, and the tests then ask for its
+ * `connect-notion.md`, `connect-jira.md`, `connect-azure-boards.md`, `connect-figma.md`, `connect-slack.md`) name. A call that needs another right adds it here, and the tests then ask for its
  * sentence in the form and its row in the guide.
  *
  * SharePoint: application permissions of Microsoft Graph. Google Drive: the scope that our sign-in asks for. Notion: a
  * capability of the connection, as its settings name it. Confluence Cloud, Jira Cloud and Figma: scopes of the account's token. A token of a Data Center has no scopes: it may do what its
  * account may. Azure DevOps: scopes of a personal access token; an app has none there and may do what it may in its projects. A relay
  * is asked for nothing: the customer's own file on it says what it reads, and with which account.
+ * Slack: scopes of the app's bot token.
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
   sharepoint: ['Sites.Selected'],
@@ -108,10 +113,11 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   jira_datacenter: [],
   azure_devops: ['vso.project', 'vso.work'],
   figma: ['file_content:read', 'file_metadata:read'],
+  slack: ['commands', 'channels:history', 'groups:history', 'users:read', 'users:read.email'],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
-/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, or a group of a project in Azure DevOps. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', relay: null, jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string | null>
+/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, a group of a project in Azure DevOps, or the app in a channel of Slack. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', relay: null, jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', figma: 'can view', slack: 'Agents & apps' } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeConnectionPlaceRight = NonNullable<(typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -131,10 +137,11 @@ export const KNOWLEDGE_READER_RIGHTS = {
   jira_datacenter: [],
   azure_devops: [],
   figma: [],
+  slack: ['channels:read', 'groups:read'],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
-export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, relay: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, relay: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null, slack: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -154,6 +161,8 @@ export const KNOWLEDGE_COMPANY_RIGHTS = {
   jira_datacenter: [],
   azure_devops: [],
   figma: [],
+  // `users:read` tells it
+  slack: [],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeCompanyRight = (typeof KNOWLEDGE_COMPANY_RIGHTS)[KnowledgeConnectionKind][number]
 
@@ -181,8 +190,10 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'key_invalid',
   'key_mismatch',
   'rights_missing',
-  /** Notion: the token is a person's own, and not the one of an internal connection. */
+  /** Notion, Slack: the token is a person's own, and not the one of an internal connection or of an app. */
   'personal_token',
+  /** Slack: the token is good, and belongs to another workspace than the connection. */
+  'other_workspace',
   /** Google: the program interface of Drive is not turned on in the service account's own project. */
   'api_disabled',
   /** Google: an administrator's rule keeps the account, or programs, out. */
@@ -234,6 +245,9 @@ export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
 /** The key of a Google service account: the whole text of the JSON file that Google Cloud made. */
 export const GoogleDriveCredential = z.strictObject({ serviceAccountKey: z.string().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.keyFileChars) })
 
+/** SRC-13: the bot token of a Slack app, and the secret that Slack signs with what it sends us. */
+export const SlackCredential = z.strictObject({ token: Secret, signingSecret: z.string().trim().regex(/^[0-9a-f]{32,64}$/i, 'the signing secret has 32 letters and digits') })
+
 /** When the credential ends, where a person has to say it; a certificate says it itself. */
 const ExpiresAt = Timestamp.nullable().optional()
 /**
@@ -270,10 +284,12 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('relay'), name: ConnectionName }),
   /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
   z.strictObject({ kind: z.literal('figma'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
+  /** The token names its workspace, and people choose the threads there (`webhooks.slack`). */
+  z.strictObject({ kind: z.literal('slack'), name: ConnectionName, credential: SlackCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
-/** `places` replaces the whole list, which Google Drive, Notion, a relay and Figma do not have. The kind, the tenant and the address of a connection never change. */
+/** `places` replaces the whole list, which Google Drive, Notion, a relay, Figma and Slack do not have. The kind, the tenant and the address of a connection never change. */
 export const KnowledgeConnectionUpdateBody = z
   .strictObject({ name: ConnectionName.optional(), places: PlaceInputs.optional() })
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
@@ -281,7 +297,7 @@ export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUp
 
 /** The new credential, of the connection's kind (another kind's shape answers 400); it takes the place of the whole old one. In Azure DevOps an app stays an app and a token a token. */
 export const KnowledgeConnectionCredentialBody = z.strictObject({
-  credential: z.union([SharePointCredential, GoogleDriveCredential, ConfluenceCloudCredentialWithKey]),
+  credential: z.union([SharePointCredential, GoogleDriveCredential, SlackCredential, ConfluenceCloudCredentialWithKey]),
   /** SharePoint and Azure DevOps, when the new credential is of another app. */
   clientId: ClientId.optional(),
   credentialExpiresAt: ExpiresAt,
@@ -367,7 +383,7 @@ export const KnowledgeConnection = z.strictObject({
   /** SharePoint, and Azure DevOps with an app. */
   tenant: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars).nullable(),
   clientId: z.string().max(36).nullable(),
-  /** Confluence, Jira and Azure DevOps: the base address. */
+  /** Confluence, Jira and Azure DevOps: the base address. Slack: the address of the workspace. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** Google Drive: the address of the service account, which each shared drive has as a member. */
   account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),
