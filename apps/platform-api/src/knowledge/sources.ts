@@ -68,6 +68,7 @@ import {
   type SourceActor,
   type UploadResult,
 } from './files.ts'
+import { connectionAt } from './connections/where.ts'
 import { createFolder } from './folders.ts'
 import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
@@ -95,6 +96,9 @@ interface SourceRow {
   fileCount: number
   withdrawnCount: number
   connectionName: string | null
+  connectionAt: string | null
+  shared: boolean
+  sharedWith: number
   everyMinutes: number
   nextAt: Date | null
   syncedAt: Date | null
@@ -164,6 +168,9 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
   fileCount: Number(r.fileCount),
   withdrawnCount: Number(r.withdrawnCount),
   connectionName: r.connectionName,
+  connectionAt: r.connectionAt,
+  shared: r.shared,
+  sharedWith: r.shared && may.connects ? Number(r.sharedWith) : null,
   lastFullRunAt: r.lastFullRunAt ? iso(r.lastFullRunAt) : null,
   sync:
     r.kind === API_SOURCE
@@ -215,7 +222,8 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   const reader = typeof tx.fileReader === 'string' ? null : tx.fileReader.userId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
-      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt",
+      s.shared, (select count(*)::int from knowledge_source_projects g where g.org_id = s.org_id and g.source_id = s.id) as "sharedWith",
       s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
@@ -325,6 +333,7 @@ type SourceVerb =
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'
   | 'specs.knowledge.source_readers_set'
+  | 'specs.knowledge.source_shared'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
 export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {

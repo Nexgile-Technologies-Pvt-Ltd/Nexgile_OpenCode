@@ -4469,6 +4469,13 @@ export const AUDIT_ACTIONS = {
       'SRC-6: an Admin said who may read the files that a connected source copies: `source`, the people who may open the file there; `people`, `people` persons they chose; `everyone`, who may read the project or the organisation\'s files, which they confirmed. `from` is the rule before. No person is named.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rule: 'everyone', from: 'source', people: 0 },
   },
+  'specs.knowledge.source_shared': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ only: z.boolean(), was: z.boolean(), added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200), projects: Count }),
+    description:
+      'SRC-8: an Owner or Admin said for which projects a source of the organisation\'s own files is: `only` for the ones it is shared with, or (false) for everyone in the organisation; `was` is the same before. `added` and `removed` are the ids of the projects that changed, and `projects` is how many it is shared with now.',
+    sample: { only: true, was: false, added: ['01a2273d-97a2-7000-9e62-918f72541c90'], removed: [], projects: 1 },
+  },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),

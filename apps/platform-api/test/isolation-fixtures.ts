@@ -2720,6 +2720,22 @@ function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
   }
 }
 
+/** SRC-8: a source of A's own files that is shared with a project of A, whose Admin asks for another one in words that are A's secret. */
+function sharedSourceFixture(make: (s: { sourceId: string; projectId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      const c = await aDocumentConnection(ctx)
+      const note = `a-secret-ask-${++n}`
+      await ctx.world.t.admin`update knowledge_files set project_id = null, folder_id = null where source_id = ${s.sourceId}`
+      await ctx.world.t.admin`update knowledge_sources set project_id = null, kind = 'sharepoint', connection_id = ${c.id}, shared = true where id = ${s.sourceId}`
+      await ctx.world.t.admin`insert into knowledge_source_projects (org_id, source_id, project_id, shared_by) values (${A(ctx)}, ${s.sourceId}, ${s.projectId}, ${ctx.members.A.owner.userId})`
+      await ctx.world.t.admin`insert into knowledge_source_asks (org_id, project_id, note, asked_by) values (${A(ctx)}, ${s.projectId}, ${note}, ${ctx.members.A.owner.userId})`
+      return { input: make(s, A(ctx)), ids: [...s.ids, ...c.ids, s.projectId, note], mixed: make(s, B(ctx)) }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -4268,6 +4284,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.owner.set': documentConnectionFixture({ body: { column: 'DocumentOwner' } }),
   'specs.knowledgeConnections.validity.set': documentConnectionFixture({ body: { columns: { from: 'ValidFrom', to: null } } }),
   'specs.knowledgeConnections.states.set': documentConnectionFixture({ body: { words: [{ word: 'Pending', meaning: 'valid' }] } }),
+  // SRC-8: the projects of A's source, and what a project of A asks for
+  'specs.knowledgeShared.projects.get': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledgeShared.projects.change': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { only: false } })),
+  'specs.knowledgeShared.asks': { setup: async (ctx) => { const { input, ids } = await sharedSourceFixture((_s, orgId) => ({ params: { orgId } })).setup!(ctx); return { input, ids } } },
+  'specs.knowledgeShared.ask': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { note: 'the policies' } })),
+  'specs.knowledgeShared.dropAsk': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId } })),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
   'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledgeRemovals.create': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

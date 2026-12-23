@@ -39,6 +39,7 @@ import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
+import { filesInProject } from '../knowledge/shared/rule.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -193,9 +194,7 @@ export async function checkKnowledgeFile(tx: OrgTx, env: Pick<AutomationsEnv, 'f
  */
 export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string): Promise<boolean> {
   if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) return false
-  const [file] = await tx.readFilesAs({ userId }, () => tx.named('automations.knowledge_file')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
-  if (!file || (file.projectId !== null && file.projectId !== projectId)) return false
+  if (!(await tx.readFilesAs({ userId }, () => filesInProject(tx, projectId, [fileId]))).has(fileId)) return false
   return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read')
 }
 

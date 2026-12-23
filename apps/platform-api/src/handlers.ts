@@ -31,6 +31,7 @@ import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { knowledgeConnectionHandlers } from './knowledge/connections/routes.ts'
 import { knowledgeRemovalHandlers } from './knowledge/removal/routes.ts'
+import { knowledgeSharedHandlers } from './knowledge/shared/routes.ts'
 import { configTableHandlers } from './specs/config-tables/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
 import { publishingHandlers } from './specs/publishing/routes.ts'
@@ -80,6 +81,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeHandlers(deps),
     ...knowledgeConnectionHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
+    ...knowledgeSharedHandlers(deps),
     ...trackerHandlers(deps),
     ...trackerSyncHandlers(deps),
     ...trackerSendingHandlers(deps),
