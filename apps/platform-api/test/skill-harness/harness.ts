@@ -140,6 +140,9 @@ import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
 import { knownAnswer, proposedSetsAnswer, QUESTION_SETS_FORBIDDEN, setsToMake, type ProposedSet } from '../../src/mcp/tools/question-sets.ts'
 import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/specs/question-sets/known.ts'
+import { copyAnswer } from '../../src/mcp/tools/suggest-from-copy.ts'
+import { variantNamed } from '../../src/mcp/tools/variants.ts'
+import { copyDifferences, copyGroup, type SuggestedDifferences } from '../../src/specs/variants/copies.ts'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
@@ -193,6 +196,10 @@ import type { ParityShop } from './parity-shop.ts'
 import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
+import { writeCopyDifferences } from '@nexgile/spec-editor/variant-copies'
+import { variantRules } from '@nexgile/spec-editor/variant-lines'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
+import { EditorState } from '@tiptap/pm/state'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
@@ -251,6 +258,8 @@ export interface SkillChatSwitches {
   topics?: boolean
   /** SCP-6: `specs.question_sets`, `propose_question_sets` (absent: on). */
   questionSets?: boolean
+  /** SCP-10: `specs.variants`, `suggest_from_copy` (in a project with variants: `SkillProjectStore.variants`; absent: on). */
+  variants?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
@@ -335,6 +344,8 @@ export interface SkillProjectStore {
   topics: SkillTopics | null
   /** SCP-6: what people were asked and what is open, and the sets the chats proposed with what was left out of them. */
   questionSets?: { known: KnownQuestions; proposed: ProposedSet[]; leftOut: LeftOutQuestion[] }
+  /** SCP-10: the project's variants (a test sets them). */
+  variants?: ProjectVariants
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -1178,6 +1189,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
         ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
+        // SCP-10: a project with variants (turns.ts)
+        ...(switches.tools && switches.variants !== false && store.variants?.length ? { variantsAvailable: true } : {}),
         // IMP-8: a project with measured values (turns.ts)
         ...(switches.tools && switches.measurements !== false && store.measured?.length ? { measurementsAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
@@ -1867,6 +1880,47 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input: { ...input, text: made.places.map((x) => x.markdown).join('\n') }, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` }, criteria: targets.map((t, i) => ({ id: made.criterionIds[i]!, measurement: t.series.name, text: t.text })) }
+      }
+      case 'suggest_from_copy': {
+        // SCP-10 (mcp/tools/suggest-from-copy.ts): the comparison, the marks and the answer are the tool's own
+        const doc = documentOf(str('document')!)
+        const copy = documentOf(str('copy')!)
+        if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
+        const variants = store.variants ?? []
+        let named: ReturnType<typeof variantNamed>
+        try {
+          named = variantNamed(variants, str('variant')!)
+        } catch (err) {
+          if (err instanceof McpToolFailure) throw new Refusal(err.code, err.message)
+          throw err
+        }
+        const code = named.codes[0]!
+        const asked = (input.suggest ?? []) as Array<{ id: string; names?: string[] }>
+        const what = { variants, code, kind: doc.kind, copy: copy.markdown, names: new Map(asked.flatMap((d) => (d.names ? [[d.id, d.names] as const] : []))) }
+        const suggestions: Parameters<typeof copyAnswer>[0]['suggestions'] = []
+        const not: SuggestedDifferences['not'] = []
+        if (asked.length > 0) {
+          requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+          const before = turns.flatMap((t) => t.suggestions).flatMap((s) => (s.documentId === doc.id && Array.isArray(s.input.differences) ? (s.input.differences as string[]) : []))
+          const left = new Set(asked.map((d) => d.id))
+          while (left.size > 0) {
+            const [first = ''] = left
+            const { tr } = EditorState.create({ doc: specSchema(doc.kind).nodeFromJSON(parseSpecMarkdown(doc.markdown, doc.kind).doc) })
+            const rules = variantRules(tr.doc, doc.kind)!
+            const group = before.includes(first) ? 'waiting' : copyGroup(rules, what, first, left)
+            if (typeof group === 'string' || !writeCopyDifferences(tr, doc.kind, rules, group, { language: 'en' })) {
+              left.delete(first)
+              not.push({ difference: first, why: typeof group === 'string' ? group : 'blocked' })
+              continue
+            }
+            const differences = group.map((d) => d.id)
+            for (const d of differences) left.delete(d)
+            const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+            turn.suggestions.push({ id, documentId: doc.id, input: { ...input, differences, text: variantRules(tr.doc, doc.kind)!.markdown }, turn: turn.index })
+            suggestions.push({ id, status: 'pending', url: `https://app.test/suggestions/${id}`, differences })
+          }
+        }
+        return copyAnswer({ document: doc.id, variant: { code, name: named.name }, found: copyDifferences(doc.markdown, what), asked: asked.length > 0, suggestions, not }).result
       }
       case 'propose_wireframe': {
         // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
@@ -3430,6 +3484,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.questionSets !== false || t !== 'propose_question_sets') &&
+      (switches.variants !== false || t !== 'suggest_from_copy') &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

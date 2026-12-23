@@ -55,6 +55,7 @@ import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactCo
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_VERDICTS } from './schemas/specs-open-point-kinds.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './schemas/specs-releases.ts'
+import { SPEC_VARIANT_LIMITS } from './schemas/specs-variant-codes.ts'
 import { AGENT_RULE_CERTAINTIES, FEATURE_RULE_LIMITS, RULE_CERTAINTIES, RuleCertaintyCounts } from './schemas/specs-feature-rules.ts'
 import { CODE_SOURCE_STATES, CodePath, CommentNumber, CommitSha as SourceCommit, REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
 import { FIGMA_LIMITS, FrameDifference } from './schemas/specs-figma.ts'
@@ -299,6 +300,15 @@ export const SPECS_MCP_LIMITS = {
   /** DSI-4 `list_terms`: terms of one answer, and words the documents define. */
   terms: 200,
   termWords: 100,
+  /** SCP-10: a variant a tool takes (`DE,PRO`), and the values that a text of one variant lacks. */
+  variantChars: 100,
+  variantMissing: 100,
+  /** SCP-10 `suggest_from_copy`: the differences an answer lists and a call suggests, and a difference's id. */
+  copyDifferences: 100,
+  copySuggestions: 50,
+  copyDifferenceIdChars: 20,
+  valueNameChars: 100,
+  copyTextChars: 1000,
   /** SCP-5 `suggest_quality_targets`: the targets, and the reasons why something is not relevant, of one call; the texts of an answer. */
   qualityTargets: 60,
   qualityAnswerChars: 200,
@@ -569,6 +579,7 @@ const ReadSpecDocumentInput = z
       .refine(oneLine, { message: 'must not contain control characters' })
       .optional()
       .describe('The name of a frozen release or baseline of the project, such as "June": the document as it was then, also one that was renamed or deleted since. Without it, the document now'),
+    variant: z.string().trim().min(1).max(SPECS_MCP_LIMITS.variantChars).optional().describe('A variant such as DE: only what holds for it'),
     offset: z.number().int().min(0).optional().describe('Characters to skip, default 0'),
     limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.documentPageChars).optional().describe('Characters to return, default and at most 100000'),
   })
@@ -2853,6 +2864,17 @@ const ReadSpecDocumentOutput = z.strictObject({
   frames: FramesNote.optional(),
   /** SCP-4: the release the text is from and its moment, when the call named one. */
   release: z.strictObject({ name: z.string().max(RELEASE_LIMITS.nameChars), frozenAt: Timestamp }).optional(),
+  /** SCP-10: the variant the text is for, when the call named one: how many rules it leaves out, and the values nobody gave for it. */
+  variant: z
+    .strictObject({
+      codes: z.array(z.string().max(SPEC_VARIANT_LIMITS.codeChars)).max(SPEC_VARIANT_LIMITS.dimensions),
+      name: z.string().max(300),
+      leftOut: z.number().int().min(0),
+      missing: z.array(z.strictObject({ rule: z.string().max(400), name: z.string().max(400) })).max(SPECS_MCP_LIMITS.variantMissing),
+    })
+    .optional(),
+  /** SCP-10: on the first page of a text with marks, the variants of the project that the call can name. */
+  variants: z.array(z.strictObject({ code: z.string().max(SPEC_VARIANT_LIMITS.codeChars), name: z.string().max(SPEC_VARIANT_LIMITS.nameChars) })).max(SPEC_VARIANT_LIMITS.variants).optional(),
 })
 
 const SearchSpecsOutput = z.strictObject({
@@ -3101,6 +3123,26 @@ const SuggestMeasuredTargetsInput = z.strictObject({
   requestId: RequestId.optional(),
 })
 
+/** As `COPY_DIFFERENCE_KINDS` of spec-model has them. */
+const COPY_DIFFERENCES = ['value', 'wording', 'missing', 'added', 'also', 'other'] as const
+
+const SuggestFromCopyInput = z.strictObject({
+  document: Id.describe('The common document'),
+  copy: Id,
+  variant: z.string().trim().min(1).max(SPEC_VARIANT_LIMITS.codeChars),
+  suggest: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(SPECS_MCP_LIMITS.copyDifferenceIdChars),
+        names: z.array(plainLine(SPECS_MCP_LIMITS.valueNameChars)).max(3).optional().describe('For each value, such as Days to return; [] makes a rule of its own'),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.copySuggestions)
+    .optional(),
+  requestId: RequestId.optional(),
+})
+
 const ProductKinds = z.array(QualitySystem).min(1).max(QUALITY_ENTRY_SYSTEMS.length)
 
 const ListTopicsInput = z.strictObject({
@@ -3278,6 +3320,33 @@ const SuggestQualityTargetsOutput = z.strictObject({
   suggestions: z.array(z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048) })).max(3),
   /** The criteria the targets become once a person accepts them. */
   criteria: z.array(z.strictObject({ id: z.string(), text: z.string(), measuredBy: z.string().nullable() })).max(SPECS_MCP_LIMITS.qualityTargets),
+})
+
+const SuggestFromCopyOutput = z.strictObject({
+  document: Id,
+  variant: z.strictObject({ code: z.string().max(SPEC_VARIANT_LIMITS.codeChars), name: z.string().max(SPEC_VARIANT_LIMITS.nameChars) }),
+  /** Rules, items, paragraphs and sections that say the same in both. */
+  same: z.number().int().min(0),
+  /** What differs and is not suggested yet. */
+  differences: z
+    .array(
+      z.strictObject({
+        id: z.string().max(SPECS_MCP_LIMITS.copyDifferenceIdChars),
+        kind: z.enum(COPY_DIFFERENCES),
+        /** Its number or first words in the common document and in the copy. */
+        rule: z.string().max(400).nullable(),
+        copyRule: z.string().max(400).nullable(),
+        common: z.string().nullable(),
+        copy: z.string().nullable(),
+        /** What would be a value; `common` is null for a value that nobody gave for all. */
+        values: z.array(z.strictObject({ name: z.string().max(400), common: z.string().nullable(), copy: z.string() })),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.copyDifferences),
+  /** More that differ than are listed. */
+  more: z.number().int().min(0),
+  suggestions: z.array(z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048), differences: z.array(z.string()) })).max(SPECS_MCP_LIMITS.copySuggestions),
+  notSuggested: z.array(z.strictObject({ id: z.string(), why: z.string() })).max(SPECS_MCP_LIMITS.copySuggestions),
 })
 
 const GetSpecImpactOutput = z.strictObject({
@@ -4611,7 +4680,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * wireframe or HTML prototype of a document, for the Design system skill), IMP-10 `report_security_finding` of the
  * chat's own client (a weakness for the project's security contacts alone), DSI-4 `list_terms` (the project's words for
  * things, for every client) and the chat's `propose_terms`, SCP-5 `list_quality_questions` (the questions that turn "fast"
- * and "reliable" into numbers) and the chat's `suggest_quality_targets` (the person's answers as criteria), IMP-8 `list_measurements` (what was
+ * and "reliable" into numbers) and the chat's `suggest_quality_targets` (the person's answers as criteria), SCP-10 the
+ * chat's `suggest_from_copy` (what a copy for one variant says otherwise, as marks in the common document), IMP-8 `list_measurements` (what was
  * measured of the system that runs today) and the chat's `suggest_measured_targets` (targets out of it), SCP-9
  * `list_repository_templates` (what a person can start a new repository from; nothing here creates one), RPL-1
  * `list_parity` (what an old system did and whether the new one does it, as people decided; no tool decides), and the
@@ -5215,6 +5285,15 @@ export const SPECS_MCP_TOOLS = {
       "Suggest the person's answers to list_quality_questions as acceptance criteria of a spec's requirements document, or of the project's constraints document: each answer becomes the question's sentence with its numbers, under the requirement Quality targets, and what does not matter is listed there with its reason. Send only numbers the person gave or agreed to, never your own guess and never a usual value nobody chose; send every answer in one call. A person accepts the suggestion in the document.",
     input: SuggestQualityTargetsInput,
     output: SuggestQualityTargetsOutput,
+  }),
+  suggest_from_copy: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Bring a copy into the common document',
+    description:
+      'What a copy of a document, made for one variant (a country, a customer), says otherwise than the common document; with suggest, those differences as suggestions with marks. A correction that reached only one text belongs in the rule for all, not in a mark.',
+    input: SuggestFromCopyInput,
+    output: SuggestFromCopyOutput,
   }),
   suggest_measured_targets: tool({
     access: 'write',

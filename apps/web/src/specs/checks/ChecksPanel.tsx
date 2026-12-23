@@ -43,6 +43,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   grammar: 'specs.productDocs.checks.source.grammar',
   ears: 'specs.productDocs.checks.source.ears',
   analysis: 'specs.productDocs.checks.source.analysis',
+  variants: 'specs.productDocs.checks.source.variants',
   bugfix: 'specs.productDocs.checks.source.bugfix',
   migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',

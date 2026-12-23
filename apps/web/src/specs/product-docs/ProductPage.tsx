@@ -29,10 +29,11 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { useVariantChoice } from '../variants/VariantChoice'
 import { NewProjectDocDialog } from './NewProjectDocDialog'
 
 /** How often an open Product page reads its list again when no event came. */
@@ -166,6 +167,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
   const [settingUp, setSettingUp] = useState(false)
   const [setUpProblem, setSetUpProblem] = useState<SpecsProblem | null>(null)
   const [creating, setCreating] = useState(false)
+  const variant = useVariantChoice(org.orgId, seesLess(project) ? null : project.id, { client })
   const round = useRef(0)
   const mounted = useRef(true)
   const starting = useRef(false)
@@ -228,8 +230,9 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
         onRetry={() => void load(false)}
         download={(
           <div className="flex flex-wrap items-start gap-2">
-            <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" />
-            <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['product'] }} />
+            {variant.field}
+            <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" variant={variant.codes} />
+            <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['product'], variant: variant.codes }} />
           </div>
         )}
       />

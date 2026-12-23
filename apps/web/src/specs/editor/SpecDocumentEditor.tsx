@@ -82,6 +82,9 @@ import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
 import { setVersionView, useVersionView } from '../versions/store'
 import { VersionStage } from '../versions/VersionStage'
+import { useProjectVariants } from '../variants/project-variants'
+import { RuleVariantsHost } from '../variants/RuleVariantsHost'
+import { hasVariantTexts, useShownVariant, VariantReading } from '../variants/VariantReading'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 
@@ -296,9 +299,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // SCP-11: a mark with the importance and the effort of each requirement somebody sorted; not on a shared one
   useDocumentScope(checkedEditor === editor ? editor : null, { orgId, orgSlug, projectId, projectKey, specId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
 
+  // SCP-10: the text of one variant in place of the editor; the project's list is read by its people only
+  const variants = useProjectVariants(orgId, outside || guest || !hasVariantTexts(documentInfo.kind) ? null : projectId)
+  const shownVariant = useShownVariant(variants)
+
   const source = kindIsSource(documentInfo.kind)
   const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }
   const other = view.kind === 'live' ? (instead?.(parts) ?? null) : null
+  const canShowVariant = variants.length > 0 && view.kind === 'live' && other === null
 
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
@@ -362,7 +370,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
         {other}
-        <div className={view.kind === 'live' && other === null ? 'contents' : 'hidden'} data-live-editor-area="">
+        {canShowVariant && <VariantReading editor={checkedEditor === editor ? editor : null} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
+        <div className={view.kind === 'live' && other === null && !(canShowVariant && shownVariant.codes.length > 0) ? 'contents' : 'hidden'} data-live-editor-area="">
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
@@ -398,6 +407,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
         {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+        <RuleVariantsHost ctx={ctx} variants={variants} />
         {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
         {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>

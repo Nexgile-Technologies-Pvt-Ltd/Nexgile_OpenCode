@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { COMBINED_DOWNLOAD_MODULES, REPO_SYNC_LIMITS } from './specs-repo.ts'
+import { SPEC_VARIANT_LIMITS, SpecVariantCode } from './specs-variant-codes.ts'
 import { TimeZone } from './workspaces.ts'
 
 export const DOCUMENT_FILE_FORMATS = ['docx', 'pdf'] as const
@@ -66,9 +67,14 @@ const Options = {
   include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length).default([]),
   /** The time zone of the dates in the file. */
   timeZone: TimeZone.default('UTC'),
+  /** SCP-10: the text of one variant of the project (one code of each dimension at most), without comments and suggestions: those are about the common text. */
+  variant: z.array(SpecVariantCode).min(1).max(SPEC_VARIANT_LIMITS.dimensions).optional(),
 }
 
-export const CreateDocumentFileBody = z.strictObject(Options)
+const VARIANT_ALONE = { path: ['include'], message: 'comments and suggestions are about the common text, not about one variant' }
+const isVariantAlone = (body: { variant?: readonly string[] | undefined; include: readonly string[] }) => !body.variant || !(body.include.includes('comments') || body.include.includes('suggestions'))
+
+export const CreateDocumentFileBody = z.strictObject(Options).refine(isVariantAlone, VARIANT_ALONE)
 export type CreateDocumentFileBody = z.input<typeof CreateDocumentFileBody>
 
 /**
@@ -83,7 +89,10 @@ export const DocumentFileSet = z.union([
 ])
 export type DocumentFileSet = z.infer<typeof DocumentFileSet>
 
-export const CreateDocumentFileSetBody = z.strictObject({ ...Options, of: DocumentFileSet })
+export const CreateDocumentFileSetBody = z
+  .strictObject({ ...Options, of: DocumentFileSet })
+  .refine(isVariantAlone, VARIANT_ALONE)
+  .refine((body) => !body.variant || !('parityPlanId' in body.of || 'cutoverPlanId' in body.of), { path: ['variant'], message: 'is for files of documents' })
 export type CreateDocumentFileSetBody = z.input<typeof CreateDocumentFileSetBody>
 
 export const SpecDocumentFile = z.strictObject({

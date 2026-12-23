@@ -342,6 +342,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   questionSets: 'specs',
   // Specs product: SCP-11 (value, effort and what fits before a date).
   scope: 'specs',
+  // Specs product: SCP-10 (one text with differences for each country, customer or edition).
+  variants: 'specs',
   // Specs product: SCP-3 (the change requests of a project).
   changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).

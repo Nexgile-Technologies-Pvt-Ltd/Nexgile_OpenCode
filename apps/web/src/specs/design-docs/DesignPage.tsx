@@ -33,12 +33,13 @@ import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { codeUsesPath, configTablesPath, designComponentPath, designDocPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
 import { DriftOfferLine } from '../automations/DriftOffer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
+import { useVariantChoice } from '../variants/VariantChoice'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
 import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
@@ -270,6 +271,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const { t } = useTranslation()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
+  const variant = useVariantChoice(org.orgId, seesLess(project) ? null : project.id, { client })
   const round = useRef(0)
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
@@ -319,8 +321,9 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           </div>
           {(hasDocuments || mayCreate) && (
             <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-10">
-              {hasDocuments && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" />}
-              {hasDocuments && <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['design'] }} />}
+              {hasDocuments && variant.field}
+              {hasDocuments && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" variant={variant.codes} />}
+              {hasDocuments && <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['design'], variant: variant.codes }} />}
               {mayCreate && (
                 <PrimaryButton className="gap-2" onClick={() => setCreating(true)} data-new-design-doc="">
                   <Plus aria-hidden="true" className="size-4 shrink-0" />
