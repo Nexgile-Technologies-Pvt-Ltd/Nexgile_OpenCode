@@ -15,6 +15,12 @@ export const PROGRAMMES_FLAG = 'specs.programmes'
 
 const iso = (d: Date): string => new Date(d).toISOString()
 
+/** SGN-4.2: the project is a programme (what an Ask the agent turn is told of its tools depends on it). */
+export async function isProgramme(tx: OrgTx, projectId: string): Promise<boolean> {
+  const [row] = await tx.named('specs.programmes.is')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and kind = 'programme'`
+  return row !== undefined
+}
+
 /** The live programme with this id; 404 for anything else, a project too. */
 export async function requireProgramme(tx: OrgTx, programmeId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
   const found = await getProject(tx, programmeId, opts)
@@ -22,7 +28,7 @@ export async function requireProgramme(tx: OrgTx, programmeId: string, opts: { f
   return found
 }
 
-async function orgRoleOf(tx: OrgTx, userId: string): Promise<OrgRole> {
+export async function orgRoleOf(tx: OrgTx, userId: string): Promise<OrgRole> {
   const [me] = await tx.named('specs.programmes.org_role')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
   if (!me) throw new ApiError('not_found')
   return me.role

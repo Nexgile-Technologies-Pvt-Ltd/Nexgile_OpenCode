@@ -712,10 +712,20 @@
  * Linux before them, with TRC-8; 729,975 and 170,535 with them), past 711 KB by 1,911 bytes. The budget is now 714 KB
  * minified; 167 KB gzip holds.
  *
+ * RPO-3.1 (2026-12-23): an Azure DevOps connection (its three ways to sign in, what can be missing, and what a connection
+ * says of its application), which the Git settings page sends and shows, adds 1,315 bytes minified and 453 gzip (729,975 and
+ * 170,535 on Linux before them, with TRC-8; 731,290 and 170,988 with them), past 714 KB by 154 bytes. The budget is now 716
+ * KB minified and 168 KB gzip (714 and 167 before).
+ *
+ * SGN-4.2 (2026-12-23): the schemas and routes of a programme's releases and its weekly state
+ * (schemas/specs-programme-releases.ts), the filters they lead to and the agent's two tools of a programme adds 7,332
+ * bytes minified and 1,295 gzip (731,290 and 170,988 on Linux before it; 738,622 and 172,283 with it). The budget is
+ * now 723 KB minified and 169 KB gzip (716 and 168 before).
+ *
  * DBR-3.2 (2026-12-23): "Why?" beside a rule (schemas/specs-rule-why.ts: its three routes, the answer with its source,
  * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the Rules
- * tab reads, add 2,349 bytes minified and 540 gzip (729,975 and 170,535 on Linux before them, with RUL-4; 732,324 and
- * 171,075 with them). The budget is now 717 KB minified and 168 KB gzip (714 and 167 before).
+ * tab reads, add 2,351 bytes minified and 477 gzip (738,622 and 172,283 on Linux before them, with SGN-4.2; 740,973 and
+ * 172,760 with them). The budget is now 724 KB minified (723 before); 169 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -731,7 +741,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 717 * 1024, gzipBytes: 168 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 724 * 1024, gzipBytes: 169 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

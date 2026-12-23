@@ -149,7 +149,7 @@ export async function installationForWebhook(db: Db, provider: string, externalI
  * ids only. GitHub's sync by default; PLT-06's token connections have their own.
  */
 export async function allAttachedInstallations(db: Db, providers: readonly string[] = ['github']): Promise<Array<{ orgId: string; id: string }>> {
-  const list = `{${providers.filter((p) => /^[a-z]+$/.test(p)).join(',')}}`
+  const list = `{${providers.filter((p) => /^[a-z_]+$/.test(p)).join(',')}}`
   const rows = await db.system(
     'git.sync',
     (tx) => tx.named('git.installations.all')`

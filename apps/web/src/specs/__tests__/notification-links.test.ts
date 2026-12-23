@@ -34,6 +34,12 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('the weekly state of a programme opens its page, or the list without a usable id (SGN-4.2)', () => {
+    const weekId = '01a2273d-97a2-7000-9e62-918f72541c90'
+    expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: weekId.toUpperCase() })).toBe(`/o/acme-dev/specs/TAX/programme/weeks/${weekId}`)
+    expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: '../x' })).toBe('/o/acme-dev/specs/TAX/programme/weeks')
+  })
+
   test('a project taken into a programme opens where its people say what the programme may read (SGN-4)', () => {
     expect(link('specs.programme.joined', { projectKey: 'NEX', programmeId: 'x', programme: 'Tax' })).toBe('/o/acme-dev/specs/NEX/settings/programmes')
     expect(link('specs.programme.joined', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')

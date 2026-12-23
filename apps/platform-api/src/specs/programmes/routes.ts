@@ -15,7 +15,8 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { actorOf, OWN_AUDIT, projectDetailJson, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { projectActionsOf } from '../project-requests/store.ts'
 import { createProject } from '../store.ts'
-import { addProject, removeProject, setPublishes, type ProgrammesContext } from './service.ts'
+import type { ProgrammesContext } from './events.ts'
+import { addProject, removeProject, setPublishes } from './service.ts'
 import { listProgrammes, programmeProjects, programmesOf, requireProgramme } from './store.ts'
 
 /** The programme as the project it is. */

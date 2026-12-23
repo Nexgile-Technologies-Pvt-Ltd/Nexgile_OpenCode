@@ -373,6 +373,11 @@ export interface GitHostsConfig {
    * private, loopback or link-local (single-tenant deployments with a GitLab on their own network). Empty by default.
    */
   allowPrivateAddresses: readonly string[]
+  /**
+   * AZURE_DEVOPS_FAKE_URL (RPO-3): where a made-up Azure DevOps answers for Microsoft's hosts on a developer's machine
+   * (`infra/dev/fake-azure-devops.ts`). Absent: the real one is called. Refused outside development and test.
+   */
+  azureDevOpsFakeUrl?: string
 }
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
@@ -1207,6 +1212,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
+  'AZURE_DEVOPS_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1502,6 +1508,7 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
+  AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
@@ -2170,7 +2177,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. */
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3). */
 function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
   const out: string[] = []
   for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
@@ -2178,7 +2185,10 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
     if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
-  return { allowPrivateAddresses: Object.freeze(out) }
+  const fake = e.AZURE_DEVOPS_FAKE_URL?.trim() || null
+  if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`AZURE_DEVOPS_FAKE_URL: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up Azure DevOps)`)
+  else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push('AZURE_DEVOPS_FAKE_URL: must be an http address without a path, such as http://127.0.0.1:4141')
+  return { allowPrivateAddresses: Object.freeze(out), ...(fake === null ? {} : { azureDevOpsFakeUrl: fake }) }
 }
 
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */

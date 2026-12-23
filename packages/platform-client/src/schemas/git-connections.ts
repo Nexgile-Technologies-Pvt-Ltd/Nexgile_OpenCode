@@ -1,5 +1,6 @@
 /**
- * GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md), for owners and admins
+ * GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md), and an Azure DevOps organisation
+ * through a service principal (RPO-3.1, docs/cloud/azure-devops.md), for owners and admins
  * (`git.installation.manage`):
  *
  * POST   /api/v1/orgs/:orgId/git/connections                                              git.connections.create
@@ -12,10 +13,15 @@
  * A connection is validated before anything is stored: a refused token, a missing scope or a host that may not be
  * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`) and a message. The
  * token is never in an answer. Removal is `git.installations.detach`; the list is `repositories.list`.
+ *
+ * Azure DevOps: `baseUrl` is the organisation (`https://dev.azure.com/<organisation>`, its older
+ * `https://<organisation>.visualstudio.com`, or its name alone) and `signIn` what Nexgile signs in with. The refusal's
+ * path is the part to change (`signIn.tenant`, `signIn.secret`, …) and its `reason` one of `AZURE_DEVOPS_PROBLEMS`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id } from './common.ts'
+import { Id, Timestamp } from './common.ts'
+import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { GitInstallation } from './git.ts'
 import { Repository } from './repositories.ts'
 
@@ -25,7 +31,50 @@ const CloneUrls = z.array(z.string().min(1).max(2048)).min(1).max(50)
 /** Warnings a create or a sync may answer with. */
 export const GIT_CONNECTION_WARNINGS = ['project_limit_reached', 'cannot_push', 'clone_url_skipped'] as const
 
-export const CreateConnectionBody = z.strictObject({
+/**
+ * Why an Azure DevOps organisation could not be connected, or no longer answers. Open list: a client shows one it does
+ * not know with the message.
+ */
+export const AZURE_DEVOPS_PROBLEMS = [
+  // the sign-in at Microsoft Entra ID
+  'tenant_unknown',
+  'app_unknown',
+  'credential_refused',
+  'credential_expired',
+  'certificate_unknown',
+  'certificate_invalid',
+  'key_invalid',
+  'key_mismatch',
+  'sign_in_blocked',
+  'not_in_tenant',
+  // the organisation at Azure DevOps
+  'organisation_invalid',
+  'organisation_unknown',
+  'not_in_organisation',
+  'token_refused',
+  'access_level',
+  'no_project',
+  // its list of repositories is too long to read
+  'too_large',
+  // the network
+  'address_blocked',
+  'too_many_requests',
+  'unreachable',
+] as const
+export type AzureDevOpsProblem = (typeof AZURE_DEVOPS_PROBLEMS)[number]
+
+/**
+ * What an Azure DevOps connection signs in with. A service principal of the customer's Microsoft Entra tenant, by its
+ * certificate (which says itself when it ends) or its client secret, or a person's own access token.
+ */
+export const AzureDevOpsSignIn = z.discriminatedUnion('method', [
+  z.strictObject({ method: z.literal('certificate'), tenant: EntraTenant, clientId: EntraClientId, certificate: EntraPem, privateKey: EntraPem }),
+  z.strictObject({ method: z.literal('client_secret'), tenant: EntraTenant, clientId: EntraClientId, secret: EntraSecret, expiresAt: Timestamp.nullable().optional() }),
+  z.strictObject({ method: z.literal('token'), token: Token, expiresAt: Timestamp.nullable().optional() }),
+])
+export type AzureDevOpsSignIn = z.infer<typeof AzureDevOpsSignIn>
+
+const TokenConnectionBody = z.strictObject({
   provider: z.enum(['gitlab', 'generic']),
   /** `https://gitlab.com`, a self-managed GitLab (a sub-path is kept), or the generic server. */
   baseUrl: z.string().min(1).max(2048),
@@ -36,7 +85,20 @@ export const CreateConnectionBody = z.strictObject({
   /** Generic: the repositories, on the base URL's host. */
   cloneUrls: CloneUrls.optional(),
 })
-export const RotateTokenBody = z.strictObject({ token: Token, username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional() })
+const AzureDevOpsConnectionBody = z.strictObject({
+  provider: z.literal('azure_devops'),
+  /** The organisation: its address, or its name alone. */
+  baseUrl: z.string().min(1).max(2048),
+  label: z.string().min(1).max(80),
+  signIn: AzureDevOpsSignIn,
+})
+export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody])
+export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>
+
+/** GitLab and generic: the new `token`. Azure DevOps: the new `signIn`, which may be of another method. */
+export const RotateTokenBody = z
+  .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), signIn: AzureDevOpsSignIn.optional() })
+  .refine((b) => (b.token === undefined) !== (b.signIn === undefined), { message: 'either token or signIn', path: ['token'] })
 export const AddRepositoriesBody = z.strictObject({ cloneUrls: CloneUrls })
 
 export const ConnectionParams = z.strictObject({ orgId: Id, installationId: Id })

@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import { NEW_CODE_LIMITS, type GitProvider, type NewCode, type NewCodeFolder } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readProject, type ProjectLinks } from '../design-docs/coverage.ts'
+import { readsFilesOf } from '../repo-sync/store.ts'
 import { foldersOfProject, noticesOf, uncoveredNow, type StoredFolder } from './store.ts'
 
 interface Page {
@@ -16,7 +17,7 @@ interface Page {
 
 /** A commit's page on its host; null for a host whose pages are not known. */
 export function commitUrl(page: Pick<Page, 'provider' | 'htmlUrl'>, commit: string): string | null {
-  if (!page.htmlUrl || !/^https?:\/\//.test(page.htmlUrl) || page.provider === 'generic') return null
+  if (!page.htmlUrl || !/^https?:\/\//.test(page.htmlUrl) || !readsFilesOf(page.provider)) return null
   return `${page.htmlUrl.replace(/\/+$/, '')}${page.provider === 'gitlab' ? '/-' : ''}/commit/${commit}`
 }
 
@@ -69,7 +70,7 @@ export async function newCodeView(tx: OrgTx, projectId: string, enabled: boolean
   if (!enabled) return nothing('off')
   const project = await readProject(tx, projectId)
   // the definitions of a database that were uploaded, and a repository on another host, have no pushes to look at
-  if (!project.repositories.some((r) => r.provider !== 'import' && r.provider !== 'generic')) return nothing('no_repository')
+  if (!project.repositories.some((r) => r.provider !== 'import' && readsFilesOf(r.provider))) return nothing('no_repository')
   const links = [...project.links, ...also]
   if (links.length === 0) return nothing('no_links')
   const pages = await pagesOf(tx, projectId)

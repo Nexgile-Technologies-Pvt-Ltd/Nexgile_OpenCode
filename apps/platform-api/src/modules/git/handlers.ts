@@ -61,6 +61,9 @@ export function connectionJson(c: CredentialRow) {
     label: c.label,
     scopes: c.scopes,
     canPush: c.canPush,
+    signIn: c.signIn,
+    tenant: c.tenant,
+    clientId: c.clientId,
     credentialState: c.state,
     tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
     validatedAt: iso(c.validatedAt),
@@ -172,6 +175,8 @@ export function uninstallUrl(webUrl: string, i: InstallationRow): string {
 
 /** Where the token of a connection is revoked on its host (detaching here does not revoke it). */
 export function tokenSettingsUrl(i: InstallationRow, c: CredentialRow): string {
+  // Azure DevOps: a person's own tokens, or the organisation's users, where the service principal is one
+  if (i.provider === 'azure_devops') return c.signIn === 'token' ? `${c.baseUrl}/_usersSettings/tokens` : `${c.baseUrl}/_settings/users`
   if (i.provider !== 'gitlab') return c.baseUrl
   const ns = i.accountLogin.split('/').map(encodeURIComponent).join('/')
   return i.accountType === 'group' ? `${c.baseUrl}/groups/${ns}/-/settings/access_tokens` : `${c.baseUrl}/${ns}/-/settings/access_tokens`

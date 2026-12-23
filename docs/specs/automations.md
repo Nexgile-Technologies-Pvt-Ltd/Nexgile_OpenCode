@@ -411,6 +411,20 @@ approves, see [standards.md](standards.md) (DSI-2); both can run side by side.
 - **Kill switch**: `specs.new_code`, the list's own: off, the entry is not offered and the runs of an added one are
   skipped.
 
+### Weekly state of a programme
+
+**Weekly state of the programme** (SGN-4) is offered in a [programme](programmes.md) alone. Every Friday at 14:00 (UTC) the
+agent writes the page about the week from the numbers that the programme's projects publish, with what changed since the
+last page.
+
+- It reads with `read_programme_state` and writes with `write_programme_week`, which only a programme's automations have.
+  Writing is set to Allow here, because the page waits under **Weekly state** until a person sends it. In an automation of
+  your own it is Deny until you choose it.
+- The server refuses a sentence without a number or a link, and a number that nobody counted; the agent corrects what the
+  answer names. A page that a person changed is left alone, and the run says so.
+- It needs no skill. **Kill switch**: `specs.programmes`, the programmes' own: off, the entry is not offered and the runs of
+  an added one are skipped.
+
 ### Knowledge automations (KB-5)
 
 Two recommended automations keep a project's knowledge notes ([knowledge.md](knowledge.md)) current, each with a

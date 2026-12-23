@@ -471,6 +471,36 @@ partners), `numbers` (the rules called the same whose numbers differ: stored as 
   counts, never a name, a sentence or a rule.
 - Kill switch `specs.parity`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `read_programme_state`
+
+Read (SGN-4.2), the project agent's only (`agentOnly`: an Ask the agent chat or an automation's run of a
+[programme](programmes.md#the-weekly-state)). No input: the programme is the chat's own project. It answers the
+`programme`, the `day` of the numbers and `since`, the day of the last weekly page that was sent (null: none was); the
+`projects` that publish their numbers, each with its `name`, the `link` a page may use, its numbers `now` and `before`
+(as the last page counted them; null for a project that is new to it); `silent`, how many projects keep their numbers
+to themselves; the `releases` that are planned, with their `date` and how many `projects` are `ready`; `page`, the page
+as the numbers alone say it; and `waiting`, who wrote the page that waits to be sent (`numbers`, `agent` or `person`).
+
+A project that does not publish is only counted, also for a person who has a role on it: what the agent writes is read
+by everybody in the programme. Errors: `invalid_input` in a project that is no programme, `not_found` for a person who
+may not open it, `feature_disabled` while the kill switch `specs.programmes` is off (the tool is not listed then).
+
+### `write_programme_week`
+
+Write (SGN-4.2), the project agent's only, in a chat or an automation's run of a programme, for its Owners and Admins.
+Input: `markdown`, the whole page without a title, at most 20,000 characters, and `requestId`. The page takes the place of
+the one that waits to be sent, when the numbers or the agent wrote that one. **Nothing is sent**: a person reads the page,
+changes it and sends it. Output: `day` and `url`.
+
+- `invalid_input` with `details.sentences`: these have neither a number nor a link behind them. Nothing was written.
+- `invalid_input` with `details.numbers`: these were counted neither now nor on the last page, and are not the difference
+  of the two. Nothing was written.
+- `version_conflict` with `details.reason` `person_wrote`: a person changed the page that waits; it stays as it is.
+- `forbidden` for anybody but the programme's Owners and Admins.
+
+An automation has this tool only when its settings name it (**Allow**, **Confirm** or **Deny**); left out, it is Deny,
+and the run is told nothing of it.
+
 ### `propose_cutover`
 
 RPL-5: the steps of a [switch-over](switch-over.md#what-the-agent-proposes) from an old system to a new one. Input: `plan` (id or name; not
@@ -1853,6 +1883,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-2):** `list_demands` takes `kind` and answers what each clause of a contract delivers, by when and how far it is
   (`clause`), and the other lists of the kind (`others`). `propose_demands` takes `deliverable`, `due`, `acceptance` and `penalty`,
   and can refuse a demand with `date_not_found`.
+- **2026-12 (SGN-4.2):** new tools of the project agent alone, in a programme: `read_programme_state` (the numbers its
+  projects publish, now and on the last weekly page) and `write_programme_week` (the page about the week, which a person
+  sends).
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with

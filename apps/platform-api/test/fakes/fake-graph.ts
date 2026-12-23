@@ -27,7 +27,8 @@
  *
  * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
  */
-import { createHash, createHmac, createPublicKey, verify, X509Certificate } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
+import { assertionHolds } from './certificate.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 const LOGIN_HOST = 'login.microsoftonline.com'
@@ -522,26 +523,6 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     }
   }
 
-  /** A client assertion: `aud` the token endpoint, `iss` and `sub` the app, signed by the certificate's key. */
-  function assertionHolds(app: FakeGraphApp, assertion: string): boolean {
-    const [header, payload, signature] = assertion.split('.')
-    if (!app.certificate || !header || !payload || !signature) return false
-    try {
-      const certificate = new X509Certificate(app.certificate)
-      const head = JSON.parse(Buffer.from(header, 'base64url').toString()) as { alg?: string; x5t?: string; 'x5t#S256'?: string }
-      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { aud?: string; iss?: string; sub?: string; exp?: number; nbf?: number }
-      const der = certificate.raw
-      const known = head['x5t#S256'] === createHash('sha256').update(der).digest('base64url') || head.x5t === createHash('sha1').update(der).digest('base64url')
-      const pss = head.alg === 'PS256'
-      if (!known || (!pss && head.alg !== 'RS256')) return false
-      if (claims.iss !== app.clientId || claims.sub !== app.clientId || !claims.aud?.startsWith(`https://${LOGIN_HOST}/`) || !(claims.exp! * 1000 > now())) return false
-      const key = createPublicKey(certificate.publicKey.export({ type: 'spki', format: 'pem' }))
-      return verify('sha256', Buffer.from(`${header}.${payload}`), pss ? { key, padding: 6, saltLength: 32 } : key, Buffer.from(signature, 'base64url'))
-    } catch {
-      return false
-    }
-  }
-
   function token(request: SourceRequest): SourceAnswer {
     const tenant = decodeURIComponent(request.url.pathname.split('/')[1] ?? '').toLowerCase()
     const form = new URLSearchParams(Buffer.from(request.body).toString())
@@ -553,7 +534,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const audience = [GRAPH_HOST, host, personalHost].find((h) => form.get('scope') === `https://${h}/.default`)
     if (!audience) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
     if (form.has('client_assertion')) {
-      if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !assertionHolds(app, form.get('client_assertion')!)) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
+      if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !app.certificate || !assertionHolds(app.certificate, app.clientId, form.get('client_assertion')!, now())) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
     } else {
       if (!app.secret || form.get('client_secret') !== app.secret) return tokenError(401, 'invalid_client', 7000215, 'Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.')
       if (app.secretExpiresAt !== undefined && app.secretExpiresAt <= now()) return tokenError(401, 'invalid_client', 7000222, 'The provided client secret keys for app are expired.')

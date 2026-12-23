@@ -152,6 +152,9 @@ export function warningsOf(r: RequestRow, side: ProjectRequestSide, today: strin
   return out
 }
 
+/** SQL: the request `r` is open and comes later than it is needed, or was needed before the day `today`. */
+export const lateRequest = (tx: OrgTx, today: string) => tx.fragment`r.state in ('sent', 'accepted') and (r.accepted_for > r.needed_by or r.needed_by < ${today}::date)`
+
 // ── settings of a receiving project ─────────────────────────────────────────
 
 export interface RequestSettings {

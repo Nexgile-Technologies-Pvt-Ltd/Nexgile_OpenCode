@@ -382,6 +382,16 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('SGN-4.2: the weekly state of a programme says its day and links to its page, and the programme by name only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.programme.week_sent']
+    const full = renderEmail('specs.programme.week_sent', data, ctxRecording().ctx)
+    expect(full.text).toContain(data.programme)
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/${data.projectKey}/programme/weeks/${data.weekId}`)
+    const minimal = renderEmail('specs.programme.week_sent', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text).not.toContain(data.programme)
+    expect(minimal.subject).toBe(full.subject)
+  })
+
   test('a payload that does not match its type is refused before rendering', () => {
     const { ctx } = ctxRecording()
     expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], content: 'secret' }, ctx)).toThrow()

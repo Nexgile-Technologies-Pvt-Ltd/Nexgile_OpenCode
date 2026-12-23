@@ -85,6 +85,8 @@
  * RPL-7 adds the read tool `list_live_features` (coding agents have it too): what somebody in one place can do today, with the
  * rules of the system that counts there. No tool sets a state.
  * RPL-5 adds the chat's `propose_cutover` (the steps of a switch-over, which wait on its page for a person), chat-only.
+ * SGN-4 adds `read_programme_state` (the numbers of a programme's projects) and `write_programme_week` (the page about the
+ * week, which waits until a person sends it), for a chat of the programme and its automations.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
  * chat-only; what the two write waits for a person.
@@ -94,7 +96,7 @@
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
  * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
  */
-import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
+import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
@@ -131,6 +133,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_demand_section',
   'get_spec_impact',
   'list_open_points',
+  'read_programme_state',
   'list_demands',
   'read_shared_chats',
   'search_web',
@@ -183,6 +186,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_cutover',
   'set_workflow_state',
   'file_bug',
+  'write_programme_week',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',
@@ -211,6 +215,8 @@ export const isChatOnlyTool = (tool: string): boolean => (SPECS_MCP_CHAT_ONLY_TO
  * the approved call of `propose_document` makes the system design document, with its text as suggestions.
  */
 export const isConfirmOnlyTool = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
+/** SGN-4.2: a write an automation's run has only when the policy names it (Deny otherwise). */
+export const isNamedOnlyTool = (tool: string): boolean => (AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
 
 /** GRN-1.1: the tools of a guided workflow's progress, followed with the person reading the chat (never an automation's). */
 export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_workflow_state', 'set_workflow_state'] as const)

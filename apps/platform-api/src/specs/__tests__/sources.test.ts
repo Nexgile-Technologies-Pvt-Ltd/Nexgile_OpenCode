@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_IMPACT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_PLACE_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_IMPACT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -123,6 +123,8 @@ describe('the specs module sources', () => {
       ...Object.keys(CODE_REPOSITORIES_ROUTES),
       // SGN-8: who stands in for whom, and until when
       ...Object.keys(SPECS_DEPUTY_ROUTES),
+      // SGN-4.2: the releases of a programme and its weekly pages
+      ...Object.keys(SPECS_PROGRAMME_RELEASE_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     // Git on a runner signs in with a token for one workspace, which the handler reads: no person, so no action of one
@@ -375,6 +377,22 @@ describe('the specs module sources', () => {
         'specs.programmes.ofProject specs.project.manage spec_project',
         'specs.programmes.publish specs.project.manage spec_project',
         'specs.programmes.removeProject specs.project.manage spec_project',
+        'specs.programmeReleases.create specs.project.manage spec_project',
+        'specs.programmeReleases.delete specs.project.manage spec_project',
+        'specs.programmeReleases.export specs.project.view spec_project',
+        'specs.programmeReleases.freeze specs.project.manage spec_project',
+        'specs.programmeReleases.get specs.project.view spec_project',
+        'specs.programmeReleases.leaveOut specs.project.manage spec_project',
+        'specs.programmeReleases.list specs.project.view spec_project',
+        'specs.programmeReleases.name specs.project.manage spec_project',
+        'specs.programmeReleases.ofProject specs.project.manage spec_project',
+        'specs.programmeReleases.update specs.project.manage spec_project',
+        'specs.programmeWeeks.delete specs.project.manage spec_project',
+        'specs.programmeWeeks.edit specs.project.manage spec_project',
+        'specs.programmeWeeks.get specs.project.view spec_project',
+        'specs.programmeWeeks.list specs.project.view spec_project',
+        'specs.programmeWeeks.send specs.project.manage spec_project',
+        'specs.programmeWeeks.write specs.project.manage spec_project',
         // SGN-2: guests, for the Owners and Admins of a project, those of the organisation, and the guest
         'guest.changeRequests.decide org.read -',
         'guest.changeRequests.get org.read -',

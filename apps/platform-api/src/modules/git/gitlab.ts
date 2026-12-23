@@ -28,7 +28,7 @@ export type FetchRules = Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
 export class ConnectionInputError extends Error {
   override readonly name = 'ConnectionInputError'
   constructor(
-    readonly path: 'baseUrl' | 'token' | 'username' | 'cloneUrls' | 'label',
+    readonly path: 'baseUrl' | 'token' | 'username' | 'cloneUrls' | 'label' | 'signIn' | `signIn.${string}`,
     message: string,
     /** For the audit row and the log (`git.connection.validation_failed`). */
     readonly reason: string,

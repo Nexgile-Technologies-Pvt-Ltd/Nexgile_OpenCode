@@ -1,12 +1,14 @@
 /**
- * The tokens of GitLab and generic connections (PLT-06 step 1, `git_token_credentials`), in the organisation's
- * transaction. The token is encrypted with the organisation's data key (PLT-09; label `git-token`, the installation id
+ * The tokens of GitLab and generic connections (PLT-06 step 1, `git_token_credentials`), and what an Azure DevOps
+ * connection signs in with (RPO-3.1), in the organisation's transaction. The token (a service principal's secret, or its
+ * certificate with the key) is encrypted with the organisation's data key (PLT-09; label `git-token`, the installation id
  * as the row id) and decrypted only by `tokenOf`, to validate, list and hand to a runner. Nothing here returns it in
  * any other way.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EncryptForOrg, DecryptForOrg } from '../../notifications/email-data.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import type { StoredSignIn } from './azure-devops/entra.ts'
 
 export const TOKEN_LABEL = 'git-token'
 
@@ -23,7 +25,7 @@ function uuidArray(ids: readonly string[]): string {
 
 export type CredentialState = 'valid' | 'invalid' | 'expired'
 
-export interface CredentialRow {
+export interface CredentialRow extends StoredSignIn {
   installationId: string
   orgId: string
   baseUrl: string
@@ -60,6 +62,9 @@ interface DbRow {
   rotated_at: Date | null
   webhook: boolean
   created_at: Date
+  sign_in: StoredSignIn['signIn']
+  tenant: string | null
+  client_id: string | null
 }
 
 const toRow = (r: DbRow): CredentialRow => ({
@@ -79,11 +84,14 @@ const toRow = (r: DbRow): CredentialRow => ({
   rotatedAt: r.rotated_at ? new Date(r.rotated_at) : null,
   webhook: r.webhook,
   createdAt: new Date(r.created_at),
+  signIn: r.sign_in,
+  tenant: r.tenant,
+  clientId: r.client_id,
 })
 
 const columns = (tx: OrgTx) =>
   tx.fragment`installation_id, org_id, base_url, host, username, label, scopes, can_push, target_id, token_expires_at, state, validated_at, last_error, rotated_at,
-    (webhook_secret_hash is not null or webhook_signing_key_encrypted is not null) as webhook, created_at`
+    (webhook_secret_hash is not null or webhook_signing_key_encrypted is not null) as webhook, created_at, sign_in, tenant, client_id`
 
 export async function encryptToken(tx: OrgTx, encrypt: EncryptForOrg, installationId: string, token: string): Promise<Uint8Array> {
   return packEncrypted(await encrypt(tx, { label: TOKEN_LABEL, id: installationId }, token))
@@ -101,13 +109,18 @@ export interface NewCredential {
   targetId: number | null
   tokenExpiresAt: Date | null
   validatedAt: Date
+  /** A token when left out. */
+  signIn?: StoredSignIn
 }
 
+const TOKEN_SIGN_IN: StoredSignIn = { signIn: 'token', tenant: null, clientId: null }
+
 export async function insertCredential(tx: OrgTx, c: NewCredential): Promise<void> {
+  const by = c.signIn ?? TOKEN_SIGN_IN
   await tx.named('git_tokens.insert')`
-    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, target_id, token_expires_at, state, validated_at, created_at)
+    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, target_id, token_expires_at, state, validated_at, created_at, sign_in, tenant, client_id)
     values (${c.installationId}, ${tx.orgId}, ${c.baseUrl}, ${c.host}, ${c.username}, ${c.label}, ${c.tokenEncrypted}, ${scopeArray(c.scopes)}::text[], ${c.canPush}, ${c.targetId},
-      ${c.tokenExpiresAt}, 'valid', ${c.validatedAt}, ${c.validatedAt})`
+      ${c.tokenExpiresAt}, 'valid', ${c.validatedAt}, ${c.validatedAt}, ${by.signIn}, ${by.tenant}, ${by.clientId})`
 }
 
 export async function credentialOf(tx: OrgTx, installationId: string, opts: { lock?: boolean } = {}): Promise<CredentialRow | null> {
@@ -141,10 +154,12 @@ export interface Validated {
 }
 
 /** A new token that passed validation, in place of the old one. */
-export async function replaceToken(tx: OrgTx, installationId: string, v: Validated & { tokenEncrypted: Uint8Array; username: string }): Promise<void> {
+export async function replaceToken(tx: OrgTx, installationId: string, v: Validated & { tokenEncrypted: Uint8Array; username: string; signIn?: StoredSignIn }): Promise<void> {
+  const by = v.signIn ?? TOKEN_SIGN_IN
   await tx.named('git_tokens.rotate')`
     update git_token_credentials set token_encrypted = ${v.tokenEncrypted}, username = ${v.username}, scopes = ${scopeArray(v.scopes)}::text[], can_push = ${v.canPush},
-      token_expires_at = ${v.tokenExpiresAt}, state = 'valid', validated_at = ${v.validatedAt}, last_error = null, rotated_at = ${v.validatedAt}
+      token_expires_at = ${v.tokenExpiresAt}, state = 'valid', validated_at = ${v.validatedAt}, last_error = null, rotated_at = ${v.validatedAt},
+      sign_in = ${by.signIn}, tenant = ${by.tenant}, client_id = ${by.clientId}
     where installation_id = ${installationId}`
 }
 

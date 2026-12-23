@@ -55,6 +55,12 @@ export interface ConnectedRepository {
   codePage?: CodePage | null
 }
 
+/**
+ * Whether Nexgile reads the files of a repository of this host. Not of a generic server, which has no API for it, and not
+ * of Azure DevOps yet (RPO-3.2, #971).
+ */
+export const readsFilesOf = (provider: string): boolean => provider !== 'generic' && provider !== 'azure_devops'
+
 /** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
 export function ownerAndName(fullName: string): { owner: string; name: string } {
   const at = fullName.lastIndexOf('/')

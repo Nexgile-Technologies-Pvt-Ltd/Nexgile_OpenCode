@@ -2,7 +2,7 @@
  * The Tests tab of a project (TST-1 step 7), the web app's side without React: what the list, the create dialog and the
  * case page share.
  *
- * - The list's filters live in the address (`?q=&status=&assignee=&label=&workItem=&criterion=&group=`), so a filtered
+ * - The list's filters live in the address (`?q=&status=&result=&assignee=&label=&workItem=&criterion=&group=`), so a filtered
  *   list can be shared and the requirements page links to the cases of one criterion (`?criterion=cart:2.3`).
  * - The steps editor works on a list of drafts with a local id each, so React keeps a step's fields when a step above it
  *   moves or goes; `stepsOf` gives the API its `{ action, expected }` list back.
@@ -16,6 +16,7 @@ import {
   TEST_CASE_GROUPS,
   TEST_CASE_STATUSES,
   TEST_LIMITS,
+  TEST_RESULTS,
   type TestCase,
   type TestCaseEvent,
   type TestEventSource,
@@ -23,6 +24,7 @@ import {
   type TestCaseStatus,
   type TestCaseSummary,
   type TestFieldProblem,
+  type TestResult,
   type TestsAction,
   type TestStep,
 } from '@nexgile/platform-client'
@@ -71,6 +73,8 @@ export function testsRights(allowed: readonly TestsAction[] | readonly string[])
 export interface CaseFilters {
   q: string
   status: TestCaseStatus | null
+  /** The last result; `untested` for a case that has none. */
+  result: TestResult | null
   /** `me`, `none` or a person's id. */
   assignee: string | null
   /** A label's id. */
@@ -82,7 +86,7 @@ export interface CaseFilters {
   group: TestCaseGroup
 }
 
-export const NO_FILTERS: CaseFilters = { q: '', status: null, assignee: null, label: null, workItem: null, criterion: null, group: 'none' }
+export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, group: 'none' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
@@ -92,6 +96,7 @@ const CRITERION = /^[a-z0-9][a-z0-9-]{0,63}:[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/
 export function filtersOf(search: string): CaseFilters {
   const p = new URLSearchParams(search)
   const status = p.get('status')
+  const result = TEST_RESULTS.find((r) => r === p.get('result')) ?? null
   const assignee = p.get('assignee')
   const label = p.get('label')
   const workItem = p.get('workItem')
@@ -100,6 +105,7 @@ export function filtersOf(search: string): CaseFilters {
   return {
     q: [...(p.get('q') ?? '')].slice(0, TEST_LIMITS.queryChars).join(''),
     status: status && (TEST_CASE_STATUSES as readonly string[]).includes(status) ? (status as TestCaseStatus) : null,
+    result,
     assignee: assignee && (assignee === 'me' || assignee === 'none' || UUID.test(assignee)) ? assignee : null,
     label: label && UUID.test(label) ? label : null,
     workItem: workItem && ITEM_KEY.test(workItem) ? workItem : null,
@@ -113,6 +119,7 @@ export function filtersSearch(f: CaseFilters): string {
   const p = new URLSearchParams()
   if (f.q.trim()) p.set('q', f.q.trim())
   if (f.status) p.set('status', f.status)
+  if (f.result) p.set('result', f.result)
   if (f.assignee) p.set('assignee', f.assignee)
   if (f.label) p.set('label', f.label)
   if (f.workItem) p.set('workItem', f.workItem)
@@ -128,6 +135,7 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
     limit: CASES_PAGE,
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.status ? { status: f.status } : {}),
+    ...(f.result ? { result: f.result } : {}),
     ...(f.assignee ? { assignee: f.assignee } : {}),
     ...(f.label ? { label: f.label } : {}),
     ...(f.workItem ? { workItem: f.workItem } : {}),
@@ -138,7 +146,7 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
 }
 
 export function hasFilters(f: CaseFilters): boolean {
-  return f.q.trim() !== '' || f.status !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null
+  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null
 }
 
 // ---- grouping ----

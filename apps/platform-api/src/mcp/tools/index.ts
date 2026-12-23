@@ -42,6 +42,7 @@
  * the turn's `read_parity_folder` and `propose_parity` (chat-only); neither of these is listed while `specs.parity` is off.
  * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
+ * SGN-4.2 adds `read_programme_state` and `write_programme_week` (agent-only), not listed while `specs.programmes` is off.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
  * listed while `specs.agent_tracker_items` is off.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
@@ -88,6 +89,7 @@ import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
+import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
 import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
 import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
@@ -170,6 +172,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readDemandSectionTool,
   getSpecImpactTool,
   listOpenPointsTool,
+  readProgrammeStateTool,
   listDemandsTool,
   readSkillTool,
   readSharedChatsTool,
@@ -222,6 +225,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   createKnowledgeNoteTool,
   suggestKnowledgeChangeTool,
   createFeedbackThemeTool,
+  writeProgrammeWeekTool,
   triageFeedbackTool,
   updateFeedbackThemeTool,
   mergeFeedbackThemesTool,
@@ -290,7 +294,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
+  // SGN-4.2: a programme's numbers and its weekly page only while the kill switch is on
+  const programmesOff = (name: string) => isProgrammeTool(name) && !programmeToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -337,6 +343,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? PARITY_OFF
                                 : cutoverOff(name)
                                 ? CUTOVER_OFF
+                                : programmesOff(name)
+                                ? PROGRAMMES_OFF
                                 : openOff(name)
                                   ? OPEN_REPOSITORY_OFF
                                   : searchAllOff(name)

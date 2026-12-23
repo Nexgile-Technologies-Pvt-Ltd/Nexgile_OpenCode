@@ -17,6 +17,9 @@ const REPO = resolve(import.meta.dir, '../../../../..')
 const source = (id: GuideId) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n')
 const guide = (id: GuideId) => readGuide(source(id))!
 
+/** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps is a Git host's (RPO-3). */
+const SYSTEMS = [...new Set(Object.values(CONNECTION_GUIDES))]
+
 /** What the tables of a guide list under "Permission". */
 const permissionsOf = (blocks: Block[]): string[] =>
   blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Permission' ? block.rows.map((row) => inlineText(row[0]!)) : []))
@@ -25,9 +28,9 @@ const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTIO
 
 describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
-    for (const id of GUIDES) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
+    for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table
-    expect(GUIDES.map((id) => asked(id).length)).toEqual([2, 6, 4, 3])
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 6, 4, 3])
   })
 
   test('the second account of Jira, which may write, is given the rights that the code asks Jira for', () => {
@@ -80,16 +83,16 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of GUIDES) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (SharePoint|Confluence|Jira|Figma) to Nexgile Specs$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Confluence|Jira|Figma) to Nexgile Specs|Azure DevOps to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
-      for (const wanted of ['Who can read the copies', '35 days', 'User-Agent', 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
+      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
     }
   })
 
   test("have only addresses of Microsoft, Atlassian, Figma and PnP, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|figma\.com|pnp\.github\.io)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|figma\.com|pnp\.github\.io)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

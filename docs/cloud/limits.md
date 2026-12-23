@@ -638,6 +638,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.places.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/places/states) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/changes/:changeId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.programmeReleases.create` (POST /api/v1/orgs/:orgId/programmes/:programmeId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.delete` (DELETE /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.export` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.freeze` (POST /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/freeze) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.get` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.leaveOut` (PUT /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.list` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.name` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/programme-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/programme-releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeReleases.update` (PATCH /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.delete` (DELETE /api/v1/orgs/:orgId/programmes/:programmeId/weeks/:weekId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.edit` (PATCH /api/v1/orgs/:orgId/programmes/:programmeId/weeks/:weekId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.get` (GET /api/v1/orgs/:orgId/programmes/:programmeId/weeks/:weekId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.list` (GET /api/v1/orgs/:orgId/programmes/:programmeId/weeks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.send` (POST /api/v1/orgs/:orgId/programmes/:programmeId/weeks/:weekId/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
+| `specs.programmeWeeks.write` (POST /api/v1/orgs/:orgId/programmes/:programmeId/weeks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmes.addProject` (POST /api/v1/orgs/:orgId/programmes/:programmeId/projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmes.create` (POST /api/v1/orgs/:orgId/programmes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmes.get` (GET /api/v1/orgs/:orgId/programmes/:programmeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
@@ -1330,6 +1346,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
 | Programmes not archived | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `programmes_per_org`) | SGN-4 |
 | Projects of a programme | programme | 100 | — | 422 `limit_reached` (`details.limit`: `projects_per_programme`) | SGN-4 |
+| Releases of a programme, planned and frozen | programme | 200 | — | 422 `limit_reached` (`details.limit`: `programme_releases_per_programme`) | SGN-4 |
+| The page about the week of a programme | page | 20,000 characters | — | 400 `validation_failed` | SGN-4 |
 | Deputies set, current and coming ones | person | 20 | — | 422 `limit_reached` (`details.limit`: `deputies_per_person`) | SGN-8 |
 | Projects one deputy is set for by name | deputy | 50 | — | 400 `validation_failed` | SGN-8 |
 | Days somebody stands in | deputy | 366 days, from at most 366 days away | — | 400 `validation_failed` | SGN-8 |

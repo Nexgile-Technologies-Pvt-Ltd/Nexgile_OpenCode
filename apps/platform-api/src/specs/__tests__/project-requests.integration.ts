@@ -473,7 +473,11 @@ describe('the lists of a project', () => {
     expect(await list(P.ben, receiving, 'side=received')).toMatchObject({ counts: { asked: 0, received: 3 }, mayAsk: true, mayChangeSettings: true })
     expect(titles(await list(P.ann, asking, 'side=received'))).toBe('')
     expect((await api(P.ann, 'GET', `${base(asking.id)}`)).status).toBe(400)
-    expect((await api(P.ann, 'GET', `${base(asking.id)}?side=asked&show=late`)).status).toBe(400)
+    expect((await api(P.ann, 'GET', `${base(asking.id)}?side=asked&show=soon`)).status).toBe(400)
+    // SGN-4.2: those that come later than they are needed, as a programme counts them; both sides read the same
+    expect(titles(await list(P.ann, asking, 'side=asked&show=late'))).toBe('')
+    await done(P.ben, receiving, made[3]!.id, 'accept', { date: day(60) })
+    expect([titles(await list(P.ann, asking, 'side=asked&show=late')), titles(await list(P.ben, receiving, 'side=received&show=late'))]).toEqual(['4', '4'])
   })
 
   test('a request for a spec: listed with those of its work items, warned of when the spec is deleted', async () => {

@@ -19,7 +19,7 @@ import { Id, Timestamp } from './common.ts'
 export const GIT_INSTALL_ERRORS = ['not_owner', 'already_attached', 'state_invalid', 'github_unavailable'] as const
 export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 
-export const GIT_PROVIDERS = ['github', 'gitlab', 'generic'] as const
+export const GIT_PROVIDERS = ['github', 'gitlab', 'generic', 'azure_devops'] as const
 export type GitProvider = (typeof GIT_PROVIDERS)[number]
 /** What a repository connected to a spec project can come from: a Git host, or an imported database export (DBR-1.2), which nobody pushes to. */
 export const SPECS_REPOSITORY_PROVIDERS = [...GIT_PROVIDERS, 'import'] as const
@@ -32,7 +32,11 @@ export type SpecsRepositoryProvider = (typeof SPECS_REPOSITORY_PROVIDERS)[number
 export const GIT_CREDENTIAL_STATES = ['valid', 'invalid', 'expired', 'suspended'] as const
 export type GitCredentialState = (typeof GIT_CREDENTIAL_STATES)[number]
 
-/** A GitLab or generic connection's token, as owners and admins see it (never the token itself; PLT-06). */
+/** What a connection signs in with: a token, or a service principal of Microsoft Entra ID (Azure DevOps, RPO-3.1). */
+export const GIT_SIGN_INS = ['token', 'client_secret', 'certificate'] as const
+export type GitSignIn = (typeof GIT_SIGN_INS)[number]
+
+/** A GitLab, generic or Azure DevOps connection's credential, as owners and admins see it (never the credential itself; PLT-06). */
 export const GitConnection = z.strictObject({
   baseUrl: z.string().max(2048),
   /** `hostname`, or `hostname:port` when the port is not 443. */
@@ -40,7 +44,12 @@ export const GitConnection = z.strictObject({
   label: z.string().max(80),
   scopes: z.array(z.string().max(64)).max(50),
   canPush: z.boolean(),
+  signIn: z.enum(GIT_SIGN_INS),
+  /** Of a service principal: its Entra tenant (id or domain name) and its application id. */
+  tenant: z.string().max(253).nullable(),
+  clientId: z.string().max(36).nullable(),
   credentialState: z.enum(GIT_CREDENTIAL_STATES),
+  /** When the token, the client secret or the certificate ends; null when nobody said or it does not end. */
   tokenExpiresAt: Timestamp.nullable(),
   validatedAt: Timestamp,
   /** Why the last daily validation could not reach the host (the state stays). */

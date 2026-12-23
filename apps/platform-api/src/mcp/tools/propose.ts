@@ -141,8 +141,15 @@ export interface TurnPlace {
 }
 
 export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
+  const place = await chatPlace(deps, ctx, name, 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
+  await checkTurnWrite(deps, ctx, { orgId: place.org.id, projectId: place.projectId })
+  return place
+}
+
+/** The same without the checks of a write, for a tool that reads something of the chat's project alone (`read_programme_state`). */
+export async function chatPlace(deps: McpToolDeps, ctx: McpToolContext, name: string, withoutTurn: string): Promise<TurnPlace> {
   const turn = agentTurnOf(ctx)
-  if (!turn) throw new McpToolFailure('forbidden', 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
+  if (!turn) throw new McpToolFailure('forbidden', withoutTurn)
   const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
   if (!org) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
   const projectId = await inOrg(deps, ctx, org, name, async (tx) => {
@@ -150,7 +157,6 @@ export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: st
     return rows[0]?.projectId ?? null
   })
   if (!projectId) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
-  await checkTurnWrite(deps, ctx, { orgId: org.id, projectId })
   noteScope(ctx, org, projectId)
   return { turn, org, projectId }
 }

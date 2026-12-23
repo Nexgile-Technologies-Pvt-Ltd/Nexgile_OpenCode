@@ -38,6 +38,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret as Secret, EntraTenant as Tenant } from './entra.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeContentTypeSchema, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
 
@@ -82,10 +83,7 @@ export const KNOWLEDGE_CONNECTION_LIMITS = {
   places: 50,
   nameChars: 100,
   addressChars: 1000,
-  tenantChars: 253,
-  secretChars: 2048,
-  /** A certificate (with the ones that signed it) or a private key, PEM. */
-  pemChars: 32_768,
+  ...ENTRA_LIMITS,
 } as const
 
 /** Why a connection does not work, or why an input was refused. Open list: a client shows one it does not know in general words. */
@@ -117,22 +115,10 @@ export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[
 
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
 const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' })
-const Printable = z.string().regex(/^[\x21-\x7e]+$/, 'printable characters without spaces')
-const Secret = Printable.min(8).max(KNOWLEDGE_CONNECTION_LIMITS.secretChars)
-const Pem = z.string().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.pemChars)
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
 /** A site's address (SharePoint), or the key or address of a space (Confluence) or a project (Jira), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })
 const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
-
-/** The app's id in Entra ID. */
-const ClientId = z.guid()
-/** The tenant's id, or one of its domain names. */
-const Tenant = z
-  .string()
-  .trim()
-  .max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars)
-  .regex(/^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i, 'a tenant id or a domain name')
 
 /** The app's secret, or its certificate with the private key (both PEM). */
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])

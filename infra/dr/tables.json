@@ -452,6 +452,15 @@
   "programme_projects": {
     "optional": true
   },
+  "programme_release_projects": {
+    "optional": true
+  },
+  "programme_releases": {
+    "optional": true
+  },
+  "programme_weeks": {
+    "optional": true
+  },
   "project_places": {
     "optional": true
   },

@@ -214,6 +214,15 @@ export const SpecsProgrammePayload = z.strictObject({
   programmeId: Id,
   programme: z.string().min(1).max(120),
 })
+/** SGN-4.2: whose weekly page, and the day its numbers are of; nothing it says (an email leaves the product). */
+export const SpecsProgrammeWeekPayload = z.strictObject({
+  /** The programme. */
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  programme: z.string().min(1).max(120),
+  weekId: Id,
+  day: z.iso.date(),
+})
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
   projectId: Id,
@@ -972,6 +981,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-4',
     payload: SpecsProgrammePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-4.2: a person sent the weekly state of a programme: to the programme's members.
+  'specs.programme.week_sent': {
+    category: 'specs',
+    owner: 'SGN-4',
+    payload: SpecsProgrammeWeekPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

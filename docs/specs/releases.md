@@ -64,6 +64,10 @@ note and the code; it says at once how much it would hold and what is still open
 later, **Freeze now** freezes it. **What stops a freeze** is the project's rule for each warning. Everyone on the project
 reads, compares and downloads; the buttons that change something are there for those who may.
 
+A project in a [programme](programmes.md#the-releases-of-a-programme) can say, under **Settings > Programmes**, which of its
+releases belongs to a release of the programme, and when that one is ready. It is then frozen together with those of the
+other projects, by the programme's Owners and Admins, if it has not been frozen before.
+
 ### Reading a frozen release
 
 A frozen release opens as the project was: its documents by feature and spec, the approvals, the work items, the test

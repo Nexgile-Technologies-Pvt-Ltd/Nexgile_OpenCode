@@ -15,7 +15,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { GitTokenCredential } from '@nexgile/platform-client/internal'
 import { ApiError } from '../../http/errors.ts'
-import type { GitTokenDeps, TokenProvider } from './connections.ts'
+import type { GitTokenDeps } from './connections.ts'
 import { credentialOf, tokenOf } from './token-store.ts'
 
 /** A connection whose token is not handed out: PLT-06's message, which the runner shows on its repositories. */
@@ -38,11 +38,13 @@ export async function tokenCredential(
   const [inst] = await tx.named('git_tokens.issue_installation')<{ provider: string; removed_at: Date | null }>`
     select provider, removed_at from git_installations where id = ${installationId}`
   const credential = await credentialOf(tx, installationId)
+  // RPO-3.3 (#972) hands out an access token of the service principal
+  if (inst?.provider === 'azure_devops') throw new GitTokenUnavailableError('Repositories of Azure DevOps cannot be opened in a workspace yet.')
   if (!inst || inst.removed_at || (inst.provider !== 'gitlab' && inst.provider !== 'generic') || !credential) throw new GitTokenUnavailableError('The Git connection of a repository is gone.')
   if (credential.state !== 'valid' || (credential.tokenExpiresAt && credential.tokenExpiresAt.getTime() <= deps.now())) throw invalid(credential.host)
   const token = await tokenOf(tx, deps.decryptForOrg, installationId)
   if (!token) throw invalid(credential.host)
-  const provider = inst.provider as TokenProvider
+  const provider = inst.provider
   await deps.auditSink.record(
     {
       action: 'git.token.issued',

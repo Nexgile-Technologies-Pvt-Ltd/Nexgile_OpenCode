@@ -184,13 +184,15 @@ describe('the tools of an agent prompt', () => {
     // the reads grow with the project agent (platform-api's agent-prompt test keeps the lists equal); the writes are
     // three, and FB-3's three feedback writes
     expect(AGENT_PROMPT_READ_TOOL_NAMES.length).toBeGreaterThanOrEqual(18)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES).toEqual(['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    // SGN-4.2: the page of a programme's week is written by an automation that names it; it may be Allow
+    expect([defaultToolPolicy('write_programme_week'), toolAlwaysAsks('write_programme_week'), defaultToolPolicy('read_programme_state')]).toEqual(['deny', false, 'allow'])
     expect([defaultToolPolicy('propose_document'), toolAlwaysAsks('propose_document'), toolAlwaysAsks('add_comment')]).toEqual(['deny', true, false])
     expect(toolsBodyOf({ ...toolsDraftOf(null), propose_document: 'confirm' })).toEqual({ propose_document: 'confirm' })
     expect(defaultToolPolicy('triage_feedback')).toBe('confirm')
     expect(defaultToolPolicy('read_spec_document')).toBe('allow')
     expect(defaultToolPolicy('comment_on_document')).toBe('confirm')
-    expect(toolsDraftOf(null)).toEqual(Object.fromEntries(AGENT_TOOLS.map((t) => [t, t === 'propose_document' ? 'deny' : AGENT_PROMPT_WRITE_TOOL_NAMES.includes(t as never) ? 'confirm' : 'allow'])))
+    expect(toolsDraftOf(null)).toEqual(Object.fromEntries(AGENT_TOOLS.map((t) => [t, t === 'propose_document' || t === 'write_programme_week' ? 'deny' : AGENT_PROMPT_WRITE_TOOL_NAMES.includes(t as never) ? 'confirm' : 'allow'])))
   })
 
   test('every tool has words; one the app does not know shows its name', () => {
@@ -356,7 +358,9 @@ describe('the editor of an agent prompt', () => {
   })
 
   test('every tool is a radio group named by the tool, each radio inside its label; the defaults are checked', () => {
-    const html = form()
+    // SGN-4.2: a programme's own two tools are shown in a programme alone
+    const html = form({}, { programme: true })
+    expect(AGENT_TOOLS.filter((tool) => !form().includes(`data-agent-tool="${tool}"`))).toEqual(['read_programme_state', 'write_programme_week'])
     const groups = [...html.matchAll(/role="radiogroup" aria-labelledby="([^"]+)"/g)].map((m) => m[1]!)
     expect(groups).toHaveLength(AGENT_TOOLS.length)
     for (const id of groups) expect(html).toContain(`id="${id}"`)
@@ -367,8 +371,8 @@ describe('the editor of an agent prompt', () => {
     }
     expect(html.match(/checked=""[^>]*value="allow"/g)?.length).toBe(AGENT_PROMPT_READ_TOOL_NAMES.length)
     // FB-3: the three feedback writes wait for a person by default too, as every write does
-    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length - 1)
-    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(7)
+    expect(html.match(/checked=""[^>]*value="confirm"/g)?.length).toBe(AGENT_PROMPT_WRITE_TOOL_NAMES.length - 2)
+    expect(AGENT_PROMPT_WRITE_TOOL_NAMES.length).toBe(8)
     // RPO-8: a new document waits for a person or is not made: no Allow to choose, and the row says why
     const row = html.split('<li ').find((li) => li.includes('data-agent-tool="propose_document"'))!
     expect([...row.matchAll(/data-agent-tool-option="([a-z]+)"/g)].map((m) => m[1])).toEqual(['confirm', 'deny'])
@@ -402,7 +406,7 @@ describe('the editor of an agent prompt', () => {
   })
 
   test('a reader sees the tools but cannot change them', () => {
-    const html = form({}, { canManage: false })
+    const html = form({}, { canManage: false, programme: true })
     expect(html.match(/<input type="radio"[^>]*disabled=""[^>]*data-agent-tool-option/g)?.length).toBe(AGENT_TOOLS.length * 3 - 1)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-agent-tools-defaults/)
   })
@@ -561,6 +565,8 @@ describe('the run page of an agent prompt', () => {
       ['Tools that wait for a person', 'Suggest changes to documents, Triage feedback items, Change feedback themes, Merge feedback themes'],
       ['Tools it may not use', 'Search the knowledge base, Comment on work items, Create system design documents'],
     ])
+    // SGN-4.2: a programme's run names its own tools too
+    expect(permissionLines(PERMISSIONS, tr, () => null, true).at(-1)?.value).toBe('Search the knowledge base, Comment on work items, Create system design documents, Write the page about the week, which a person sends')
     const allAllowed = permissionLines({ ...PERMISSIONS, agentTools: Object.fromEntries(AGENT_TOOLS.map((t) => [t, 'allow'])) }, tr, () => null).slice(-2)
     expect(allAllowed.map((l) => l.value)).toEqual(['None', 'None'])
     // a run of another action names none of these

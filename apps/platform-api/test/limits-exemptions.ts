@@ -124,6 +124,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'releases.read.',
   },
   {
+    route: 'specs.changeRequests.export',
+    bound: 'exports',
+    reason:
+      'SCP-3\'s CSV of a project\'s change requests, not OPS-07\'s data export: what the person already sees on the page, at ' +
+      'most 10,000 rows, built in one short transaction and audited (specs.change_request.exported). 10 a minute per person; ' +
+      'specs.project.view.',
+  },
+  {
     route: 'specs.urgentFixes.export',
     bound: 'exports',
     reason:

@@ -136,9 +136,9 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
-- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab or generic Git
-  connection, one row per `git_installations` row of provider `gitlab` or `generic`, deleted with the connection
-  ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab, Azure DevOps or
+  generic Git connection, one row per `git_installations` row of provider `gitlab`, `azure_devops` or `generic`, deleted
+  with the connection ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
   repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
   follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
@@ -1115,9 +1115,19 @@ The base tables:
   file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
   an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
   `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
-- `0261_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+- `0261_azure_devops.sql` (RPO-3.1, [azure-devops.md](azure-devops.md)) lets `git_installations` and `repositories` have the
+  provider `azure_devops`. `git_token_credentials` gets `sign_in` (`token`, `client_secret` or `certificate`; every row so
+  far is a `token`), `tenant` and `client_id`: the application of the customer's Microsoft Entra tenant that signs in.
+  `repositories.external_id` takes 100 characters, because an Azure DevOps repository's holds two UUIDs. Expand only.
+- `0262_programme_releases.sql` (SGN-4.2, [../specs/programmes.md](../specs/programmes.md#the-releases-of-a-programme)) adds
+  three tables on the tenant convention. `programme_releases` are the releases of a whole programme. `programme_release_projects`
+  says of each project which of its own releases is meant, whether its people said that it is ready (`ready_version`: of which
+  version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
+  such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
+  week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
+- `0263_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
   `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
-  the repository. The answers to **Why?** are in `agent_jobs.result`; `0262_rule_why_index.sql` builds the index
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0264_rule_why_index.sql` builds the index
   that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

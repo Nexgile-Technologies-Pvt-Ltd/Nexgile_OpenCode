@@ -750,6 +750,12 @@ export interface AgentChatPromptInput {
    */
   placesAvailable?: boolean;
   /**
+   * SGN-4.2: the project is a programme (and `specs.programmes` is on): the agent reads where its projects stand
+   * (`read_programme_state`), and with `writesAvailable` writes the page about the week (`write_programme_week`), which a
+   * person sends.
+   */
+  programmeAvailable?: boolean;
+  /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
    */
@@ -918,6 +924,11 @@ export const AGENT_CHAT_PLACES_TOOL_LINE =
 /** RPL-5: the line of the instructions on a plan for a switch-over, where the project has one. */
 export const AGENT_CHAT_CUTOVER_TOOL_LINE =
   '- propose_cutover: the steps of the switch-over from an old system to the new one, when the person asks for a first plan. Read the plan first (no steps), then what it rests on: the migration documents, the transition steps (list_parity with steps) and what list_parity still says is open. A length no document gives is a guess: say which ones are. The steps wait on the switch-over page until a person accepts them; people alone rehearse it, run it and take its decisions.';
+/** SGN-4.2: the lines of the instructions on a programme, in a chat of one: where its projects stand, and its weekly page. */
+export const AGENT_CHAT_PROGRAMME_READ_LINE =
+  '- read_programme_state: where the projects of this programme stand, now and on the last weekly page that was sent. This project is a programme: it holds the documents shared by several projects, and the numbers those projects publish. A project that keeps its numbers to itself is only counted: say so, and never guess what it hides.';
+export const AGENT_CHAT_PROGRAMME_TOOL_LINE =
+  '- write_programme_week: the page about this week, when the person asks for it. Read read_programme_state first and write from its numbers alone, each sentence with a number or a link it gives. The page waits until a person of the programme changes and sends it; you never send it, and you leave a page alone that a person changed.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
 export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
@@ -1193,6 +1204,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
     if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
+    if (input.programmeAvailable === true) lines.push(AGENT_CHAT_PROGRAMME_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1255,6 +1267,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
+      ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',

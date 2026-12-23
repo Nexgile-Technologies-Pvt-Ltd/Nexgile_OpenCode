@@ -25,9 +25,10 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and cloud.azure_devops (RPO-3.1, off until its repositories can be worked with)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
+      ['cloud.azure_devops', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
@@ -141,6 +142,22 @@ describe('the registry', () => {
       'specs.programmes.ofProject': 'specs.programmes',
       'specs.programmes.publish': 'specs.programmes',
       'specs.programmes.leave': 'specs.programmes',
+      'specs.programmeReleases.list': 'specs.programmes',
+      'specs.programmeReleases.create': 'specs.programmes',
+      'specs.programmeReleases.get': 'specs.programmes',
+      'specs.programmeReleases.update': 'specs.programmes',
+      'specs.programmeReleases.delete': 'specs.programmes',
+      'specs.programmeReleases.leaveOut': 'specs.programmes',
+      'specs.programmeReleases.freeze': 'specs.programmes',
+      'specs.programmeReleases.export': 'specs.programmes',
+      'specs.programmeReleases.ofProject': 'specs.programmes',
+      'specs.programmeReleases.name': 'specs.programmes',
+      'specs.programmeWeeks.list': 'specs.programmes',
+      'specs.programmeWeeks.write': 'specs.programmes',
+      'specs.programmeWeeks.get': 'specs.programmes',
+      'specs.programmeWeeks.edit': 'specs.programmes',
+      'specs.programmeWeeks.send': 'specs.programmes',
+      'specs.programmeWeeks.delete': 'specs.programmes',
       // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
       'specs.guests.invite': 'specs.guests',
       'specs.guests.resend': 'specs.guests',

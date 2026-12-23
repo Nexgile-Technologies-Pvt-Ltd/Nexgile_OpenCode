@@ -45,6 +45,7 @@ import {
   PERMISSION_MODES,
   TOOL_POLICY_KEYS,
   toolsDraftOf,
+  isProgrammeTool,
   toolAlwaysAsks,
   toolWords,
   TRIGGER_TYPE_KEYS,
@@ -89,6 +90,8 @@ export interface AutomationFormProps {
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
+  /** SGN-4.2: the project is a programme, which has tools of its own. */
+  programme?: boolean
   busy: boolean
   isNew: boolean
   onSubmit(): void
@@ -176,7 +179,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 }
 
 /** AUTO-1.3: the tool table: reads, then writes; each tool a radio group (Allow, Confirm, Deny) named by the tool. */
-function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: string; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
+function ToolTable({ id, tools, programme, onChange, disabled, error, badTool }: { id: string; /** SGN-4.2: the project is a programme: its tools are shown. */ programme: boolean; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
   const { t } = useTranslation()
   const groups = [
     { key: 'reads', title: t('specs.automations.editor.agentToolsReads'), names: AGENT_PROMPT_READ_TOOL_NAMES },
@@ -190,7 +193,7 @@ function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: stri
         <div key={g.key} className="flex min-w-0 flex-col rounded-md border border-border" data-agent-tools-group={g.key}>
           <p className="border-b border-border px-3 py-1.5 text-label-sm font-semibold">{g.title}</p>
           <ul className="divide-y divide-border">
-            {g.names.map((tool) => {
+            {g.names.filter((tool) => programme || !isProgrammeTool(tool)).map((tool) => {
               const bad = tool === badTool
               return (
                 <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
@@ -479,7 +482,7 @@ export function AutomationForm(p: AutomationFormProps) {
                 </option>
               ))}
             </Select>
-            <ToolTable id={`${uid}-tools`} tools={d.agentTools} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
+            <ToolTable id={`${uid}-tools`} tools={d.agentTools} programme={p.programme === true} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
           </>
         )}
         {d.actionType === 'cloud_task' && (

@@ -12167,7 +12167,8 @@
                             "enum": [
                               "github",
                               "gitlab",
-                              "generic"
+                              "generic",
+                              "azure_devops"
                             ]
                           },
                           "fullName": {
@@ -20152,6 +20153,22 @@
                 "draft",
                 "active",
                 "deprecated"
+              ]
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "untested",
+                "pass",
+                "fail",
+                "blocked",
+                "skipped",
+                "invalid"
               ]
             }
           },
