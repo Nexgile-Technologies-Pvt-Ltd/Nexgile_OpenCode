@@ -18,6 +18,7 @@ const LEFT_OUT: Readonly<Record<string, string>> = {
   being_edited: 'specs.knowledge.places.leftOut.beingEdited',
   too_many_rows: 'specs.knowledge.places.leftOut.tooManyRows',
   blocked: 'specs.knowledge.places.leftOut.blocked',
+  export_too_large: 'specs.knowledge.places.leftOut.exportTooLarge',
 }
 const UNKNOWN_TYPES: Readonly<Record<string, string>> = {
   picture: 'specs.knowledge.places.leftOut.picture',
@@ -40,7 +41,7 @@ export function leftOutWords(left: LeftOut, t: Words, locale: string): string {
   return t(key, left.maxBytes === null ? values : { ...values, size: sizeWords(left.maxBytes, locale) })
 }
 
-/** SharePoint says no size of a list or a page before it is read: "0 B" would be wrong, and says nothing of empty files either. */
+/** SharePoint says no size of a list or a page before it is read, and Google none of a Doc: "0 B" would be wrong, and says nothing of empty files either. */
 export const saysNoSize = (numbers: Numbers): boolean => sumOf([...numbers.files, ...numbers.leftOut]).bytes === 0
 
 /** "4,000 files, 3.1 GB, 120 left out", and nothing about files left out when there are none. */

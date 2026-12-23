@@ -23,6 +23,7 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   tenant: 'fabrikam.onmicrosoft.test',
   clientId: '7c1d5f0e-0000-4000-a000-000000000001',
   address: null,
+  account: null,
   credential: 'secret',
   credentialExpiresAt: '2027-06-30T00:00:00.000Z',
   places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }],
@@ -134,6 +135,20 @@ describe('a connection', () => {
     expect(html).not.toContain('·')
   })
 
+  test('SRC-12: Google Drive: its account, the shared drives it is in, and what its manager has to do', () => {
+    const google = { kind: 'google_drive' as const, tenant: null, clientId: null, account: 'nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', credential: 'key' as const, credentialExpiresAt: null }
+    const drive = (name: string, access: 'read' | 'none', writable = false) => ({ ref: `https://drive.google.com/drive/folders/${name}`, name, access, writable })
+    const html = card({ ...google, places: [drive('Handbook', 'read', true), drive('Finance', 'none')], fileCount: 3 }, { states: false })
+    const text = textOf(html)
+    for (const part of ['Google Drive · nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', 'Shared drives', 'Key', '3 files', 'No access to shared drive Finance', 'The account can also change files in: Handbook.']) expect(text).toContain(part)
+    expect(textOf(card({ ...google, places: [] }))).toContain('The account is in no shared drive yet, so nothing can be read.')
+    const failing = (lastErrorCode: string) => textOf(card({ ...google, state: 'failing', lastErrorCode }))
+    expect(failing('api_disabled')).toContain('The Google Drive API is not turned on')
+    expect(failing('policy_blocked')).toContain('A rule of your company in Google blocks this account.')
+    expect(failing('credential_refused')).toContain('Google refused this key.')
+    expect(failing('places_closed')).toContain('It has to be a member of each one with the role “Viewer”.')
+  })
+
   test('names that try to be markup are text', () => {
     const html = card({ name: '<img src=x onerror=alert(1)>', places: [{ ref: 'https://fabrikam.sharepoint.com/sites/a', name: '<script>alert(1)</script>', access: 'none', writable: false }] })
     expect(html).not.toMatch(/<img|<script/)
@@ -170,16 +185,21 @@ describe('the form', () => {
     // DSI-5: Figma has one address, and each project chooses its files
     expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
     expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
+    // SRC-12: Google finds the drives of an account itself; its key is a file, chosen or pasted
+    const google = all(props({ kind: 'google_drive' }))
+    expect(fields(google)).toEqual(['name', 'keyFile', 'ends'])
+    expect(google).toMatch(/<input[^>]*type="file"[^>]*accept="\.json,application\/json"/)
+    expect(textOf(google)).toContain('Choose the file')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
     expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
   })
 
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
-    for (const p of [props({}), props({ kind: 'confluence_cloud' })]) {
+    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' })]) {
       const html = all(p)
-      const hidden = html.match(/<input[^>]*data-connection-field="(?:secret|token)"[^>]*>/)![0]
-      expect(hidden).toContain('type="password"')
+      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|keyFile)"[^>]*>/)![0]
+      if (p.form.kind !== 'google_drive') expect(hidden).toContain('type="password"')
       expect(hidden.toLowerCase()).toContain('autocomplete="off"')
       for (const field of fields(html)) {
         expect(html).toContain(`for="f-${field}"`)

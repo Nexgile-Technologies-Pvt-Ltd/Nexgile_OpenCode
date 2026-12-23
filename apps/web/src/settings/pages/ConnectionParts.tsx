@@ -4,7 +4,7 @@
  * credential that could write is stored, and the question what happens to the copies. `ConnectionDialogs.tsx` and
  * `ConnectionsPage.tsx` hold the state and make the calls.
  */
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
@@ -14,7 +14,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess } from './connection-model'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
@@ -82,7 +82,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         }
       >
         {c.state !== 'paused' && c.lastErrorCode && (
-          <Finding tone="error" name="problem">{t(problemKey(c.lastErrorCode))}</Finding>
+          <Finding tone="error" name="problem">{t(problemKey(c.lastErrorCode, c.kind))}</Finding>
         )}
         {c.missingRights.length > 0 && (
           <Finding tone={c.state === 'ok' ? 'warning' : 'error'} name="missing">
@@ -122,9 +122,9 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
 }
 
 /** What the connection leads to, and where that is; Figma has one address for everybody. */
-export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeConnection, 'kind' | 'address' | 'tenant'> }) {
+export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeConnection, 'kind' | 'address' | 'tenant' | 'account'> }) {
   const { t } = useTranslation()
-  const address = c.address ?? c.tenant
+  const address = c.address ?? c.tenant ?? c.account
   return <>{t(KIND_KEYS[c.kind])}{address && <><span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]" data-connection-address="">{address}</span></>}</>
 }
 
@@ -275,12 +275,11 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Figma, which has one address. */
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive and Figma, which have one address. */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
-  if (props.form.kind === 'figma') return null
-  if (props.form.kind !== 'sharepoint') {
+  if (hasAddress(props.form.kind)) {
     const words = ADDRESS_WORDS[props.form.kind]
     return field('address', t('web.settings.connections.form.address'), {
       hint: t(words.hint),
@@ -289,6 +288,7 @@ export function AddressFields(props: FormFieldsProps) {
       maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
     })
   }
+  if (props.form.kind !== 'sharepoint') return null
   return (
     <>
       {field('tenant', t('web.settings.connections.form.tenant'), { hint: t('web.settings.connections.form.tenantHint'), mono: true })}
@@ -304,7 +304,44 @@ export function ClientIdField(props: FormFieldsProps) {
   return field('clientId', t('web.settings.connections.form.clientId'), { hint: t('web.settings.connections.form.clientIdHint'), mono: true })
 }
 
-/** The secret, the certificate with its key, or the token; what is typed is never shown again. */
+/**
+ * The file of a service account's key, chosen or pasted. It is read in this browser, and what is too large for one is not
+ * read at all: the field then says that this is not such a file.
+ */
+function KeyFileField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const input = useRef<HTMLInputElement>(null)
+  const { busy, onChange, onLeave } = props
+  async function take(file: File | undefined) {
+    if (!file) return
+    onChange({ keyFile: file.size > KNOWLEDGE_CONNECTION_LIMITS.keyFileChars ? file.name : await file.text().catch(() => file.name) })
+    onLeave('keyFile')
+  }
+  return (
+    <div className="flex flex-col items-start gap-2 [&>:first-child]:w-full">
+      <TextArea {...props} field="keyFile" rows={5} label={t('web.settings.connections.google.key')} hint={t('web.settings.connections.google.keyHint')} />
+      <SecondaryButton className={SMALL_BUTTON} disabled={busy} onClick={() => input.current?.click()} data-connection-key-choose="">
+        {t('web.settings.connections.google.keyChoose')}
+      </SecondaryButton>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          void take(event.target.files?.[0])
+          // the same file can be chosen again after it was changed
+          event.target.value = ''
+        }}
+        data-connection-key-file=""
+      />
+    </div>
+  )
+}
+
+/** The secret, the certificate with its key, the token, or the key file; what is typed is never shown again. */
 /** `tokenHint` and `endsHint`: other words under the two, where the token is not the one that reads (JSY-2.2). */
 export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string }) {
   const { t } = useTranslation()
@@ -326,7 +363,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           ]}
         />
       )}
-      {form.kind !== 'sharepoint'
+      {form.kind === 'google_drive' ? <KeyFileField {...props} /> : form.kind !== 'sharepoint'
         ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })
         : !certificate && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {certificate && (

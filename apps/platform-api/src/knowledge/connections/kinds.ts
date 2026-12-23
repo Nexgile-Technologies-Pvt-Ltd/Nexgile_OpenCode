@@ -1,11 +1,13 @@
 /**
- * SRC-2 (#893): the kinds of connection to a document system, to Jira (JSY-1) or to Figma (DSI-5), and what may be known of one without calling it: the hosts
- * a connection may call, and how the addresses a person types are read. Nothing here calls anything.
+ * SRC-2 (#893): the kinds of connection to a document system, to Jira (JSY-1) or to Figma (DSI-5), and what may be known of
+ * one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
  * form shows too; the guides under `docs/specs/` explain each entry.
  */
+import { createPrivateKey, type KeyObject } from 'node:crypto'
 import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { z } from 'zod'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
 
 export const MICROSOFT_LOGIN_HOST = 'login.microsoftonline.com'
@@ -14,6 +16,8 @@ export const GRAPH_SCOPE = `https://${GRAPH_HOST}/.default`
 export const ATLASSIAN_API_HOST = 'api.atlassian.com'
 /** Where Confluence Cloud sends a download to. */
 export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
+export const GOOGLE_LOGIN_HOST = 'oauth2.googleapis.com'
+export const GOOGLE_API_HOST = 'www.googleapis.com'
 export const FIGMA_API_HOST = 'api.figma.com'
 /**
  * Where Figma's answer to `GET /v1/images/:key` says that the made pictures are: its own hosts, or its storage at Amazon.
@@ -26,10 +30,17 @@ export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
 export const SOURCE_DISCONNECTED = 'disconnected'
 export const SOURCE_BEING_REMOVED = 'removing'
 
-export type CredentialKind = 'secret' | 'certificate' | 'token'
-export type ConnectionCredential = { secret: string } | { certificate: string; privateKey: string } | { token: string; email?: string }
+export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key'
+/** A Google service account: its address, and what of its key file is needed to sign in. */
+export interface ServiceAccount {
+  account: string
+  keyId: string | null
+  /** PEM. */
+  privateKey: string
+}
+export type ConnectionCredential = { secret: string } | { certificate: string; privateKey: string } | { token: string; email?: string } | ServiceAccount
 
-/** A chosen site, space or Jira project: what the person gave, and what the last check found there. */
+/** A chosen site, space or Jira project: what the person gave, and what the last check found there. Of Google Drive, a shared drive that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
   /** Its id there; null until it was read once. */
   id: string | null
@@ -43,6 +54,8 @@ export interface ConnectionConfig {
   /** Confluence and Jira: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`), and Cloud's id of the site. */
   address?: string
   cloudId?: string
+  /** Google Drive: the service account's address, which a shared drive has as a member. */
+  account?: string
   credential: CredentialKind
   places: StoredPlace[]
   /** By name, what the last check found missing and what is more than reading; absent before a check found any. */
@@ -81,7 +94,44 @@ export class BusyProblem extends ConnectionProblem {
   }
 }
 
-export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'certificate')
+export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
+
+/** The kinds whose places nobody types: a check finds the ones the account was let into, and they replace the ones before. */
+export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive'
+
+// ── keys ─────────────────────────────────────────────────────────────────────
+
+/** The private key in a PEM text: readable, without a password, and RSA. */
+export function rsaKeyOf(pem: string): KeyObject {
+  let key: KeyObject
+  try {
+    key = createPrivateKey(pem)
+  } catch {
+    throw new ConnectionProblem('key_invalid', /ENCRYPTED/.test(pem) ? 'The private key has a password. Give it without one.' : 'The private key cannot be read. Give it as text that starts with -----BEGIN PRIVATE KEY-----.')
+  }
+  if (key.asymmetricKeyType !== 'rsa') throw new ConnectionProblem('key_invalid', 'The private key is not an RSA key.')
+  return key
+}
+
+/** The fields of a key file that are used. Its addresses (`token_uri`) are not: ours are fixed. */
+const KeyFile = z.object({
+  type: z.literal('service_account'),
+  client_email: z.email().max(254).regex(/\.gserviceaccount\.com$/i),
+  private_key: z.string().min(1).max(8192),
+  private_key_id: z.string().regex(/^[\w-]{1,200}$/).optional(),
+})
+
+/** The service account from the text of the JSON file that Google Cloud made for its key. */
+export function serviceAccountOf(text: string): ServiceAccount {
+  let file: z.infer<typeof KeyFile>
+  try {
+    file = KeyFile.parse(JSON.parse(text))
+  } catch {
+    throw new ConnectionProblem('key_invalid', 'This is not the key file of a service account. Google Cloud makes it as a JSON file, and its whole text is needed.')
+  }
+  rsaKeyOf(file.private_key)
+  return { account: file.client_email.toLowerCase(), keyId: file.private_key_id ?? null, privateKey: file.private_key }
+}
 
 // ── addresses ────────────────────────────────────────────────────────────────
 
@@ -150,7 +200,8 @@ export function projectKeyOf(text: string): string | null {
   return plain && /^\p{L}[\p{L}\p{N}_]{0,254}$/u.test(plain) ? plain : null
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'>
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'figma'>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'figma'
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -179,8 +230,9 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'figma' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'figma' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
+  google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
@@ -189,7 +241,7 @@ const PLACE: Readonly<Record<'sharepoint' | 'figma' | 'Confluence' | 'Jira', { r
 /** The chosen places as they are stored, each once; `place_invalid` names the one that is none. */
 export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]): StoredPlace[] {
   const out = new Map<string, StoredPlace>()
-  const place = PLACE[kind === 'sharepoint' || kind === 'figma' ? kind : productOf(kind)]
+  const place = PLACE[isAtlassian(kind) ? productOf(kind) : kind]
   for (const text of given) {
     const ref = place.read(text)
     if (!ref) throw new ConnectionProblem('place_invalid', place.refused, String(given.indexOf(text)))
@@ -202,6 +254,7 @@ export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]
 /** Whether a call of the connection may go to `host` (lower case, no port, an IPv6 address without its brackets). */
 export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionConfig, 'address' | 'places'>, host: string): boolean {
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
+  if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')
   return host === own || (isCloud(kind) && (host === ATLASSIAN_API_HOST || (kind === 'confluence_cloud' && host === ATLASSIAN_MEDIA_HOST)))

@@ -26,6 +26,7 @@ import {
   connectProblems,
   createBody,
   credentialBody,
+  credentialField,
   credentialFormProblems,
   emptyForm,
   FAMILY_KEYS,
@@ -55,6 +56,7 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   certificate: 'web.settings.connections.form.certificate',
   privateKey: 'web.settings.connections.form.privateKey',
   token: 'web.settings.connections.form.token',
+  keyFile: 'web.settings.connections.google.key',
   ends: 'web.settings.connections.form.ends',
 }
 
@@ -103,7 +105,7 @@ function useFocusQuestion({ excess, form, fields }: FormState) {
   const ref = useRef<HTMLDivElement>(null)
   const asked = useRef(false)
   const open = excess !== null
-  const credential = `${fields.id}-${form.kind !== 'sharepoint' ? 'token' : form.proof === 'secret' ? 'secret' : 'certificate'}`
+  const credential = `${fields.id}-${credentialField(form)}`
   useLayoutEffect(() => {
     if (open) ref.current?.focus()
     else if (asked.current) document.getElementById(credential)?.focus()

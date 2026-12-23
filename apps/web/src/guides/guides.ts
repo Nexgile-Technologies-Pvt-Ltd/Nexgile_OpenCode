@@ -1,7 +1,7 @@
 /**
  * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
- * `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-figma.md` (DSI-5) and `docs/cloud/azure-devops.md`
- * (RPO-3.1), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
+ * `connect-google-drive.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-figma.md` (DSI-5) and
+ * `docs/cloud/azure-devops.md` (RPO-3.1), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks.
@@ -12,6 +12,7 @@ import { markdownProblems, parseMarkdown, type Block } from '../legal/markdown'
 /** Each guide's name in its address, and its file from the repository's root. */
 export const GUIDE_FILES = {
   'connect-sharepoint': 'docs/specs/connect-sharepoint.md',
+  'connect-google-drive': 'docs/specs/connect-google-drive.md',
   'connect-confluence': 'docs/specs/connect-confluence.md',
   'connect-jira': 'docs/specs/connect-jira.md',
   'connect-figma': 'docs/specs/connect-figma.md',
@@ -23,6 +24,7 @@ export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]
 /** The guide that explains a kind of connection. */
 export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId>> = {
   sharepoint: 'connect-sharepoint',
+  google_drive: 'connect-google-drive',
   confluence_cloud: 'connect-confluence',
   confluence_datacenter: 'connect-confluence',
   jira_cloud: 'connect-jira',

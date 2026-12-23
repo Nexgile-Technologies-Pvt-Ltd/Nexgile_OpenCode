@@ -9,6 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import { driveAddress } from './google-drives.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
 
 export const CREDENTIAL_LABEL = 'knowledge-connection'
@@ -47,6 +48,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
   tenant: row.config.tenant ?? null,
   clientId: row.config.clientId ?? null,
   address: row.config.address ?? null,
+  account: row.config.account ?? null,
   credential: row.config.credential,
   credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
   places: row.config.places.map(({ ref, name, access, writable }) => ({ ref, name, access, writable: writable ?? false })),
@@ -153,6 +155,14 @@ export async function storeState(tx: OrgTx, id: string, state: StoredState): Pro
 
 export async function deleteConnectionRow(tx: OrgTx, id: string): Promise<void> {
   await tx.named('knowledge.connections.delete')`delete from knowledge_connections where id = ${id} and org_id = ${tx.orgId}`
+}
+
+/** Google Drive: the shared drives that the connection's sources copy from, each once. */
+export async function drivesInUse(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; ref: string; name: string | null }>> {
+  const rows = await tx.named('knowledge.connections.drives')<{ id: string; name: string | null }>`
+    select settings ->> 'driveId' as id, min(place -> 'names' ->> 0) as name from knowledge_sources
+    where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' and settings ? 'driveId' group by 1 order by 1`
+  return rows.map(({ id, name }) => ({ id, ref: driveAddress(id), name }))
 }
 
 /** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */

@@ -36,8 +36,9 @@ import {
   type SourceReader,
   type SyncedSource,
 } from './connector.ts'
+import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, PlaceRules } from './folder-picker.ts'
 import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
-import { chosenList, countLists, LIST, listReader, listSettingsOf, type Holds } from './sharepoint-lists.ts'
+import { chosenList, countLists, LIST, listReader, listSettingsOf } from './sharepoint-lists.ts'
 import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
 import { sharePointVersions } from './versions.ts'
 
@@ -133,34 +134,10 @@ export function linesOf(item: Json): SourceChange[] {
 
 // ── the places to choose from ────────────────────────────────────────────────
 
-/** Something a person can look into or choose: a source is made of a library, a folder, a list or the pages of a site. */
-export interface SharePointPlace {
-  /** What `places` and `choose` take. It holds no secret; a person's browser sees it. */
-  id: string
-  kind: 'site' | 'library' | 'folder' | 'list' | 'pages'
-  name: string
-  url: string | null
-  /** `none`: it is one of the connection's, but we may not read it (any more). */
-  access: 'read' | 'none'
-  /** The rows of a list, or the pages; absent: not counted. */
-  holds?: Holds
-}
-
-export interface SharePointPlaces {
+/** A source is made of a library, a folder, a list or the pages of a site. */
+export type SharePointPlace = FolderPlace & { kind: PlaceId['kind'] }
+export interface SharePointPlaces extends FolderPlaces {
   places: SharePointPlace[]
-  /** Where the list goes on; null at its end. */
-  next: string | null
-}
-
-/** What a source of a chosen place keeps (`knowledge_sources`). */
-export interface ChosenPlace {
-  /** What the connector needs to find it again. Only the connector reads it. */
-  settings: Record<string, unknown>
-  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
-  topFolder: string | null
-  /** From the top, as a person knows it: site, library, folders. */
-  names: string[]
-  url: string | null
 }
 
 /** `site/<site>`, `library/<site>/<library>`, `folder/<site>/<library>/<folder>`, `list/<site>/<list>` or `pages/<site>`, each part encoded. */
@@ -186,26 +163,29 @@ function readPlaceId(id: string): PlaceId | null {
   }
 }
 
-/** What an id says it is, to somebody who shows it; null for one that is none. */
-export const placeKindOf = (id: string): SharePointPlace['kind'] | null => readPlaceId(id)?.kind ?? null
-/** What a source with these settings reads; folders, types and sizes to leave out are there in a library only. */
-export const isLibrary = (settings: unknown): boolean => placeOf(settings) !== null
-
 /** One of the connection's own sites as `places` lists it. */
 export function siteOf(place: StoredPlace): SharePointPlace {
   return { id: placeIdOf('site', place.id ?? place.ref), kind: 'site', name: place.name ?? place.ref, url: place.ref, access: place.access === 'read' && place.id !== null ? 'read' : 'none' }
 }
 
-/** The id that a listing gives the folder of a place, when it is one of the library that `settings` name. */
-export function listedFolderOf(placeId: string, settings: unknown): string | null {
-  const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
-  return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
-}
-
-/** The other way round. */
-export function folderPlaceOf(listedId: string, settings: unknown): string | null {
-  const chosen = placeOf(settings)
-  return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
+export const sharepointPlaces: PlaceRules = {
+  kindOf(id) {
+    const kind = readPlaceId(id)?.kind
+    return kind === undefined || kind === 'site' ? null : kind
+  },
+  keyOf(settings, topFolder) {
+    const { siteId, driveId, listId, pages } = recordOf(settings)
+    return JSON.stringify([siteId, driveId, topFolder, listId, pages])
+  },
+  hasFiles: (settings) => placeOf(settings) !== null,
+  listedFolderOf(placeId, settings) {
+    const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
+    return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
+  },
+  folderPlaceOf(listedId, settings) {
+    const chosen = placeOf(settings)
+    return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
+  },
 }
 
 /** The names of an item's folders and its own, from `parentReference.path` (`/drives/<id>/root:/HR/Pay`). */
@@ -313,7 +293,7 @@ class Library implements GraphCalls {
 
 // ── the connector ────────────────────────────────────────────────────────────
 
-export class SharePointConnector implements KnowledgeConnector {
+export class SharePointConnector implements KnowledgeConnector, FolderPlacesConnector {
   readonly kind = SHAREPOINT
   readonly listsVersions = true
 
@@ -375,7 +355,6 @@ export class SharePointConnector implements KnowledgeConnector {
     }
   }
 
-  /** What there is to choose through a connection: its own sites, or with `within` what is in one of them. */
   async places(connection: ConnectorConnection, within: string | null, page: string | null, { signal }: CallOptions): Promise<SharePointPlaces> {
     const library = await Library.open(this.deps, connection)
     if (within === null) return { places: library.places.map(siteOf), next: null }
@@ -424,7 +403,6 @@ export class SharePointConnector implements KnowledgeConnector {
     }
   }
 
-  /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   async choose(connection: ConnectorConnection, id: string, { signal }: CallOptions): Promise<ChosenPlace> {
     const library = await Library.open(this.deps, connection)
     const at = await this.placeAt(library, id, signal)
