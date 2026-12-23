@@ -30,6 +30,8 @@ describe('the runner rules', () => {
     { id: 'github-token', secret: j('gh', 's_', '12345_', 'eyJabc.def-ghi'), near: 'ghs_short' },
     { id: 'github-token', secret: j('gh', 'p_', ALNUM, ALNUM.slice(0, 4)), near: 'ghx_aaaaaaaaaaaa' },
     { id: 'gitlab-token', secret: j('gl', 'pat-', ALNUM.slice(0, 20)), near: 'glpat-short' },
+    { id: 'atlassian-token', secret: j('ATC', 'TT3xFf', ALNUM, '=1A2B3C4D'), near: 'ATCTT3 and FATATT' },
+    { id: 'atlassian-token', secret: j('ATA', 'TT3xFf', ALNUM), near: 'ATTATT3xFfabcdefgh' },
     { id: 'google-access-token', secret: j('ya', '29.', ALNUM), near: 'ya29.x and ya290' },
   ]
   for (const { id, secret, near } of cases) {

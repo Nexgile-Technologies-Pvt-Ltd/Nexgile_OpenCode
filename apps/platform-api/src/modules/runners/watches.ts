@@ -30,6 +30,7 @@
  *
  * RPO-3.3: and Azure DevOps. The repository's name is `Organisation/Project/Repository` as people wrote it, with spaces and
  * letters of any script, and its two events of pull requests wake with the reason `azure_devops_event` (`azure_devops:<delivery id>`).
+ * RPO-4: and Bitbucket (`bitbucket_event`), also when somebody approves, asks for changes or comments.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { RunnerHeartbeat, WorkspaceInfo } from '@nexgile/platform-client/internal'
@@ -37,8 +38,8 @@ import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { azurePullRequestOf } from '../git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../git/event-bus.ts'
+import { hostPullRequestOf } from '../git/host-pull-requests.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices } from './index.ts'
 
@@ -174,8 +175,8 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []
-  const azure = azurePullRequestOf(e)
-  const numbers = new Set(azure ? [azure.number] : pullRequestNumbersOf(e.event, e.payload))
+  const pr = hostPullRequestOf(e)
+  const numbers = new Set(pr ? [pr.number] : pullRequestNumbersOf(e.event, e.payload))
   const names = new Set([e.event, ...(e.action ? [`${e.event}.${e.action}`] : [])])
   const matched = new Set<string>()
   for (const r of rows) {
@@ -235,7 +236,7 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerRunnerGitHubWakes(o: RunnerGitHubWakesOptions): () => void {
   registered.get(o.bus)?.()
-  // GitHub's events, GitLab's merge requests (RUN-19) and Azure DevOps' pull requests (RPO-3.3)
+  // GitHub's events, GitLab's merge requests (RUN-19), and the pull requests of Azure DevOps (RPO-3.3) and Bitbucket (RPO-4)
   const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, {}, async (e) => {
     await wakeForGitEvent(o, e)
   })

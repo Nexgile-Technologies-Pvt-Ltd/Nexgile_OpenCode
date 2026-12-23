@@ -6,8 +6,9 @@
  * page shows where to uninstall the App on GitHub (detaching does not uninstall it).
  *
  * RPO-3: while `cloud.azure_devops` is on, they also connect an Azure DevOps organisation and replace what it signs in with
- * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`AzureDevOpsHooksDialog.tsx`, RPO-3.3). RPO-4: while
- * `cloud.bitbucket` is on, the same of a workspace, a project or a repository of Bitbucket (`BitbucketDialog.tsx`).
+ * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`HostHooksDialog.tsx`, RPO-3.3). RPO-4: while
+ * `cloud.bitbucket` is on, the same of a workspace, a project or a repository of Bitbucket (`BitbucketDialog.tsx`) and of its
+ * webhook.
  *
  * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
  * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
@@ -43,12 +44,12 @@ import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
 import { METHOD_KEYS } from './azure-devops-model'
 import { AzureDevOpsDialog } from './AzureDevOpsDialog'
-import { AzureDevOpsHooksDialog } from './AzureDevOpsHooksDialog'
 import { BitbucketDialog } from './BitbucketDialog'
 import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
 import { gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import type { HostConnected } from './HostConnectionDialog'
+import { HostHooksDialog, hooksWords } from './HostHooksDialog'
 
 /** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
@@ -83,7 +84,7 @@ export default function GitPage() {
   const offered = DIALOG_HOSTS.filter(host => on[host])
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
-  const [hooksOf, setHooksOf] = useState<GitInstallation | null>(null)
+  const [hooksOf, setHooksOf] = useState<{ host: DialogHost; installation: GitInstallation } | null>(null)
 
   // Said once: a reload of the page does not repeat the banner or the error
   useEffect(() => {
@@ -181,16 +182,19 @@ export default function GitPage() {
           </div>
         </SettingsCard>
       )}
-      {installations?.map(inst => (
-        <InstallationSection
-          key={`${inst.id}:${inst.connection?.validatedAt ?? ''}`}
-          inst={inst}
-          canManage={canManage}
-          onRemove={() => setRemoving(inst)}
-          onReplace={hostOf(inst, on) ? () => setConnecting({ host: hostOf(inst, on)!, replacing: inst }) : undefined}
-          onHooks={hostOf(inst, on) === 'azure_devops' ? () => setHooksOf(inst) : undefined}
-        />
-      ))}
+      {installations?.map((inst) => {
+        const host = hostOf(inst, on)
+        return (
+          <InstallationSection
+            key={`${inst.id}:${inst.connection?.validatedAt ?? ''}`}
+            inst={inst}
+            canManage={canManage}
+            onRemove={() => setRemoving(inst)}
+            onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
+            onHooks={host ? () => setHooksOf({ host, installation: inst }) : undefined}
+          />
+        )
+      })}
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
       {installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
@@ -214,10 +218,10 @@ export default function GitPage() {
       )}
 
       {hooksOf && (
-        <AzureDevOpsHooksDialog
-          installation={hooksOf}
+        <HostHooksDialog
+          {...hooksOf}
           onClose={() => setHooksOf(null)}
-          onMade={() => setInstallations(items => items?.map(i => (i.id === hooksOf.id && i.connection ? { ...i, connection: { ...i.connection, webhook: true } } : i)) ?? null)}
+          onMade={() => setInstallations(items => items?.map(i => (i.id === hooksOf.installation.id && i.connection ? { ...i, connection: { ...i.connection, webhook: true } } : i)) ?? null)}
         />
       )}
 
@@ -261,7 +265,7 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
   onRemove(): void
   /** Replaces what the connection signs in with; none where this page cannot. */
   onReplace?(): void
-  /** Azure DevOps only (RPO-3.3): the address and the password for its service hooks. */
+  /** The address and the secret for the host's webhooks or service hooks (RPO-3.3, RPO-4); none where this page cannot make them. */
   onHooks?(): void
 }) {
   const { t, i18n } = useTranslation()
@@ -373,10 +377,10 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
                 {t('web.settings.connections.replaceCredential')}
               </SecondaryButton>
             )}
-            {onHooks && (
-              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t('web.settings.git.azure.hooks.title', { name: inst.accountLogin })} data-azure-hooks="">
+            {onHooks && isDialogHost(inst.provider) && (
+              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t(hooksWords(inst.provider).title, { name: inst.accountLogin })} data-hooks="">
                 <Webhook aria-hidden="true" className="size-4" />
-                {t('web.settings.git.azure.hooks.open')}
+                {t(hooksWords(inst.provider).open)}
               </SecondaryButton>
             )}
             <SecondaryButton className="gap-2 !text-destructive hover:!bg-destructive-tint" onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>

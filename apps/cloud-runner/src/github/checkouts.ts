@@ -18,7 +18,7 @@
  *   with a checkout is fetched (`git fetch --prune origin`). At start every leftover `*.partial-*` folder is deleted
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
- *   `x-access-token`, `ghs_`, `glpat-` and any URL with a user name.
+ *   `x-access-token`, `ghs_`, `glpat-`, Bitbucket's `ATCTT` and `ATATT`, and any URL with a user name.
  * - DBR-1.2: an imported database (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
@@ -51,6 +51,7 @@ import type { RepositoryAt } from './large-files.ts'
 import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
 import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
 import { azureAddressOf, isAzureFullName } from '@nexgile/shared/threads/azure-devops'
+import { bitbucketAddressOf, isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
@@ -70,7 +71,7 @@ const PARTIAL = /\.partial-[A-Za-z0-9_-]+$/
  */
 const PARTIAL_SWEEP_DEPTH = 24
 /** A token or a user name in a URL, in a clone's `.git/config` (only the credential helper may hold one). */
-const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|https?:\/\/[^\s/@]+@/
+const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|AT[AC]TT3xFf|https?:\/\/[^\s/@]+@/
 
 export type RepositoryProvider = NonNullable<RunnerRepository['provider']>
 
@@ -108,7 +109,7 @@ export interface CheckoutsOptions {
   allowHttp: boolean
   /** RUN-19, development and test only: the fake GitLab's certificate for its address (`gitlab/dev-ca.ts`). */
   devGitLabCa?: DevGitLabCa | null
-  /** RUN-19: the tokens of the GitLab, generic and Azure DevOps connections, asked before each of their repositories' clones and fetches. */
+  /** RUN-19: the tokens of the GitLab, generic, Azure DevOps and Bitbucket connections, asked before each of their repositories' clones and fetches. */
   hostTokens?: Pick<GitHostTokens, 'forRepository' | 'invalidate'>
   /**
    * RUN-19: after Git failed with a 403 or 503 from the proxy, the network gateway's reason for refusing the clone
@@ -212,6 +213,8 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
     if (owner === '.' || owner === '..' || name === '.' || name === '..') return 'fullName names . or ..'
   } else if (provider === 'azure_devops') {
     if (!isAzureFullName(repo.fullName)) return 'fullName is not an Azure DevOps organisation, project and repository'
+  } else if (provider === 'bitbucket') {
+    if (!isBitbucketFullName(repo.fullName)) return 'fullName is not a Bitbucket workspace or project and repository'
   } else {
     if (!PATH_NAME.test(repo.fullName) || (provider === 'gitlab' && !repo.fullName.includes('/'))) return provider === 'gitlab' ? 'fullName is not a GitLab project path' : 'fullName is not a repository path'
     if (repo.fullName.split('/').some(part => part === '.' || part === '..')) return 'fullName names . or ..'
@@ -251,6 +254,11 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
   const urlPath = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   // The URL parser drops `.` and `..` segments, Git's credential request keeps them: the text itself must have none
   if (/%|\/\/|\/\.\.?(?:\/|$)/.test(urlPath) || /^[a-z]+:\/\/[^/]*\/(?:.*\/)?\.\.?(?:[/?#]|$)/i.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
+  if (provider === 'bitbucket') {
+    // RPO-4: a server of one's own writes the project's key in small letters in its clone addresses
+    const at = bitbucketAddressOf(url.host, urlPath)
+    return at && at.pullRequest === null && at.fullName.toLowerCase() === repo.fullName.toLowerCase() ? null : 'cloneUrl is not the repository\'s own URL'
+  }
   // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path, or follows the
   // path of its connection (DBR-1.2: the platform's own `/api/v1/git`), compared exactly
   const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath.endsWith(`/${repo.fullName}`)
@@ -287,7 +295,7 @@ function realPath(path: string): string {
 export function classifyGitError(stderr: string, timedOut: boolean): CloudRepositoryErrorCode {
   if (timedOut) return 'clone_timeout'
   if (stderr.includes(NOT_CONNECTED_MESSAGE)) return 'not_connected'
-  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available|Microsoft Entra ID did not answer|Azure DevOps is turned off/.test(stderr)) return 'platform_unavailable'
+  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available|Microsoft Entra ID did not answer|(?:Azure DevOps|Bitbucket) is turned off/.test(stderr)) return 'platform_unavailable'
   // PLT-06's text for a connection whose token an owner must replace (RUN-19)
   if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone|Azure DevOps did not take the sign-in/.test(stderr)) return 'auth_failed'
   if (/No space left on device|ENOSPC|Disk quota exceeded/i.test(stderr)) return 'disk_full'
@@ -932,7 +940,7 @@ export class Checkouts {
       for (const r of data.repositories ?? []) {
         if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
         const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
-        if (typeof r.key === 'string' && ((/^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) || (/^azure_devops:[^\s/]+\//.test(r.key) && isAzureFullName(r.nameWithOwner)))) {
+        if (typeof r.key === 'string' && ((/^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) || (/^azure_devops:[^\s/]+\//.test(r.key) && isAzureFullName(r.nameWithOwner)) || (/^bitbucket:[^\s/]+\//.test(r.key) && isBitbucketFullName(r.nameWithOwner)))) {
           this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}) })
         } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
           this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })

@@ -41,7 +41,7 @@ import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
 import { azureRunnerTokens } from '../git/azure-devops/runner-token.ts'
-import { GitTokenUnavailableError, tokenCredential } from '../git/token-credentials.ts'
+import { GitTokenUnavailableError, hostProviderOf, tokenCredential } from '../git/token-credentials.ts'
 
 /** The most installations one `git-credentials` answer holds (`GitCredentialsResponse`). */
 export const MAX_GIT_CREDENTIALS = 20
@@ -168,8 +168,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
             } catch (err) {
               if (!(err instanceof GitTokenUnavailableError)) throw err
               // RUN-19: this connection's repositories fail with PLT-06's message; the other entries are still handed out
-              const provider = list[0]!.provider
-              unavailable.push({ provider: provider === 'generic' || provider === 'azure_devops' ? provider : 'gitlab', host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
+              unavailable.push({ provider: hostProviderOf(list[0]!.provider), host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
             }
           }
         },

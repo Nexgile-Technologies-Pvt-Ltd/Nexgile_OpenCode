@@ -57,7 +57,7 @@ export function ConnectionFunctions({ provider, connection }: ConnectionFunction
               <span className="min-w-0">{t(f.key)}</span>
               <span className={`inline-flex items-start gap-1.5 text-foreground/70 ${f.state === 'later' ? 'min-w-0 @lg:max-w-72' : 'shrink-0'}`}>
                 <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${works ? 'text-success' : 'text-info'}`} />
-                {t(words[f.state], { scope: f.scope })}
+                {t(f.needs ?? words[f.state], { scope: f.scope })}
               </span>
             </li>
           )

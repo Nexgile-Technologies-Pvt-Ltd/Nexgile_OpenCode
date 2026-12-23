@@ -15,9 +15,9 @@
  *   a comment's author may do, so an author counts as one who can write only in a private project, or when they approved the
  *   pull request.
  */
-import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
-import { checkFailed, summarizePr, type PrCheck, type PrComment, type PrInlineComment, type PrReview, type PrView } from '@nexgile/shared/threads/pr-watch'
-import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import type { PrCheck, PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
+import type { ThreadMergeMethod } from '@nexgile/shared/threads/types'
+import { watchedPrOf, type WatchedRequest } from '../host-pull-requests.ts'
 import type { AzureComment, AzureMergeStrategy, AzurePolicy, AzurePr, AzureStatus } from './client.ts'
 
 /** The kinds of branch policies this reads, by their ids at Azure DevOps ("Policy types"), the same in every organisation. */
@@ -166,32 +166,7 @@ export function inlineCommentsOf(f: AzurePrFacts): PrInlineComment[] {
   }]))
 }
 
-/** The card's record of a pull request; `repo` is `organisation/project/repository`. */
-export function threadPrOf(f: AzurePrFacts, fullName: string, at: string): ThreadPr {
-  const base: ThreadPr = { number: f.pr.number, url: f.url, repo: fullName, title: f.pr.title, state: 'open', checks: 'none', review: 'none', at }
-  return summarizePr(prViewOf(f), base, at)
-}
+/** The threads that are open now, each with its first and later comments. */
+const openThreads = (comments: readonly AzureComment[]) => new Set(comments.filter(c => c.status !== null && OPEN.has(c.status)).map(c => c.threadId)).size
 
-/** A pull request as the chat chip's watcher shows it (`WatchedPr`). */
-export function watchedPrOf(f: AzurePrFacts): {
-  number: number; title: string; url: string; state: PrState; headRef: string; baseRef: string; checks: ChecksRollup
-  reviewDecision: ReviewDecision; mergeState: MergeState; unresolvedThreads: number; headOid: string
-} {
-  const view = prViewOf(f)
-  const checks = view.statusCheckRollup ?? []
-  const summary = summarizePr(view, { number: f.pr.number, url: f.url, repo: '', title: f.pr.title, state: 'open', checks: 'none', review: 'none', at: '' }, '')
-  const merge: Record<string, MergeState> = { CLEAN: 'clean', DIRTY: 'conflicting', DRAFT: 'draft', BLOCKED: 'blocked' }
-  return {
-    number: f.pr.number,
-    title: f.pr.title,
-    url: f.url,
-    state: summary.state,
-    headRef: f.pr.sourceBranch,
-    baseRef: f.pr.targetBranch,
-    checks: checks.some(checkFailed) ? 'failure' : summary.checks === 'pending' ? 'pending' : summary.checks === 'passing' ? 'success' : 'none',
-    reviewDecision: summary.review,
-    mergeState: merge[view.mergeStateStatus ?? ''] ?? 'unknown',
-    unresolvedThreads: new Set(f.comments.filter(c => c.status !== null && OPEN.has(c.status)).map(c => c.threadId)).size,
-    headOid: f.pr.headSha ?? '',
-  }
-}
+export const watchedOf = (f: AzurePrFacts): WatchedRequest => watchedPrOf(prViewOf(f), { headRef: f.pr.sourceBranch, unresolvedThreads: openThreads(f.comments) })

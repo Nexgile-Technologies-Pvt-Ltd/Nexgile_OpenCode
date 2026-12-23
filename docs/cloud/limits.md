@@ -1198,6 +1198,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
 | `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -1254,9 +1255,10 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.create`: connections to GitLab, Azure DevOps, Bitbucket and generic servers created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `git.connections.webhook`: webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.webhook`: webhook setups of GitLab, Azure DevOps and Bitbucket connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
 | `webhooks.azure_devops`: events of one Azure DevOps connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `azure_devops_webhook_dropped` (Azure DevOps turns off a service hook that keeps failing); counted once the password is good | PLT-05 |
+| `webhooks.bitbucket`: events of one Bitbucket connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `bitbucket_webhook_dropped` (Bitbucket sends what fails again); counted once the signature is good | PLT-05 |
 | `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
@@ -1372,6 +1374,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |
+| A request body of `webhooks.bitbucket` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.figma` | request | 256 KiB | — | 413 `payload_too_large` | DSI-5 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |

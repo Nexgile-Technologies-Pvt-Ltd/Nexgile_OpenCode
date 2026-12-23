@@ -19,6 +19,7 @@
  */
 
 import { azureAddressOf } from './azure-devops.ts'
+import { bitbucketAddressOfUrl } from './bitbucket.ts'
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
@@ -51,13 +52,12 @@ export interface ThreadLandingContext {
   titlePrefix?: string
   /**
    * RUN-19: who opens and merges the request: the thread with `gh` (`agent`, the default), or the app, where the thread
-   * has no CLI for it and only pushes its branch (on the cloud runner): `host`, a GitLab project's merge requests, or
-   * (RPO-3.3) `host_pr`, pull requests at Azure DevOps.
+   * has no CLI for it and only pushes its branch: the repository's host then, whose requests the cloud runner opens.
    */
   requests?: RequestsBy
 }
 
-export type RequestsBy = 'agent' | 'host' | 'host_pr'
+export type RequestsBy = 'agent' | RequestHost
 
 /** A base as `gh pr create --base` takes it: `origin/main` → `main`. */
 export function prBaseBranch(base: string): string {
@@ -68,7 +68,7 @@ const NEVER = (base: string) => `never merge a pull request on your own, never f
 
 /** The rules under "## Pull requests" in a thread's first message. */
 export function threadPullRequestRules({ branch, base, landing, landingPrompt, titlePrefix, requests }: ThreadLandingContext): string {
-  if (requests === 'host' || requests === 'host_pr') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}) }, requests)
+  if (requests && requests !== 'agent') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}) }, requests)
   const target = prBaseBranch(base)
   const when = (() => {
     switch (landing) {
@@ -100,14 +100,14 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, t
 
 /**
  * RUN-19: the rules for a repository whose requests the app opens and merges (on the cloud runner GitLab's merge
- * requests and Azure DevOps' pull requests): the thread pushes its branch as a command of its own; with **Open a pull
+ * requests and the pull requests of Azure DevOps and Bitbucket): the thread pushes its branch as a command of its own; with **Open a pull
  * request** the request is opened from it when the thread's turn ends with the branch pushed, titled after the thread,
  * with its report as the description; otherwise the person opens it with **Create PR**. **Merge it** merges it in the
  * app; the thread never merges.
  */
-function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>, requests: 'host' | 'host_pr'): string {
+function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>, requests: RequestHost): string {
   const target = prBaseBranch(base)
-  const request = requests === 'host' ? 'merge request' : 'pull request'
+  const { name, request, cli } = HOST_WORDS[requests]
   const push = `\`git push -u origin ${branch}\``
   const when = (() => {
     switch (landing) {
@@ -127,7 +127,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadL
   })()
   return [
     '## Pull requests',
-    `- Your work lands through a ${request} from \`${branch}\` into \`${target}\` on this repository's ${requests === 'host' ? 'GitLab' : 'Azure DevOps'}. You do not open, edit or merge it yourself: there is no ${requests === 'host' ? '\`gh\` or \`glab\`' : '\`gh\` or \`az\`'} for it here, and none is needed.`,
+    `- Your work lands through a ${request} from \`${branch}\` into \`${target}\` on this repository's ${name}. You do not open, edit or merge it yourself: there is no ${cli} for it here, and none is needed.`,
     when,
     `- Never merge on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the ${request} is ready, say so and stop.`,
     '- The person merges it with Merge it on your card; the app does it, never you.',
@@ -141,8 +141,8 @@ function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadL
  */
 export function threadLandingReminder({ landing, landingPrompt, requests }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'requests'>): string | undefined {
   const never = 'Never merge a pull request on your own, never force-push, and never push to the base branch or the repository\'s default branch.'
-  if ((requests === 'host' || requests === 'host_pr') && landing === 'pr') {
-    return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". When your work is ready, push your branch as a command of its own: the ${requests === 'host' ? 'merge request' : 'pull request'} is opened from it when your turn ends. ${never}`
+  if (requests && requests !== 'agent' && landing === 'pr') {
+    return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". When your work is ready, push your branch as a command of its own: the ${HOST_WORDS[requests].request} is opened from it when your turn ends. ${never}`
   }
   switch (landing) {
     case 'pr':
@@ -202,19 +202,21 @@ export function threadPrButtons({ state, pr, branch, pushed }: ThreadPrButtonsIn
 
 /**
  * The instruction a button sends the thread, as the person's message. RUN-19: for a request the app opens (`requests`
- * is not `agent`) the words name it `!<number>` and no `gh`; Merge it sends nothing (the app merges).
+ * is not `agent`) the words name it as its host does and no `gh`; Merge it sends nothing (the app merges).
  */
 export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, 'number'>, base: string | undefined, requests: RequestsBy = 'agent'): string | undefined {
   const into = base ? `\`${prBaseBranch(base)}\`` : 'its base branch'
   if (requests !== 'agent') {
-    const request = requests === 'host' ? 'merge request' : 'pull request'
+    const { request: kind, sign } = HOST_WORDS[requests]
+    const request = `${kind} ${sign}${pr.number}`
+    const checks = requests === 'gitlab' ? 'pipeline' : 'checks'
     switch (action) {
       case 'resolve_conflicts':
-        return `Resolve the merge conflicts on ${request} !${pr.number}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
+        return `Resolve the merge conflicts on ${request}: merge ${into} into your branch, fix the conflicts, run the checks again and push. Never rebase or force-push.`
       case 'fix_ci':
-        return `Fix the failing ${requests === 'host' ? 'pipeline' : 'checks'} of ${request} !${pr.number}: run the project's checks here, find why they fail, fix the cause and push. You cannot read the ${requests === 'host' ? "pipeline's" : "checks'"} logs from here: if the failure is not reproduced here, say what you tried.`
+        return `Fix the failing ${checks} of ${request}: run the project's checks here, find why they fail, fix the cause and push. You cannot read the ${checks === 'checks' ? "checks'" : "pipeline's"} logs from here: if the failure is not reproduced here, say what you tried.`
       case 'address_comments':
-        return `Address the review comments on ${request} !${pr.number}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
+        return `Address the review comments on ${request}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
       default:
         return undefined
     }
@@ -258,17 +260,29 @@ export function isAzurePullRequestUrl(url: string): boolean {
   return AZURE_PULL_REQUEST_URL.test(url)
 }
 
+/** RPO-4: whether a request's address is a Bitbucket pull request's, at bitbucket.org or on a server of its own. */
+export function isBitbucketPullRequestUrl(url: string): boolean {
+  return !/\s/.test(url) && typeof bitbucketAddressOfUrl(url)?.pullRequest === 'number'
+}
+
 /** RPO-3.3: the host a request's address is on, when it is not GitHub's. */
-export type RequestHost = 'gitlab' | 'azure_devops'
+export type RequestHost = 'gitlab' | 'azure_devops' | 'bitbucket'
+
+/** What each host calls itself and its requests, how it writes a request's number, and the command lines that a thread has not for it. */
+export const HOST_WORDS: Readonly<Record<RequestHost, { name: string; request: string; sign: '!' | '#'; cli: string }>> = {
+  gitlab: { name: 'GitLab', request: 'merge request', sign: '!', cli: '`gh` or `glab`' },
+  azure_devops: { name: 'Azure DevOps', request: 'pull request', sign: '!', cli: '`gh` or `az`' },
+  bitbucket: { name: 'Bitbucket', request: 'pull request', sign: '#', cli: '`gh`' },
+}
 
 export function requestHostOf(url: string): RequestHost | undefined {
-  return isMergeRequestUrl(url) ? 'gitlab' : isAzurePullRequestUrl(url) ? 'azure_devops' : undefined
+  return isMergeRequestUrl(url) ? 'gitlab' : isAzurePullRequestUrl(url) ? 'azure_devops' : isBitbucketPullRequestUrl(url) ? 'bitbucket' : undefined
 }
 
 /** A request in the words of its host: "merge request !12" on GitLab, "pull request !12" on Azure DevOps, else "pull request #12". */
 export function requestName(url: string, number: number): string {
   const host = requestHostOf(url)
-  return `${host === 'gitlab' ? 'merge request' : 'pull request'} ${host ? '!' : '#'}${number}`
+  return host ? `${HOST_WORDS[host].request} ${HOST_WORDS[host].sign}${number}` : `pull request #${number}`
 }
 
 /**
@@ -289,13 +303,14 @@ export function threadPrLabelKeys(url: string | undefined): {
 /**
  * `owner/name` from a PR's address, on github.com or a GitHub Enterprise host; RUN-19: a GitLab merge request's
  * project path (`group/sub/project`), which on a server installed under a sub-path starts with it (the runner keeps
- * the project's own path on the record instead); RPO-3.3: `organisation/project/repository` of Azure DevOps.
+ * the project's own path on the record instead); RPO-3.3: `organisation/project/repository` of Azure DevOps; RPO-4:
+ * `workspace/repository` or `PROJECT/repository` of Bitbucket.
  */
 export function prRepoOf(url: string): string | undefined {
   const match = /^https:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/\d+/.exec(url)
   if (match) return `${match[1]}/${match[2]}`
   const mr = MERGE_REQUEST_URL.exec(url)
-  return mr ? mr[1]!.slice(1) : azureRepoOf(url)
+  return mr ? mr[1]!.slice(1) : (azureRepoOf(url) ?? (isBitbucketPullRequestUrl(url) ? bitbucketAddressOfUrl(url)?.fullName : undefined))
 }
 
 function azureRepoOf(url: string): string | undefined {
@@ -313,6 +328,7 @@ function azureRepoOf(url: string): string | undefined {
 
 /** Only an https address of a pull request (or, RUN-19, of a GitLab merge request) is opened from a card. */
 export function isPrAddress(url: string): boolean {
+  if (isBitbucketPullRequestUrl(url)) return url.startsWith('https://')
   if (isAzurePullRequestUrl(url)) return url.startsWith('https://') && azureRepoOf(url) !== undefined
   return /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+(?:[/?#]\S*)?$/.test(url) || (url.startsWith('https://') && MERGE_REQUEST_URL.test(url) && !/\/\.\.?(?:\/|$)/.test(url))
 }

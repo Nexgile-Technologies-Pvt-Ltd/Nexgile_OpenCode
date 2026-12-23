@@ -15,7 +15,8 @@
  */
 import { parsePathPattern, PATTERN_MAX_CHARS, pathMatches, type PathPattern } from './path-patterns.ts'
 
-/** Whose rules hold: GitLab's for its projects, GitHub's for every other host (Azure DevOps has none of its own). */
+/** Whose rules hold: GitLab's for its projects, GitHub's for every other host (Azure DevOps has none of its own, and Bitbucket's
+ * `.bitbucket/CODEOWNERS` has another syntax, which is not read). */
 export type CodeOwnersSyntax = 'github' | 'gitlab'
 
 export const CODE_OWNERS_PLACES: Readonly<Record<CodeOwnersSyntax, readonly string[]>> = {

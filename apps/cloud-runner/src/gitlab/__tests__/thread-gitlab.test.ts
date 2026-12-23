@@ -205,7 +205,7 @@ describe('ThreadGitLab: reading', () => {
     const h = host()
     gl.requests.length = 0
     expect(await h.baseFailingChecks(cwd, prOf(1), 'main')).toEqual({ branch: 'main', sha: '', names: [] })
-    expect(await h.requestsBy()).toBe('host')
+    expect(await h.requestsBy()).toBe('gitlab')
     expect(gl.requests).toEqual([])
   })
 })

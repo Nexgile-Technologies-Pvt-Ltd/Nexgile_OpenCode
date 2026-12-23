@@ -5,8 +5,8 @@
  *    (workspace secrets, RUN-04; GitHub tokens, RUN-03; the platform's OAuth values; the browser proxy's password,
  *    RUN-06), longest first, so a key with no known shape is still caught (`[redacted:registered]`);
  * 2. the runner's rules for what the shared rules miss: JWTs, any `Bearer` token, the platform's `nrb_`/`nrs_`/`ngp_`/
- *    `ngs_` tokens, GitHub tokens of any length (the stateless `ghs_<app id>_<JWT>` too), GitLab tokens (`glpat-`) and
- *    Google access tokens (`ya29.`), a password in a URL, and any email address (OPS-04's PII rule, `[redacted:email]`);
+ *    `ngs_` tokens, GitHub tokens of any length (the stateless `ghs_<app id>_<JWT>` too), GitLab tokens (`glpat-`),
+ *    Atlassian's (`ATCTT` of Bitbucket, `ATATT`) and Google access tokens (`ya29.`), a password in a URL, and any email address (OPS-04's PII rule, `[redacted:email]`);
  * 3. `ARTIFACT_SECRET_RULES` (ART-23: AWS keys, private key blocks, `sk-`, Stripe, GitHub, Slack, Google keys);
  * 4. the shapes of the shared `redactSecretsInText` (`Authorization: …`, `api_key=…`, `password: …`, short `sk-` keys),
  *    written here as runner rules so each match names its rule and an earlier marker is never replaced again.
@@ -50,6 +50,8 @@ export const RUNNER_SECRET_RULES: readonly RedactionRule[] = [
   { id: 'github-token', pattern: /\bgithub_pat_[A-Za-z0-9_]{8,}/g, hints: ['github_pat_'] },
   // GitLab personal, deploy, runner, pipeline-trigger and CI job tokens (RUN-19)
   { id: 'gitlab-token', pattern: /\bgl(?:pat|dt|rt|ptt|cbt|oas)-[A-Za-z0-9_-]{8,}/g, hints: ['gl'] },
+  // Bitbucket's access tokens and a person's Atlassian API tokens (RPO-4)
+  { id: 'atlassian-token', pattern: /\bAT[AC]TT[A-Za-z0-9_=-]{8,}/g, hints: ['atctt', 'atatt'] },
   // Google OAuth access tokens
   { id: 'google-access-token', pattern: /\bya29\.[A-Za-z0-9_-]{8,}/g, hints: ['ya29.'] },
   // scheme://user:password@host

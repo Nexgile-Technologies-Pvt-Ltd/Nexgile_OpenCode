@@ -870,7 +870,7 @@ export const AUDIT_ACTIONS = {
   'git.connection.webhook_enabled': {
     targetType: 'git_installation',
     details: z.strictObject({ provider: WebhookGitProvider, host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
-    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password; a previous one stops working at once (PLT-06, RPO-3.3; never the token).",
+    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password, or the webhooks of a Bitbucket one with a new secret; a previous one stops working at once (PLT-06, RPO-3.3, RPO-4; never the token).",
     sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
   },
   'git.webhook.rejected': {

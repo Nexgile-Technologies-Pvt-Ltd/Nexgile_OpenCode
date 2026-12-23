@@ -120,7 +120,7 @@ interface Watcher {
 type WatchableRepo = RepoInfo & { repo: RepoCoordinates; branch: string; remoteBranch: string }
 
 /**
- * RUN-19: a GitLab merge request (RPO-3.3: or a pull request of Azure DevOps) as the chip shows it (the card's fields,
+ * RUN-19: a GitLab merge request (RPO-3.3, RPO-4: or a pull request of Azure DevOps or Bitbucket) as the chip shows it (the card's fields,
  * without the local ones), and its head. The cloud runner reads it with the host's API; the desktop never sets a reader,
  * so their remotes stay "not GitHub".
  */
@@ -142,7 +142,7 @@ function isWatchable(repo: RepoInfo): repo is WatchableRepo {
   return !!repo.branch && !!repo.remoteBranch && !!repo.repo && (repo.repo.kind === undefined || mergeRequests !== null)
 }
 
-const EXTRA_HOST_NAMES: Record<ExtraHostKind, string> = { gitlab: 'GitLab', azure_devops: 'Azure DevOps' }
+const EXTRA_HOST_NAMES: Record<ExtraHostKind, string> = { gitlab: 'GitLab', azure_devops: 'Azure DevOps', bitbucket: 'Bitbucket' }
 const extraRequests = (kind: ExtraHostKind): string => (kind === 'gitlab' ? 'GitLab merge requests' : `${EXTRA_HOST_NAMES[kind]} pull requests`)
 
 /** RUN-19: what the chip shows of another host's request, with the folder's local state. */

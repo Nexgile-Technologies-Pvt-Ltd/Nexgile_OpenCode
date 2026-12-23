@@ -3547,14 +3547,22 @@ connection beside GitLab's, through the same routes, table, jobs and audit actio
   field and one of `BITBUCKET_PROBLEMS`.
 - **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
   (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
-  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files.
+  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
+  writes the drift check's build status and comment.
+- **Events** (`webhooks.ts`, `events.ts`): `POST /api/v1/webhooks/bitbucket/:installationId` takes pushes and pull requests, signed
+  with the connection's secret; the job `bitbucket.webhook` publishes them on the Git event bus. What it shares with Azure DevOps is in
+  `src/modules/git/host-webhooks.ts`, `host-pull-requests.ts` and `ref-updates.ts`. Without a webhook `push-look.ts` looks as for GitLab.
+- **Runners** (`src/modules/git/token-credentials.ts`): `git-credentials` hands out the connection's token
+  ([the runner's side](../cloud-runner/README.md#bitbucket-rpo-4)).
 
-Flag `cloud.bitbucket`, off by default until events, drift checks and workspaces work too. The fake is
-`test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`), for a suite with a database
-`test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`). Tests: `place.test.ts`,
-`cloud.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`, `host-contract.test.ts`,
-`test/bitbucket.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and
-`apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
+Kill switch `cloud.bitbucket` ([kill switches](../../docs/runbooks/kill-switches.md#cloudbitbucket)): off, connecting, exports, imports and the path
+search are 403 `feature_disabled`, link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs
+skip these connections. The fake is `test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`),
+for a suite with a database `test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`).
+Tests: `place.test.ts`, `cloud.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`,
+`host-contract.test.ts`, `test/bitbucket.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
+`test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
+`drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
 ### Demands
 

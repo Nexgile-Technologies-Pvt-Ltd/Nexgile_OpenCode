@@ -4,9 +4,10 @@
  * `https://[user[:token]@]host/owner/repo(.git)`, `git://host/owner/repo(.git)`.
  */
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
+import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
 
 /** RUN-19, RPO-3.3: the hosts besides GitHub whose requests the cloud runner reads. */
-export type ExtraHostKind = 'gitlab' | 'azure_devops'
+export type ExtraHostKind = 'gitlab' | 'azure_devops' | 'bitbucket'
 
 export interface RepoCoordinates {
   /** Lower-cased host, e.g. `github.com` or a GitHub Enterprise host */
@@ -15,16 +16,17 @@ export interface RepoCoordinates {
   repo: string
   /**
    * RUN-19: a GitLab project (`owner` is its namespace, `group/sub`); RPO-3.3: a repository of Azure DevOps (`owner` is
-   * `organisation/project`, the names as people see them); absent for GitHub.
+   * `organisation/project`, the names as people see them); RPO-4: one of Bitbucket (`owner` is the workspace or the project's
+   * key); absent for GitHub.
    */
   kind?: ExtraHostKind
 }
 
-/** RUN-19, RPO-3.3: a Git host whose remotes the watcher reads (the cloud runner's connections to GitLab and Azure DevOps). */
+/** RUN-19, RPO-3.3, RPO-4: a Git host whose remotes the watcher reads (the cloud runner's connections). */
 export interface ExtraRemoteHost {
   /** Lower-cased host name without the port, as `parseRemoteUrl` gives it. */
   host: string
-  /** The server's sub-path, without leading or trailing slash (`''` at the root); on Azure DevOps the organisation. */
+  /** The server's sub-path, without leading or trailing slash (`''` at the root); on Azure DevOps the organisation, on Bitbucket Cloud the workspace. */
   pathPrefix: string
   kind: ExtraHostKind
 }
@@ -35,7 +37,8 @@ let extraHosts: ExtraRemoteHost[] = []
  * RUN-19: GitLab servers whose remotes `parseRemoteUrl` reads with any number of path segments after the sub-path
  * (`group/sub/project`), as `{ owner: 'group/sub', repo: 'project', kind: 'gitlab' }`, and organisations of Azure DevOps,
  * whose `https://dev.azure.com/<organisation>/<project>/_git/<repository>` is `{ owner: 'organisation/project', repo,
- * kind: 'azure_devops' }`; null clears them. The desktop never sets it.
+ * kind: 'azure_devops' }`; and Bitbucket's workspaces and servers, as `{ owner: 'workspace', repo, kind: 'bitbucket' }`.
+ * Null clears them. The desktop never sets it.
  */
 export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
   extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
@@ -44,26 +47,39 @@ export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
 const ANY_SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+?)\/?$/
 const ANY_URL = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)\/?$/
 
-/** An HTTPS remote of a connected organisation of Azure DevOps (its SSH addresses are not read: the runner has no key). */
-function parseAzure(url: string): RepoCoordinates | null {
+/** The host and the decoded path of an HTTPS remote (SSH ones of Azure DevOps and Bitbucket are not read: the runner has no key). */
+function webRemote(url: string): { host: string; path: string } | null {
   const match = /^https?:\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+)$/i.exec(url)
   if (!match) return null
-  const host = match[1]!.toLowerCase()
-  let at: ReturnType<typeof azureAddressOf>
   try {
-    at = azureAddressOf(decodeURIComponent(match[2]!))
+    return { host: match[1]!.toLowerCase(), path: decodeURIComponent(match[2]!) }
   } catch {
     return null
   }
+}
+
+const isConnected = (kind: ExtraHostKind, host: string, prefix: string) => extraHosts.some(e => e.kind === kind && e.host === host && e.pathPrefix.toLowerCase() === prefix.toLowerCase())
+
+/** A remote of a connected organisation of Azure DevOps. */
+function parseAzure({ host, path }: { host: string; path: string }): RepoCoordinates | null {
+  const at = azureAddressOf(path)
+  if (!at || at.pullRequest !== null || !isConnected('azure_devops', host, at.organisation)) return null
+  return { host, owner: `${at.organisation}/${at.project}`, repo: at.repository, kind: 'azure_devops' }
+}
+
+/** A remote of a connected workspace of Bitbucket Cloud or of a connected Data Center server. */
+function parseBitbucket({ host, path }: { host: string; path: string }): RepoCoordinates | null {
+  const at = bitbucketAddressOf(host, path)
   if (!at || at.pullRequest !== null) return null
-  const known = extraHosts.some(e => e.kind === 'azure_devops' && e.host === host && e.pathPrefix.toLowerCase() === at.organisation.toLowerCase())
-  return known ? { host, owner: `${at.organisation}/${at.project}`, repo: at.repository, kind: 'azure_devops' } : null
+  const [owner, repo] = at.fullName.split('/') as [string, string]
+  return isConnected('bitbucket', host, host === BITBUCKET_CLOUD_HOST ? owner : at.pathPrefix) ? { host, owner, repo, kind: 'bitbucket' } : null
 }
 
 function parseExtra(url: string): RepoCoordinates | null {
   if (extraHosts.length === 0) return null
-  const azure = parseAzure(url)
-  if (azure) return azure
+  const web = webRemote(url)
+  const known = web && (parseAzure(web) ?? parseBitbucket(web))
+  if (known) return known
   const scp = !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)
   const match = (scp ? ANY_SCP : ANY_URL).exec(url)
   if (!match) return null

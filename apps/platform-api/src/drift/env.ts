@@ -16,8 +16,8 @@ import { contractsEnv } from '../specs/contracts/routes.ts'
 import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../specs/design-docs/routes.ts'
 import { HOLD_FLAG } from '../specs/holds/service.ts'
-import { azureHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
-import type { DriftAzure, DriftGitLab } from './connected-host.ts'
+import { azureHost, bitbucketHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
+import type { DriftAzure, DriftBitbucket, DriftGitLab } from './connected-host.ts'
 
 /** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
@@ -60,6 +60,8 @@ export interface DriftEnv {
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftGitLab) | null
   /** RPO-3.2: the same for Azure DevOps. */
   azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftAzure) | null
+  /** RPO-4: and for Bitbucket. */
+  bitbucket?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftBitbucket) | null
   /** DSI-1: compares the project's API contracts with the repository's API files; without it none is compared. */
   contracts?: ContractsEnv & { host: RepositoryHost }
   /**
@@ -106,6 +108,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     },
     gitlab: gitlabHost(deps),
     azure: azureHost(deps),
+    bitbucket: bitbucketHost(deps),
     contracts: contractsEnv(deps),
     code: coverageEnv(deps),
     publicUrl: deps.config.publicUrl,

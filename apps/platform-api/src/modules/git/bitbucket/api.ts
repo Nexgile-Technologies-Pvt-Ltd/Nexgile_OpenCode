@@ -74,7 +74,7 @@ export interface BitbucketApiOptions {
   patience?: BitbucketPatience
 }
 
-export type BitbucketRequest = Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs' | 'readBody' | 'signal'> & {
+export type BitbucketRequest = Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs' | 'readBody' | 'signal' | 'maxRedirects'> & {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** Sent as JSON. */
   json?: unknown

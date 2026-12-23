@@ -108,7 +108,7 @@ function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefi
       if (first) return 'task'
       // THR-16: what the PR watcher tells a thread is GitHub's data, never the person's words
       // (marked `sender: 'github'`; messages kept from before the mark start with the prefix).
-      // RPO-3.3: another host's (GitLab, Azure DevOps) starts with its name.
+      // RPO-3.3: another host's (GitLab, Azure DevOps, Bitbucket) starts with its name.
       if (message.sender === 'github' && isOtherHostMessage(message.content)) return 'git_host'
       if (message.sender === 'github' || message.content.startsWith(GITHUB_MESSAGE_PREFIX)) return 'github'
       // The coordinator's, another thread's or the app's words to it: the project's, not the person's.

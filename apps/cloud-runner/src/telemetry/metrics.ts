@@ -98,6 +98,8 @@ export const METRICS = {
   // RPO-3.3
   runner_azure_devops_requests_total: { kind: 'counter', help: 'Azure DevOps API calls by operation and result (each try counted).', unit: '{request}', labels: { op: 'code', result: ['ok', 'rate_limited', 'server_error', 'refused', 'timeout', 'unreachable'] } },
   runner_azure_devops_request_seconds: { kind: 'histogram', help: 'Azure DevOps API call duration (each try).', unit: 's', buckets: RPC_SECONDS },
+  runner_bitbucket_requests_total: { kind: 'counter', help: 'Bitbucket API calls by operation and result (each try counted).', unit: '{request}', labels: { op: 'code', result: ['ok', 'rate_limited', 'server_error', 'refused', 'timeout', 'unreachable'] } },
+  runner_bitbucket_request_seconds: { kind: 'histogram', help: 'Bitbucket API call duration (each try).', unit: 's', buckets: RPC_SECONDS },
   // RUN-04
   runner_volume_claim_total: { kind: 'counter', help: 'Volume claims by result.', unit: '{claim}', labels: { result: ['first_start', 'ok', 'other_workspace', 'no_identity', 'unreadable_identity', 'in_use', 'lease_taken_over', 'lease_lost', 'lease_refresh_failed'] } },
   runner_data_key_fetch_seconds: { kind: 'histogram', help: 'Time to fetch the data keys at start.', unit: 's', buckets: FETCH_SECONDS },
@@ -377,6 +379,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'azure_devops.request': (m, f) => {
     m.inc('runner_azure_devops_requests_total', { op: f.op, result: f.result })
     if (typeof f.seconds === 'number') m.observe('runner_azure_devops_request_seconds', undefined, f.seconds)
+  },
+  'bitbucket.request': (m, f) => {
+    m.inc('runner_bitbucket_requests_total', { op: f.op, result: f.result })
+    if (typeof f.seconds === 'number') m.observe('runner_bitbucket_request_seconds', undefined, f.seconds)
   },
   'github.checkout': (m, f) => {
     if (f.action !== 'clone') return

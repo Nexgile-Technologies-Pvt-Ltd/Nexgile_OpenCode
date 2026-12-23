@@ -169,14 +169,13 @@ export const FLAGS = [
   {
     key: 'cloud.bitbucket',
     description:
-      'Bitbucket as a Git connection (RPO-4): while on for an organisation, its Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them. Off by default until its events, drift checks and workspaces are there too. Off again: nothing is asked of Bitbucket (403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Bitbucket as a Git connection (RPO-4): Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Bitbucket: 403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its webhooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
     enforcedIn:
-      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/bitbucket/webhooks.ts (the bitbucket.webhook job), modules/git/push-look.ts, modules/git/token-credentials.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',

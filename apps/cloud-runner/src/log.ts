@@ -66,6 +66,7 @@ export type RunnerLogEvent =
   | 'git.host_tokens'
   | 'gitlab.request'
   | 'azure_devops.request'
+  | 'bitbucket.request'
   | 'github.checkout'
   | 'github.submodule'
   | 'github.large_file'

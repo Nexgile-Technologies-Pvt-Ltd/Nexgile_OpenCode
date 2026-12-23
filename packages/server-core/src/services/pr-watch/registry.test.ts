@@ -542,6 +542,22 @@ describe('PrWatchRegistry GitLab merge requests', () => {
     expect(t.calls).toEqual([])
   })
 
+  it('RPO-4: and for one of Bitbucket', async () => {
+    const BB_REPO: RepoInfo = { ...REPO, root: '/work/bb', repo: { host: 'bitbucket.org', owner: 'contoso', repo: 'shop', kind: 'bitbucket' } }
+    const url = 'https://bitbucket.org/contoso/shop/pull-requests/4'
+    setMergeRequestWatchClient(reader)
+    answer = { ...MR, url }
+    const t = setup({ repos: { '/work/bb': BB_REPO } })
+    await t.registry.subscribe(sub('s1', 'c1', '/work/bb'))
+    await t.flush()
+    expect(firstPr(t.pushes.at(-1)?.state)?.summary).toMatchObject({ number: 4, url, via: 'Bitbucket' })
+    expect(reads).toEqual([[BB_REPO.repo!, 'feat/x']])
+    const request = { coords: BB_REPO.repo!, number: 4, workspaceRootPath: '/ws' }
+    await expect(t.registry.setAutoMerge({ ...request, enabled: true })).rejects.toThrow('Auto-merge is not available for Bitbucket pull requests here')
+    await expect(t.registry.verifyPr(request)).rejects.toThrow('Bitbucket pull requests are watched from their branch only.')
+    expect(t.calls).toEqual([])
+  })
+
   it('GitHub-only actions refuse a GitLab merge request without asking GitHub', async () => {
     setMergeRequestWatchClient(reader)
     const t = setup({ repos: { '/work/gl': GL_REPO } })

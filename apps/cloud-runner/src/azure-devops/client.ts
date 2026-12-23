@@ -13,7 +13,7 @@
  *
  * The documentation of each call is listed in `apps/cloud-runner/README.md`, "Azure DevOps" (checked 2026-12-22).
  */
-import { HOST_MAX_RETRY_AFTER_MS, HostRest, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
+import { cutText, HostRest, HostWaits, retryAfterMs, type HostAnswer, type HostMethod, type HostRestOptions, type HostRules } from '../host-rest.ts'
 
 export const AZURE_API_VERSION = '7.1'
 /** What Azure DevOps takes at most. */
@@ -144,13 +144,7 @@ export interface AzureToken {
   authScheme: 'basic' | 'bearer'
 }
 
-/** At most `max` characters, whole lines where that keeps half of them, with a last line that says that there was more. */
-export function cutDescription(body: string, max = AZURE_DESCRIPTION_MAX): string {
-  if (body.length <= max) return body
-  const room = max - DESCRIPTION_CUT.length - 2
-  const line = body.lastIndexOf('\n', room)
-  return `${body.slice(0, line > room / 2 ? line : room).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}\n\n${DESCRIPTION_CUT}`
-}
+export const cutDescription = (body: string, max = AZURE_DESCRIPTION_MAX): string => cutText(body, max, DESCRIPTION_CUT)
 
 function personOf(v: unknown): AzurePerson {
   const o = obj(v)
@@ -189,8 +183,8 @@ export interface AzureClientOptions extends HostRestOptions {
 
 export class AzureDevOpsClient {
   private readonly rest: HostRest<AzureApiError>
-  /** When an organisation takes calls again, by its address. */
-  private readonly held = new Map<string, number>()
+  /** By an organisation's address. */
+  private readonly waits: HostWaits<AzureApiError>
 
   /** `getToken`: the connection's token for a repository (or any of an organisation), or null when there is none. */
   constructor(
@@ -198,6 +192,7 @@ export class AzureDevOpsClient {
     private readonly opts: AzureClientOptions = {},
   ) {
     this.rest = new HostRest(RULES, opts)
+    this.waits = new HostWaits(RULES.name, this.rest, RULES.failed)
   }
 
   /** Who the connection signs in as. */
@@ -345,23 +340,12 @@ export class AzureDevOpsClient {
     const authorization = access.authScheme === 'bearer' ? `Bearer ${access.token}` : `Basic ${Buffer.from(`:${access.token}`).toString('base64')}`
     try {
       return await this.rest.request(op, method, `${webBase}${path}`, { authorization, 'x-tfs-fedauthredirect': 'Suppress', 'user-agent': 'nexgile-runner' }, body, {
-        before: () => this.waited(op, webBase),
-        answered: (_status, headers) => {
-          const ms = retryAfterMs(headers.get('retry-after'), this.rest.now(), Number.MAX_SAFE_INTEGER)
-          if (ms) this.held.set(webBase, Math.max(this.held.get(webBase) ?? 0, this.rest.now() + ms))
-        },
+        before: () => this.waits.waited(op, webBase),
+        answered: (_status, headers) => this.waits.hold(webBase, retryAfterMs(headers.get('retry-after'), this.rest.now(), Number.MAX_SAFE_INTEGER)),
       })
     } catch (error) {
       if (error instanceof AzureApiError && error.code === 'sign_in') this.opts.onRefused?.()
       throw error
     }
-  }
-
-  /** Waits as long as Azure DevOps asked, or fails when that is longer than a person waits. */
-  private async waited(op: string, webBase: string): Promise<void> {
-    const ms = (this.held.get(webBase) ?? 0) - this.rest.now()
-    if (ms <= 0) return
-    if (ms > HOST_MAX_RETRY_AFTER_MS) throw new AzureApiError(op, null, `Azure DevOps asks to wait ${Math.ceil(ms / 1000)} seconds.`, 'busy')
-    await this.rest.sleep(ms)
   }
 }

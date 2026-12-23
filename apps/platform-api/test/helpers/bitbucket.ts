@@ -12,7 +12,8 @@ import { API_HOST, createFakeBitbucketCloud, WEB_HOST, type FakeBitbucketCloud, 
 import type { FileContent } from '../fakes/git-repository.ts'
 import { createFakeNetwork, type FakeNetwork } from '../fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../fakes/source-server.ts'
-import type { OrgsWorld, Person, WorldApp } from './two-orgs.ts'
+import { bitbucketDelivery } from '../fakes/bitbucket-webhook.ts'
+import { BASE, type OrgsWorld, type Person, type WorldApp } from './two-orgs.ts'
 
 export const BITBUCKET_PROJECT = 'SHOP'
 export const BITBUCKET_REPOSITORY = 'web-shop'
@@ -43,6 +44,8 @@ export interface BitbucketWorld {
   /** `METHOD host/path` of the requests to Bitbucket since the last call; of Git's with the ids that they ask for. */
   asked(): string[]
   connect(app: WorldApp, who: Person, orgId: string, options?: { visibility?: 'private' | 'public'; files?: Record<string, FileContent>; scopes?: string[] }): Promise<ConnectedBitbucketRepository>
+  /** Makes the secret of a connection's webhook; the answer posts an event as Bitbucket does and gives the status. */
+  hook(app: WorldApp, who: Person, orgId: string, installationId: string): Promise<(key: string, event: object, id?: string) => Promise<number>>
   stop(): Promise<void>
 }
 
@@ -86,6 +89,17 @@ export async function bitbucketWorld(w: OrgsWorld, o: { auditSink: AuditSink; lo
       if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
       const [listed] = created.body.repositories as Array<{ id: string; fullName: string; htmlUrl: string }>
       return { workspace, repository, token, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
+    },
+    async hook(app, who, orgId, installationId) {
+      const made = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections/${installationId}/webhook`, {})
+      if (made.status !== 200) throw new Error(`the webhook answered ${made.status} ${made.text}`)
+      secrets.push(made.body.secretToken)
+      return async (key, event, id) => {
+        const d = bitbucketDelivery(made.body.secretToken, key, event, { id })
+        const res = await app.fetch(`${BASE}/api/v1/webhooks/bitbucket/${installationId}`, { method: 'POST', headers: d.headers, body: d.body })
+        await res.body?.cancel()
+        return res.status
+      }
     },
     stop: () => server.stop(),
   }

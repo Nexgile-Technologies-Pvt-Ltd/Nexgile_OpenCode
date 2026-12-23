@@ -11,8 +11,8 @@
  * changed or a folder above it (specs/design-docs/linking.ts, documents whose links are resolved against this repository)
  * nor has a rule whose evidence lies in one (RUL-1.2), the run is recorded skipped `no_linked_documents`: no action, no model turn, no cost. The files are read from the host's
  * message when the push arrives, in the transaction that queues the job. A message that may not list every changed file
- * (push.ts says when: on GitHub 20 commits or more, a new branch and a forced push; on GitLab and Azure DevOps always) settles it only when a
- * file it lists is linked. Else a push to GitHub runs as without the setting; for one to GitLab or Azure DevOps, whose
+ * (push.ts says when: on GitHub 20 commits or more, a new branch and a forced push; on the other hosts always) settles it only when a
+ * file it lists is linked. Else a push to GitHub runs as without the setting; for one to GitLab, Azure DevOps or Bitbucket, whose
  * messages are never whole, the job first asks the host to compare the two commits (`compare`, specs/repo-sync/push-files.ts), and the action runs
  * as without the setting only when the host cannot tell either (a new branch, a comparison it cut, a repository not read).
  *

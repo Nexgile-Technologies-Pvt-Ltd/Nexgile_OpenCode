@@ -1,7 +1,7 @@
 /**
- * The tokens of the workspace's GitLab, generic and Azure DevOps Git connections in the runner (RUN-19 step 1; PLT-06 hands them
- * out through PLT-15's `git-credentials`, beside GitHub's entry, which `GitHubTokenBroker` keeps). Only the runner's
- * memory holds them: the credential socket answers Git with them, the runner's GitLab client calls the API with them.
+ * The tokens of the workspace's GitLab, generic, Azure DevOps and Bitbucket Git connections in the runner (RUN-19 step 1; PLT-06
+ * hands them out through PLT-15's `git-credentials`, beside GitHub's entry, which `GitHubTokenBroker` keeps). Only the
+ * runner's memory holds them: the credential socket answers Git with them, the runner's clients call the hosts' APIs with them.
  *
  * - Every entry is kept by host and sub-path: `baseUrl` `https://git.example.com/gitlab` serves only paths under
  *   `gitlab/` on `git.example.com`, compared case-sensitively (the server's own path), with `.`/`..` segments, `%`,
@@ -11,6 +11,9 @@
  *   Azure DevOps' (RPO-3.3) are `organisation/project/repository`, which its paths write as
  *   `<organisation>/<project>/_git/<repository>` (`@nexgile/shared/threads/azure-devops`), all compared case-insensitively; their names
  *   may have spaces and letters of any script.
+ *   Bitbucket's (RPO-4) are `workspace/repository`, below the connection's workspace, or on a server of one's own
+ *   `PROJECT/repository`, which its clone addresses write as `scm/<project>/<repository>` after the server's sub-path
+ *   (`@nexgile/shared/threads/bitbucket`), all compared case-insensitively.
  * - Two connections on one host (two project tokens) are told apart by their repositories.
  * - Read again when the last answer is older than 15 minutes, when a token expires within 5 minutes, when the
  *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused): a
@@ -23,6 +26,7 @@
  */
 import { GitCredentialsResponse, type GitCredential, type GitTokenCredential } from '@nexgile/platform-client/internal'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
+import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 
@@ -47,7 +51,10 @@ export interface HostToken {
   pathPrefix: string
   /** The connection's URL without a trailing slash (`https://gitlab.com`, `https://git.example.com/gitlab`). */
   webBase: string
-  /** The REST API: GitLab's `<webBase>/api/v4`, Azure DevOps' `webBase`, which names its organisation; null for a generic server. */
+  /**
+   * The REST API: GitLab's `<webBase>/api/v4`, Azure DevOps' `webBase`, which names its organisation, Bitbucket's own host
+   * for Cloud or a path of the server; null for a generic server.
+   */
   apiBase: string | null
   username: string
   token: string
@@ -56,7 +63,7 @@ export interface HostToken {
   repositories: string[]
   /** The scopes PLT-06's validation recorded; null when the platform did not say (before RUN-19). */
   scopes: string[] | null
-  /** RPO-3.3: how a call of Azure DevOps' REST API sends the token. */
+  /** RPO-3.3: how a call of the host's REST API sends the token (GitLab has a header of its own). */
   authScheme: 'basic' | 'bearer'
 }
 
@@ -98,6 +105,15 @@ export function pathSegments(path: string, anyName = false): string[] | null {
   return parts
 }
 
+const BITBUCKET_CLOUD_API = 'https://api.bitbucket.org/2.0'
+
+function apiBaseOf(provider: HostTokenProvider, host: string, webBase: string): string | null {
+  if (provider === 'gitlab') return `${webBase}/api/v4`
+  if (provider === 'azure_devops') return webBase
+  if (provider === 'bitbucket') return host === BITBUCKET_CLOUD_HOST ? BITBUCKET_CLOUD_API : `${webBase}/rest/api/latest`
+  return null
+}
+
 /** One `git-credentials` entry as the runner keeps it, or null when its URL cannot be used. */
 export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToken | null {
   let base: URL
@@ -119,7 +135,7 @@ export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToke
     protocol,
     pathPrefix: prefix,
     webBase,
-    apiBase: c.provider === 'gitlab' ? `${webBase}/api/v4` : c.provider === 'azure_devops' ? webBase : null,
+    apiBase: apiBaseOf(c.provider, base.host.toLowerCase(), webBase),
     username: c.username,
     token: c.token,
     expiresAt: expiresAt === null || Number.isNaN(expiresAt) ? null : expiresAt,
@@ -225,7 +241,7 @@ export class GitHostTokens {
     let named: string | null = null
     for (const e of onHost) {
       if (e.protocol !== proto) continue
-      const names = this.namesUnder(e.provider, e.pathPrefix, path)
+      const names = this.namesUnder(e.provider, h, e.pathPrefix, path)
       const name = names.find(n => e.repositories.some(r => sameName(e.provider, r, n)))
       named ??= name ?? names[0] ?? null
       if (name !== undefined) {
@@ -234,7 +250,7 @@ export class GitHostTokens {
       }
     }
     for (const p of problemsOnHost) {
-      const whole = (p.provider === 'azure_devops' ? this.namesUnder(p.provider, '', path)[0] : pathSegments(path ?? '')?.join('/'))?.toLowerCase()
+      const whole = (p.provider === 'azure_devops' || p.provider === 'bitbucket' ? this.namesUnder(p.provider, h, null, path)[0] : pathSegments(path ?? '')?.join('/'))?.toLowerCase()
       if (whole === undefined) continue
       const hit = p.repositories.find(r => whole === r.toLowerCase() || whole.endsWith(`/${r.toLowerCase()}`))
       if (hit) return { kind: 'unavailable', message: p.message, repository: hit }
@@ -261,7 +277,7 @@ export class GitHostTokens {
   }
 
   /** The entry of a REST API for the runner's own calls (never answered to agent commands), after a refresh when due. */
-  async forApi(provider: 'gitlab' | 'azure_devops', apiBase: string, repository?: string): Promise<HostToken | null> {
+  async forApi(provider: 'gitlab' | 'azure_devops' | 'bitbucket', apiBase: string, repository?: string): Promise<HostToken | null> {
     const base = apiBase.toLowerCase()
     await this.refreshIfDue()
     const live = this.entries.filter(e => e.provider === provider && e.apiBase?.toLowerCase() === base && (e.expiresAt === null || e.expiresAt > this.now()))
@@ -275,13 +291,20 @@ export class GitHostTokens {
     return this.problems.find(p => p.host === h && p.repositories.some(r => r.toLowerCase() === fullName.toLowerCase()))?.message ?? null
   }
 
-  /** What the path may name on the entry's server: none when it is not a repository's, or not under the entry's sub-path. */
-  private namesUnder(provider: HostTokenProvider, prefix: string, path: string | undefined): string[] {
+  /** What the path may name on the entry's server: none when it is not a repository's, or not under the entry's sub-path (null: any). */
+  private namesUnder(provider: HostTokenProvider, host: string, prefix: string | null, path: string | undefined): string[] {
     const segments = path === undefined ? null : pathSegments(path, provider === 'azure_devops')
     if (!segments) return []
     if (provider === 'azure_devops') {
       const at = azureAddressOf(segments.join('/'))
-      return at && at.pullRequest === null && (prefix === '' || at.organisation.toLowerCase() === prefix.toLowerCase()) ? [at.fullName] : []
+      return at && at.pullRequest === null && (!prefix || at.organisation.toLowerCase() === prefix.toLowerCase()) ? [at.fullName] : []
+    }
+    if (provider === 'bitbucket') {
+      const at = bitbucketAddressOf(host, segments.join('/'))
+      if (!at || at.pullRequest !== null) return []
+      // Cloud's sub-path is the workspace, which the repository's name has too
+      const within = host === BITBUCKET_CLOUD_HOST ? !prefix || at.fullName.toLowerCase().startsWith(`${prefix.toLowerCase()}/`) : at.pathPrefix === prefix
+      return prefix === null || within ? [at.fullName] : []
     }
     const pre = prefix ? prefix.split('/') : []
     if (segments.length <= pre.length) return []

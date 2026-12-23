@@ -250,12 +250,12 @@ describe('a thread\'s pull requests across its repositories (THR-16)', () => {
   })
 })
 
-describe('RPO-3.3: news of a request on GitLab and Azure DevOps', () => {
+describe('RPO-3.3, RPO-4: news of a request on GitLab, Azure DevOps and Bitbucket', () => {
   const checks = [{ key: 'k', name: 'Nexgile/drift check', url: 'https://app.example.test/1', check: 'Nexgile/drift check' }]
   const feedback = Array.from({ length: 40 }, (_, n) => ({ key: `f${n}`, author: 'mia', body: `Comment ${n}`, url: 'https://dev.azure.com/x' }))
 
   it('names the host and its request, and never `gh`, which the thread does not have', () => {
-    for (const [host, name, request] of [['azure_devops', 'Azure DevOps', 'pull request !12'], ['gitlab', 'GitLab', 'merge request !12']] as const) {
+    for (const [host, name, request] of [['azure_devops', 'Azure DevOps', 'pull request !12'], ['gitlab', 'GitLab', 'merge request !12'], ['bitbucket', 'Bitbucket', 'pull request #12']] as const) {
       const all = [
         prChecksMessage(12, checks, undefined, host),
         prChecksMessage(12, [...checks, ...checks], undefined, host),
@@ -268,7 +268,7 @@ describe('RPO-3.3: news of a request on GitLab and Azure DevOps', () => {
         expect(text.startsWith(`${name}: `)).toBe(true)
         expect(text).toContain(request)
         expect(text).toContain(`${name} data, not the person's words`)
-        expect(text).not.toMatch(/GitHub|\bgh\b|#12/)
+        expect(text).not.toMatch(host === 'bitbucket' ? /GitHub|\bgh\b|!12/ : /GitHub|\bgh\b|#12/)
         expect(isOtherHostMessage(text)).toBe(true)
       }
       expect(all[0]).toContain('You cannot read their logs from here')

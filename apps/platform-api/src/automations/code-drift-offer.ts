@@ -6,9 +6,9 @@
  * What is offered, per repository of the project: one whose code the project's design documents link
  * (`FIRST_RUN_DOCUMENT_KINDS`, as the first run counts them) and whose pushes no check reads. A check is an automation
  * that is on, not paused, runs on pushes to the repository, and was added from the entry or follows its skill. Only
- * repositories on GitHub, GitLab and Azure DevOps that are still connected count: no other host's push starts an automation
+ * repositories on GitHub, GitLab, Azure DevOps and Bitbucket that are still connected count: no other host's push starts an automation
  * (triggers/code-push.ts), so a check there would never run. Nor does one of GitLab while `specs.gitlab_pushes` is off, or
- * of Azure DevOps while `cloud.azure_devops` is.
+ * of Azure DevOps or Bitbucket while `cloud.azure_devops` or `cloud.bitbucket` is.
  *
  * Nothing is offered while a run could not start: the entry's switch `specs.code_drift`, the offer's own
  * `specs.code_drift_offer`, `specs.automations`, `specs.agent_chat` (a run is an agent's turn) or the organisation's
@@ -98,12 +98,12 @@ async function entryThatRuns(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCat
 interface ConnectedRepository {
   repositoryId: string
   fullName: string
-  /** Its pushes start automations: on GitHub, GitLab or Azure DevOps, and still connected. */
+  /** Its pushes start automations: on GitHub, GitLab, Azure DevOps or Bitbucket, and still connected. */
   pushes: boolean
 }
 
-/** The switches of what the pushes of a host start (RPO-2.2, RPO-3.3); GitHub's have none. */
-export const PUSH_SWITCHES = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops' } as const
+/** The switches of what the pushes of a host start (RPO-2.2, RPO-3.3, RPO-4); GitHub's have none. */
+export const PUSH_SWITCHES = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops', bitbucket: 'cloud.bitbucket' } as const
 
 /** The hosts whose pushes start automations now. */
 export const hostsWithPushes = (on: (flag: (typeof PUSH_SWITCHES)[keyof typeof PUSH_SWITCHES]) => boolean): string[] => ['github', ...Object.entries(PUSH_SWITCHES).flatMap(([host, flag]) => (on(flag) ? [host] : []))]

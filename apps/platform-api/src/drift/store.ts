@@ -19,7 +19,7 @@ export interface DriftCheckRow {
   repositoryId: string
   /** `owner/name` of the repository now (GitLab: the project's path with its namespace). */
   fullName: string
-  /** SYNC-6: the repository's host: a GitHub pull request, a GitLab merge request (`prNumber` is its `iid`), or an Azure DevOps pull request. */
+  /** SYNC-6: the repository's host: a GitHub pull request, a GitLab merge request (`prNumber` is its `iid`), or a pull request of Azure DevOps or Bitbucket. */
   provider: HostProvider
   /** The repository's page on its host. */
   htmlUrl: string
@@ -100,7 +100,7 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
   return { rows, nextCursor }
 }
 
-/** A row as the list and Retry answer it (on GitLab and Azure DevOps there is no check run: a status has no page of its own). */
+/** A row as the list and Retry answer it (only GitHub has a check run: a status has no page of its own). */
 export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typeof DriftCheck> {
   const web = githubWebUrl.replace(/\/+$/, '')
   const github = row.provider === 'github'

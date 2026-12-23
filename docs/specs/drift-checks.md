@@ -16,7 +16,8 @@ the App's installation token, never with a person's GitHub sign-in. The App need
 [docs/cloud/github-app.md](../cloud/github-app.md) (checks write for the check run, issues write for the optional
 comment). GitLab merge requests get the same check as a commit status and a note: see
 [On GitLab merge requests](#on-gitlab-merge-requests). Azure DevOps pull requests get a pull request status and a comment: see
-[On Azure DevOps pull requests](#on-azure-devops-pull-requests).
+[On Azure DevOps pull requests](#on-azure-devops-pull-requests). Bitbucket pull requests get a build status and a comment: see
+[On Bitbucket pull requests](#on-bitbucket-pull-requests).
 
 ## When a pull request is checked
 
@@ -106,6 +107,32 @@ pull request from a fork is never checked, and neither is a draft.
   `Nexgile drift check`. Choose **Conditional** under the policy's applicability, because a pull request that names no work item gets no
   status, and a policy that applies always would hold it for ever. Tick **Reset status whenever there are new changes**. A policy lets
   **succeeded** and **not applicable** pass.
+
+### On Bitbucket pull requests
+
+A repository of a Bitbucket connection ([docs/cloud/bitbucket.md](../cloud/bitbucket.md)) that is connected to the project gets the
+same check (RPO-4). The connection's [webhook](../cloud/bitbucket.md#let-bitbucket-tell-nexgile-what-happens) starts it when a pull
+request is created, gets new commits or stops being a draft, once for each commit; without the webhook no pull request there is
+checked by itself. The token needs **Pull requests: Read**, with which Bitbucket lets it write its status and its comment too;
+without it nothing is checked. A pull request from a fork is never checked, and neither is a draft.
+
+- **The build status** "Nexgile drift check" on the pull request's newest commit links to the check in Nexgile:
+
+  | The check | Bitbucket shows |
+  |---|---|
+  | queued, running | **In progress** |
+  | everything matches (success) | **Successful** |
+  | differences, with **When the code and the spec differ** on Neutral | **Successful**, its description ending "(information only)" |
+  | differences, with Failure | **Failed** |
+  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **Stopped**, with the reason |
+
+- **The comment**: after every check that compared something, the pull request gets one comment with the table of items, verdicts and
+  evidence, which later checks update in place. In a public repository it has the counts and the link only. When a person deletes
+  it, the next check writes it again.
+- **As a condition for merging**: in the repository's **Settings**, **Branch restrictions**, the merge check **Minimum number of
+  successful builds for the last commit with no failed builds and no in progress builds** counts this status like any build. A
+  drift check that failed or still runs then holds the merge. A pull request that names no work item gets no status, so do not
+  raise the number for it. Without the plan Premium, Bitbucket only warns.
 
 ## What is read, and where it goes
 
@@ -231,7 +258,8 @@ access, check the App's installation first (organisation settings, Git). A GitLa
 `group/project!12`, links to the merge request and has no check run link; its row says **GitLab not updated** when
 GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer. One of Azure DevOps
 reads `organisation/project/repository!12` and says **Azure DevOps not updated**, when the application may no longer
-**Contribute to pull requests** or Azure DevOps did not answer.
+**Contribute to pull requests** or Azure DevOps did not answer. One of Bitbucket reads `workspace/repository#12` and says **Bitbucket
+not updated**, when the token was refused, may no longer read pull requests, or Bitbucket did not answer.
 
 ## Turning it off
 
@@ -312,7 +340,7 @@ a typical month, the same figures as **Add** shows.
   The automation can still be added on the Automations page.
 - **What counts as a check**: an automation that is on and not paused, runs on pushes to the repository, and was added from
   Detect code drift or follows its skill.
-- **What is not offered**: a repository that is not on GitHub, GitLab or Azure DevOps, or one that is no longer connected, since its
+- **What is not offered**: a repository that is not on GitHub, GitLab, Azure DevOps or Bitbucket, or one that is no longer connected, since its
   pushes start no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
   `specs.code_drift`, `specs.automations`, `specs.agent_chat` or the offer itself (`specs.code_drift_offer`).
 - A Reverse engineering run says in its report whether the check is on, for each repository.

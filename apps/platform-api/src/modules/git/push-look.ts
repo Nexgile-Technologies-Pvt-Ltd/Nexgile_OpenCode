@@ -1,5 +1,5 @@
 /**
- * RPO-2.2: a push to a GitLab repository without a webhook, or (RPO-3.3) to one of Azure DevOps without a service hook. The
+ * RPO-2.2: a push to a repository without a webhook on GitLab, on Azure DevOps (RPO-3.3) or on Bitbucket (RPO-4). The
  * host tells nobody about it, so the platform looks at the default branch every 15 minutes:
  *
  * - `git.pushes.sweep`, every 15 minutes: one `git.pushes.look` for each such connection with a repository to look at.
@@ -21,7 +21,7 @@
  *
  * The host's rate limit ends a look; the rest goes first in the next one. So do three answers in a row that say "not now", and
  * a token that is refused (the daily validation tells the organisation). With the host's kill switch off for the organisation
- * (`specs.gitlab_pushes`, `cloud.azure_devops`) nothing is looked at, and what was found before is not published.
+ * (`specs.gitlab_pushes`, `cloud.azure_devops`, `cloud.bitbucket`) nothing is looked at, and what was found before is not published.
  *
  * Logs: `git.pushes.looked` (counts), `git.push_found` (ids and a short commit); never a branch or a name.
  */
@@ -29,14 +29,15 @@ import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import { AZURE_PUSH_EVENT } from './azure-devops/events.ts'
+import { BITBUCKET_PUSH_EVENT } from './bitbucket/events.ts'
 import type { GitEventBus } from './event-bus.ts'
 import { allAttachedInstallations } from './github/store.ts'
 import { keepLook, keepNoHead, type HeadToLookAt } from './repository-heads.ts'
 
 /** The hosts that are looked at: GitHub tells of every push through the App. */
-export const LOOKED_AT_HOSTS = ['gitlab', 'azure_devops'] as const
+export const LOOKED_AT_HOSTS = ['gitlab', 'azure_devops', 'bitbucket'] as const
 export type LookedAtHost = (typeof LOOKED_AT_HOSTS)[number]
-const PUSH_EVENT_OF: Readonly<Record<LookedAtHost, string>> = { gitlab: 'Push Hook', azure_devops: AZURE_PUSH_EVENT }
+const PUSH_EVENT_OF: Readonly<Record<LookedAtHost, string>> = { gitlab: 'Push Hook', azure_devops: AZURE_PUSH_EVENT, bitbucket: BITBUCKET_PUSH_EVENT }
 
 export const PUSH_SWEEP_JOB = 'git.pushes.sweep'
 export const PUSH_LOOK_JOB = 'git.pushes.look'
@@ -85,7 +86,7 @@ export async function repositoriesToLookAt(tx: OrgTx, installationId: string, no
     from repositories r
     join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
     join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id
-    where r.org_id = ${tx.orgId} and r.installation_id = ${installationId} and r.provider = i.provider and i.provider in ('gitlab', 'azure_devops')
+    where r.org_id = ${tx.orgId} and r.installation_id = ${installationId} and r.provider = i.provider and i.provider in ('gitlab', 'azure_devops', 'bitbucket')
       and r.removed_at is null and not r.archived and r.default_branch is not null
       and i.removed_at is null and i.suspended_at is null and t.state = 'valid'
       and (r.push_reported_at is null or r.push_reported_at < ${heardSince})
@@ -188,7 +189,7 @@ const counters = new WeakMap<MetricsRegistry, Counter>()
 function looksCounter(registry: MetricsRegistry): Counter {
   let c = counters.get(registry)
   if (!c) {
-    c = registry.counter('git_push_looks_total', 'Looks at the connections of GitLab and Azure DevOps without a webhook for pushes, by result (done, limited, refused, not_now; RPO-2.2).', ['result'])
+    c = registry.counter('git_push_looks_total', 'Looks at the connections of GitLab, Azure DevOps and Bitbucket without a webhook for pushes, by result (done, limited, refused, not_now; RPO-2.2).', ['result'])
     counters.set(registry, c)
   }
   return c
@@ -225,7 +226,7 @@ export function registerPushLook(registry: JobRegistry, deps: () => PushLookDeps
       const installationId = String(payload.installation_id ?? '')
       if (!ctx.orgId || !UUID.test(installationId)) throw new Error(`${PUSH_LOOK_JOB} needs an organisation and installation_id`)
       // a job from before RPO-3.3 names no host
-      const host = payload.provider === 'azure_devops' ? 'azure_devops' : 'gitlab'
+      const host = LOOKED_AT_HOSTS.find((h) => h === payload.provider) ?? 'gitlab'
       const d = deps()
       if (!d.enabled(ctx.orgId, host)) return
       const r = await lookForPushes(d, ctx.db, ctx.queue, ctx.orgId, { id: installationId, host }, ctx.now)
