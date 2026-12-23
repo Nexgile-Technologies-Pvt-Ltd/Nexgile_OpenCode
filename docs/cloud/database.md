@@ -1168,6 +1168,9 @@ The base tables:
   `tracker_projects.comments_read` and `tracker_runs.comments` say whether comments were read. `requirement_sources.kind` and
   `open_point_sides.kind` may be `ticket`; the checks are added `not valid` and then validated. Rows go with their ticket, project
   and organisation. Expand only.
+- `0274_knowledge_search_once.sql` (SRC-6) makes `knowledge_search_languages()` and `knowledge_file_matches()` again as `0269` has
+  them, but for one thing: which files of limited lists are hidden is asked once for a statement instead of once for each file
+  that was found (with 50,000 files and somebody who may read few of them, a search took 1 s, now 0.2 s). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

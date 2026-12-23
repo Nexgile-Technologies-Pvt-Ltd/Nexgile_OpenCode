@@ -37,6 +37,8 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/sync.ts': 'job: copies files of a source',
   'specs/source-changes/job.ts': 'job: finds requirements whose file changed; the list leaves out names and words',
   'specs/source-changes/withdrawn.ts': 'job: tells who looks after a document that files under it were withdrawn, or came back: a number and nothing of the file',
+  'knowledge/validity/read.ts': 'job: finds the days a text names; they are shown with the file',
+  'specs/source-changes/ending.ts': 'job: tells who looks after a document that something under it ends: a number and nothing of the file',
   'text-search/rebuild.ts': 'job: indexes texts in another language',
   // requests: a number, a yes or no, or the state of a row that is not shown
   'knowledge/connections/service.ts': 'the states of a connection, by their words there, with counts: for who manages connections',
@@ -57,6 +59,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
+  'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',
   'specs/work-items/context-count.ts': 'how much context an item has, the same number for everyone',
   'standards/routes.ts': 'how many standards a project has, for the limit',
 }

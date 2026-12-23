@@ -194,10 +194,10 @@ export async function storeValidityColumns(tx: OrgTx, id: string, columns: Knowl
   await tx.named('knowledge.connections.list_again')`
     update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${id}`
   if (!columns) {
-    await tx.named('knowledge.connections.forget_days')`
+    await tx.readFilesAs('platform', () => tx.named('knowledge.connections.forget_days')`
       update knowledge_files f set valid_source_from = null, valid_source_to = null,
         valid_from = case when f.valid_set_at is null then null else f.valid_from end, valid_to = case when f.valid_set_at is null then null else f.valid_to end
-      from knowledge_sources s where s.id = f.source_id and s.org_id = f.org_id and s.connection_id = ${id} and f.org_id = ${tx.orgId} and (f.valid_source_from is not null or f.valid_source_to is not null)`
+      from knowledge_sources s where s.id = f.source_id and s.org_id = f.org_id and s.connection_id = ${id} and f.org_id = ${tx.orgId} and (f.valid_source_from is not null or f.valid_source_to is not null)`)
   }
   return true
 }

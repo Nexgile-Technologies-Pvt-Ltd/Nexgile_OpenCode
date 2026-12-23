@@ -61,7 +61,7 @@ export async function runEnding(ctx: Pick<JobContext, 'db' | 'signal' | 'log'>, 
       after = orgId
       if (!validityShown(orgId)) continue
       try {
-        for (const step of SOURCE_VALIDITY_STEPS) out[step] += await ctx.db.withOrg(orgId, (tx) => tell(tx, env, step), { name: 'knowledge.validity.tell' })
+        for (const step of SOURCE_VALIDITY_STEPS) out[step] += await ctx.db.withOrg(orgId, (tx) => tell(tx, env, step), { name: 'knowledge.validity.tell', files: 'platform' })
       } catch (err) {
         ctx.log.warn('People could not be told of knowledge that ends: the next run tries it again', { event: 'knowledge.validity_failed', org_id: orgId, error: err instanceof Error ? err.name : 'error' })
       }

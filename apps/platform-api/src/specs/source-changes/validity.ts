@@ -31,15 +31,15 @@ export const asksOfValidity = (tx: OrgTx) => tx.fragment`(${validityShown(tx.org
 /** Since when it is asked: the day its question began, at 00:00 UTC, which is what says that it is the same question. */
 export const asksSince = (tx: OrgTx) => tx.fragment`(((case when ${stepOf(tx)} = 'ended' then ${lastDay(tx)} + 1 else ${lastDay(tx)} - ${KNOWLEDGE_VALIDITY_WARN_DAYS}::int end)::timestamp) at time zone 'UTC')`
 
-/** Of these sources, those whose passage holds from or until a day, or whose words name one. `days`: null for whoever may not open the file. */
+/** Of these sources, those whose passage holds from or until a day, or whose words name one: also in a file the reader may not open, for which `hiddenValidity` leaves the days out. */
 export async function validityOfSources(tx: OrgTx, sources: ReadonlyArray<{ id: string; quote: string | null }>): Promise<Map<string, SourceValidity>> {
   const out = new Map<string, SourceValidity>()
   if (sources.length === 0 || !validityShown(tx.orgId)) return out
-  const rows = await tx.named('specs.source_changes.validity')<{ id: string; own: boolean; from: string | null; to: string | null; holds: KnowledgeHolds; step: SourceValidityStep | null; since: Date | null; asks: boolean }>`
+  const rows = await tx.readFilesAs('platform', () => tx.named('specs.source_changes.validity')<{ id: string; own: boolean; from: string | null; to: string | null; holds: KnowledgeHolds; step: SourceValidityStep | null; since: Date | null; asks: boolean }>`
     select r.id, r.valid_set_at is not null as own, ${firstDay(tx)}::text as "from", ${lastDay(tx)}::text as "to", ${holdsSql(tx, firstDay(tx), lastDay(tx))} as holds,
       ${stepOf(tx)} as step, ${asksSince(tx)} as since, ${asksOfValidity(tx)} as asks
     from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
-    where r.org_id = ${tx.orgId} and r.id = any(${UUIDS(sources.map((s) => s.id))}::uuid[]) and r.kind = 'knowledge'`
+    where r.org_id = ${tx.orgId} and r.id = any(${UUIDS(sources.map((s) => s.id))}::uuid[]) and r.kind = 'knowledge'`)
   const quotes = new Map(sources.map((s) => [s.id, s.quote]))
   for (const { id, own, from, to, holds, step, since, asks } of rows) {
     const named = own ? null : findDaysOfPassage(quotes.get(id) ?? '')
