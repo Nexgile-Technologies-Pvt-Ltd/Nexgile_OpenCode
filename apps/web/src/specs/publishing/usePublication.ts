@@ -15,6 +15,8 @@ const QUIET_MS = 60_000
 export function usePublication(client: Pick<SpecsClient, 'call'>, orgId: string, specId: string, refreshKey: unknown) {
   const [publication, setPublication] = useState<SpecPublication | null>(null)
   const round = useRef(0)
+  const latest = useRef(publication)
+  latest.current = publication
   const reload = useCallback(async () => {
     const mine = ++round.current
     try {
@@ -26,8 +28,13 @@ export function usePublication(client: Pick<SpecsClient, 'call'>, orgId: string,
   }, [client, orgId, specId])
   useEffect(() => {
     void reload()
+    // the event of an approval can be here before the spec is marked as due
+    const again = setTimeout(() => {
+      if (latest.current?.target) void reload()
+    }, PUBLISHING_POLL_MS)
     const running = round
     return () => {
+      clearTimeout(again)
       running.current++
     }
   }, [reload, refreshKey])

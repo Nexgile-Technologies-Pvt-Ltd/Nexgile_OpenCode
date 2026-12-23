@@ -33,6 +33,8 @@ An organisation has at most 10 places. Several projects can publish to the same 
 - one page for each approved document: requirements or bugfix, design and tasks. Headings, tables, lists, task lists, code and quotes are
   Confluence's own. Mermaid drawings and the pictures of the document are attached as pictures.
 
+A space has each title once. When a title is taken, the page gets the project's key behind it.
+
 **In SharePoint**, one PDF for each approved document, made like [the PDFs that people download](word-and-pdf.md#what-is-in-it).
 
 At the top of each stands the version, the day of the approval, a link back to Nexgile, and "Do not edit here". A link to another

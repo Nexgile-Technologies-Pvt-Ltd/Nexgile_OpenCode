@@ -4843,7 +4843,7 @@ PDFs in one folder of SharePoint. It is the only code here that writes documents
   comment, suggestion or name of a person. Nothing a document says becomes an element or a macro there: each text is escaped.
 - **Pages** (`publish.ts`, `published_pages`): a page is made with its first lines, its id is stored, then the texts are written with their links.
   Only what changed is written (`content_hash`, `external_version`), and only by an id that was stored. A page that is gone fails with
-  `page_deleted`, until somebody asks for a new one. A title that is taken there gets a number.
+  `page_deleted`, until somebody asks for a new one. A title that is taken there gets the project's key, then a number.
 - **Limited sources** (`limitedSources` in `store.ts`): a spec with a source that only some people can read asks an Admin first. The yes is stored as a
   digest of exactly these sources.
 - **Not copied back**: `knowledge/connectors/source-nodes.ts` leaves out what `published_pages` names, on the same system (`systemOf`).

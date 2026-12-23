@@ -193,7 +193,7 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
           {stored?.target !== NOWHERE && chosen.target !== stored?.target && <Notice tone="info">{t('specs.publishing.settings.pagesStay')}</Notice>}
           <SpecsProblemNotice problem={problem} />
           <div className="flex flex-wrap items-center gap-3">
-            <PrimaryButton type="submit" className="min-h-9" aria-disabled={!changed || saving || undefined} data-publishing-save="">{t(saving ? 'specs.publishing.settings.saving' : 'specs.publishing.settings.save')}</PrimaryButton>
+            <PrimaryButton type="submit" className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-disabled={!changed || saving || undefined} data-publishing-save="">{t(saving ? 'specs.publishing.settings.saving' : 'specs.publishing.settings.save')}</PrimaryButton>
           </div>
         </form>
       )}

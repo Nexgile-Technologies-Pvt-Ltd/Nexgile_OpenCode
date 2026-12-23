@@ -17696,7 +17696,7 @@
   "specs.publishing.spec.stopping": "Stopping…",
   "specs.publishing.spec.tryAgain": "Try again",
   "specs.publishing.spec.version": "Version {{version}}, approved on {{date}}",
-  "specs.publishing.state.asks": "Not published to {{place}} yet: an Admin of the project has to say yes.",
+  "specs.publishing.state.asks": "The approved version is not in {{place}} yet: an Admin of the project has to say yes.",
   "specs.publishing.state.failed": "The approved version is not in {{place}} yet.",
   "specs.publishing.state.nothing": "This spec is published to {{place}} after its first approval.",
   "specs.publishing.state.off": "Approvals do not publish this spec to {{place}}.",
