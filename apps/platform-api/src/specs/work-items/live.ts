@@ -15,6 +15,7 @@ import { applyServerChange, readLiveDocument, ServerChangeStoredError } from '..
 import { ownersOf } from '../../trackers/sync/rules.ts'
 import { pairsNow } from './records.ts'
 import { uuidArray } from './rules.ts'
+import { scopeOn } from '../scope/flag.ts'
 import { addDependency, removeDependency, type WorkItemActor, type WorkItemsContext } from './service.ts'
 import { applyDocOps, type DocOp, type DocOpsResult, type PlanItem, type StoredTaskRef } from './tasks-doc.ts'
 
@@ -32,6 +33,8 @@ export interface WorkItemsEnv {
   /** SPC-02's server change (tests put a failing one in). */
   applyServerChange?: typeof applyServerChange
   readLiveDocument?: typeof readLiveDocument
+  /** SCP-11: whether "not now" keeps a requirement out of the items (`specs.scope`); absent: it does. */
+  scopeOn?: (orgId: string, userId: string | null) => boolean
 }
 
 /** The env of this process's routes, jobs and handlers. */
@@ -39,6 +42,7 @@ export function workItemsEnv(deps: AppDeps): WorkItemsEnv {
   const m = deps.metrics
   return {
     db: deps.db,
+    scopeOn: (orgId, userId) => scopeOn(deps.flags, orgId, userId),
     work: {
       audit: deps.auditSink,
       now: deps.now,

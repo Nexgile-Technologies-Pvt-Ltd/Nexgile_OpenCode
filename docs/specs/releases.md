@@ -20,6 +20,7 @@ The service is the "Releases" section of [`apps/platform-api/README.md`](../../a
   - test cases: number, title, status, the criteria they check, and the last result with when it was recorded;
   - which spec changes which feature;
   - the sources of the requirements ([sources.md](sources.md)) that counted then, each at its place;
+  - what was decided about the requirements ([scope.md](scope.md)): importance, value, effort and who said so;
   - for a whole project, the [controls of its regulations](controls.md#the-export-for-an-auditor) with their states, the requirements
     and tests behind them and their proofs;
   - open points: today the comment threads that are open on a held document. The questions and assumptions of REG-1
@@ -101,6 +102,7 @@ An address can be shared: it opens the same release, document and heading for ev
   words when the document was numbered again: taking out requirement 2 is one removed, and the rest only have another
   number.
 - **Approvals** given and lost.
+- **Scope**: requirements that are more or less important now, or worth or take something else ([scope.md](scope.md)).
 
 The counts are always whole; a list ends at 2,000 entries and says so. Two releases of 300 documents compare in well
 under a second in the test; 5 seconds is the most it may take. Two releases that do not hold the same part of the
@@ -114,7 +116,7 @@ project say so: a document outside one of them reads as added or removed.
 |---|---|
 | `.nexgile/specs/<spec>/requirements.md`, … | Each document as a file, at the path a [repository sync](repository.md) writes it to; the images its text shows are in `assets/` beside it |
 | `.nexgile/specs/<spec>/api/orders.yaml`, … | Each [API contract](api-contracts.md) as the file it is, byte for byte |
-| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
+| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, what was [decided about the requirements](scope.md), what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
 | `release.json` | The same for a program, with the ids, and the recorded work items, test cases and open comment threads |
 | `SHA256SUMS` | The SHA-256 sum of every other file |
 

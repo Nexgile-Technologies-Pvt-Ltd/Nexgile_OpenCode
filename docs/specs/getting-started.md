@@ -278,6 +278,9 @@ writes the answers as criteria with a number ([quality-targets.md](quality-targe
 The project's page **Topics** goes through what a product of this kind needs an answer to, such as undo, export or support,
 and says which questions no document answers yet ([missing-topics.md](missing-topics.md)).
 
+The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
+before the date ([scope.md](scope.md)).
+
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
 

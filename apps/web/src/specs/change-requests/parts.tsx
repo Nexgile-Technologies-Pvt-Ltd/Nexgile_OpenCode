@@ -12,6 +12,7 @@ import { demandsHref } from '../demands/model'
 import { STATUS_KEYS } from '../items/model'
 import { specPath, testCasePath, workItemPath } from '../paths'
 import { Fact } from '../releases/parts'
+import { DecisionWords } from '../scope/frozen'
 import { useVersionTimes } from '../versions/parts'
 import { anchorName, BASELINE_KEYS, CHANGE_KEYS, costWords, DECISION_KEYS, documentTitle, phaseFiles, STATE_KEYS, type ShownState } from './model'
 
@@ -132,6 +133,7 @@ function RequirementLine({ requirement: r }: { requirement: EffectDocument['requ
         {(r.anchor === null || !r.anchor.startsWith('#')) && <>{r.anchor !== null && ': '}{r.title}</>}
       </span>
       {criteria.length > 0 && <span className="text-foreground/70">{t('specs.changes.effect.criteria', { list: criteria.join(', ') })}</span>}
+      {r.decision && <span className="text-foreground/70" data-effect-decision="">{t('specs.scope.frozen.decided')} <DecisionWords decision={r.decision} /></span>}
       {r.baseline && r.baseline !== 'same' && <span className="text-foreground/70" data-effect-baseline={r.baseline}>{t(BASELINE_KEYS[r.baseline])}</span>}
     </li>
   )

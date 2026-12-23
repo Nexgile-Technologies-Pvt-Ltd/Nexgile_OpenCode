@@ -112,6 +112,11 @@ nothing: Nexgile puts the right keys back, and leaves other words on that line a
   how many lines have no item yet ("3 new task lines") and is hidden when there are none. A Quick spec gets its items
   this way only.
 
+A line that is only for requirements the team left out for now ([not now](scope.md#what-not-now-does)) gets no item, and
+neither does a line that has only such lines under it; the bar says how many. An item for such a requirement alone is
+refused everywhere else too (409 `requirement_not_now`). Once the requirement is wanted again, the next **Create work items**
+makes them.
+
 Each new item takes the line's title, its parent from the nesting, its requirement ids, its detail lines as Purpose and
 its status from the checkbox (below; an empty box gives Ready). Making them again never makes an item twice.
 
