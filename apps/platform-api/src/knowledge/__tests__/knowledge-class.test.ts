@@ -42,7 +42,7 @@ function fakeTx(world: World, orgId = ORG) {
   const calls: Array<{ name: string; text: string; values: unknown[] }> = []
   const answer = (name: string, text: string): Record<string, unknown>[] & { count?: number } => {
     switch (name) {
-      case 'knowledge.authz.file':
+      case 'knowledge.authz.file_for':
         return world.fileProject === undefined ? [] : [{ projectId: world.fileProject }]
       case 'knowledge.authz.org_role':
         return world.orgRole ? [{ role: world.orgRole }] : []
@@ -65,7 +65,8 @@ function fakeTx(world: World, orgId = ORG) {
     calls.push({ name, text, values })
     return Promise.resolve(answer(name, text))
   }
-  const tx = { orgId, sql: tag('tx'), named: tag, fragment: () => ({}) } as unknown as OrgTx
+  const readFilesAs = (_reader: unknown, read: () => Promise<unknown>) => read()
+  const tx = { orgId, sql: tag('tx'), named: tag, fragment: () => ({}), readFilesAs } as unknown as OrgTx
   return { tx, calls }
 }
 
