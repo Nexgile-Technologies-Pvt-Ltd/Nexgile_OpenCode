@@ -94,6 +94,7 @@ import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachm
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
 import { decideTurnCaps, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
+import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
   applyItemChanges,
@@ -133,7 +134,7 @@ export interface AgentChatMetrics {
   proposalsApplied: Pick<Counter, 'inc'>
   /** `specs_agent_chat_tools_unreachable_total`: turns that ended without the Specs MCP tools. */
   toolsUnreachable: Pick<Counter, 'inc'>
-  /** SAG-01's `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`, `chat_daily_cost`). */
+  /** SAG-01's `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`, `chat_daily_cost`, `guest_turns_monthly`). */
   limitRefusals: Pick<Counter, 'inc'>
 }
 
@@ -190,6 +191,7 @@ export interface AgentChatEnv {
     key:
       | 'specs.agent_chat'
       | 'specs.areas'
+      | 'specs.project_guests'
       | 'specs.knowledge' | 'specs.knowledge_outline'
       | 'specs.agent_chat_references'
       | 'specs.agent_chat_attachments'
@@ -353,8 +355,28 @@ export interface SendOptions {
   planOnly?: boolean | undefined
 }
 
+/** SGN-10: 409 `agent_not_ready` for a guest whose organisation lets none ask, before anything of how it connects its AI is said. */
+async function refuseGuestWithoutAgent(tx: OrgTx, userId: string, nowMs: number): Promise<GuestAgentUse | null> {
+  const guest = await guestAgentUse(tx, userId, nowMs)
+  if (guest?.allowed === 0) throw new ApiError('agent_not_ready', undefined, { details: { reason: 'guests_off' } })
+  return guest
+}
+
+/** SGN-10: 429 `rate_limited` once a guest used their answers of the month (`waiting`: as for the day). */
+async function refuseGuestTurns(env: AgentChatEnv, tx: OrgTx, userId: string, nowMs: number, waiting: number): Promise<void> {
+  const guest = await refuseGuestWithoutAgent(tx, userId, nowMs)
+  if (!guest || guest.used + waiting < guest.allowed) return
+  refused(env, tx.orgId, 'guest_turns_monthly')
+  const retryAfterSeconds = Math.max(1, Math.ceil((guest.resetsAt.getTime() - nowMs) / 1000))
+  throw new ApiError('rate_limited', undefined, {
+    headers: { 'Retry-After': String(retryAfterSeconds) },
+    details: { retryAfterSeconds, limit: guest.allowed, resetsAt: guest.resetsAt.toISOString(), reason: 'guest_month' },
+  })
+}
+
 /** SAG-01: 429 `rate_limited` once the person asked for their answers of the day (`waiting`: AGT-9's queued ones too). */
 export async function refuseDailyTurns(env: AgentChatEnv, tx: OrgTx, userId: string, nowMs: number, waiting = 0): Promise<void> {
+  await refuseGuestTurns(env, tx, userId, nowMs, waiting)
   const turns = dailyTurnsDecision((await personTurnsToday(tx, userId, nowMs)) + waiting, env.config.chatTurnsPerPersonPerDay, nowMs)
   if (turns.allowed) return
   refused(env, tx.orgId, 'chat_turns_daily')
@@ -384,6 +406,7 @@ export async function turnRoom(
   nowMs: number,
   stored = 0,
 ): Promise<{ caps: TurnCaps; fellBack: boolean }> {
+  await refuseGuestWithoutAgent(tx, userId, nowMs)
   // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
   // (ACC-5: or on Nexgile's own model, with its own daily cap and the plan's monthly cap of platform usage)
   const ready = await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)

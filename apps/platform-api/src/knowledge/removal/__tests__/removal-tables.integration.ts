@@ -83,7 +83,7 @@ const HOLDS_NONE: Record<string, string> = {
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
-    project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications`,
+    project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -91,7 +91,7 @@ const HOLDS_NONE: Record<string, string> = {
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
-    feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs`,
+    feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
@@ -324,6 +324,9 @@ describe('what the report reads', () => {
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',
     project_requests: 'to_project_name state',
+    expert_interviews: 'state error_code',
+    expert_questions: 'kind state',
+    expert_statements: 'what section state problem added',
     urgent_fixes: 'origin pr_url pr_author pr_state draft_state draft_reason state test_path',
     restricted_findings: 'kind severity state source_ref',
     change_requests: 'state release_name currency policy outside_name outside_domain decision source',

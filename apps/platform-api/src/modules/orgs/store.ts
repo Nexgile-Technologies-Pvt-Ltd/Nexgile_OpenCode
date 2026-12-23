@@ -24,8 +24,9 @@ import { ApiError } from '../../http/errors.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
-import { runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
+import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
+import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
 
 /**
@@ -66,12 +67,23 @@ export interface OrgRow {
   personal: boolean
 }
 
+/** `config.orgs`. */
+export interface OrgLimits {
+  maxOrgsPerUser: number
+  defaultMaxMembers: number
+}
+
+/** Who ends a membership whose last day is over. */
+const OVER: Actor = { userId: '', requestId: null, ip: null, userAgent: null, auditActor: { type: 'system', id: MEMBERSHIP_ENDS } }
+
 export interface MemberRow {
   userId: string
   displayName: string | null
   email: string | null
   role: OrgRole
   joinedAt: Date
+  /** SGN-10: when the membership ends by itself. */
+  endsAt: Date | null
 }
 
 export interface InvitationRow {
@@ -151,7 +163,7 @@ export class OrgStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
-    private readonly limits: { maxOrgsPerUser: number; defaultMaxMembers: number },
+    private readonly limits: OrgLimits,
     /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
     audit?: AuditSink,
   ) {
@@ -536,19 +548,19 @@ export class OrgStore {
   }
 
   async member(tx: OrgTx, userId: string): Promise<MemberRow | null> {
-    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
     const r = rows[0]
-    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, displayName: r.display_name, email: r.primary_email } : null
+    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, displayName: r.display_name, email: r.primary_email } : null
   }
 
   /** One page of members by (joinedAt, userId). */
   async listMembers(tx: OrgTx, page: { limit: number; cursor: Cursor | null }): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
-    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; us: string; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; us: string; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${after?.us ?? null}::bigint is null
@@ -559,7 +571,7 @@ export class OrgStore {
     const items = rows.slice(0, page.limit)
     const last = items[items.length - 1]
     return {
-      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, displayName: r.display_name, email: r.primary_email })),
+      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, displayName: r.display_name, email: r.primary_email })),
       nextCursor: more && last ? encodeCursor(last.us, last.user_id) : null,
     }
   }
@@ -580,6 +592,8 @@ export class OrgStore {
     }
     if (target.role === role) return
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    // an owner has no last day: the organisation keeps one
+    if (role === 'owner') await this.setEnd(tx, actor, callerRole, targetId, null)
     await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
     await notifyMembershipChanged(tx, targetId)
@@ -587,13 +601,35 @@ export class OrgStore {
   }
 
   /**
+   * The last day of a membership (SGN-10), or none (`member.end_changed`): on the day after it the membership ends as if somebody had
+   * removed the member (`ending.ts`). Never an owner's (409 `owner_stays`), and as for a role an admin does not decide about an
+   * owner. Whoever sets it is asked before the end: extend, or let it end.
+   */
+  async setEnd(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string, endsAt: Date | null): Promise<void> {
+    const target = await this.memberForUpdate(tx, targetId)
+    if (!target) throw new ApiError('not_found')
+    if (target.role === 'owner') {
+      if (endsAt === null) return
+      if (callerRole !== 'owner') throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
+      throw new ApiError('conflict', 'An owner stays: change their role first.', { details: { reason: 'owner_stays' } })
+    }
+    const [before] = await tx.named('orgs.member_end')<{ ends_at: Date | null }>`select ends_at from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
+    const was = before?.ends_at ? new Date(before.ends_at) : null
+    if ((was?.getTime() ?? null) === (endsAt?.getTime() ?? null)) return
+    await tx.named('orgs.member_end_set')`
+      update memberships set ends_at = ${endsAt}, ends_set_by = ${endsAt ? actor.userId : null}, ending_told = ${endsAt ? toldAtStart(endsAt, this.now()) : null}
+      where org_id = ${tx.orgId} and user_id = ${targetId}`
+    await this.record(tx, actor, 'member.end_changed', { type: 'user', id: targetId }, { from: was ? lastDayOf(was) : null, to: endsAt ? lastDayOf(endsAt) : null })
+  }
+
+  /**
    * Remove a member (`member.removed`), or leave when the target is the caller (`member.left`; authorize() allowed
    * `member.leave` or `member.remove` accordingly). Admins cannot remove an owner (403); the last owner cannot go
-   * (409 `last_owner`).
+   * (409 `last_owner`). `actor` null: the last day of the membership is over (SGN-10).
    */
-  async removeMember(tx: OrgTx, actor: Actor, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
+  async removeMember(tx: OrgTx, actor: Actor | null, callerRole: OrgRole, targetId: string): Promise<'left' | 'removed'> {
     const owners = await this.lockOwners(tx)
-    const self = targetId === actor.userId
+    const self = targetId === actor?.userId
     const target = await this.memberForUpdate(tx, targetId)
     if (!target) throw new ApiError('not_found')
     if (!self && callerRole !== 'owner' && target.role === 'owner') {
@@ -602,7 +638,8 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     const name = (await this.member(tx, targetId))?.displayName ?? null
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
-    await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    if (actor) await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    else await this.record(tx, OVER, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'last_day' })
     await notifyMembershipChanged(tx, targetId)
     await runMemberRemovedHooks(tx, {
       orgId: tx.orgId,
@@ -610,7 +647,7 @@ export class OrgStore {
       name,
       role: target.role,
       reason: self ? 'left' : 'removed',
-      actor: { userId: actor.userId, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
+      actor: { userId: actor?.userId ?? null, requestId: actor?.requestId ?? null, ip: actor?.ip ?? null, userAgent: actor?.userAgent ?? null },
       at: this.clock(),
       audit: this.audit,
     })

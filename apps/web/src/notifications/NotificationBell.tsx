@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { ArrowRight, CheckCheck, Inbox } from 'lucide-react'
 import { useGuestOrgs } from '../guest/orgs'
-import { guestSlugOfPath } from '../guest/paths'
+import { guestSlugHere } from '../shell/product-area'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from '../shell/header-menu'
 import { useScrollableMenu } from '../shell/menu-scroll'
 import { navigateShell, useShellPath } from '../shell/router'
@@ -44,8 +44,10 @@ export interface NotificationBellProps {
 export function NotificationBell({ variant = 'shell' }: NotificationBellProps) {
   const snap = useKnownSession()
   // SGN-2.2: on a guest's page, what that organisation sent; the links of a guest's items need its name
-  const guestSlug = guestSlugOfPath(useShellPath())
+  // SGN-10: and on the pages of a project they have a role on
+  const path = useShellPath()
   const signedIn = snap.state === 'signed-in' && snap.session !== null
+  const guestSlug = signedIn ? guestSlugHere(path, snap.session?.memberships ?? []) : null
   const guests = useGuestOrgs(signedIn && (guestSlug !== null || snap.session?.memberships.length === 0)).items
   if (snap.state !== 'signed-in' || !snap.session) return null
   const guestOrgId = guestSlug === null ? undefined : guests.find(g => g.slug === guestSlug)?.orgId

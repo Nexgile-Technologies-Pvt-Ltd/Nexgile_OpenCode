@@ -16,6 +16,7 @@ import type {
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_CODE_IMPORT_ROUTES,
+  SPECS_CODE_OWNER_ROUTES,
   SPECS_CODE_USES_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
   SPECS_RETURNED_FILE_ROUTES,
@@ -35,6 +36,7 @@ import type {
   SPECS_RULE_CHECK_ROUTES,
   SPECS_RULE_WHY_ROUTES,
   SPECS_SECOND_LOOK_ROUTES,
+  SPECS_EXPERT_INTERVIEWS_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -93,6 +95,7 @@ import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { codeImportHandlers } from './code-imports/routes.ts'
+import { codeOwnerHandlers } from './code-owners/routes.ts'
 import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
@@ -133,6 +136,7 @@ import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
+import { expertInterviewHandlers } from './expert-interviews/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -185,6 +189,7 @@ export function specsHandlers(
     typeof SPECS_RULE_CHECK_ROUTES &
     typeof SPECS_RULE_WHY_ROUTES &
     typeof SPECS_SECOND_LOOK_ROUTES &
+    typeof SPECS_EXPERT_INTERVIEWS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -202,6 +207,7 @@ export function specsHandlers(
     typeof SPECS_DOCUMENT_FILE_ROUTES &
     typeof SPECS_CODE_IMPORT_ROUTES &
     typeof SPECS_CODE_USES_ROUTES &
+    typeof SPECS_CODE_OWNER_ROUTES &
     typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
@@ -257,6 +263,7 @@ export function specsHandlers(
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
     ...secondLookHandlers(deps),
+    ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
@@ -284,6 +291,7 @@ export function specsHandlers(
     ...documentFileHandlers(deps),
     ...codeImportHandlers(deps),
     ...codeUsesHandlers(deps),
+    ...codeOwnerHandlers(deps),
     ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
     ...repositoryTemplateHandlers(deps),

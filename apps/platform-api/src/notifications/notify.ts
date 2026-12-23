@@ -20,7 +20,7 @@ import type { Authorizer, ResourceRef } from '../authz/authorize.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from './catalogue.ts'
 import { packEncrypted, type EncryptForOrg } from './email-data.ts'
-import { guestMayReceive } from './guests.ts'
+import { guestReceives } from './guests.ts'
 import { partReceivers } from './parts.ts'
 import { channelEnabled, preferencesFor, uuidArray } from './preferences.ts'
 
@@ -100,7 +100,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         const rows = await tx.named('notifications.members')<{ user_id: string }>`
           select user_id from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(ids)}::uuid[])`
         candidates = rows.map((r) => r.user_id)
-        others = spec.guests ? ids.filter((id) => id !== input.actorId && !candidates.includes(id)).sort() : []
+        others = spec.guests || spec.resource ? ids.filter((id) => id !== input.actorId && !candidates.includes(id)).sort() : []
       }
       candidates = candidates.filter((id) => id !== input.actorId).sort()
 
@@ -115,7 +115,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         }
         candidates = [...allowed, ...(await partReceivers(tx, refused, input.type, payload))]
       }
-      for (const userId of others) if (await guestMayReceive(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
+      for (const userId of others) if (await guestReceives(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
       if (candidates.length === 0) return result
 
       const prefs = await preferencesFor(tx, candidates, input.type)

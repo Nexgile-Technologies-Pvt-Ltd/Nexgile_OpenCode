@@ -50,6 +50,8 @@ import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
 import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
+import { membershipEnd } from './ending.ts'
+import { lastDayOf } from './last-day.ts'
 import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -79,9 +81,12 @@ function orgJson(o: OrgRow) {
 }
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
-function memberJson(m: MemberRow, callerRole: OrgRole) {
+function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) {
   const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt) }
-  return callerRole === 'owner' || callerRole === 'admin' ? { ...base, email: m.email } : base
+  // a last day (SGN-10) is between the member and those who set it
+  const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
+  if (callerRole === 'owner' || callerRole === 'admin') return { ...base, email: m.email, ...end }
+  return m.userId === callerId ? { ...base, ...end } : base
 }
 
 function invitationJson(i: InvitationRow, nowMs: number) {
@@ -397,7 +402,7 @@ export function orgHandlers(
         const { tx, role } = orgScope(ctx)
         const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.map((m) => memberJson(m, role)), nextCursor: page.nextCursor }
+        return { items: page.items.map((m) => memberJson(m, role, actorOf(ctx).userId)), nextCursor: page.nextCursor }
       },
     },
 
@@ -407,12 +412,14 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx, role } = orgScope(ctx)
-        await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
+        if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), role, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
         const member = await store.member(tx, params.userId)
         if (!member) throw new ApiError('not_found')
         // The caller's role may have changed (an owner demoting themselves): read it again for the email rule.
         const me = await store.member(tx, actorOf(ctx).userId)
-        return memberJson(member, me?.role ?? 'viewer')
+        return memberJson(member, me?.role ?? 'viewer', actorOf(ctx).userId)
       },
     },
 

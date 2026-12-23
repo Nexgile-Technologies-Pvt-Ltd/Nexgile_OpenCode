@@ -15,11 +15,15 @@
  * **Nothing is forgotten by leaving it out**: in a transaction of a database that does not ask (a job's own, `ctx.db`), a file
  * that is to be checked is not there. So a new way to a file may show too little, never too much.
  *
+ * **SRC-9: a source that lets us in no more is not asked.** For seven days its files are shown to the readers they had, and the
+ * answers say since when nobody could check them (connections/access.ts).
+ *
  * Names, folders and numbers in lists are no words of a file: they follow the daily reading (daily.ts). now.ts asks the sources.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { keepsReaders } from '../connections/access.ts'
 import { asksSource } from './reading.ts'
 
 /** Who reads a file is asked again for an answer when it is older. */
@@ -51,7 +55,9 @@ async function toCheck(tx: OrgTx, fileIds: readonly string[]): Promise<Map<strin
       union
       select o.id, f.attached_to, f.source_id from old o join knowledge_files f on f.org_id = ${tx.orgId} and f.id = o.at where o.source_id is null
     )
-    select o.id, s.name as source from old o join knowledge_sources s on s.org_id = ${tx.orgId} and s.id = o.source_id where ${asksSource(tx)}`)
+    select o.id, s.name as source from old o join knowledge_sources s on s.org_id = ${tx.orgId} and s.id = o.source_id
+      join knowledge_files f on f.org_id = ${tx.orgId} and f.id = o.id
+    where ${asksSource(tx)} and not ${keepsReaders(tx)}`)
   return new Map(rows.map((r) => [r.id, r.source]))
 }
 

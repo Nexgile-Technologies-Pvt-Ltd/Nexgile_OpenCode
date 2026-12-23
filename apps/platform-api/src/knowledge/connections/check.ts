@@ -43,6 +43,8 @@ export interface CheckResult {
   /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
   missingRights: string[]
   excessRights: string[]
+  /** SRC-9, Jira Data Center: the address of the account, which may be a person's here. Not stored. */
+  accountAddress?: string
   /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`; absent for a kind without copies of files. */
   missingReaderRights?: string[]
   /** REG-3, Confluence Cloud: `ConnectionConfig.readsStates`. */
@@ -313,7 +315,8 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const permissions = (may?.status === 200 ? objectOf(may)?.permissions : null) as Record<string, { havePermission?: unknown }> | null
     return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: JIRA_WRITES.some((p) => permissions?.[p]?.havePermission === true) }
   })
-  return { places: read, ...rights }
+  const address = cloud || me?.status !== 200 ? null : text(objectOf(me)?.emailAddress, 320)
+  return { places: read, ...rights, ...(address ? { accountAddress: address } : {}) }
 }
 
 // ── Notion ───────────────────────────────────────────────────────────────────

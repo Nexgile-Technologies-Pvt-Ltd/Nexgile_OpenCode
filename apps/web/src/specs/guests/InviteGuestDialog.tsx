@@ -2,14 +2,14 @@
  * **Invite a guest** (SGN-2.2): the address, what they may do, on which documents, until which day and a few words. One
  * sentence above the buttons says what the person will see and until when, and changes with the form. Opened from a
  * document's Share dialog (this document, or its whole specification) and from the project's Guests settings (a
- * specification, whole or some documents of it).
+ * specification, whole or some documents of it, or a role on the whole project, SGN-10).
  *
  * A new guest gets an email with a link; the same link is shown once, to send another way. Somebody who is a guest of
  * the organisation already sees the documents at once. The link is never stored.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GUEST_LIMITS, GUEST_ROLES, type GuestRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
+import { GUEST_LIMITS, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { useErrorSummary } from '../../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -22,13 +22,14 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { AREAS_FLAG } from '../areas/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
-import { END_FAULT_KEYS, endDays, endFault, guestsProblem, willSee, type GuestsProblem, type InviteWhat } from './model'
+import { END_FAULT_KEYS, endDays, endFault, guestsProblem, PROJECT_GUESTS_FLAG, rolesOf, willSee, type GuestsProblem, type InviteWhat } from './model'
 
 const FIELD = 'h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
-const ROLE_HELP_KEYS: Readonly<Record<GuestRole, string>> = {
+const ROLE_HELP_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'specs.guests.roleHelp.approver',
   commenter: 'specs.guests.roleHelp.commenter',
   viewer: 'specs.guests.roleHelp.viewer',
+  editor: 'specs.guests.roleHelp.editor',
 }
 
 /** Where the invitation was started: at a document (`specId` null for one of the project itself), or for the project. */
@@ -53,12 +54,22 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   const [now] = useState(() => Date.now())
   const days = useMemo(() => endDays(now), [now])
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<GuestRole>('approver')
+  const [role, setRole] = useState<GuestGrantRole>('approver')
   const [scope, setScope] = useState<Scope | null>(from === 'project' ? null : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
   // SGN-7: a feature with everything under it, to read or to comment
   const areasOn = useFlag(AREAS_FLAG, orgId)
   const mayBeArea = areasOn && from !== 'project' && from.feature === true
   const [withArea, setWithArea] = useState(false)
+  // SGN-10: a role on the project itself
+  const mayBeProject = useFlag(PROJECT_GUESTS_FLAG, orgId) && from === 'project'
+  const [project, setProject] = useState(false)
+  const wholeProject = mayBeProject && project
+  const chooseProject = (whole: boolean) => {
+    setProject(whole)
+    setScope(whole ? { project: true, what: { kind: 'project' } } : null)
+    if (whole && role === 'approver') setRole('commenter')
+    if (!whole && role === 'editor') setRole('approver')
+  }
   const [endsOn, setEndsOn] = useState(days.usual)
   const [message, setMessage] = useState('')
   const [touched, setTouched] = useState(false)
@@ -102,7 +113,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       const words = message.trim()
       const answer = await client.call('specs.guests.invite', {
         params: { orgId, projectId },
-        body: { email: email.trim(), role, endsOn, ...('specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(words ? { message: words } : {}) },
+        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(words ? { message: words } : {}) },
       })
       setResult(answer)
       onInvited()
@@ -190,7 +201,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       </div>
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.role')}</legend>
-        {GUEST_ROLES.map(item => (
+        {rolesOf({ wholeProject }).map(item => (
           <label key={item} className="flex items-start gap-2 text-label-sm">
             <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (withArea && item === 'approver')} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
             <span className="min-w-0"><span className="font-medium">{t(GUEST_ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(ROLE_HELP_KEYS[item])}</span></span>
@@ -198,7 +209,18 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
         ))}
       </fieldset>
       <div id={`${id}-scope`} tabIndex={-1} className="flex flex-col gap-1.5 outline-none">
-        {from === 'project' ? (
+        {mayBeProject && (
+          <fieldset className="flex flex-col gap-1.5" data-guest-gives={project ? 'project' : 'spec'}>
+            <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.gives')}</legend>
+            {[false, true].map(whole => (
+              <label key={String(whole)} className="flex items-start gap-2 text-label-sm">
+                <input type="radio" name={`${id}-gives`} checked={project === whole} disabled={busy} onChange={() => chooseProject(whole)} className="mt-0.5 shrink-0" data-guest-gives-option={whole ? 'project' : 'spec'} />
+                <span className="min-w-0"><span className="font-medium">{t(whole ? 'specs.guests.invite.givesProject' : 'specs.guests.invite.givesSpec')}</span>{whole && <span className="text-foreground/70"> {t('specs.guests.invite.givesProjectHint')}</span>}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {wholeProject ? null : from === 'project' ? (
           <ProjectScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
         ) : from.specId !== null ? (
           <DocumentScope orgId={orgId} from={{ documentId: from.documentId, title: from.title, specId: from.specId }} client={client} disabled={busy} onChange={setScope} />
@@ -284,7 +306,7 @@ export function InvitationLinkField({ acceptUrl }: { acceptUrl: string }) {
   )
 }
 
-type Scope = { specId: string; what: InviteWhat } | { ids: string[]; what: InviteWhat }
+type Scope = { specId: string; what: InviteWhat } | { ids: string[]; what: InviteWhat } | { project: true; what: InviteWhat }
 
 /** This document alone, or the specification it belongs to. */
 function DocumentScope({ orgId, from, client, disabled, onChange }: { orgId: string; from: { documentId: string; title: string; specId: string }; client: SpecsClient; disabled: boolean; onChange(scope: Scope): void }) {

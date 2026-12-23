@@ -401,7 +401,7 @@ by hand. Without `--repository` it takes the test's own fixture projects. Three 
 
 **Not measured yet**: this needs a model key and the local stack with runner containers. Until then, count on it that a run
 misses rules, and use the two ways to find them: [**Second look**](second-look.md) for one feature, and the people who
-know the software ([rule-checks.md](rule-checks.md)).
+know the software ([rule-checks.md](rule-checks.md), and [questions to one of them](expert-interviews.md) for what stands in no code).
 
 A rule that a person confirmed is not touched by any run: it is changed by a person, or by a suggestion that a person
 accepts.

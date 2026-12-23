@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_AREA_LIMITS, type SpecPersonSees } from '@nexgile/platform-client'
+import { guestProjectRole } from '../../authz/guest.ts'
 import { ApiError } from '../../http/errors.ts'
 import { areaRoleOf, effectiveAccess, findLiveProject } from '../authz.ts'
 import { areasOf } from './store.ts'
@@ -77,9 +78,12 @@ async function guestSees(tx: OrgTx, projectId: string, userId: string): Promise<
   const [guest] = await tx.named('specs.areas.sees_guest')<{ displayName: string | null }>`
     select left(u.display_name, 200) as "displayName" from guest_stay(${userId}) g join users u on u.id = g.user_id`
   if (!guest) throw new ApiError('not_found')
+  // SGN-10: a role on all of it
+  const role = await guestProjectRole(tx, userId, projectId)
+  if (role) return { userId, displayName: guest.displayName, sees: 'project', role, areas: [], features: NONE, specs: NONE, documents: 0, shared: NONE, workItems: 0, testCases: 0, knowledgeFiles: NONE }
   const areas = await tx.named('specs.areas.sees_guest_areas')<{ documentId: string; title: string }>`
     select d.id as "documentId", d.title from guest_stay(${userId}) g
-    join org_guest_grants gr on gr.org_id = g.org_id and gr.guest_id = g.guest_id and gr.with_area and gr.ended_at is null and gr.ends_at > now() and gr.project_id = ${projectId}
+    join org_guest_grants gr on gr.org_id = g.org_id and gr.guest_id = g.guest_id and gr.with_area and gr.ended_at is null and gr.paused_at is null and gr.ends_at > now() and gr.project_id = ${projectId}
     join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id and d.deleted_at is null
     order by lower(d.title), d.id limit ${SPECS_AREA_LIMITS.areasPerMember}`
   const theirs = tx.fragment`guest_documents(${userId}) g join spec_documents d on d.org_id = ${tx.orgId} and d.id = g.document_id where g.project_id = ${projectId}`

@@ -58,7 +58,7 @@ import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
 import { peopleOf } from '../areas/model'
-import { PART_PAGES, SpecsPageContext } from '../areas/places'
+import { GUEST_PAGES, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
@@ -70,7 +70,7 @@ import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
-import { canCreateProject, onPartsOnly, projectAllows } from '../permissions'
+import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -230,7 +230,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
-  const part = onPartsOnly(project)
+  const part = seesLess(project)
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
   const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
@@ -250,9 +250,9 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     else if (checklistState === 'hidden') setChecklistFocus('checklist')
     setChecklistState(next)
   }
-  const checklist = home.status === 'ready' ? home.home.checklist : null
+  const checklist = home.status === 'ready' && !part ? home.home.checklist : null
   // RPL-4: the next step of each area of a product partly built, partly new
-  const areas = home.status === 'ready' ? home.home.areas : null
+  const areas = home.status === 'ready' && !part ? home.home.areas : null
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
@@ -427,8 +427,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (problem.notAllowed || problem.gone) return <NotFoundPage />
     return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
   }
-  // SGN-7: a page about the whole project, for somebody with a role on a part of it
-  if (page && onPartsOnly(state.project) && !PART_PAGES.has(page)) return <NotFoundPage />
+  // SGN-7: a page about the whole project, for somebody with a role on a part of it; SGN-10: or one that is for members, for a guest
+  if (page && seesLess(state.project) && !(state.project.guest ? GUEST_PAGES : PART_PAGES).has(page)) return <NotFoundPage />
   return render(org, state.project, { reload, replace })
 }
 

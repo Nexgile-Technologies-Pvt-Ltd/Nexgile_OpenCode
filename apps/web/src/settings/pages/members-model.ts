@@ -8,7 +8,7 @@
  *   `INVITABLE_ROLES`, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
  * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
  */
-import { Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { MEMBERSHIP_DAYS_MAX, Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
@@ -76,6 +76,26 @@ export function membersProblem(error: unknown): MembersProblem {
   if (problem.key === 'web.settings.members.alreadyMember') return { ...problem, field: 'email' }
   if (problem.key === 'web.settings.invalid' && problem.fields?.includes('email')) return { key: 'web.settings.members.emailInvalid', field: 'email' }
   return problem
+}
+
+/** The first and the last day a membership may end on (UTC, as the server counts them). */
+export function membershipDays(now: number): { min: string; max: string } {
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10)
+  return { min: day(now), max: day(now + MEMBERSHIP_DAYS_MAX * 86_400_000) }
+}
+
+/** What is wrong with a last day; null for one the server takes. */
+export function lastDayFault(value: string, now: number): 'required' | 'over' | 'tooLate' | null {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN
+  // a day the month does not have reads as one of the next month
+  if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== value) return 'required'
+  const { min, max } = membershipDays(now)
+  return value < min ? 'over' : value > max ? 'tooLate' : null
+}
+
+/** SGN-10: whether the viewer sets a last day for this member: never an owner's, and whoever may change roles. */
+export function mayEndMembership(viewerRole: OrgRole, member: Pick<Member, 'role'>): boolean {
+  return member.role !== 'owner' && roleAllows(viewerRole, 'member.role.update')
 }
 
 /** The words for a refused Remove that passes things on with it: the only field a person fills in is the new person. */

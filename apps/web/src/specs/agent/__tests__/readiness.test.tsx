@@ -48,6 +48,12 @@ describe('the card, by reason and reader', () => {
     expect(textOf(html)).toContain('Open AI settings')
   })
 
+  test('SGN-10: a guest reads who sets it up, and gets no link to settings that are not theirs', () => {
+    const html = render(<AgentSetupCardView readiness={readiness({ canFix: false })} settingsHref={null} busy={false} problem={null} onSetUp={() => {}} />)
+    expect(textOf(html)).toContain(en('specs.agent.setup.askAdmin'))
+    expect(html).not.toContain('<a ')
+  })
+
   test("an owner or admin whose default is failing: the AI settings page's words for its error", () => {
     const html = card(readiness({ reason: 'connection_failing', connection: { name: 'Team DeepSeek', lastError: { code: 'invalid_api_key', at: '2026-12-19T00:00:00.000Z' } } }))
     expect(textOf(html)).toContain(`Team DeepSeek is failing: ${en('web.settings.ai.lastErrorInvalidApiKey')}`)
@@ -109,7 +115,7 @@ describe('the card, by reason and reader', () => {
   })
 
   test("the refusals the card says in its own words are not shown twice", () => {
-    expect([...NOT_READY_PROBLEMS].sort()).toEqual(['specs.agent.errors.agentConnectionFailing', 'specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared'])
+    expect([...NOT_READY_PROBLEMS].sort()).toEqual(['specs.agent.errors.agentConnectionFailing', 'specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.guestsOff'])
   })
 })
 

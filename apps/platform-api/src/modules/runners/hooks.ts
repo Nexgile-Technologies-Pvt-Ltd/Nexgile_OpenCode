@@ -18,7 +18,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { registerRepositoriesRemovedHook } from '../git/hooks.ts'
-import { registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
+import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
 import { accessOfUser, deleteAccess, notifyAccess } from './access.ts'
 import type { RunnerServices } from './index.ts'
 import { RECONCILE_JOB } from './reconciler.ts'
@@ -92,7 +92,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
   })
 
   const removeMember = registerOnMemberRemoved('runners.workspace_access', async (tx, event) => {
-    const actor = { type: 'user' as const, id: event.actor.userId }
+    const actor = auditActorOf(event)
     const request = { requestId: event.actor.requestId, ip: event.actor.ip, userAgent: event.actor.userAgent }
     const base = (workspaceId: string) => ({ orgId: tx.orgId, actor, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, ...request })
     // The removal holds the membership row, so no access row or owned workspace of theirs can appear meanwhile

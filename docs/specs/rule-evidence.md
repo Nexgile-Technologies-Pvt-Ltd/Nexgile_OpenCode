@@ -173,6 +173,9 @@ evidence of rules that are still right, in one go.
 **Rules that were missed or read wrongly** are found by a [second look](second-look.md): an agent that does not see the
 document reads the code once more, and the two are compared (RUL-6).
 
+**Rules that stand nowhere** are in somebody's head: [the agent asks them](expert-interviews.md) at most 15 questions (RUL-5).
+What they say is a source of the rule, "Said by <name> on <date>".
+
 ### Sources to check
 
 A mark in the text whose code was changed or taken away has an exclamation mark, and says "1 to check" to a screen

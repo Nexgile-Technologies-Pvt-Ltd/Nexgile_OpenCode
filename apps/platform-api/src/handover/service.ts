@@ -471,18 +471,21 @@ const IN_TX = createJobQueue(
   }),
 )
 
-/** PLT-04's `onMemberRemoved`, before every other hook: approvals, views and automations forget the person after it. */
-export async function recordDeparture(tx: OrgTx, event: Pick<MemberRemoved, 'userId' | 'name' | 'at'>): Promise<number> {
-  await withdrawAsked(tx, event.userId, event.at)
+/**
+ * PLT-04's `onMemberRemoved`, before every other hook: approvals, views and automations forget the person after it. With `projectId`: a
+ * guest whose role on that project ended (SGN-10); guests are never asked to look after something, so nothing is taken back.
+ */
+export async function recordDeparture(tx: OrgTx, event: Pick<MemberRemoved, 'userId' | 'name' | 'at'> & { projectId?: string }): Promise<number> {
+  if (!event.projectId) await withdrawAsked(tx, event.userId, event.at)
   let count = 0
   for (const kind of ALL_KINDS) {
-    const { things } = await kind.owned(tx, { userId: event.userId, scope: { projectId: null }, limit: MOST })
+    const { things } = await kind.owned(tx, { userId: event.userId, scope: { projectId: event.projectId ?? null }, limit: MOST })
     // somebody was asked already: their answer counts
     const left = kind.asks === 'here' ? things.filter((t) => !t.askedId) : things
     await putEntries(tx, { kind: kind.kind, things: left, state: 'left', from: event.userId, fromName: event.name, changedBy: null, at: event.at })
     count += left.length
   }
-  if (count > 0) await IN_TX.enqueue({ kind: HANDOVER_LEFT_JOB, payload: { at: event.at.toISOString() }, dedupeKey: `handover-left:${tx.orgId}:${event.userId}:${event.at.getTime()}` }, tx)
+  if (count > 0) await IN_TX.enqueue({ kind: HANDOVER_LEFT_JOB, payload: { at: event.at.toISOString() }, dedupeKey: `handover-left:${tx.orgId}:${event.userId}:${event.at.getTime()}${event.projectId ? `:${event.projectId}` : ''}` }, tx)
   return count
 }
 

@@ -400,15 +400,17 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const chat = await readChat(tx, turn.chatId)
       const project = await findLiveProject(tx, turn.projectId)
       if (!chat || chat.deletedAt || !project) return { kind: 'gone', detail: 'project_or_chat_gone' }
-      const { allowed, areas } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      const { allowed, areas, guest } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('project.view')) return { kind: 'gone', detail: 'no_access' }
       // SGN-7: the parts of somebody who has a role on nothing else of the project
       const parts = areas ? await areasOf(tx, project.id, turn.userId) : null
+      // SGN-10: nor does a guest of the organisation see the project's code, which is in its repositories
+      const narrow = areas === true || guest === true
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const projectFacts = await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId))
-      const facts = parts ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
+      const facts = narrow ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
       // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
       const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
       const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
@@ -424,11 +426,11 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
       const planOnly = question.planOnly
       const writes = writesOn && !planOnly
-      const testCases = testCasesOn && !planOnly && !parts
+      const testCases = testCasesOn && !planOnly && !narrow
       const itemChanges = itemChangesOn && !planOnly
-      const wireframes = wireframesOn && !planOnly && !parts
-      const contracts = contractsOn && !planOnly && !parts
-      const feedbackAvailable = feedbackOn && !planOnly && !parts
+      const wireframes = wireframesOn && !planOnly && !narrow
+      const contracts = contractsOn && !planOnly && !narrow
+      const feedbackAvailable = feedbackOn && !planOnly && !narrow
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
@@ -603,7 +605,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings && !parts },
+        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow },
         writes,
         writeLimits,
         questions,
@@ -612,13 +614,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         wireframes,
         contracts,
         // SGN-7: the tools of a part (mcp/area-tools.ts) have none of these
-        terms: termsOn && !parts,
-        quality: qualityOn && !parts,
-        demands: demandsOn && !parts,
-        topics: topicsOn && !parts,
-        openPoints: openPointsOn && !parts,
-        impact: impactOn && !parts,
-        ruleFiles: ruleFilesOn && !parts,
+        terms: termsOn && !narrow,
+        quality: qualityOn && !narrow,
+        demands: demandsOn && !narrow,
+        topics: topicsOn && !narrow,
+        openPoints: openPointsOn && !narrow,
+        impact: impactOn && !narrow,
+        ruleFiles: ruleFilesOn && !narrow,
         messages,
         skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
         followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
@@ -774,8 +776,8 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
         track(finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'failed', errorCode: 'lost', queue: 'later' }).then(() => undefined, () => undefined))
         return
       }
-      // SGN-7: as the person who asks, so that nothing the turn reads is outside the parts they see
-      const areas = env.flagEnabled('specs.areas', { orgId: turn.orgId, userId: turn.userId })
+      // SGN-7, SGN-10: as the person who asks, so that nothing the turn reads is outside the parts they see, or the project they are a guest of
+      const areas = (['specs.areas', 'specs.project_guests'] as const).some((flag) => env.flagEnabled(flag, { orgId: turn.orgId, userId: turn.userId }))
       track(asReader({ userId: turn.userId, areas }, () => runTurn(env, deps, turn)))
     },
     async stop(env, turn) {

@@ -370,6 +370,25 @@ select state, readers_rule, readers_next_at, wait_until from knowledge_sources w
   why: `knowledge_list_readers` with `knowledge_principals` says by which person or group they are let in, and in which layer.
   Addresses are personal data: do not copy them into a ticket.
 
+## A connection whose access ends
+
+SRC-9. `knowledge.connections_due` (every hour) queues a check of each connection that was not checked for 20 hours, was refused since, or did not
+answer an hour ago (`knowledge.connection_check`), and tells of the ends that come near. `access_ended_at` is since when the document system lets a
+connection in no more: the end date that passed, or when it was first refused. As the organisation, or as an operator:
+
+```sql
+select id, kind, state, last_error_code, last_checked_at, credential_expires_at, access_ended_at from knowledge_connections where org_id = '<org>';
+select user_id, dedupe_key, created_at from notifications where org_id = '<org>' and type = 'knowledge.connection_ending' order by created_at desc limit 20;
+```
+
+- **"Nobody told us that the secret ended."** `credential_expires_at` is null: no end was typed, and the systems do not tell us one. The
+  refusal is told once, after a check found the same. The card says who looks after the connection; that person and the Owners are told.
+- **Files say "Not checked since"**: `access_ended_at` is set. They close 7 days after it (`access_reason` is then `access_ended`), unless their
+  permissions were older than a day when the access ended. **Replace sign-in** or **Check now** ends that at once when the system lets us in.
+- **`knowledge.connection_tell_failed`** in the log names a connection whose people could not be told; the next hour tries again.
+- **`last_checked_at` is days old for all connections**: look at the queue for `knowledge.connections_due` and `knowledge.connection_check`.
+- **Turn it off**: `specs.knowledge_connection_care`; read [what that closes](kill-switches.md#specsknowledge_connection_care) first.
+
 ## Files that hold for a time
 
 TRC-4. `valid_from` and `valid_to` of `knowledge_files` are what counts: a person's word (`valid_set_at`, `valid_set_by`), else the source's

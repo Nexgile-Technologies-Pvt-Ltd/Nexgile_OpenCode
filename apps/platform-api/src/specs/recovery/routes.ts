@@ -15,6 +15,7 @@ import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { codeOwnersOn } from '../code-owners/files.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -27,7 +28,12 @@ import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.
 
 type R = typeof SPECS_RECOVERY_ROUTES
 
-export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({ ...coverageEnv(deps), audit: deps.auditSink, recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }) })
+export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
+  ...coverageEnv(deps),
+  audit: deps.auditSink,
+  recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }),
+  codeOwners: codeOwnersOn(deps),
+})
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   db: deps.db,

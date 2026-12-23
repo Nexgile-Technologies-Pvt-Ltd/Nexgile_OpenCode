@@ -138,10 +138,10 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
       const beforeHold = opts.beforeHold
-      // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see
+      // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see; SGN-10: or the project they are a guest of
       const reader = {
         userId: ctx.principal.userId,
-        areas: AREA_TOOLS.has(name) && deps.app.flags.isEnabled('specs.areas', { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId }),
+        areas: AREA_TOOLS.has(name) && (['specs.areas', 'specs.project_guests'] as const).some((flag) => deps.app.flags.isEnabled(flag, { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId })),
       }
       registerSpecsTool(
         server,

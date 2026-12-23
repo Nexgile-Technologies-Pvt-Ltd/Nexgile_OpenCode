@@ -149,6 +149,7 @@ describe('matchSpecsRoute', () => {
     // RUL-3: the reader's rules to check, and how far those that were sent are
     ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
     ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],
+    ['NEX/checks/interviews/0198F1B0-0000-7000-8000-000000000001', { page: 'expertInterview', key: 'NEX', interviewId: '0198f1b0-0000-7000-8000-000000000001' }],
     // SCP-1: the lists of demands; which one is in the query
     ['NEX/demands', { page: 'demands', key: 'NEX' }],
     // SCP-4: the releases, a frozen one, a document of it and its comparison

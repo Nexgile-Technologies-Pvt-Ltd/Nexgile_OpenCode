@@ -190,6 +190,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         authorizer: dbAuthorizer(Object.create(t.db, { withOrg: { value: ((...args) => a.deps.db.withOrg(...args)) as Db['withOrg'] } }) as Db, {
           grants: workspaces.grants,
           guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
+          projectGuestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.project_guests', { orgId, userId }),
           onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
         }),
         ...o.deps,

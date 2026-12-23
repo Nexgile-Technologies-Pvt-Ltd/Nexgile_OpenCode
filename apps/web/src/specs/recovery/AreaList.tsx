@@ -6,10 +6,12 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
-import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import type { CodeOwner, RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { AreaOwners } from '../code-owners/AreaOwners'
+import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
@@ -25,6 +27,8 @@ interface RowProps {
   runState: RecoveryRun['state']
   /** More than one repository is in the run. */
   withRepository: boolean
+  /** RPO-12: who the code owners are here; null: the plan names none, so that no row speaks of them. */
+  peopleOf: ReadonlyMap<string, CodeOwner['people']> | null
   /** The person may change the plan. */
   mayPlan: boolean
   /** The person may create documents, and it is their chat. */
@@ -50,7 +54,7 @@ function useSummary() {
 /** The row of an area, which takes the caret when a button of it is gone with what it did. */
 export const areaRowId = (areaId: string): string => `recovery-area-${areaId}`
 
-export const AreaRow = memo(function AreaRow({ area, runState, withRepository, mayPlan, mayCreate, chatHref, onAsk }: RowProps) {
+export const AreaRow = memo(function AreaRow({ area, runState, withRepository, peopleOf, mayPlan, mayCreate, chatHref, onAsk }: RowProps) {
   const { t } = useTranslation()
   const id = useId()
   const person = usePersonName()
@@ -67,6 +71,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, m
           <h3 className="min-w-0 text-label font-medium wrap-anywhere">{formatNumber(area.position)}. <span {...nameProps(area.name, 200)} /></h3>
           {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
+          {peopleOf && <AreaOwners area={area} peopleOf={peopleOf} />}
           {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError))} {t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>
@@ -85,7 +90,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, m
         {open && (
           <div className="flex min-w-0 flex-col gap-3">
             <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
-              {area.paths.map((p) => <li key={p.path} className="min-w-0"><span className="break-all font-mono">{p.path}</span> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}</span></li>)}
+              {area.paths.map((p) => <li key={p.path} className="min-w-0"><span className="break-all font-mono">{p.path}</span> <span className="text-foreground/70">{t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}{p.owners && ` · ${p.owners.map((o) => o.name).join(', ')}`}</span></li>)}
             </ul>
             {(area.startedAt || area.commitSha) && (
               <p className="text-foreground/70">
@@ -108,17 +113,19 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, m
   )
 })
 
-export function AreaList({ run, areas, query, userId, mayCreate, chatHref, onQuery, onAsk }: { run: RecoveryRun; areas: readonly RecoveryArea[]; query: Pick<RecoveryQuery, 'show' | 'repository'>; userId: string; /** Whether the person may create documents in the project. */ mayCreate: boolean; chatHref(chatId: string): string; onQuery(next: Partial<RecoveryQuery>): void; onAsk: RowProps['onAsk'] }) {
+export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreate, chatHref, onQuery, onAsk }: { run: RecoveryRun; areas: readonly RecoveryArea[]; /** The code owners that the plan names, and who they are here (RPO-12). */ owners: ReadonlyMap<string, InRun>; peopleOf: ReadonlyMap<string, CodeOwner['people']>; query: Pick<RecoveryQuery, 'show' | 'repository' | 'owner'>; userId: string; /** Whether the person may create documents in the project. */ mayCreate: boolean; chatHref(chatId: string): string; onQuery(next: Partial<RecoveryQuery>): void; onAsk: RowProps['onAsk'] }) {
   const { t } = useTranslation()
   const id = useId()
-  const { show, repository } = query
+  const { show, repository, owner } = query
   const [limit, setLimit] = useState(AREAS_SHOWN)
-  useEffect(() => setLimit(AREAS_SHOWN), [show, repository])
-  const shown = useMemo(() => shownAreas(run, areas, { show, repository }), [run, areas, show, repository])
+  useEffect(() => setLimit(AREAS_SHOWN), [show, repository, owner])
+  const shown = useMemo(() => shownAreas(run, areas, { show, repository, owner }), [run, areas, show, repository, owner])
   const repositories = run.repositories.filter((r) => areas.some((a) => a.repository.id === r.id))
   const several = repositories.length > 1 || new Set(areas.map((a) => a.repository.fullName)).size > 1
-  const countOf = (filter: AreaFilter) => shownAreas(run, areas, { show: filter, repository }).length
+  const countOf = (filter: AreaFilter) => shownAreas(run, areas, { show: filter, repository, owner }).length
   const mayPlan = run.allowed.includes('plan')
+  const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || (a.name < b.name ? -1 : 1))
+  const ofNobody = areas.filter((a) => isOwnedBy(a, NO_OWNER)).length
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-recovery-areas={areas.length}>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 px-4 py-3">
@@ -139,6 +146,17 @@ export function AreaList({ run, areas, query, userId, mayCreate, chatHref, onQue
               </select>
             </div>
           )}
+          {(owners.size > 0 || owner !== null) && (
+            <div className="flex min-w-0 max-w-full flex-col gap-1">
+              <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.codeOwners.filter.label')}</label>
+              <select id={`${id}-owner`} className={`${SPECS_FIELD} max-w-full truncate`} value={owner === null || owner === NO_OWNER ? (owner ?? '') : ownerKey(owner)} onChange={(event) => onQuery({ owner: event.target.value || null })} data-recovery-owner-filter="">
+                <option value="">{t('specs.codeOwners.filter.every')}</option>
+                {byOwner.map((o) => <option key={ownerKey(o.name)} value={ownerKey(o.name)}>{t('specs.recovery.areas.option', { label: o.name, number: formatNumber(o.areas) })}</option>)}
+                {(ofNobody > 0 || owner === NO_OWNER) && <option value={NO_OWNER}>{t('specs.recovery.areas.option', { label: t('specs.codeOwners.filter.nobody'), number: formatNumber(ofNobody) })}</option>}
+                {owner !== null && owner !== NO_OWNER && !owners.has(ownerKey(owner)) && <option value={ownerKey(owner)}>{owner}</option>}
+              </select>
+            </div>
+          )}
         </div>
       </div>
       {shown.length === 0 ? (
@@ -146,7 +164,7 @@ export function AreaList({ run, areas, query, userId, mayCreate, chatHref, onQue
       ) : (
         <ol className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
           {shown.slice(0, limit).map((a) => (
-            <AreaRow key={a.id} area={a} runState={run.state} withRepository={several} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} onAsk={onAsk} />
+            <AreaRow key={a.id} area={a} runState={run.state} withRepository={several} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} onAsk={onAsk} />
           ))}
         </ol>
       )}

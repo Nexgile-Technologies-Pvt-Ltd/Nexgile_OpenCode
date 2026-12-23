@@ -27,7 +27,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { productPath } from '../paths'
-import { onPartsOnly } from '../permissions'
+import { seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { specsProblem } from '../specs-errors'
 import './product-document.css'
@@ -132,7 +132,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
             </dl>
           </div>
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
-          {ready.kind === 'feature' && !onPartsOnly(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
+          {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {session && (
             <SpecDocumentEditor
               key={ready.id}
@@ -142,7 +142,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               specId={null}
               document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: ready.kind === 'skill' ? 'SKILL.md' : `${ready.name}.md`, name: ready.name }}
               approvedAt={null}
-              part={onPartsOnly(project)}
+              part={seesLess(project)}
               user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
               orgSlug={org.slug}
               // the room refused: the person's rights changed, or the document was deleted meanwhile (its deletion is

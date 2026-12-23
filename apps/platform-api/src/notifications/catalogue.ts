@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -154,6 +154,11 @@ const HandoverPayload = z.strictObject({
   count: z.number().int().min(1),
 })
 /** No document at all: somebody who is no member is not told. */
+// SGN-10: the project a guest's access is about, and how many days before its end somebody is asked
+const GuestProjectOf = { projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }
+const guestProject = (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'spec_project', id: p.projectId, orgId })
+const AskDays = z.union([z.literal(14), z.literal(1)])
+
 const NO_DOCUMENT = '00000000-0000-0000-0000-000000000000'
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
@@ -171,6 +176,9 @@ export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** RUL-5: questions that wait for the recipient (at `…/checks`, as rules do), and an interview whose person answered everything (`…/checks/interviews/:interviewId`). Never a question or an answer. */
+export const ExpertInterviewSentPayload = RuleChecksSentPayload
+export const ExpertInterviewDonePayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), interviewId: Id, count: z.number().int().min(0).max(100_000), actorName: z.string().max(200).nullable() })
 /** REG-4: an assumption nobody confirmed; whose it is. */
 export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
 /**
@@ -317,7 +325,9 @@ export const NOTIFICATION_TYPES = {
       invitationId: Id,
       orgName: Display,
       inviterName: Display.nullable(),
-      role: z.enum(GUEST_ROLES),
+      /** SGN-10: a role on a whole project. */
+      wholeProject: z.literal(true).optional(),
+      role: z.enum(GUEST_GRANT_ROLES),
       endsOn: z.iso.date(),
       acceptUrl: z.url().max(2048),
       expiresAt: z.iso.datetime(),
@@ -341,6 +351,42 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ guestId: Id, guestName: Display.nullable(), domain: z.string().max(255), projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-10: a guest was given a role on a whole project. Then what is asked before an access ends (`days` before it), of who gave it:
+  // extend it, or let it end. Every few months the Owners of a project confirm its guests; those nobody confirmed are paused.
+  'guest.project_added': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, projectName: Display, role: z.enum(GUEST_PROJECT_ROLES), inviterName: Display.nullable(), endsOn: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: guestProject },
+  },
+  'guest.access_ending': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guestId: Id, guestName: Display.nullable(), domain: z.string().max(255), endsOn: z.iso.date(), days: AskDays }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'guest.review_due': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guests: z.number().int().min(1).max(10_000), confirmBy: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'guest.access_paused': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guests: z.number().int().min(1).max(10_000) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'member.access_ending': {
+    category: 'organization',
+    owner: 'SGN-10',
+    payload: z.strictObject({ memberId: Id, memberName: Display.nullable(), endsOn: z.iso.date(), days: AskDays }),
+    defaults: { inApp: true, email: true },
   },
   // PLT-15 / RUN-08: the runner's thread notices (ThreadNoticeKind).
   'thread.needs_you': threadType({ inApp: true, email: true }),
@@ -748,6 +794,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RUL-5: questions to somebody who knows the work. `sent`: they wait for the recipient; `done`: the person who was asked
+  // answered everything (`count`: what they said is right), for who asked.
+  'specs.expert_interview.sent': {
+    category: 'specs',
+    owner: 'RUL-5',
+    payload: ExpertInterviewSentPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.expert_interview.done': {
+    category: 'specs',
+    owner: 'RUL-5',
+    payload: ExpertInterviewDonePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // TRC-5: questions about a source that the recipient was asked and has not answered after 5 and after 10 working days; the
   // question itself is a comment that mentions them (`specs.comment.mentioned`). Never its words. To people who may see the project.
   'specs.source_questions.reminder': {
@@ -1091,6 +1153,22 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-9',
     payload: HandoverPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SRC-9: the access of a connection to a document system ends (30, 14, 7 and 1 day before, and on the day) or ended before
+  // its time, to the person who looks after it and to the Owners. Its name and days, never what it signs in with.
+  'knowledge.connection_ending': {
+    category: 'security',
+    owner: 'SRC-9',
+    payload: z.strictObject({
+      connectionId: Id,
+      name: Display,
+      system: z.enum(KNOWLEDGE_CONNECTION_KINDS),
+      kind: z.enum(['ends', 'ended']),
+      on: z.iso.datetime({ offset: true }),
+      /** When the files close that are read by whom the system names; null: none are. */
+      closesOn: z.iso.datetime({ offset: true }).nullable(),
+    }),
     defaults: { inApp: true, email: true },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for

@@ -18,7 +18,6 @@ import { checkSpecAgentChatRequest, type SpecAgentChatRequest } from '@nexgile/s
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { BASE, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { AREA_TOOLS } from '../../../mcp/area-tools.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient } from '../../../modules/oauth/internal-agent.ts'
@@ -27,7 +26,7 @@ import type { AgentChatEnv } from '../../agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle, type AgentChatTurnsDeps } from '../../agent-chat/turns.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository } from '../../store.ts'
-import { areaWorld, OURS, SECRET, SHARED, traces, type AreaWorld, type Part } from './world.ts'
+import { areasOff, areaWorld, OURS, SECRET, SHARED, traces, type AreaWorld, type Part } from './world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -41,7 +40,7 @@ interface ToolResult {
 const ENGINE_WS = 'engine-ws-sgn7'
 let s: AreaWorld
 let app: WorldApp
-let off: WorldApp
+let off: Awaited<ReturnType<typeof areasOff>>
 let runner: FakeRunnerCalls
 let collab: CollabService
 let env: AgentChatEnv
@@ -55,9 +54,7 @@ beforeAll(async () => {
   s = await areaWorld()
   const { w, A, P } = s
   app = w.app()
-  const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.areas', { enabled: false }]])), logger: w.deps.logger })
-  await killed.start()
-  off = w.app({ deps: { flags: killed } })
+  off = await areasOff(w)
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
   await ensureInternalAgentClient(w.t.db)
   for (const who of ['sue', 'whole'] as const) {
@@ -248,11 +245,13 @@ describe('the tools with the token of somebody who has a part', () => {
   })
 
   test('with the kill switch off there is no project', async () => {
-    await withTools(token.sue, async (c) => {
-      expect(codeOf(await call(c, 'get_work_item', { item: s.shipping.itemKey }))).toBe('not_found')
-      expect(JSON.stringify(await call(c, 'list_projects', {}))).not.toContain('SHOP')
-    }, off)
-    await withTools(token.whole, async (c) => expect(codeOf(await call(c, 'get_work_item', { item: s.shipping.itemKey }))).toBe('ok'), off)
+    await off.during(async () => {
+      await withTools(token.sue, async (c) => {
+        expect(codeOf(await call(c, 'get_work_item', { item: s.shipping.itemKey }))).toBe('not_found')
+        expect(JSON.stringify(await call(c, 'list_projects', {}))).not.toContain('SHOP')
+      }, off.app)
+      await withTools(token.whole, async (c) => expect(codeOf(await call(c, 'get_work_item', { item: s.shipping.itemKey }))).toBe('ok'), off.app)
+    })
   })
 })
 

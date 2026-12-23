@@ -13,10 +13,11 @@ import { Globe, ShieldCheck, UserRoundX, Users } from 'lucide-react'
 import { GUEST_LIMITS, type GuestEntry, type GuestSettings, type GuestsList } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { GuestIdentity } from '../../specs/guests/GuestList'
-import { grantTitle, GUEST_END_KEYS, guestName, isInvitation } from '../../specs/guests/model'
+import { grantTitle, GUEST_END_KEYS, guestName, isInvitation, PROJECT_GUESTS_FLAG } from '../../specs/guests/model'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -30,7 +31,7 @@ import { useLoaded } from '../components/use-loaded'
 import { usePagedList } from '../components/use-paged-list'
 import { formatDate } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
-import { parseDomains, settingsChanged } from './guests-model'
+import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from './guests-model'
 
 type Counts = Pick<GuestsList, 'used' | 'limit' | 'domains'>
 
@@ -109,6 +110,7 @@ function GuestsCard({ orgId, onSaid }: { orgId: string; onSaid(sentence: string)
               <li key={grant.id} className="min-w-0 break-words">
                 {grantTitle(t, grant)}
                 <span className="text-tertiary"> · {grant.projectName} · {t(GUEST_ROLE_KEYS[grant.role])} · {t('specs.guests.grant.until', { date: lastDay(grant.endsOn, locale) })}</span>
+                {grant.pausedAt && <span className="text-destructive" data-guest-grant-paused={grant.id}> · {t('specs.guests.review.paused', { date: formatDate(grant.pausedAt, locale) ?? '' })}</span>}
               </li>
             ))}
           </ul>
@@ -207,11 +209,18 @@ function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSetti
   const [enabled, setEnabled] = useState(saved.enabled)
   const [domains, setDomains] = useState(saved.allowedDomains.join('\n'))
   const [allowWithSso, setAllowWithSso] = useState(saved.allowWithSso)
+  // SGN-10: roles on whole projects
+  const projectsOn = useFlag(PROJECT_GUESTS_FLAG, orgId)
+  const [reviewMonths, setReviewMonths] = useState(saved.reviewMonths)
+  const [agent, setAgent] = useState(saved.agent)
+  const [answers, setAnswers] = useState(String(saved.agentAnswers))
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const parsed = parseDomains(domains)
-  const next = { enabled, allowedDomains: parsed.domains, allowWithSso }
+  const agentAnswers = answersOf(answers)
+  const answersFault = agentAnswers === null ? t('web.settings.guests.agentAnswersWrong', { max: GUEST_LIMITS.agentAnswersMax }) : null
+  const next = { enabled, allowedDomains: parsed.domains, allowWithSso, reviewMonths, agent, agentAnswers: agentAnswers ?? saved.agentAnswers }
   const changed = settingsChanged(saved, next)
   const fault = parsed.wrong !== null ? t('web.settings.guests.domainWrong', { domain: parsed.wrong }) : parsed.domains.length > GUEST_LIMITS.domains ? t('web.settings.guests.domainsTooMany', { max: GUEST_LIMITS.domains }) : null
 
@@ -220,7 +229,7 @@ function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSetti
     onSaved(data, t(saved.enabled && !enabled ? 'web.settings.guests.turnedOff' : 'web.settings.guests.saved'))
   }
   async function submit() {
-    if (busy || !changed || fault) return
+    if (busy || !changed || fault || answersFault) return
     // everybody's access ends with this, at once
     if (saved.enabled && !enabled) return setAsked(true)
     setBusy(true)
@@ -276,8 +285,44 @@ function RulesForm({ orgId, saved, onSaved }: { orgId: string; saved: GuestSetti
           </span>
           <SettingsSwitch checked={allowWithSso} disabled={busy} aria-describedby={`${id}-sso`} onChange={event => setAllowWithSso(event.target.checked)} data-guests-sso="" />
         </label>
+        {projectsOn && (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${id}-review`} className="text-label-sm font-medium">{t('web.settings.guests.review')}</label>
+              <select id={`${id}-review`} value={reviewMonths} disabled={busy} aria-describedby={`${id}-review-hint`} onChange={event => setReviewMonths(Number(event.target.value))} className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-60" data-guests-review="">
+                {REVIEW_CHOICES.map(months => <option key={months} value={months}>{months === 0 ? t('web.settings.guests.reviewNever') : t('web.settings.guests.reviewMonths', { count: months })}</option>)}
+                {!(REVIEW_CHOICES as readonly number[]).includes(reviewMonths) && <option value={reviewMonths}>{t('web.settings.guests.reviewMonths', { count: reviewMonths })}</option>}
+              </select>
+              <p id={`${id}-review-hint`} className="text-label-sm text-secondary">{t('web.settings.guests.reviewHint', { count: GUEST_LIMITS.reviewDays })}</p>
+            </div>
+            <label className="flex items-start justify-between gap-4 text-label-sm">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-medium">{t('web.settings.guests.agent')}</span>
+                <span id={`${id}-agent`} className="text-secondary">{t('web.settings.guests.agentHint')}</span>
+              </span>
+              <SettingsSwitch checked={agent} disabled={busy} aria-describedby={`${id}-agent`} onChange={event => setAgent(event.target.checked)} data-guests-agent="" />
+            </label>
+            {agent && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-answers`} className="text-label-sm font-medium">{t('web.settings.guests.agentAnswers')}</label>
+                <input
+                  id={`${id}-answers`}
+                  inputMode="numeric"
+                  value={answers}
+                  disabled={busy}
+                  aria-invalid={answersFault ? true : undefined}
+                  aria-describedby={`${id}-answers-hint`}
+                  onChange={event => setAnswers(event.target.value)}
+                  className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-40 ${answersFault ? 'border-destructive' : 'border-border'}`}
+                  data-guests-agent-answers=""
+                />
+                <p id={`${id}-answers-hint`} className={`text-label-sm ${answersFault ? 'text-destructive' : 'text-secondary'}`}>{answersFault ?? t('web.settings.guests.agentAnswersHint')}</p>
+              </div>
+            )}
+          </>
+        )}
         <ProblemNotice problem={problem} />
-        <PrimaryButton type="submit" className="self-end" disabled={busy || !changed || fault !== null} aria-disabled={busy || !changed || fault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
+        <PrimaryButton type="submit" className="self-end" disabled={busy || !changed || fault !== null || answersFault !== null} aria-disabled={busy || !changed || fault !== null || answersFault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
       </SettingsCard>
       {asked && (
         <ConfirmDialog

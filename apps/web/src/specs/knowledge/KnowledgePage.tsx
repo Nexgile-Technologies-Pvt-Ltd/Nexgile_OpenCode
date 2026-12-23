@@ -16,7 +16,7 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
-import { onPartsOnly } from '../permissions'
+import { seesLess } from '../permissions'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
@@ -33,7 +33,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
   const canConnect = useCanConnectPlaces(org)
   const [reread, setReread] = useState(0)
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
-  const part = onPartsOnly(project)
+  const part = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !part
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
@@ -43,7 +43,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
         {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} onReadersChanged={() => setReread((n) => n + 1)} />}
-        <KnowledgePanel part={part} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} reread={reread} />
+        <KnowledgePanel part={part} guest={project.guest === true} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} reread={reread} />
       </section>
     </ProjectFrame>
   )

@@ -1274,16 +1274,38 @@ The base tables:
   product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
   looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
   files and lines. Expand only.
-- `0301_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0301_guest_projects.sql`, `0302_guest_project_indexes.sql` and `0303_guest_project_policies.sql` (SGN-10,
+  [../specs/guests.md](../specs/guests.md#a-role-on-a-whole-project), [ADR 0028](../adr/0028-guests-of-a-project.md)) let a guest have a role
+  on a whole project, and let accesses end by themselves. A row of `org_guest_grants` without a spec and a document is such a role;
+  the table gets who was asked about the end (`ending_told`), who confirmed it when (`confirmed_at`, `confirmed_by`,
+  `review_asked_at`) and since when it is paused (`paused_at`), `memberships` a last day (`ends_at`, `ends_set_by`, `ending_told`) and
+  `org_guest_settings` the months of the review and what guests may use of the agent. For such a guest `area_projects()` answers
+  every project but theirs, so `area_limit` closes the others; the restrictive policy `guest_limit` closes the tables of the
+  organisation that name no project. A new table of an organisation gets one of the two:
+  `src/specs/guests/__tests__/guest-tables.integration.ts` fails until then. Expand only.
+- `0291_azure_devops_webhooks.sql` (RPO-3.3, [azure-devops.md](azure-devops.md)) lets `webhook_deliveries` have the provider
+  `azure_devops`. Expand only.
+- `0304_code_owners.sql` (RPO-12, [../specs/code-owners.md](../specs/code-owners.md)) adds two tables on the tenant convention.
+  `spec_code_owner_files`: the CODEOWNERS file of each connected repository as it was read last. `spec_code_owner_people`: who an
+  owner that such a file names is in the project, where a person said so. Both go with the project, a file also with its repository's
+  connection. Expand only.
+- `0305_knowledge_connection_access.sql` (SRC-9, [../specs/knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)) adds
+  `access_ended_at` to `knowledge_connections`: since when the document system lets the connection in no more. Expand only: null for every row,
+  which is what a connection that works has.
+- `0306_expert_interviews.sql` (RUL-5, [../specs/expert-interviews.md](../specs/expert-interviews.md)) adds three tables on the tenant
+  convention for questions to a person who knows the work. `expert_interviews`: the questions for one person, one open in a project
+  (a partial unique index). `expert_questions`: each question with its answer, or who knows it. `expert_statements`: what the agent
+  made of an answer, whether the person confirmed it, and what became of it. Expand only.
+- `0307_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0302_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0308_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0303_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0309_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

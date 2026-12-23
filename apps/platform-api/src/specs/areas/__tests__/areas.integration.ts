@@ -16,21 +16,18 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_AREA_LIMITS, SpecAreaMembersList, SpecAreaReaders, SpecPersonSees, SpecProjectDetail, SpecProjectsPage, type SpecsAreaRole } from '@nexgile/platform-client'
 import type { Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, putMember } from '../../store.ts'
-import { areaWorld, OURS, SECRET, SHARED, traces, type AreaWorld } from './world.ts'
+import { areasOff, areaWorld, OURS, SECRET, SHARED, traces, type AreaWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
 
 let s: AreaWorld
-let off: WorldApp
+let off: Awaited<ReturnType<typeof areasOff>>
 
 beforeAll(async () => {
   s = await areaWorld()
-  const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.areas', { enabled: false }]])), logger: s.w.deps.logger })
-  await killed.start()
-  off = s.w.app({ deps: { flags: killed } })
+  off = await areasOff(s.w)
 }, 120_000)
 
 afterAll(async () => {
@@ -489,12 +486,14 @@ describe('a feature that moves, and a spec that changes', () => {
 
 describe('the kill switch', () => {
   test('off: nobody is given a part, and who has one sees nothing of the project; the others are as before', async () => {
-    expect(said(await put(s.P.lead, s.P.nora, 'viewer', [s.features.shipping], off))).toEqual([403, 'feature_disabled'])
-    expect((await get(s.P.sue, s.of(), off)).status).toBe(404)
-    expect((await get(s.P.sue, s.org(`/specs/${s.shipping.specId}`), off)).status).toBe(404)
-    expect(((await get(s.P.sue, s.org('/spec-projects'), off)).body as { items: unknown[] }).items).toEqual([])
-    expect((await get(s.P.whole, s.org(`/specs/${s.pricing.specId}`), off)).status).toBe(200)
-    // who has one can still be looked at, and be taken off
-    expect((await get(s.P.lead, s.of('/area-members'), off)).status).toBe(200)
+    await off.during(async () => {
+      expect(said(await put(s.P.lead, s.P.nora, 'viewer', [s.features.shipping], off.app))).toEqual([403, 'feature_disabled'])
+      expect((await get(s.P.sue, s.of(), off.app)).status).toBe(404)
+      expect((await get(s.P.sue, s.org(`/specs/${s.shipping.specId}`), off.app)).status).toBe(404)
+      expect(((await get(s.P.sue, s.org('/spec-projects'), off.app)).body as { items: unknown[] }).items).toEqual([])
+      expect((await get(s.P.whole, s.org(`/specs/${s.pricing.specId}`), off.app)).status).toBe(200)
+      // who has one can still be looked at, and be taken off
+      expect((await get(s.P.lead, s.of('/area-members'), off.app)).status).toBe(200)
+    })
   })
 })

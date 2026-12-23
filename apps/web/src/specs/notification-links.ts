@@ -43,6 +43,7 @@
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
  * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
+ * - a guest who accepted (SGN-2.2), and guests whose end or review comes (SGN-10, `guest.*`): the project's Guests settings;
  * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
  * - change request types (SCP-3, `specs.change_request.*`): the request, `/o/<slug>/specs/<KEY>/changes/<CR-n>`, or the
  *   project's requests without a usable key;
@@ -58,7 +59,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -114,6 +115,12 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
+  // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
+  if (item.type === 'specs.expert_interview.done') {
+    const interviewId = payloadString(item, 'interviewId')
+    return interviewId && isDocumentId(interviewId) ? expertInterviewPath(org.slug, key, interviewId.toLowerCase()) : ruleCheckProgressPath(org.slug, key)
+  }
+  if (item.type.startsWith('specs.expert_interview.')) return ruleChecksPath(org.slug, key)
   // TRC-5: questions about sources that wait for the recipient
   if (item.type.startsWith('specs.source_questions.')) return sourceQuestionsPath(org.slug, key, true)
   // RPL-1: a drop that waits for the person who was named
@@ -188,7 +195,10 @@ export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payl
   return id && isAutomationId(id) ? automationPath(org.slug, key, id) : automationsPath(org.slug, key)
 }
 
-/** SGN-2.2: a guest accepted: the project's Guests settings (the person who invited is one of its Editors). */
+/**
+ * SGN-2.2: a guest accepted: the project's Guests settings (the person who invited is one of its Editors). SGN-10: the same for one
+ * whose end comes near, a list to confirm and accesses that were paused.
+ */
 export function guestsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
   const key = payloadString(item, 'projectKey')
   return key && isProjectKey(key) ? projectSettingsPath(org.slug, key, 'guests') : specsHomePath(org.slug)

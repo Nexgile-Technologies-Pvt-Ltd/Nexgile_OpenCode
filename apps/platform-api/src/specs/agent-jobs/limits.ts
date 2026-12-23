@@ -21,7 +21,7 @@ export const HOUR_MS = 3_600_000
 export const DAY_MS = 86_400_000
 
 /** The limit keys of `specs_agent_limit_refusals_total{limit}` and the `specs.agent_job.refused` log line. */
-export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily' | 'chat_turns_daily' | 'chat_daily_cost'
+export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily' | 'chat_turns_daily' | 'chat_daily_cost' | 'guest_turns_monthly'
 
 /** The `details.limitKey` of the daily cost refusal (the PLT-11 keys of the plan's checks are their own). */
 export const DAILY_COST_LIMIT_KEY = 'specs.agent.daily_cost'

@@ -19,6 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayManageOrgAi, specsResolver } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
+import { guestAgentUse } from '../agent-chat/guest-limit.ts'
 import { runnerWorkspaceId } from './runner-workspace.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
@@ -115,12 +116,16 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
       async handle(ctx, { params }) {
         const scope = orgScope(ctx)
         const actor = actorOf(ctx)
-        return agentReadiness(scope.tx, params.projectId, {
+        // SGN-10: a guest learns whether they may ask, and nothing of how the organisation connects its AI
+        const guest = scope.projectGuest ? await guestAgentUse(scope.tx, actor.userId, deps.now()) : null
+        if (guest?.allowed === 0) return { ready: false, reason: 'guests_off' as const, canFix: false, connection: null }
+        const answer = await agentReadiness(scope.tx, params.projectId, {
           flagOn: envOf().flagEnabled('specs.agent_drafting', { orgId: params.orgId, userId: actor.userId }),
           canFix: mayManageOrgAi(scope.role),
           // ACC-5: Nexgile's own model counts when the platform offers it
           hosted: envOf().hostedModel ?? null,
         })
+        return guest ? { ready: answer.ready, reason: answer.reason, canFix: false, connection: null } : answer
       },
     },
 

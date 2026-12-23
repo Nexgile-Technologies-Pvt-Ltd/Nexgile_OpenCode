@@ -8,7 +8,8 @@
  * organisation is asked for that the answer does not have). A sign-out forgets it.
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import type { PlatformClient } from '@nexgile/platform-client'
+import type { GuestOrgs, PlatformClient } from '@nexgile/platform-client'
+import type { z } from 'zod'
 import { platform } from '../shell/platform'
 import { sessionStore, type SessionStore } from '../shell/session'
 
@@ -16,7 +17,11 @@ export interface GuestOrg {
   orgId: string
   slug: string
   name: string
+  /** SGN-10: the projects they have a role on there, by name; absent without one. */
+  projects?: readonly GuestOrgProject[]
 }
+
+export type GuestOrgProject = NonNullable<z.output<typeof GuestOrgs>['items'][number]['projects']>[number]
 
 export type GuestOrgsState =
   | { status: 'unknown'; items: readonly GuestOrg[] }

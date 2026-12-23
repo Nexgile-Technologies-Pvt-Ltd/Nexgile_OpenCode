@@ -142,6 +142,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   automation: (tx, ids) => tx.named('knowledge.removals.automations')<Named>`select id::text as id, name as title, 'automations/' || id as path from automations where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   project: (tx, ids) => tx.named('knowledge.removals.projects')<Named>`select id::text as id, name as title, 'settings/general' as path from spec_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   project_request: (tx, ids) => tx.named('knowledge.removals.requests')<Named>`select id::text as id, title, 'requests/' || id as path from project_requests where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  expert_interview: (tx, ids) => tx.named('knowledge.removals.interviews')<Named>`
+    select i.id::text as id, null as title, 'checks/interviews/' || i.id as path, u.display_name as person from expert_interviews i left join users u on u.id = i.expert_user_id where i.org_id = ${tx.orgId} and i.id = any(${uuids(ids)}::uuid[])`,
   urgent_fix: (tx, ids) => tx.named('knowledge.removals.fixes')<Named>`select id::text as id, null as title, 'urgent-fixes/' || id as path from urgent_fixes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   change_request: (tx, ids) => tx.named('knowledge.removals.changes')<Named>`select id::text as id, 'CR-' || number || ': ' || title as title, 'changes/CR-' || number as path from change_requests where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // its page opens for the people on its list only

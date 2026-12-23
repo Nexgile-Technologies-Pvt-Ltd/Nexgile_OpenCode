@@ -65,6 +65,19 @@ describe('activityWords', () => {
     ])
   })
 
+  test('RUL-5: questions to people who know the work, without a question, an answer or a name', () => {
+    const words = (verb: string, by: object = {}) => say(entry({ verb: `specs.expert_interview.${verb}`, objectType: 'expert_interview', data: { project_id: 'p', questions: 3 }, ...by }))
+    expect(['started', 'sent', 'stopped', 'answered', 'passed_on', 'decided'].map((v) => words(v))).toEqual([
+      'Alice had the agent write questions to an expert',
+      'Alice sent questions to an expert',
+      'Alice stopped the questions to an expert',
+      'Alice answered a question',
+      'Alice passed a question on to someone else',
+      'Alice read a sentence made from an answer',
+    ])
+    expect(words('done', { actorUserId: null, source: 'system' as const })).toBe('All questions to an expert are answered')
+  })
+
   test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
     const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
     expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([
@@ -89,6 +102,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.code_areas_changed', objectType: 'spec_project_repository', data: { folders: 3 } }))).toBe("Alice changed which of a repository's folders are indexed first")
     expect(say(entry({ verb: 'specs.repository.code_rules_changed', objectType: 'spec_project_repository', data: { choice: 'count' } }))).toBe("Alice changed which of a repository's folders count")
     expect(say(entry({ verb: 'specs.repository.code_page_changed', objectType: 'spec_project_repository', data: { codePage: 'ibm1141' } }))).toBe("Alice changed the code page of a repository's mainframe files")
+    expect(say(entry({ verb: 'specs.code_owner.people_changed', data: { people: 2 } }))).toBe('Alice changed who a code owner is in this project')
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
     expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
@@ -228,6 +242,12 @@ describe('activityWords', () => {
       "Alice ended a guest's access",
     ])
     expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
+    // SGN-10: a role on the whole project, a later last day (an earlier one is a change), and the review
+    expect(about('invited', { data: { project_id: 'p', role: 'editor', whole_project: true } })).toBe('Alice invited a guest to the whole project')
+    expect(about('access_changed', { data: { project_id: 'p', role: 'editor', ends_on: '2027-03-01', ended_on_before: '2027-01-01' } })).toBe("Alice extended a guest's access")
+    expect(about('access_changed', { data: { project_id: 'p', role: 'editor', ends_on: '2026-12-31', ended_on_before: '2027-01-01' } })).toBe('Alice changed what a guest may do')
+    expect(about('access_confirmed')).toBe('Alice confirmed that guests still need their access')
+    expect(about('access_paused', { actorUserId: null, source: 'system' })).toBe("A guest's access is paused, because nobody confirmed it")
   })
 
   test('SGN-9: what somebody looked after, passed on: by name while they are known, never what it is', () => {

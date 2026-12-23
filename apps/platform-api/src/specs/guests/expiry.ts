@@ -1,7 +1,10 @@
 /**
  * Accesses that are over (SGN-2, the worker): `guests.expire` runs every minute. An access whose last day has passed
  * gives nothing from that moment (`guest_documents()` asks the clock); the job writes that it ended, ends the stays that
- * have nothing left, and has the open documents look at their people's rights, so an open page closes. Once a day,
+ * have nothing left, and has the open documents look at their people's rights, so an open page closes. With a role on a whole
+ * project (SGN-10) their tokens stop and what they looked after is listed (`leave.ts`). The same job ends the memberships whose
+ * last day is over (`../../modules/orgs/ending.ts`), asks before the end of either, and has the projects' Owners confirm their
+ * guests (`review.ts`): one organisation after the other, each in a transaction of its own. Once a day,
  * `guests.cleanup` deletes the notes of who read what on which day (the audit log keeps them), and every invitation 7
  * days after its link stopped working, as `privacy.retention` does with members' invitations.
  */
@@ -9,10 +12,15 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { askBeforeMembershipEnds, endMemberships } from '../../modules/orgs/ending.ts'
+import type { OrgLimits } from '../../modules/orgs/store.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { notifyOrgRightsChanged } from '../collab/rights.ts'
+import { leaveProjects } from './leave.ts'
 import { endEmptyStays, lockGuests } from './service.ts'
+import { askBeforeEnd, askNow, askToConfirm, pauseBefore, pauseUnconfirmed, reviewDue } from './review.ts'
 import { DAY_MS } from './store.ts'
 
 export const GUEST_EXPIRY_JOB = 'guests.expire'
@@ -26,11 +34,13 @@ export interface GuestExpiryEnv {
   now: () => number
   specs: SpecsEventContext
   audit: AuditSink
+  notifier: Notifier
+  orgs: OrgLimits
   logger: Pick<Logger, 'warn'>
 }
 
 export function guestExpiryEnv(deps: AppDeps): GuestExpiryEnv {
-  return { db: deps.db, now: deps.now, specs: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, audit: deps.auditSink, logger: deps.logger }
+  return { db: deps.db, now: deps.now, specs: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, audit: deps.auditSink, notifier: deps.notifier, orgs: deps.config.orgs, logger: deps.logger }
 }
 
 async function expireIn(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<number> {
@@ -39,6 +49,7 @@ async function expireIn(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<numb
     update org_guest_grants set ended_at = ${now} where org_id = ${tx.orgId} and guest_id is not null and ended_at is null and ends_at <= ${now}
     returning id, guest_id as "guestId", project_id as "projectId", spec_id as "specId", document_id as "documentId"`
   if (over.length === 0) return 0
+  await leaveProjects(env, tx, over.filter((g) => g.specId === null && g.documentId === null), now, null)
   for (const g of over) {
     await recordSpecsEvent(tx, env.specs, {
       projectId: g.projectId,
@@ -57,26 +68,47 @@ async function expireIn(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<numb
   return over.length
 }
 
-/** Every access whose last day is over, in every organisation. */
-export async function expireGuests(env: GuestExpiryEnv): Promise<{ ended: number; failed: number }> {
-  const out = { ended: 0, failed: 0 }
+/** What one organisation has to do this minute, in the order it is done. */
+const STEPS: ReadonlyArray<{ name: 'ended' | 'asked' | 'reviews' | 'paused' | 'members' | 'membersAsked'; run(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<number> }> = [
+  { name: 'ended', run: expireIn },
+  { name: 'members', run: (env, tx, now) => endMemberships(env, tx, now) },
+  { name: 'asked', run: askBeforeEnd },
+  { name: 'membersAsked', run: (env, tx, now) => askBeforeMembershipEnds(env, tx, now) },
+  { name: 'paused', run: pauseUnconfirmed },
+  { name: 'reviews', run: askToConfirm },
+]
+/** How many of each; what there was nothing of is left out, but for the first and the last. */
+export type EndingCounts = { ended: number; failed: number } & Partial<Record<(typeof STEPS)[number]['name'], number>>
+
+/** Every access and membership whose last day is over or near, and every review that is due, in every organisation. */
+export async function expireGuests(env: GuestExpiryEnv): Promise<EndingCounts> {
+  const out: EndingCounts = { ended: 0, failed: 0 }
   const now = new Date(env.now())
   let after: string | null = null
   for (;;) {
     const orgs: Array<{ orgId: string }> = await env.db.system(
       'guests.expire',
       (tx) => tx.named('guests.expired_orgs')<{ orgId: string }>`
-        select distinct org_id as "orgId" from org_guest_grants
-        where guest_id is not null and ended_at is null and ends_at <= ${now} and (${after}::uuid is null or org_id > ${after}::uuid) order by org_id limit ${BATCH}`,
+        select distinct o."orgId" from (
+          select gr.org_id as "orgId" from org_guest_grants gr join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
+          left join org_guest_settings s on s.org_id = gr.org_id
+          where gr.guest_id is not null and gr.ended_at is null and (gr.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`gr`)}
+            or (p.archived_at is null and gr.paused_at is null and (gr.review_asked_at < ${pauseBefore(now)} or (gr.review_asked_at is null and ${reviewDue(tx, now)}))))
+          union all
+          select m.org_id from memberships m where m.ends_at is not null and (m.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`m`)})) o
+        where ${after}::uuid is null or o."orgId" > ${after}::uuid order by o."orgId" limit ${BATCH}`,
       { name: 'guests.expired_orgs' },
     )
     for (const { orgId } of orgs) {
-      try {
-        out.ended += await env.db.withOrg(orgId, (tx) => expireIn(env, tx, now), { name: 'guests.expire' })
-      } catch (err) {
-        // one organisation never keeps the others waiting; the next minute reads it again
-        out.failed++
-        env.logger.warn('Ending the accesses of guests that are over failed', { event: 'guests.expire_failed', org_id: orgId, err })
+      for (const step of STEPS) {
+        try {
+          const n = await env.db.withOrg(orgId, (tx) => step.run(env, tx, now), { name: 'guests.expire' })
+          if (n > 0) out[step.name] = (out[step.name] ?? 0) + n
+        } catch (err) {
+          // one organisation, or one of its steps, never keeps the others waiting; the next minute reads it again
+          out.failed++
+          env.logger.warn('Ending the accesses that are over failed', { event: 'guests.expire_failed', org_id: orgId, step: step.name, err })
+        }
       }
     }
     if (orgs.length < BATCH) return out
@@ -111,7 +143,7 @@ export function registerGuestJobs(registry: JobRegistry, envOf: () => GuestExpir
       maxAttempts: 1,
       async handler(_payload, ctx) {
         const done = await expireGuests({ ...envOf(), db: ctx.db, now: () => ctx.now().getTime() })
-        if (done.ended > 0 || done.failed > 0) ctx.log.info('Accesses of guests ended with their last day', { event: 'guests.expired', ...done })
+        if (Object.values(done).some((n) => n > 0)) ctx.log.info('Accesses that are over ended, and people were asked about those that end soon', { event: 'guests.expired', ...done })
       },
     })
   }

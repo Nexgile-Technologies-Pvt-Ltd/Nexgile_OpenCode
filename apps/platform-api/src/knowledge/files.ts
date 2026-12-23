@@ -32,6 +32,7 @@ import type { SpecsActor } from '../specs/authz.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { careOn, endedAt } from './connections/access.ts'
 import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
@@ -116,6 +117,8 @@ export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow {
   sourceKind: string | null
   /** SRC-2: the connection the source reads through, and whether that was removed. */
   connectionName: string | null
+  /** SRC-9: since when nobody could check who may read it. */
+  notCheckedSince: Date | null
   disconnected: boolean | null
   externalId: string | null
   sourceUrl: string | null
@@ -162,6 +165,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     state: r.sourceState ?? 'current',
     deletesAt: r.deletesAt ? iso(r.deletesAt) : null,
     connectionName: r.connectionName,
+    ...(r.notCheckedSince ? { notCheckedSince: iso(r.notCheckedSince) } : {}),
     disconnected: r.disconnected === true,
     version: r.sourceVersion,
     modifiedAt: r.sourceModifiedAt ? iso(r.sourceModifiedAt) : null,
@@ -225,7 +229,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       case when f.status = 'processing' then (
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
@@ -605,7 +609,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       case when f.status = 'processing' then (
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",

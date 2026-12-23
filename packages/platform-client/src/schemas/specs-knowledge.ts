@@ -549,6 +549,8 @@ export const KnowledgeFileSource = z.strictObject({
   modifiedAt: Timestamp.nullable(),
   /** SRC-3: the name of who changed it there; null when the source does not say. */
   modifiedBy: z.string().max(200).nullable(),
+  /** SRC-9: since when its source lets us in no more, for a file that is read by whom the source names. They read it for some days more. */
+  notCheckedSince: Timestamp.optional(),
 })
 export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
 
@@ -706,6 +708,8 @@ export const KnowledgeSourceReaders = z.strictObject({
   you: z.enum(KNOWLEDGE_READER_STANDS),
   /** For who may manage connections: every file of the source, and those that nobody may read; null for anyone else. */
   all: z.strictObject({ files: SyncCount, closed: SyncCount }).nullable(),
+  /** SRC-9: since when the source lets us in no more, for one whose files are read by whom it names. */
+  notCheckedSince: Timestamp.optional(),
 })
 export type KnowledgeSourceReaders = z.infer<typeof KnowledgeSourceReaders>
 
@@ -983,6 +987,8 @@ export const KnowledgeOriginFields = {
   sourceName: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS).optional(),
   sourceUrl: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).optional(),
   sourceState: z.enum(['current', 'withdrawn']).optional(),
+  /** SRC-9: since when the source lets us in no more, so nobody can see whether the file or its readers changed there. Absent while it does. */
+  notCheckedSince: Timestamp.optional(),
 } as const
 
 /** LNG-1.3: what found a passage: the words of the question, what it means, or both. */

@@ -1,6 +1,6 @@
 /** Guests written straight into the database (SGN-2), for tests that are about something else than inviting them. */
 import type { SQL } from 'bun'
-import type { GuestRole } from '@nexgile/platform-client'
+import type { GuestProjectRole, GuestRole } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../../src/modules/orgs/invitation-token.ts'
 
 export interface GuestRowsInput {
@@ -13,7 +13,8 @@ export interface GuestRowsInput {
   email: string
   documentId?: string
   specId?: string
-  role?: GuestRole
+  /** `editor` with neither a spec nor a document (SGN-10). */
+  role?: GuestRole | GuestProjectRole
   now: number
   /** Default: 90 days from `now`. */
   endsAt?: number

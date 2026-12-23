@@ -125,7 +125,7 @@ import {
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
-  GUEST_ROLES,
+  GUEST_GRANT_ROLES,
   HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
@@ -258,7 +258,7 @@ const ProgrammeReleaseDetails = z.strictObject({ project_id: Uuid, release_id: U
 const ProgrammeWeekDetails = z.strictObject({ project_id: Uuid, week_id: Uuid })
 const ProjectRequestDetails = z.strictObject({ project_id: Uuid, request: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN), side: z.enum(['asked', 'received']) })
 /** SGN-2: ids, roles and days; never an address, a name or a title. */
-const GuestRoleName = z.enum(GUEST_ROLES)
+const GuestRoleName = z.enum(GUEST_GRANT_ROLES)
 const GuestEnd = z.enum(['ended', 'expired'])
 const TestBugDetails = z.strictObject({
   projectId: Uuid,
@@ -674,11 +674,17 @@ export const AUDIT_ACTIONS = {
     description: 'A member left the organisation.',
     sample: { role: 'editor' },
   },
+  'member.end_changed': {
+    targetType: 'user',
+    details: z.strictObject({ from: z.iso.date().nullable(), to: z.iso.date().nullable() }),
+    description: 'The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10).',
+    sample: { from: '2027-03-31', to: '2027-06-30' },
+  },
   'member.removed': {
     targetType: 'user',
-    details: z.strictObject({ role: Role }),
+    details: z.strictObject({ role: Role, reason: z.literal('last_day').optional() }),
     activity: { verb: 'member.removed', visibility: 'org' },
-    description: 'A member was removed by an owner or admin.',
+    description: 'A member was removed by an owner or admin, or by the system because the last day of the membership was over (`last_day`, SGN-10).',
     sample: { role: 'viewer' },
   },
   'member.work_passed_on': {
@@ -1576,6 +1582,12 @@ export const AUDIT_ACTIONS = {
     description: "The folders of a project's repository that its code index takes first, when it has no room for all files, were chosen, put in another order or taken away. The entry says how many there are, never which.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', folders: 3 },
   },
+  'specs.code_owner.people_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, people: Count }),
+    description: "Who an owner in the CODEOWNERS file of a project's repository is was chosen, changed or taken back (RPO-12). The entry says how many people were chosen, never the owner's name.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', people: 3 },
+  },
   'specs.repository.code_page_changed': {
     targetType: 'spec_project_repository',
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, code_page: CodePageSchema.nullable() }),
@@ -1679,6 +1691,49 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1) }),
     description: 'An editor took rules back that waited for a person: they wait for nobody.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
+  },
+  // RUL-5: questions to somebody who knows the work (ids, codes and counts; never a question, an answer or a name).
+  'specs.expert_interview.started': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'Somebody had an agent write questions for a person who knows the work.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.expert_interview.sent': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1) }),
+    description: 'The questions went to the person, or go on after they were stopped: how many.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 15 },
+  },
+  'specs.expert_interview.stopped': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'Somebody stopped an interview: the person sees its questions no more until it goes on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.expert_interview.answered': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, answer: z.enum(['said', 'unknown']) }),
+    description: 'The person answered a question, or said that they do not know.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'said' },
+  },
+  'specs.expert_interview.passed_on': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1) }),
+    description: 'A question that the person does not know was asked of somebody else.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 1 },
+  },
+  'specs.expert_interview.decided': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid, answer: z.enum(['right', 'wrong']) }),
+    description: 'The person read a sentence that an agent made of their answer: it is right, and becomes a proposed rule, or it is not.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'right' },
+  },
+  'specs.expert_interview.done': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'No question waits any more, and the person has read everything.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'specs.new_code.left_out': {
     targetType: 'spec_project_repository',
@@ -1785,6 +1840,8 @@ export const AUDIT_ACTIONS = {
       documents: z.number().int().min(1).max(GUEST_LIMITS.documentsPerInvitation).optional(),
       /** SGN-7: each a feature with everything of its area. */
       with_area: z.literal(true).optional(),
+      /** SGN-10: a role on the whole project. */
+      whole_project: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
@@ -1806,9 +1863,21 @@ export const AUDIT_ACTIONS = {
   },
   'specs.guest.access_changed': {
     targetType: null,
-    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, from: GuestRoleName, to: GuestRoleName, ends_on: z.iso.date() }),
-    description: 'What a guest (or an invited person) may do with a spec or document, or until when, was changed (SGN-2).',
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, from: GuestRoleName, to: GuestRoleName, ends_on: z.iso.date(), ended_on_before: z.iso.date().optional() }),
+    description: 'What a guest (or an invited person) may do with a spec, a document or a project, or until when, was changed (SGN-2). `ended_on_before`: the last day before an extension (or a shorter access), whose giver is the actor (SGN-10).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: 'viewer', to: 'commenter', ends_on: '2027-03-22' },
+  },
+  'specs.guest.access_confirmed': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grants: z.number().int().min(1).max(GUEST_LIMITS.endAtOnce), resumed: z.number().int().min(0) }),
+    description: "An Owner or Admin of a project said that accesses of its guests are still right (SGN-10): how many, and how many of them were paused and give again what they gave.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grants: 4, resumed: 1 },
+  },
+  'specs.guest.access_paused': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid }),
+    description: 'Nobody confirmed the access of a guest in the days there were for it, so it gives nothing until somebody does (SGN-10, by the system).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
   'specs.guest.access_ended': {
     targetType: null,
@@ -1842,9 +1911,9 @@ export const AUDIT_ACTIONS = {
   },
   'guest.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ enabled: z.boolean(), domains: z.number().int().min(0).max(GUEST_LIMITS.domains), allow_with_sso: z.boolean() }),
-    description: "The organisation's rules for guests were changed (SGN-2): whether it has any, from how many listed mail domains (0: every one), and whether beside its enforced sign-in.",
-    sample: { enabled: true, domains: 1, allow_with_sso: false },
+    details: z.strictObject({ enabled: z.boolean(), domains: z.number().int().min(0).max(GUEST_LIMITS.domains), allow_with_sso: z.boolean(), review_months: z.number().int().min(0).max(GUEST_LIMITS.reviewMonthsMax), agent: z.boolean(), agent_answers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax) }),
+    description: "The organisation's rules for guests were changed (SGN-2): whether it has any, from how many listed mail domains (0: every one), and whether beside its enforced sign-in; every how many months projects confirm their guests (0: never), and whether guests of a project may ask the agent and for how many answers a month (SGN-10).",
+    sample: { enabled: true, domains: 1, allow_with_sso: false, review_months: 3, agent: false, agent_answers: 100 },
   },
   'specs.project_request.sent': {
     targetType: 'project_request',
@@ -4404,6 +4473,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, column: z.boolean() }),
     description: "TRC-5: which column of a connection's libraries names who keeps a file was changed: whether there is one now. Its name is not recorded.",
     sample: { kind: 'sharepoint', column: true },
+  },
+  'specs.knowledge.connection_responsible_set': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, from_user_id: Uuid.nullable() }),
+    description: 'SRC-9: the actor looks after a connection from now on, and is told before its access ends. `from_user_id` did before; null: nobody did.',
+    sample: { kind: 'sharepoint', from_user_id: null },
   },
   'specs.knowledge.connection_validity_set': {
     targetType: 'knowledge_connection',

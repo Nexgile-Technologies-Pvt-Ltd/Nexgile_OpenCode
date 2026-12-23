@@ -128,7 +128,7 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', listId: Bun.randomUUIDv7(), count: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.rule_checks.') || type.startsWith('specs.source_questions.')) {
+      if (type.startsWith('specs.rule_checks.') || type.startsWith('specs.expert_interview.') || type.startsWith('specs.source_questions.')) {
         // RUL-3, TRC-5: the project of the rules, or of the questions
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', count: 12 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
@@ -193,8 +193,8 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'ONE', programme: 'Bank', weekId: Bun.randomUUIDv7(), day: '2027-01-11' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type === 'guest.invitation_accepted') {
-        // SGN-2: the project its inviter gave access to
+      if (type === 'guest.invitation_accepted' || type === 'guest.project_added' || type === 'guest.access_ending' || type === 'guest.review_due' || type === 'guest.access_paused') {
+        // SGN-2: the project its inviter gave access to; SGN-10: the project of the guests it is about
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue

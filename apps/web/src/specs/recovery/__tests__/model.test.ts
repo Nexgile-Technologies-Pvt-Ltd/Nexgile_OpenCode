@@ -10,11 +10,15 @@ const refused = (code: string, status = 409, details: Record<string, unknown> = 
 
 describe('the address', () => {
   test('names the run, the filter and the repository, and keeps what is not its own', () => {
-    expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null })
-    expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2) })
-    for (const bad of ['?run=../x&show=nothing&repository=1', '?run=&show=&repository=', '?run=%F0%9F%8E%81']) expect(readRecoveryQuery(bad)).toEqual({ run: null, show: 'all', repository: null })
+    expect(readRecoveryQuery('')).toEqual({ run: null, show: 'all', repository: null, owner: null })
+    expect(readRecoveryQuery(`?run=${uid(1).toUpperCase()}&show=failed&repository=${uid(2)}`)).toEqual({ run: uid(1), show: 'failed', repository: uid(2), owner: null })
+    for (const bad of ['?run=../x&show=nothing&repository=1', '?run=&show=&repository=&owner=', '?run=%F0%9F%8E%81']) expect(readRecoveryQuery(bad)).toEqual({ run: null, show: 'all', repository: null, owner: null })
     expect(recoverySearch({ run: uid(1), show: 'review', repository: null }, '?chat=abc')).toBe(`?chat=abc&run=${uid(1)}&show=review`)
     expect(recoverySearch({ show: 'all' }, '?show=failed')).toBe('')
+    // RPO-12: an owner is a name with any characters in it
+    for (const owner of ['@acme/billing', 'a+b&c@a.test', '-', '@Ünï/🎁']) expect(readRecoveryQuery(recoverySearch({ owner })).owner).toBe(owner)
+    expect(readRecoveryQuery('?owner=%20').owner).toBeNull()
+    expect(readRecoveryQuery(`?owner=${'x'.repeat(400)}`).owner).toHaveLength(255)
     for (const show of AREA_FILTERS) expect(readRecoveryQuery(recoverySearch({ show })).show).toBe(show)
   })
 })
@@ -84,7 +88,7 @@ describe('words', () => {
 
 describe('the areas', () => {
   const areas = [done(1), done(2, { created: 2 }), area(3, { state: 'running', documents: 1 }), area(4, { repository: BANK }), area(5, { state: 'failed', documents: 1, repository: BANK }), area(6, { state: 'left_out' })]
-  const shown = (show: (typeof AREA_FILTERS)[number], repository: string | null = null, state: 'running' | 'stopped' = 'running') => shownAreas({ state }, areas, { show, repository }).map((a) => a.position)
+  const shown = (show: (typeof AREA_FILTERS)[number], repository: string | null = null, state: 'running' | 'stopped' = 'running') => shownAreas({ state }, areas, { show, repository, owner: null }).map((a) => a.position)
 
   test('are filtered by state, by what is to look at, and by repository', () => {
     expect(AREA_FILTERS.map((f) => shown(f))).toEqual([[1, 2, 3, 4, 5, 6], [1, 5], [3], [4], [1, 2], [5], [6]])

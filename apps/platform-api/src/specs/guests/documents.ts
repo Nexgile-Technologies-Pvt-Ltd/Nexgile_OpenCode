@@ -7,7 +7,7 @@
 import type { Db } from '@nexgile/db'
 import { GUEST_LIMITS, type GuestApprovalState, type GuestDocument, type GuestDocumentDetail, type GuestDocuments, type GuestOrgs } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { guestDocuments, guestOrgIds, type GuestDocument as Given } from '../../authz/guest.ts'
+import { guestDocuments, guestOrgIds, guestRoleProjects, type GuestDocument as Given } from '../../authz/guest.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readGuestSigning, type GuestSigning } from '../approvals.ts'
 import { actionsOfGuestRole, type SpecsActor } from '../authz.ts'
@@ -15,12 +15,13 @@ import { lastDayOf } from './store.ts'
 
 /** The organisations somebody is a guest of now. */
 export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> {
-  const ids = await db.withUser(userId, (tx) => guestOrgIds(tx), { name: 'guests.orgs' })
+  const [ids, projects] = await db.withUser(userId, async (tx) => [await guestOrgIds(tx), await guestRoleProjects(tx)] as const, { name: 'guests.orgs' })
   const items: GuestOrgs['items'] = []
   for (const orgId of ids.slice(0, 100)) {
     const [org] = await db.withGuest(orgId, userId, (tx) => tx.named('guests.org_name')<{ orgId: string; slug: string; name: string }>`
       select id as "orgId", slug::text as slug, left(name, 200) as name from organizations where id = ${orgId}`, { name: 'guests.orgs' })
-    if (org) items.push(org)
+    const theirs = projects.filter((p) => p.orgId === orgId).map(({ orgId: _orgId, ...p }) => p).slice(0, 100)
+    if (org) items.push({ ...org, ...(theirs.length > 0 ? { projects: theirs } : {}) })
   }
   return { items: items.sort((a, b) => a.name.localeCompare(b.name) || a.orgId.localeCompare(b.orgId)) }
 }

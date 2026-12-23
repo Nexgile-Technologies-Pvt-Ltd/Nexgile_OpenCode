@@ -673,6 +673,31 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.compare_systems`, then `set specs.compare_systems --enabled true`. A look that failed is
   started again on the page. Guide: [../specs/compare-systems.md](../specs/compare-systems.md).
 
+### specs.code_owners
+
+- **When**: code owners (RPO-12) go wrong: the areas of a long recovery run are divided badly by a CODEOWNERS file, the wrong
+  people are proposed where rules are sent for checking or a review is asked for, or reading the file costs too much.
+- **What people see**: a project's settings have no section **Code owners**; new runs are planned by folders and size alone; nobody
+  is proposed for owning code. **Keeps working**: everything else of the runs, the checks of rules and the reviews.
+- **What stays**: whom people chose for an owner, the file as it was read last, and the owners in the areas of runs that were planned
+  before.
+- **Command and back on**: `kill specs.code_owners`, then `set specs.code_owners --enabled true`. The files are read again with
+  the next push, the next plan or once a day. Guide: [../specs/code-owners.md](../specs/code-owners.md).
+
+### specs.expert_interviews
+
+- **When**: questions to people who know the work (RUL-5) misbehave: the agent asks what it should not, writes down what nobody
+  said, or people are asked too often.
+- **What stops**: nobody asks, answers or confirms a sentence (403 `feature_disabled`), and the pages do not show it. An agent at
+  work on questions or answers ends without a result, with the reason `feature_disabled`. A sentence whose suggestion is
+  accepted meanwhile confirms no rule. Turning off `specs.rule_checks` stops all this too.
+- **What stays**: the questions and answers, and every suggestion, open point and source that was made. Turning off
+  `specs.agent_drafting` stops the agent only: people answer, and their answers are read later. Turning off
+  `specs.requirement_sources` leaves out the source "Said by", and `specs.rule_evidence` the ID of a new rule.
+- **Command and back on**: `kill specs.expert_interviews`, then `set specs.expert_interviews --enabled true`. People go on where they
+  were. Questions that were being written have to be asked for again; answers that nobody read are read with **Read the
+  answers now**, or with the next answer. Guide: [../specs/expert-interviews.md](../specs/expert-interviews.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -1275,6 +1300,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
   [../specs/guests.md](../specs/guests.md).
 
+### specs.project_guests
+
+- **When**: guests with a role on a whole project (SGN-10) misbehave: one sees something of another project or of the organisation, or
+  accesses end that should not.
+- **What people see**: such a guest is answered like a stranger, in the app and with an API token or a connected tool; documents
+  they were given one by one stay open to them. **A role in this project** is not offered in **Invite a guest**, and nobody can be
+  given a **last day** as a member. A document they have open closes when its live connection next checks, within about a minute.
+  **Keeps working**: the list of guests with **Extend**, **End access** and **Still needed**, and the job `guests.expire`: what is over
+  ends, also the memberships whose last day has come. `specs.guests` turns these guests off too.
+- **Command and back on**: `kill specs.project_guests`, then `set specs.project_guests --enabled true`. Nobody lost what they were
+  given. Per organisation with a rule. Guide: [../specs/guests.md](../specs/guests.md#a-role-on-a-whole-project).
+
 ### specs.knowledge_states
 
 - **When**: the states of knowledge files (REG-3) misbehave: files are shown as drafts that are none, a source's words are read
@@ -1475,6 +1512,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
+
+### specs.knowledge_connection_care
+
+- **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the
+  daily checks trouble a document system.
+- **What people see**: nobody is told before or after the sign-in of a connection ends, no connection is checked by itself, and who
+  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint or Confluence
+  names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
+  **Keeps working**: checking by hand, replacing a sign-in, copying, and the warning on the card 30 days before the end.
+- **Command and back on**: `kill specs.knowledge_connection_care` (or `set specs.knowledge_connection_care --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_connection_care --enabled true`. The next hour tells of what ends then; what was told already is
+  not told again. Files that closed open again when the connection works.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-whose-access-ends).
 
 ### specs.knowledge_source_permissions
 

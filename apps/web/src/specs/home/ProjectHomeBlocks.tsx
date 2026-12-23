@@ -360,6 +360,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
           />
         ))}
       </AttentionList>
+      <AttentionList kind="expertQuestions" title={t('specs.project.attention.expertQuestions')} count={n.expertQuestions.count} shown={n.expertQuestions.items.length}>
+        {n.expertQuestions.items.map(q => (
+          <Entry
+            key="questions"
+            kind="expertQuestions"
+            href={ruleChecksPath(place.orgSlug, place.projectKey)}
+            label={q.waiting > 0 ? t('specs.project.attention.questionsWaiting', { count: q.waiting }) : t('specs.project.attention.answersToRead', { count: q.toRead })}
+            detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
+          />
+        ))}
+      </AttentionList>
       <AttentionList kind="ruleChecks" title={t('specs.ruleChecks.title')} count={n.ruleChecks.count} shown={n.ruleChecks.items.length}>
         {n.ruleChecks.items.map(q => (
           <Entry

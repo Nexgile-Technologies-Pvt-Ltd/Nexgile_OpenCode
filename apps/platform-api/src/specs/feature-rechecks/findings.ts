@@ -31,7 +31,7 @@ import { confirmersOf, mayAnswer, propose, type NewProposal } from '../rule-chec
 import type { RuleChecksEnv } from '../rule-checks/service.ts'
 import { checkCodeSources, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
-import { createBlockSuggestion, createWrittenSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createBlockSuggestion, createWrittenSuggestion, type BlockSuggestionPlace, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import type { RightSource, StoredFinding } from './store.ts'
 
 /** A piece of a rule's evidence, with the lines that stand in its place. */
@@ -108,6 +108,17 @@ export function withNewRule(markdown: string, section: FeatureRuleSection, text:
   return `${list.replace(/\s*$/, '')}\n${marker} ${text}\n\n${before.slice(hunk.baseTo).join('')}`
 }
 
+/** Where a new rule goes as a suggestion of its own; null when it changes nothing. `own`: suggestions of the same writer, which are not in the way. */
+export function placeOfNewRule(markdown: string, section: FeatureRuleSection, text: string, own: Set<string> = new Set()): BlockSuggestionPlace | null {
+  const plan = planSuggestions({ base: markdown, reply: withNewRule(markdown, section, text), kind: 'feature' })
+  const planned = plan.suggestions[0]
+  if (!planned) return null
+  return (doc) => {
+    const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
+    return at ? { ...at, markdown: planned.markdown } : null
+  }
+}
+
 const dateOf = (at: Date) => at.toISOString().slice(0, 10)
 
 /** Writes the findings as suggestions; answers each as it is kept, and an error that ended the writing. */
@@ -168,16 +179,9 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     try {
       let result
       if (f.verdict === 'new') {
-        const plan = planSuggestions({ base: document.markdown, reply: withNewRule(document.markdown, f.section, `${ref ? `${ref}: ` : ''}${kept.after!}`), kind: 'feature' })
-        const planned = plan.suggestions[0]
-        if (!planned) continue
-        result = await createBlockSuggestion(env.suggestions, actor, orgId, document.id, {
-          ...more,
-          place: (doc) => {
-            const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
-            return at ? { ...at, markdown: planned.markdown } : null
-          },
-        })
+        const place = placeOfNewRule(document.markdown, f.section, `${ref ? `${ref}: ` : ''}${kept.after!}`, own)
+        if (!place) continue
+        result = await createBlockSuggestion(env.suggestions, actor, orgId, document.id, { ...more, place })
       } else {
         if (!rule) continue
         result = await createWrittenSuggestion(env.suggestions, actor, orgId, document.id, { ...more, write: f.verdict === 'gone' ? takeRuleOut(rule, why) : correctRule(rule, kept.after!) })

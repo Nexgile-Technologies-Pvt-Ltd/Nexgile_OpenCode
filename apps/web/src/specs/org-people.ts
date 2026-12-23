@@ -5,6 +5,7 @@
  * project's members, and lists at most 50: past that it asks for more letters.
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
+import { peopleOf } from './areas/model'
 
 export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
@@ -28,6 +29,19 @@ export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId:
     cursor = answer.nextCursor
   }
   return { people, truncated: true }
+}
+
+/** SGN-10: the people of one project with their names, for a guest, who does not see who is in the organisation. */
+export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<ReturnType<typeof peopleOf>> {
+  const people: ReturnType<typeof peopleOf> = []
+  let cursor: string | undefined
+  for (let page = 0; page < maxPages; page += 1) {
+    const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    people.push(...peopleOf(answer))
+    if (!answer.nextCursor || answer.nextCursor === cursor) break
+    cursor = answer.nextCursor
+  }
+  return people
 }
 
 /** Lower case without accents, for matching ("Élodie" matches "elo"). */

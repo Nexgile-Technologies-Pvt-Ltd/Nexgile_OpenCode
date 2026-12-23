@@ -184,6 +184,15 @@ export const ProjectHomeBlockedItem = z.strictObject({
 })
 export type ProjectHomeBlockedItem = z.infer<typeof ProjectHomeBlockedItem>
 
+/** RUL-5: what an agent asks this person, as one entry: questions that wait, and sentences made of their answers to read. */
+export const ProjectHomeExpertQuestions = z.strictObject({
+  waiting: z.number().int().min(0),
+  toRead: z.number().int().min(0),
+  sentAt: Timestamp,
+  sentByName: z.string().max(200).nullable(),
+})
+export type ProjectHomeExpertQuestions = z.infer<typeof ProjectHomeExpertQuestions>
+
 /**
  * ACC-4's getting-started steps, in the order they show:
  * - `knowledge`: a knowledge file or note of the project is in (processing or ready);
@@ -255,6 +264,7 @@ export const ProjectHome = z.strictObject({
     automationCalls: list(ProjectHomeAutomationCall),
     urgentFixes: list(ProjectHomeUrgentFix),
     ruleChecks: list(ProjectHomeRuleChecks),
+    expertQuestions: list(ProjectHomeExpertQuestions),
     contractClauses: list(ProjectHomeContractClause),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),

@@ -5,6 +5,7 @@
  *
  * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
  *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
+ * - Who looks after it (SRC-9): they are told before its access ends, and each Owner and Admin can say that they do now.
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
  * - The list is read again after a change and when a dialog closes, so two Admins see each other's changes.
@@ -17,6 +18,7 @@ import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/pl
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
+import { useSession } from '../../shell/session'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
 import { KNOWLEDGE_OWNERS_FLAG } from '../../specs/knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../../specs/knowledge/validity-model'
@@ -52,6 +54,8 @@ export default function ConnectionsPage() {
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
+  const careOn = useFlag('specs.knowledge_connection_care', org.orgId)
+  const { session } = useSession()
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
@@ -91,7 +95,7 @@ export default function ConnectionsPage() {
     void list.refresh()
   }
 
-  async function run(connection: KnowledgeConnection, action: 'check' | 'pause' | 'resume') {
+  async function run(connection: KnowledgeConnection, action: 'check' | 'lookAfter' | 'pause' | 'resume') {
     if (running) return
     setNotice(null)
     setProblem(null)
@@ -101,8 +105,8 @@ export default function ConnectionsPage() {
       const { state } = answer.connection
       keep(
         answer.connection,
-        action === 'pause'
-          ? t('web.settings.connections.pausedNotice', { name: connection.name })
+        action === 'pause' || action === 'lookAfter'
+          ? t(action === 'pause' ? 'web.settings.connections.pausedNotice' : 'web.settings.connections.lookAfterDone', { name: connection.name })
           : state === 'ok'
             ? t(action === 'check' ? 'web.settings.connections.checkedOk' : 'web.settings.connections.resumedOk', { name: connection.name })
             : t('web.settings.connections.checkedFailing', { name: connection.name }),
@@ -158,6 +162,7 @@ export default function ConnectionsPage() {
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}
+            me={careOn ? (session?.user.id ?? null) : null}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}

@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { decide, defaultResourceGrants } from '../../authz/authorize.ts'
+import { decide, decideProjectGuest, defaultResourceGrants } from '../../authz/authorize.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { authorizeSpecs, findLiveProject, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
@@ -46,6 +46,7 @@ export class OrgRefused extends McpToolFailure {}
 async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: McpOrganisation): Promise<void> {
   const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff })
   if (decision.allow) return
+  if (decision.reason === 'not_member' && tx.areasOf === ctx.principal.userId && guestsOn(deps, ctx, org) && (await decideProjectGuest(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId })).decision.allow) return
   if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
   if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
   if (decision.reason === 'sso_required') {
@@ -55,6 +56,10 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
     })
   }
 }
+
+/** Whether guests with a role on a project come in here (SGN-10): the tools that are made for them say so by `OrgTx.areasOf`. */
+const guestsOn = (deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation): boolean =>
+  (['specs.guests', 'specs.project_guests'] as const).every((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId }))
 
 /** Runs `fn` in a transaction of `org` as the person, after the organisation's gate. */
 export function inOrg<T>(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, name: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> {

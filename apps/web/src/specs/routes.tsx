@@ -39,6 +39,7 @@ const OdditiesPage = lazy(() => import('./open-points/OdditiesPage'))
 const OpenPointPage = lazy(() => import('./open-points/OpenPointPage'))
 const OpenPointsPage = lazy(() => import('./open-points/OpenPointsPage'))
 const CheckProgressPage = lazy(() => import('./rule-checks/CheckProgressPage'))
+const InterviewPage = lazy(() => import('./expert-interviews/InterviewPage'))
 const RuleChecksPage = lazy(() => import('./rule-checks/RuleChecksPage'))
 const WaitingQuestionsPage = lazy(() => import('./source-questions/WaitingQuestionsPage'))
 const SourcesToCheckPage = lazy(() => import('./sources-to-check/SourcesToCheckPage'))
@@ -256,6 +257,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
     case 'ruleCheckProgress':
       return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
+    case 'expertInterview':
+      return <InterviewPage key={`${route.key}/checks/interviews/${route.interviewId}`} projectKey={route.key} interviewId={route.interviewId} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
     case 'sourceQuestions':

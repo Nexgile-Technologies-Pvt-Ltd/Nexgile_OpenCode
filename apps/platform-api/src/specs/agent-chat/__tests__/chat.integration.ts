@@ -31,6 +31,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -2091,6 +2092,41 @@ describe('limits', () => {
       expect((await send(P.editor2, await newChat(P.editor2), 'Mine')).status).toBe(202)
     } finally {
       cfg.chatTurnsPerPersonPerDay = DEFAULTS.chatTurnsPerPersonPerDay
+    }
+  })
+
+  test('SGN-10: a guest of the project asks only when the organisation lets its guests, and for as many answers a month as it says; a member is not counted', async () => {
+    const guest = await w.signIn(`agc-guest-${Date.now().toString(36)}@client.test`)
+    await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    const refusal = (a: Answer) => ({ status: a.status, code: a.body.error?.code, reason: a.body.error?.details?.reason })
+    try {
+      // off at first: told so before anything of how the organisation connects its AI
+      expect(refusal(await send(guest, await newChat(guest), 'May I ask?'))).toEqual({ status: 409, code: 'agent_not_ready', reason: 'guests_off' })
+      const readiness = await api.call(guest, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/agent-readiness`)
+      expect([readiness.status, readiness.body]).toEqual([200, { ready: false, reason: 'guests_off', canFix: false, connection: null }])
+
+      await w.t.admin`insert into org_guest_settings (org_id, enabled, ai_enabled, ai_answers, updated_at) values (${A}, true, true, 2, now())
+        on conflict (org_id) do update set enabled = true, ai_enabled = true, ai_answers = 2`
+      const chat = await newChat(guest)
+      const first = await sent(guest, chat, 'One')
+      await finishTurn(env, { orgId: A, messageId: first.messageId, status: 'done', text: 'ok' })
+      const second = await sent(guest, chat, 'Two')
+      await finishTurn(env, { orgId: A, messageId: second.messageId, status: 'done', text: 'ok' })
+      // the chat deleted: its answers were asked for all the same
+      expect((await api.call(guest, 'DELETE', chatPath(chat))).status).toBe(204)
+      const over = await send(guest, await newChat(guest), 'Three')
+      expect(refusal(over)).toEqual({ status: 429, code: 'rate_limited', reason: 'guest_month' })
+      const now = new Date(w.clock.now)
+      const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
+      expect(over.body.error.details).toMatchObject({ limit: 2, resetsAt: new Date(next).toISOString() })
+      expect(Math.abs(Number(over.headers.get('retry-after')) - Math.ceil((next - w.clock.now) / 1000))).toBeLessThanOrEqual(1)
+      // a member asks as before
+      const mine = await send(P.editor2, await newChat(P.editor2), 'Mine')
+      expect(mine.status).toBe(202)
+      await finishTurn(env, { orgId: A, messageId: mine.body.messageId, status: 'canceled' })
+    } finally {
+      await w.t.admin`delete from org_guest_settings where org_id = ${A}`
+      await w.t.admin`delete from org_guests where org_id = ${A} and user_id = ${guest.userId}`
     }
   })
 

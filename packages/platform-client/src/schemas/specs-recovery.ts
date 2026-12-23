@@ -32,6 +32,8 @@ export const RECOVERY_LIMITS = {
   areas: 2_000,
   /** Areas of one answer. */
   areasPage: 200,
+  /** Owners that a place of an area names, those with the most files first (RPO-12). */
+  areaOwners: 5,
   /** US dollars that one run may cost. */
   budgetMinUsd: 1,
   budgetMaxUsd: 10_000,
@@ -146,7 +148,12 @@ const oneLine = (max: number) =>
  * A place of an area and how many files the area has there: a folder with everything below it (`src/billing/`), only the
  * files of the folder itself (`src/*`), one file (`src/main.ts`), or the whole repository (`/`).
  */
-export const RecoveryPath = z.strictObject({ path: z.string().min(1).max(4_100), files: Count })
+export const RecoveryPath = z.strictObject({
+  path: z.string().min(1).max(4_100),
+  files: Count,
+  /** RPO-12: who owns how many of the files, as the repository's CODEOWNERS file had it when the run was planned; not there: nobody is named. */
+  owners: z.array(z.strictObject({ name: z.string().min(1).max(255), files: Count })).max(RECOVERY_LIMITS.areaOwners).optional(),
+})
 export type RecoveryPath = z.infer<typeof RecoveryPath>
 
 export const RecoveryArea = z.strictObject({

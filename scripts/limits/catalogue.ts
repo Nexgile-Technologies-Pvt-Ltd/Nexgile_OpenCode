@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CODE_RULE_LIMITS,
+  MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
   AI_CONNECTIONS_PER_ORG,
@@ -31,6 +32,7 @@ import {
   DRIFT_CONTRACT_CHANGES_MAX,
   DRIFT_CONTRACTS_MAX,
   EGRESS_MAX_HOSTS,
+  EXPERT_INTERVIEW_LIMITS,
   FEATURE_RULE_LIMITS,
   FEEDBACK_ATTACHMENT_LIMITS,
   FEEDBACK_LIMITS,
@@ -103,6 +105,7 @@ import {
   COMPARISON_LIMITS,
   RECHECK_LIMITS,
   SECOND_LOOK_LIMITS,
+  CODE_OWNER_LIMITS,
   RECOVERY_LIMITS,
   CLOSING_LIMITS,
   PARITY_RUN_LIMITS,
@@ -172,6 +175,7 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
+import { CODE_OWNERS_LIMITS } from '@nexgile/shared/codebase-index/code-owners'
 import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { SUBMODULE_LIMITS } from '@nexgile/shared/codebase-index/git-pointers'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
@@ -323,6 +327,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
   ['specs.codeUses.*', 'DBR-4'],
+  ['specs.codeOwners.*', 'RPO-12'],
   ['specs.configTables.*', 'DBR-2'],
   ['specs.codeAreas.*', 'RPO-6'],
   ['specs.codePage.*', 'CIX-9'],
@@ -487,6 +492,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.impact.*', 'IMP-1'],
   ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
+  ['specs.expertInterviews.*', 'RUL-5'],
+  ['specs.expertQuestions.*', 'RUL-5'],
   ['specs.ruleWhy.*', 'DBR-3'],
   ['specs.secondLook.*', 'RUL-6'],
   ['specs.orgTemplates.*', 'DOC-5'],
@@ -988,6 +995,12 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Rules sent at once', key: 'request', limit: num(RULE_CHECK_LIMITS.rulesPerSend), window: '—', over: reached('rule_checks_send'), owner: 'RUL-3' },
       { what: 'Features one send names, and the people each goes to', key: 'request', limit: `${num(RULE_CHECK_LIMITS.areasPerSend)}; ${num(RULE_CHECK_LIMITS.peoplePerArea)}`, window: '—', over: '400 `validation_failed`', owner: 'RUL-3' },
       { what: 'Reminders of rules that wait', key: 'person and project', limit: `${num(RULE_CHECK_LIMITS.remindAfterDays.length)}, after ${RULE_CHECK_LIMITS.remindAfterDays.join(' and ')} working days`, window: '—', over: 'no more is sent', owner: 'RUL-3' },
+      { what: 'Questions an interview is sent with', key: 'interview', limit: `${num(EXPERT_INTERVIEW_LIMITS.questions)} and the last one, “What did we not ask?”`, window: '—', over: '400 `validation_failed`; the agent asks no more', owner: 'RUL-5' },
+      { what: 'Further questions about an answer', key: 'answer', limit: num(1), window: '—', over: 'none is asked', owner: 'RUL-5' },
+      { what: 'Questions of an interview with those that were added since', key: 'interview', limit: num(EXPERT_INTERVIEW_LIMITS.questionsInAll), window: '—', over: `${reached('expert_questions')} for one that is passed on; no further question is asked`, owner: 'RUL-5' },
+      { what: "Characters of an answer to an expert's question", key: 'answer', limit: num(EXPERT_INTERVIEW_LIMITS.answerChars), window: '—', over: '400 `validation_failed`', owner: 'RUL-5' },
+      { what: 'Interviews', key: 'project', limit: num(EXPERT_INTERVIEW_LIMITS.perProject), window: '—', over: reached('expert_interviews'), owner: 'RUL-5' },
+      { what: 'Interviews of one person that did not end', key: 'person and project', limit: num(1), window: '—', over: '409 `conflict` (`details.reason`: `open_interview`)', owner: 'RUL-5' },
       { what: 'Open points, decided and dismissed ones too', key: 'project', limit: num(OPEN_POINT_LIMITS.perProject), window: '—', over: reached('open_points'), owner: 'REG-1' },
       { what: 'Open points an agent proposed that wait for a person', key: 'project', limit: num(OPEN_POINT_LIMITS.proposedPerProject), window: '—', over: reached('open_points_proposed'), owner: 'REG-1' },
       { what: 'Sides of an open point', key: 'point', limit: `${num(OPEN_POINT_LIMITS.sidesMin)} to ${num(OPEN_POINT_LIMITS.sidesMax)}`, window: '—', over: '400 `validation_failed`', owner: 'REG-1' },
@@ -1016,8 +1029,12 @@ function specsArea(c: PlatformConfig): LimitArea {
       },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Guests and open invitations of one document or spec', key: 'document or spec', limit: num(GUEST_LIMITS.perTarget), window: '—', over: reached('guests_per_document'), owner: 'SGN-2' },
+      { what: 'Guests and open invitations with a role on one whole project', key: 'project', limit: num(GUEST_LIMITS.perProject), window: '—', over: reached('guests_per_project'), owner: 'SGN-10' },
       { what: 'Documents one invitation of a guest names', key: 'request', limit: num(GUEST_LIMITS.documentsPerInvitation), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
       { what: "The last day of a guest's access", key: 'access', limit: `${num(GUEST_LIMITS.maxDays)} days away (${num(GUEST_LIMITS.defaultDays)} when nobody says otherwise)`, window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'The last day of a membership', key: 'member', limit: `${num(MEMBERSHIP_DAYS_MAX)} days away`, window: '—', over: '400 `validation_failed`', owner: 'SGN-10' },
+      { what: 'Answers of the agent a guest asks for, where the organisation allows it', key: 'guest and organisation', limit: `${num(GUEST_LIMITS.agentAnswers)} (a setting, at most ${num(GUEST_LIMITS.agentAnswersMax)})`, window: 'a month (UTC)', over: '429 `rate_limited` with `Retry-After` (`details.reason`: `guest_month`)', owner: 'SGN-10' },
+      { what: 'Months between two reviews of the guests of a project, and days to answer', key: 'organisation', limit: `${num(GUEST_LIMITS.reviewMonths)} (a setting: 0 to ${num(GUEST_LIMITS.reviewMonthsMax)}, 0 for none); ${num(GUEST_LIMITS.reviewDays)}`, window: '—', over: 'the access is paused until somebody confirms it', owner: 'SGN-10' },
       { what: 'Mail domains guests may come from', key: 'organisation', limit: num(GUEST_LIMITS.domains), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
       { what: 'Invitations of guests, made or sent again', key: 'organisation', limit: `${num(GUEST_INVITATIONS_PER_ORG_HOUR)} an hour, ${num(GUEST_INVITATIONS_PER_ORG_DAY)} a day`, window: '1 h, 1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'SGN-2' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
@@ -1048,6 +1065,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Long recovery runs that have not ended', key: 'project', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `recovery_active`)', owner: 'RPO-7' },
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
       { what: 'Files of an area', key: 'area', limit: `${num(RECOVERY_LIMITS.filesPerAreaMin)} to ${num(RECOVERY_LIMITS.filesPerAreaMax)} (${num(RECOVERY_LIMITS.filesPerArea)})`, window: '—', over: '400 `validation_failed`; putting two together: 409 `conflict`', owner: 'RPO-7' },
+      { what: 'Size of a CODEOWNERS file that is read', key: 'repository', limit: bytes(CODE_OWNERS_LIMITS.bytes), window: '—', over: "the file is not read, and the project's settings say so", owner: 'RPO-12' },
+      { what: 'Lines with a pattern in a CODEOWNERS file; of these with a wildcard that no folder limits', key: 'repository; section', limit: `${num(CODE_OWNERS_LIMITS.rules)}; ${num(CODE_OWNERS_LIMITS.wildcards)}`, window: '—', over: 'any more are left out and counted', owner: 'RPO-12' },
+      { what: 'People chosen for one code owner', key: 'owner', limit: num(CODE_OWNER_LIMITS.people), window: '—', over: '400 `validation_failed`', owner: 'RPO-12' },
+      { what: 'Code owners that a project lists', key: 'project', limit: num(CODE_OWNER_LIMITS.owners), window: '—', over: 'the first of the files are listed, and the page says how many there are', owner: 'RPO-12' },
       { what: 'What a long recovery run may cost', key: 'run', limit: `${num(RECOVERY_LIMITS.budgetMinUsd)} to ${num(RECOVERY_LIMITS.budgetMaxUsd)} US dollars`, window: '—', over: '400 `validation_failed`', owner: 'RPO-7' },
       { what: 'Differences in one compared run of a parity plan', key: 'run', limit: num(PARITY_RUN_LIMITS.rows), window: '—', over: '400 `validation_failed`, `too_many_rows`', owner: 'RPL-6' },
       { what: 'Fields that one compared run names', key: 'run', limit: num(PARITY_RUN_LIMITS.fields), window: '—', over: '400 `validation_failed`, `too_many_fields`', owner: 'RPL-6' },

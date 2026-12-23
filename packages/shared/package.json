@@ -261,6 +261,7 @@
     "./db-export": "./src/db-export/index.ts",
     "./codebase-index/areas": "./src/codebase-index/areas.ts",
     "./codebase-index/charset": "./src/codebase-index/charset.ts",
+    "./codebase-index/code-owners": "./src/codebase-index/code-owners.ts",
     "./codebase-index/file-rules": "./src/codebase-index/file-rules.ts",
     "./codebase-index/file-types": "./src/codebase-index/file-types.ts",
     "./codebase-index/git-pointers": "./src/codebase-index/git-pointers.ts",

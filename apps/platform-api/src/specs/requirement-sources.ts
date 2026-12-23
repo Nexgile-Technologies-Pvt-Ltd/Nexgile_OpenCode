@@ -243,7 +243,7 @@ export interface CheckedSource {
   day?: string | null
   /** IMP-8: the measurement a target was set with, and its limit. */
   measured?: MeasuredLimit
-  /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`. */
+  /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`; RUL-5: in an interview. */
   said?: { by: string | null; at: Date }
 }
 
@@ -262,8 +262,8 @@ const frameSource = (frame: CheckedFrame): CheckedSource => ({ ...EMPTY, kind: '
 /** RUL-1: lines of code as a source stores them. */
 export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kind: 'code', label: codeLabel(code), code })
 
-/** TRC-5: what a person wrote in a comment, as a statement of the requirement: its mentions as names, on one line. */
-export function saidSource({ commentId, words, by, at }: { commentId: string; words: string; by: string | null; at: Date }): CheckedSource {
+/** TRC-5: what a person wrote in a comment (RUL-5: or answered in an interview, `commentId` null), as a statement of the requirement: its mentions as names, on one line. */
+export function saidSource({ commentId, words, by, at }: { commentId: string | null; words: string; by: string | null; at: Date }): CheckedSource {
   const statement = oneLine(redactSecretsInText(words.replace(COMMENT_MENTION, '@$1')))
   if (!statement) throw new SourceRefused('quote_missing')
   const whole = Array.from(statement).length <= L.quoteChars

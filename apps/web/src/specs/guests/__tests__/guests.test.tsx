@@ -4,11 +4,11 @@
  * refusal, and the rules the Admins write.
  */
 import { describe, expect, test } from 'bun:test'
-import { GUEST_LIMITS, GUEST_ROLES, GuestEntry, PlatformApiError, type GuestGrant, type PlatformErrorCode } from '@nexgile/platform-client'
-import { parseDomains, settingsChanged } from '../../../settings/pages/guests-model'
+import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, GuestEntry, PlatformApiError, type GuestGrant, type PlatformErrorCode } from '@nexgile/platform-client'
+import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from '../../../settings/pages/guests-model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { GuestList } from '../GuestList'
-import { BLOCKED_KEYS, endDays, endFault, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, willSee, type InviteWhat } from '../model'
+import { BLOCKED_KEYS, dayOf, endDays, endFault, extendTo, grantsFor, grantTitle, guestName, guestsProblem, isInvitation, rolesOf, toConfirm, willSee, type InviteWhat } from '../model'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-23T10:00:00.000Z'
@@ -21,7 +21,7 @@ const entry = (n: number, extra: Partial<GuestEntry> = {}): GuestEntry =>
   GuestEntry.parse({ id: id(n), state: 'active', userId: id(70 + n), name: 'Gina Customer', email: 'gina@client.test', domain: 'client.test', invitedBy: { userId: id(60), name: 'Lena Lead' }, since: AT, invitationExpiresAt: null, lastSeenAt: null, endedAt: null, end: null, grants: [grant(40 + n)], ...extra })
 
 const list = (items: GuestEntry[], busy = false) =>
-  render(<GuestList items={items} label="Guests" busy={busy} onRole={() => undefined} onEndsOn={() => undefined} onEndGrant={() => undefined} onResend={() => undefined} onRevoke={() => undefined} />)
+  render(<GuestList onConfirm={() => undefined} items={items} label="Guests" busy={busy} onRole={() => undefined} onEndsOn={() => undefined} onEndGrant={() => undefined} onResend={() => undefined} onRevoke={() => undefined} />)
 
 describe('what the dialog says', () => {
   test('one sentence for every role and scope: what they will see, until which day, and what they can do', () => {
@@ -88,6 +88,46 @@ describe('the list', () => {
   })
 })
 
+describe('a role on the whole project (SGN-10)', () => {
+  const whole = (n: number, extra: Partial<GuestGrant> = {}) => grant(n, { document: null, wholeProject: true, role: 'editor', ...extra })
+  const soon = dayOf(Date.now() + 5 * 86_400_000)
+  const far = dayOf(Date.now() + 100 * 86_400_000)
+
+  test('its roles, and one sentence for each', () => {
+    expect([rolesOf({ wholeProject: true }), rolesOf({}), rolesOf({ withArea: true })]).toEqual([GUEST_PROJECT_ROLES, GUEST_ROLES, ['commenter', 'viewer']])
+    const said = GUEST_PROJECT_ROLES.map(role => willSee(en, role, { kind: 'project' }, 'March 23, 2027'))
+    expect(new Set(said).size).toBe(3)
+    for (const sentence of said) expect(sentence).toMatch(/^Until March 23, 2027 they will see this whole project /)
+  })
+
+  test('the list names it, offers the project’s roles and no Approver', () => {
+    const html = list([entry(1, { grants: [whole(41, { endsOn: far })] })])
+    expect(textOf(html)).toContain(en('specs.guests.grant.project'))
+    expect([...html.matchAll(/<option value="(\w+)"/g)].map(m => m[1])).toEqual([...GUEST_PROJECT_ROLES])
+    expect(html).not.toContain(en('specs.guests.review.confirm'))
+    expect(textOf(html)).not.toContain('Extend')
+  })
+
+  test('one that is nearly over is extended with one click, by the usual time from today', () => {
+    expect([extendTo({ endsOn: '2027-01-06' }, NOW), extendTo({ endsOn: '2027-01-07' }, NOW)]).toEqual(['2027-03-23', null])
+    const text = textOf(list([entry(1, { grants: [whole(41, { endsOn: soon })] })]))
+    expect(text).toContain('Extend to')
+  })
+
+  test('to confirm: until which day, and what is paused is given back; an access that is over is neither', () => {
+    const asked = whole(41, { endsOn: far, confirmBy: '2027-04-10' })
+    const paused = whole(42, { endsOn: far, pausedAt: AT })
+    const over = whole(43, { over: true, confirmBy: '2027-04-10' })
+    const items = [entry(1, { grants: [asked, whole(44, { endsOn: far })] }), entry(2, { grants: [paused, over] }), entry(3, { state: 'invited', userId: null, grants: [whole(45, { confirmBy: '2027-04-10' })] })]
+    expect(toConfirm(items).map(g => g.id)).toEqual([id(41), id(42)])
+    const text = textOf(list(items.slice(0, 2)))
+    expect(text).toContain(en('specs.guests.review.confirm'))
+    expect(text).toContain(en('specs.guests.review.resume'))
+    expect(text).toContain('Paused since')
+    expect(list([entry(2, { grants: [over] })])).not.toContain(en('specs.guests.review.confirm'))
+  })
+})
+
 test('each refusal has a sentence of its own, under the field it is about', () => {
   const problem = (status: number, code: PlatformErrorCode, details: Record<string, unknown> = {}) => guestsProblem(new PlatformApiError({ status, code, message: 'no', details }))
   expect(problem(403, 'guest_not_allowed', { reason: 'domain', domains: ['partner.test'] })).toMatchObject({ key: 'specs.guests.errors.domain', at: 'email' })
@@ -95,6 +135,7 @@ test('each refusal has a sentence of its own, under the field it is about', () =
   expect(problem(409, 'conflict', { reason: 'already_member' })).toMatchObject({ key: 'specs.guests.errors.alreadyMember', at: 'email' })
   expect(problem(409, 'conflict', { reason: 'access_over' }).key).toBe('specs.guests.errors.accessOver')
   expect(problem(409, 'limit_reached')).toMatchObject({ key: 'specs.guests.errors.limitPerDocument', values: { max: GUEST_LIMITS.perTarget } })
+  expect(problem(422, 'limit_reached', { limit: 'guests_per_project' })).toMatchObject({ key: 'specs.guests.errors.limitPerProject', values: { max: GUEST_LIMITS.perProject } })
   expect(problem(402, 'quota_exceeded').key).toBe('specs.guests.errors.limitOfPlan')
   for (const key of [...Object.values(BLOCKED_KEYS), 'specs.guests.errors.domain', 'specs.guests.errors.alreadyMember', 'specs.guests.errors.accessOver', 'specs.guests.errors.limitPerDocument', 'specs.guests.errors.limitOfPlan', 'specs.guests.errors.notAllowed']) expect(en(key)).not.toBe(key)
   expect(guestsProblem(new TypeError('network')).key).not.toBe('')
@@ -107,9 +148,14 @@ describe("the Admins' rules", () => {
     for (const wrong of ['partner', '*.partner.test', 'lena@partner.test', 'https://partner.test', '-x.test']) expect(parseDomains(`ok.test ${wrong}`)).toEqual({ domains: ['ok.test'], wrong })
   })
 
+  test('how often projects confirm their guests, and how many answers of the agent each guest gets', () => {
+    expect(REVIEW_CHOICES.every(n => n >= 0 && n <= GUEST_LIMITS.reviewMonthsMax)).toBe(true)
+    expect(['1', ' 250 ', '10000', '0', '10001', '', '1.5', '-3', '1e3', 'many'].map(answersOf)).toEqual([1, 250, 10000, null, null, null, null, null, null, null])
+  })
+
   test('Save is there only for a change; the order of the domains is none', () => {
-    const saved = { enabled: true, allowedDomains: ['a.test', 'b.test'], allowWithSso: false }
+    const saved = { enabled: true, allowedDomains: ['a.test', 'b.test'], allowWithSso: false, reviewMonths: 3, agent: false, agentAnswers: 100 }
     expect(settingsChanged(saved, { ...saved, allowedDomains: ['b.test', 'a.test'] })).toBe(false)
-    for (const next of [{ enabled: false }, { allowWithSso: true }, { allowedDomains: ['a.test'] }, { allowedDomains: ['a.test', 'c.test'] }]) expect(settingsChanged(saved, { ...saved, ...next })).toBe(true)
+    for (const next of [{ enabled: false }, { allowWithSso: true }, { allowedDomains: ['a.test'] }, { allowedDomains: ['a.test', 'c.test'] }, { reviewMonths: 0 }, { agent: true }, { agentAnswers: 5 }]) expect(settingsChanged(saved, { ...saved, ...next })).toBe(true)
   })
 })

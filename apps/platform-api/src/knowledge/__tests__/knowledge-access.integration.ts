@@ -195,6 +195,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.check': { none: NO_FILE },
   'specs.knowledgeConnections.setCredential': { none: NO_FILE },
   'specs.knowledgeConnections.pause': { quiet: () => ['POST', ofConnection('/pause')] },
+  'specs.knowledgeConnections.lookAfter': { quiet: () => ['POST', ofConnection('/look-after')] },
   'specs.knowledgeConnections.resume': { quiet: () => ['POST', ofConnection('/resume')] },
   'specs.knowledgeConnections.places': { none: 'the places of the document system, asked there, for who manages connections' },
   'specs.knowledgeConnections.findPlace': { none: 'the places of the document system, asked there, for who manages connections' },

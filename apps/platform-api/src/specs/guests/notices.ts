@@ -1,11 +1,12 @@
 /**
  * What people hear about guests (SGN-2): the invited address gets the link (`guest.invitation_received`, an email only),
  * a guest that they were given more (`guest.document_added`), and who invited them that they came
- * (`guest.invitation_accepted`). Ids, names and dates; never a document's title, nor the words of an invitation: the
+ * (`guest.invitation_accepted`). A guest who was given a role on a whole project (SGN-10) hears it with the project's name
+ * (`guest.project_added`): they are a guest already, and it is theirs. What is asked before an access ends is in review.ts. Ids, names and dates; never a document's title, nor the words of an invitation: the
  * address may belong to somebody else, and the page behind the link shows both to the invited person only.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { GuestRole } from '@nexgile/platform-client'
+import type { GuestGrantRole, GuestProjectRole, GuestRole } from '@nexgile/platform-client'
 import type { Notifier } from '../../notifications/notify.ts'
 import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import { lastDayOf } from './store.ts'
@@ -28,10 +29,10 @@ async function nameOf(tx: OrgTx, userId: string | null): Promise<string | null> 
 
 /** The email with the link: one for each link, so a link that was sent again is sent again. */
 export async function sendInvitation(env: GuestNotices, tx: OrgTx, invitation: { id: string; token: string; expiresAt: Date }): Promise<void> {
-  const [row] = await tx.named('guests.invitation_mail')<{ email: string; orgName: string; invitedBy: string | null; role: GuestRole; endsAt: Date }>`
-    select i.email::text as email, o.name as "orgName", i.invited_by::text as "invitedBy", gr.role, gr.ends_at as "endsAt"
+  const [row] = await tx.named('guests.invitation_mail')<{ email: string; orgName: string; invitedBy: string | null; role: GuestGrantRole; endsAt: Date; whole: boolean }>`
+    select i.email::text as email, o.name as "orgName", i.invited_by::text as "invitedBy", gr.role, gr.ends_at as "endsAt", gr.whole
     from guest_invitations i join organizations o on o.id = i.org_id
-    join lateral (select role, ends_at from org_guest_grants where org_id = i.org_id and invitation_id = i.id and guest_id is null and ended_at is null order by created_at, id limit 1) gr on true
+    join lateral (select role, ends_at, spec_id is null and document_id is null as whole from org_guest_grants where org_id = i.org_id and invitation_id = i.id and guest_id is null and ended_at is null order by created_at, id limit 1) gr on true
     where i.org_id = ${tx.orgId} and i.id = ${invitation.id}`
   if (!row) throw new Error('guests: the invitation was not written')
   const hash = invitationTokenHash(invitation.token)
@@ -43,6 +44,7 @@ export async function sendInvitation(env: GuestNotices, tx: OrgTx, invitation: {
       invitationId: invitation.id,
       orgName: row.orgName.slice(0, 200),
       inviterName: await nameOf(tx, row.invitedBy),
+      ...(row.whole ? { wholeProject: true as const } : {}),
       role: row.role,
       endsOn: lastDayOf(row.endsAt),
       acceptUrl: guestAcceptUrl(env.publicUrl, invitation.token),
@@ -54,7 +56,21 @@ export async function sendInvitation(env: GuestNotices, tx: OrgTx, invitation: {
 }
 
 /** A guest was given another document or spec: they hear which organisation, and the link opens it. */
-export async function tellGuest(env: GuestNotices, tx: OrgTx, e: { guestUserId: string; by: string; projectId: string; specId: string | null; documentIds: readonly string[]; role: GuestRole; at: Date }): Promise<void> {
+export async function tellGuest(env: GuestNotices, tx: OrgTx, e: { guestUserId: string; by: string; projectId: string; specId: string | null; documentIds: readonly string[]; wholeProject: boolean; role: GuestGrantRole; at: Date }): Promise<void> {
+  if (e.wholeProject) {
+    const [project] = await tx.named('guests.added_project')<{ key: string; name: string; endsAt: Date }>`
+      select p.key, left(p.name, 200) as name, g.ends_at as "endsAt" from guest_projects(${e.guestUserId}::uuid) g join spec_projects p on p.org_id = ${tx.orgId} and p.id = g.project_id where g.project_id = ${e.projectId}`
+    if (!project) return
+    await env.notifier.notify(tx, {
+      type: 'guest.project_added',
+      orgId: tx.orgId,
+      recipients: [e.guestUserId],
+      payload: { projectId: e.projectId, projectKey: project.key, projectName: project.name, role: e.role as GuestProjectRole, inviterName: await nameOf(tx, e.by), endsOn: lastDayOf(project.endsAt) },
+      actorId: e.by,
+      dedupeKey: `guest.project_added:${e.projectId}:${e.at.getTime()}`,
+    })
+    return
+  }
   const [first] = await tx.named('guests.added_document')<{ id: string; documents: number }>`
     select (array_agg(v.document_id order by array_position(array['requirements', 'bugfix', 'design', 'tasks'], v.kind) nulls last, v.document_id))[1] as id, count(*)::int as documents
     from guest_documents(${e.guestUserId}::uuid) v
@@ -64,7 +80,7 @@ export async function tellGuest(env: GuestNotices, tx: OrgTx, e: { guestUserId: 
     type: 'guest.document_added',
     orgId: tx.orgId,
     recipients: [e.guestUserId],
-    payload: { documentId: first.id, documents: first.documents, role: e.role, inviterName: await nameOf(tx, e.by) },
+    payload: { documentId: first.id, documents: first.documents, role: e.role as GuestRole, inviterName: await nameOf(tx, e.by) },
     actorId: e.by,
     dedupeKey: `guest.document_added:${first.id}:${e.at.getTime()}`,
   })

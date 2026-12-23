@@ -10,6 +10,7 @@
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId         specs.guests.revoke
  * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId                   specs.guests.updateGrant
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId                   specs.guests.endGrant
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/confirm                    specs.guests.confirm
  *
  * For the organisation's owners and admins (`guest.manage`):
  *
@@ -32,6 +33,8 @@
  * Beside these, a guest reaches the document itself, its live text, its comments and its images through the routes
  * members use (`authz.guests` in the handlers; docs/specs/guests.md lists them).
  *
+ * A guest with a role on a whole project (SGN-10) works in it through the routes members use (`GUEST_PROJECT_ROUTES` of platform-api).
+ *
  * An invitation link works like a member's: 32 random bytes after `#`, 7 days, one use, and only for the invited
  * address. Someone who is a guest already gets a new document at once, without another link.
  */
@@ -47,6 +50,15 @@ export const GUEST_ROLES = ['approver', 'commenter', 'viewer'] as const
 export type GuestRole = (typeof GUEST_ROLES)[number]
 export const GuestRoleSchema = z.enum(GUEST_ROLES)
 
+/** What a guest may do in a whole project (SGN-10), highest first. Its Owners and Admins are members, always. */
+export const GUEST_PROJECT_ROLES = ['editor', 'commenter', 'viewer'] as const
+export type GuestProjectRole = (typeof GUEST_PROJECT_ROLES)[number]
+
+/** Every role an access of a guest can have: an Editor of a whole project, an Approver of a document or spec. */
+export const GUEST_GRANT_ROLES = ['editor', ...GUEST_ROLES] as const
+export type GuestGrantRole = (typeof GUEST_GRANT_ROLES)[number]
+export const GuestGrantRoleSchema = z.enum(GUEST_GRANT_ROLES)
+
 export const GUEST_LIMITS = {
   /** An access ends after this many days when nobody says otherwise, and at the latest after a year. */
   defaultDays: 90,
@@ -57,12 +69,24 @@ export const GUEST_LIMITS = {
   documentsPerInvitation: 20,
   /** Guests and open invitations of one document or spec. */
   perTarget: 50,
+  /** Guests and open invitations with a role on one whole project. */
+  perProject: 50,
   /** Mail domains an organisation may list. */
   domains: 50,
   /** Guests one call ends by id. */
   endAtOnce: 200,
   /** Documents a guest's page lists. */
   documentsListed: 500,
+  /** Days before its end that the person who gave an access is asked: extend it, or let it end. */
+  askDays: [14, 1],
+  /** Months after which a project's Owners are asked whether its guests are still right (a setting; 0: never), and the most. */
+  reviewMonths: 3,
+  reviewMonthsMax: 12,
+  /** Days they have for it; then the access is paused until one of them says yes. */
+  reviewDays: 14,
+  /** Answers of the agent each guest gets a month where the organisation allows it (a setting), and the most. */
+  agentAnswers: 100,
+  agentAnswersMax: 10_000,
 } as const
 
 /** A mail domain in lower case, without the @. */
@@ -79,21 +103,27 @@ const GrantParams = ProjectParams.extend({ grantId: Id })
 const OrgParams = z.strictObject({ orgId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 
-/** One document, or one spec with its documents, that a guest may see. */
+/** One document, one spec with its documents, or a whole project that a guest may see. */
 export const GuestGrant = z.strictObject({
   id: Id,
   projectId: Id,
   projectName: z.string().max(200),
-  /** Exactly one of the two. */
+  /** One of the two; none with `wholeProject`. */
   spec: z.strictObject({ id: Id, title: z.string().max(800) }).nullable(),
   document: z.strictObject({ id: Id, title: z.string().max(800), kind: SpecDocumentKindSchema, specTitle: z.string().max(800).nullable() }).nullable(),
   /** SGN-7: the document is a feature, given with the features under it and the documents of the specs that change one of them. */
   withArea: z.literal(true).optional(),
-  role: GuestRoleSchema,
+  /** SGN-10: a role on the project itself. */
+  wholeProject: z.literal(true).optional(),
+  role: GuestGrantRoleSchema,
   /** The last day of the access. */
   endsOn: Day,
   /** Its last day has passed. */
   over: z.boolean(),
+  /** SGN-10: the project's Owners are asked whether it is still right, and by which day. */
+  confirmBy: Day.optional(),
+  /** SGN-10: nobody confirmed it in time, so it gives nothing until somebody does. */
+  pausedAt: Timestamp.optional(),
 })
 export type GuestGrant = z.infer<typeof GuestGrant>
 
@@ -150,12 +180,16 @@ export const InviteGuestBody = z
       .optional(),
     /** SGN-7: the documents are features, each given with the features under it and the documents of the specs that change one of them. */
     withArea: z.literal(true).optional(),
-    role: GuestRoleSchema,
-    /** The last day of the access (default: `GUEST_LIMITS.defaultDays` from today). */
+    /** SGN-10: a role on the whole project, until a day that must be named. */
+    wholeProject: z.literal(true).optional(),
+    role: GuestGrantRoleSchema,
+    /** The last day of the access (default, but for a whole project: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),
     message: Line(GUEST_LIMITS.messageChars).optional(),
   })
-  .refine((b) => (b.specId === undefined) !== (b.documentIds === undefined), { message: 'give a spec or documents, not both' })
+  .refine((b) => [b.specId, b.documentIds, b.wholeProject].filter((what) => what !== undefined).length === 1, { message: 'give a spec, documents or the whole project, and only one of them' })
+  .refine((b) => (b.wholeProject ? b.role !== 'approver' : b.role !== 'editor'), { path: ['role'], message: 'is not one of what is given: an Editor has a whole project, an Approver a spec or documents' })
+  .refine((b) => !b.wholeProject || b.endsOn !== undefined, { path: ['endsOn'], message: 'must be named for a whole project' })
   .refine((b) => !b.withArea || (b.documentIds !== undefined && b.role !== 'approver'), { path: ['withArea'], message: 'is for features, to read or to comment' })
 export type InviteGuestBody = z.infer<typeof InviteGuestBody>
 
@@ -167,8 +201,12 @@ export const InviteGuestResult = z.discriminatedUnion('result', [
 export type InviteGuestResult = z.infer<typeof InviteGuestResult>
 
 export const UpdateGuestGrantBody = z
-  .strictObject({ role: GuestRoleSchema.optional(), endsOn: Day.optional() })
+  .strictObject({ role: GuestGrantRoleSchema.optional(), endsOn: Day.optional() })
   .refine((b) => b.role !== undefined || b.endsOn !== undefined, { message: 'give a role or an end date' })
+
+/** SGN-10: these accesses are still right. One that was paused gives what it gave before. */
+export const ConfirmGuestGrantsBody = z.strictObject({ grantIds: z.array(Id).min(1).max(GUEST_LIMITS.endAtOnce).refine((a) => new Set(a).size === a.length, { message: 'must not repeat an access' }) })
+export const ConfirmGuestGrantsResult = z.strictObject({ confirmed: z.number().int().min(0), resumed: z.number().int().min(0) })
 
 export const GuestsQuery = PageQuery.extend({ state: z.enum(['current', 'ended']).default('current'), domain: z.string().max(253).optional() })
 export const GuestsList = Page(GuestEntry).extend({
@@ -193,12 +231,20 @@ export const GuestSettings = z.strictObject({
   allowWithSso: z.boolean(),
   /** The organisation demands its own sign-in now. */
   ssoEnforced: z.boolean(),
+  /** SGN-10: every how many months a project's Owners confirm its guests; 0: never. */
+  reviewMonths: z.number().int().min(0).max(GUEST_LIMITS.reviewMonthsMax),
+  /** SGN-10: guests with a role on a project may ask the agent, on the organisation's account, and how many answers each gets a month. */
+  agent: z.boolean(),
+  agentAnswers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax),
 })
 export type GuestSettings = z.infer<typeof GuestSettings>
 export const UpdateGuestSettingsBody = z.strictObject({
   enabled: z.boolean(),
   allowedDomains: z.array(MailDomain).max(GUEST_LIMITS.domains).refine((a) => new Set(a).size === a.length, { message: 'must not repeat a domain' }),
   allowWithSso: z.boolean(),
+  reviewMonths: z.number().int().min(0).max(GUEST_LIMITS.reviewMonthsMax).optional(),
+  agent: z.boolean().optional(),
+  agentAnswers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax).optional(),
 })
 export type UpdateGuestSettingsBody = z.infer<typeof UpdateGuestSettingsBody>
 
@@ -206,7 +252,9 @@ export type UpdateGuestSettingsBody = z.infer<typeof UpdateGuestSettingsBody>
 export const GuestInvitationLookup = z.strictObject({
   orgName: z.string().max(200),
   inviterName: Name,
-  role: GuestRoleSchema,
+  /** SGN-10: a role on the whole project; `titles` then has its name. */
+  wholeProject: z.literal(true).optional(),
+  role: GuestGrantRoleSchema,
   endsOn: Day,
   expiresAt: Timestamp,
   emailMatches: z.boolean(),
@@ -216,10 +264,10 @@ export const GuestInvitationLookup = z.strictObject({
 export type GuestInvitationLookup = z.infer<typeof GuestInvitationLookup>
 
 /** Where the guest goes: their documents of the organisation, or straight to the one document. */
-export const GuestInvitationAccepted = z.strictObject({ orgId: Id, orgSlug: z.string().max(100), documentId: Id.nullable() })
+export const GuestInvitationAccepted = z.strictObject({ orgId: Id, orgSlug: z.string().max(100), documentId: Id.nullable(), /** SGN-10: the project they have a role on. */ projectKey: z.string().max(20).optional() })
 export type GuestInvitationAccepted = z.infer<typeof GuestInvitationAccepted>
 
-export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200) })).max(100) })
+export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200), /** SGN-10: the projects they have a role on, by name. */ projects: z.array(z.strictObject({ id: Id, key: z.string().max(20), name: z.string().max(200), role: z.enum(GUEST_PROJECT_ROLES), endsOn: Day })).max(100).optional() })).max(100) })
 export type GuestOrgs = z.infer<typeof GuestOrgs>
 
 /**
@@ -312,6 +360,7 @@ export const GUEST_ROUTES = {
   'specs.guests.revoke': defineRoute({ id: 'specs.guests.revoke', method: 'DELETE', path: `${PROJECT}/guest-invitations/:invitationId`, params: InvitationParams, response: z.undefined(), status: 204, ...session }),
   'specs.guests.updateGrant': defineRoute({ id: 'specs.guests.updateGrant', method: 'PATCH', path: `${PROJECT}/guest-grants/:grantId`, params: GrantParams, body: UpdateGuestGrantBody, response: GuestGrant, ...session }),
   'specs.guests.endGrant': defineRoute({ id: 'specs.guests.endGrant', method: 'DELETE', path: `${PROJECT}/guest-grants/:grantId`, params: GrantParams, response: z.undefined(), status: 204, ...session }),
+  'specs.guests.confirm': defineRoute({ id: 'specs.guests.confirm', method: 'POST', path: `${PROJECT}/guest-grants/confirm`, params: ProjectParams, body: ConfirmGuestGrantsBody, response: ConfirmGuestGrantsResult, ...session }),
   'guests.list': defineRoute({ id: 'guests.list', method: 'GET', path: '/api/v1/orgs/:orgId/guests', params: OrgParams, query: GuestsQuery, response: GuestsList, ...session }),
   'guests.end': defineRoute({ id: 'guests.end', method: 'POST', path: '/api/v1/orgs/:orgId/guests/end', params: OrgParams, body: EndGuestsBody, response: EndGuestsResult, ...session }),
   'guests.settings': defineRoute({ id: 'guests.settings', method: 'GET', path: '/api/v1/orgs/:orgId/guest-settings', params: OrgParams, response: GuestSettings, ...session }),
