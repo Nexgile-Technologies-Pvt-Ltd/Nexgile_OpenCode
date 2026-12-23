@@ -53,6 +53,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.settings.get` (GET /api/v1/orgs/:orgId/git/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `git.settings.update` (PUT /api/v1/orgs/:orgId/git/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `guest.changeRequests.decide` (POST /api/v1/orgs/:orgId/guest/change-requests/:requestId/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `guest.changeRequests.get` (GET /api/v1/orgs/:orgId/guest/change-requests/:requestId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `guest.changeRequests.list` (GET /api/v1/orgs/:orgId/guest/change-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `guest.documents.approve` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.get` (GET /api/v1/orgs/:orgId/guest/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.list` (GET /api/v1/orgs/:orgId/guest/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -276,6 +279,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.turnOnCodeDrift` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.update` (PATCH /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.updateRecommended` (POST /api/v1/orgs/:orgId/automations/:automationId/recommended-update) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.changeRequests.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.effect` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/effect) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.finish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/done) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.ofPhase` (GET /api/v1/orgs/:orgId/specs/:specId/phases/:phase/change-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.places` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/change-request-places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/change-request-settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.takeBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
+| `specs.changeRequests.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
@@ -1137,6 +1155,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |
+| Change requests, decided ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `change_requests`) | SCP-3 |
+| Places, and suggestions, one change request names | request | 100; 200 | — | 400 `validation_failed` | SCP-3 |
+| Entries of each kind the effect of a change request names | request | 300 | — | the rest are counted, not named | SCP-3 |
 | Open points in one answer | request | 50 | — | 400 `validation_failed` | REG-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |

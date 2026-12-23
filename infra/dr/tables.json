@@ -59,6 +59,12 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "change_request_decisions": {
+    "optional": true
+  },
+  "change_requests": {
+    "optional": true
+  },
   "code_import_comparisons": {
     "optional": true
   },

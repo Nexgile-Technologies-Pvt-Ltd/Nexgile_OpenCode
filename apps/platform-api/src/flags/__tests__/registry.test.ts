@@ -115,6 +115,9 @@ describe('the registry', () => {
       'guest.documents.approve': 'specs.guests',
       'guest.documents.withdrawApproval': 'specs.guests',
       'guest.documents.sendBack': 'specs.guests',
+      'guest.changeRequests.list': 'specs.guests',
+      'guest.changeRequests.get': 'specs.guests',
+      'guest.changeRequests.decide': ['specs.guests', 'specs.change_requests'],
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -285,6 +288,16 @@ describe('the registry', () => {
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
+      // SCP-3: writing and deciding change requests (reading and exporting them is not behind it)
+      'specs.changeRequests.create': 'specs.change_requests',
+      'specs.changeRequests.update': 'specs.change_requests',
+      'specs.changeRequests.delete': 'specs.change_requests',
+      'specs.changeRequests.send': 'specs.change_requests',
+      'specs.changeRequests.takeBack': 'specs.change_requests',
+      'specs.changeRequests.decide': 'specs.change_requests',
+      'specs.changeRequests.finish': 'specs.change_requests',
+      'specs.changeRequests.copy': 'specs.change_requests',
+      'specs.changeRequests.settings': 'specs.change_requests',
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
@@ -320,6 +333,9 @@ describe('the registry', () => {
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
+      'guest.changeRequests.decide',
+      'guest.changeRequests.get',
+      'guest.changeRequests.list',
       'guest.documents.approve',
       'guest.documents.get',
       'guest.documents.list',

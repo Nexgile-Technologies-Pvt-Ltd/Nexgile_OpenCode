@@ -31,6 +31,8 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import ChangeRequestPage from './change-requests/ChangeRequestPage'
+import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
 import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
@@ -197,6 +199,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
     case 'releaseCompare':
       return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'changes':
+      return <ChangeRequestsPage key={`${route.key}/changes`} projectKey={route.key} />
+    case 'change':
+      return <ChangeRequestPage key={`${route.key}/changes/${route.number ?? 'new'}`} projectKey={route.key} number={route.number} />
     case 'projectRequests':
       return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
     case 'projectRequest':
