@@ -30,6 +30,8 @@
  *   organisation's settings for a source of the organisation's own files;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
+ * - change request types (SCP-3, `specs.change_request.*`): the request, `/o/<slug>/specs/<KEY>/changes/<CR-n>`, or the
+ *   project's requests without a usable key;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -42,7 +44,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, orgKnowledgePath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, orgKnowledgePath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -84,6 +86,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.open_point.')) {
     const number = /^OP-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'pointKey') ?? '')?.[1]
     return number ? openPointPath(org.slug, key, Number(number)) : openPointsPath(org.slug, key)
+  }
+  // SCP-3: a request to decide, or decided
+  if (item.type.startsWith('specs.change_request.')) {
+    const number = /^CR-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'requestKey') ?? '')?.[1]
+    return number ? changePath(org.slug, key, Number(number)) : changesPath(org.slug, key)
   }
   // IMP-10: the finding, which only the people on its list can open
   if (item.type.startsWith('specs.security_finding.')) {

@@ -12,6 +12,8 @@ export const SUGGESTION_ERROR_KEYS: Readonly<Record<string, string>> = {
   suggestion_outdated: 'specs.suggestions.errors.outdated',
   suggestion_id_taken: 'specs.suggestions.errors.idTaken',
   document_locked: 'specs.suggestions.errors.documentLocked',
+  // SCP-3: `WriteRequestLink` leads to the form
+  change_request_required: 'specs.changes.errors.suggestionRequired',
   suggestions_paused: 'specs.suggestions.errors.paused',
   limit_reached: 'specs.suggestions.errors.limitReached',
   validation_failed: 'specs.suggestions.errors.invalid',

@@ -106,6 +106,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
     case 'specs.open_point.decided':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
+    case 'specs.change_request.waiting':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', documentId: null }
+    case 'specs.change_request.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', decision: 'accepted' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }

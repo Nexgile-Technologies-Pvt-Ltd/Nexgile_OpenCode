@@ -79,6 +79,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
   for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  // SCP-3: a change request that waits, without the actor's name, and each decision on one
+  one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
+  for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)
