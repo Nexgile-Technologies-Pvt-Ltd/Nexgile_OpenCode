@@ -64,7 +64,7 @@ describe('the tools of an agent_prompt action', () => {
     const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge'] as const
     // GRN-1.1's workflow progress, TST-5's file_bug (the test agent's, in a person's chat) and JSY-3's file of a ticket
     // (a person asks for it) are not an automation's either
-    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'read_ticket_file', 'set_workflow_state', 'file_bug'])
+    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t)).toSorted()).toEqual([...proposals, 'read_ticket_file', 'set_workflow_state', 'file_bug'].toSorted())
     for (const t of [...proposals, 'read_ticket_file', 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
     expect(unknownAgentTools({ file_bug: 'allow' })).toEqual(['file_bug'])
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'file_bug')).toBe(false)
