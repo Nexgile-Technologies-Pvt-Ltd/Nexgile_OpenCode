@@ -124,6 +124,6 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     },
 
     'webhooks.jira': received('jira'),
-    'webhooks.azureBoards': received('azure_devops'),
+    'webhooks.azure_boards': received('azure_devops'),
   }
 }

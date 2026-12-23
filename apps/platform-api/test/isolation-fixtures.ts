@@ -3096,7 +3096,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'webhooks.jira': {
     exempt: "Jira's webhook: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and no signature all answer 401 (trackers/sync/__tests__/webhooks.integration.ts)",
   },
-  'webhooks.azureBoards': {
+  'webhooks.azure_boards': {
     exempt: "Azure DevOps' service hooks: carry the secret of the one project they belong to and take no organisation id; an unknown id, a wrong secret and none all answer 401 (trackers/azure/__tests__/azure.integration.ts)",
   },
   'webhooks.figma': {

@@ -217,7 +217,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: '202 and dropped, and the next reading finds the change; counted once the signature is good',
   },
   {
-    route: 'webhooks.azureBoards',
+    route: 'webhooks.azure_boards',
     action: 'webhook_deliveries',
     what: 'messages of the service hooks of one project of Azure DevOps',
     key: 'installation',

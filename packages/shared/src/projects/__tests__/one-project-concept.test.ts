@@ -151,8 +151,9 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isFigmaKey = (key: string) => key.startsWith('web.settings.connections.figma.');
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
   const isPublishingKey = (key: string) => key.startsWith('web.settings.publishing.');
-  // RPO-3.1 (#970): what Azure DevOps itself calls a project, on the web app's Git settings page (the desktop has none)
-  const isAzureKey = (key: string) => key.startsWith('web.settings.git.azure.');
+  // RPO-3.1 (#970), JSY-4 (#1093): what Azure DevOps itself calls a project, on the web app's pages of Git and Connections (the desktop has none)
+  const AZURE_PROJECT_KEYS = ['web.settings.git.azure.', 'web.settings.connections.azureDevOps.', 'web.settings.connections.right.azure'];
+  const isAzureKey = (key: string) => AZURE_PROJECT_KEYS.some((start) => key.startsWith(start));
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 

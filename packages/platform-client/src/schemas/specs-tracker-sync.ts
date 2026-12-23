@@ -8,7 +8,7 @@
  * POST   /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook    specs.trackerSync.makeWebhook    knowledge.connect (its answer holds the secret, once)
  * DELETE /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook    specs.trackerSync.removeWebhook  knowledge.connect
  * POST   /api/v1/webhooks/jira/:hookId                           webhooks.jira                    (Jira calls it, signed)
- * POST   /api/v1/webhooks/azure-boards/:hookId                   webhooks.azureBoards             (Azure DevOps calls it, with a secret in a header)
+ * POST   /api/v1/webhooks/azure-boards/:hookId                   webhooks.azure_boards             (Azure DevOps calls it, with a secret in a header)
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -183,8 +183,8 @@ export const SPECS_TRACKER_SYNC_ROUTES = {
     auth: 'webhook',
     scope: 'none',
   }),
-  'webhooks.azureBoards': defineRoute({
-    id: 'webhooks.azureBoards',
+  'webhooks.azure_boards': defineRoute({
+    id: 'webhooks.azure_boards',
     method: 'POST',
     path: '/api/v1/webhooks/azure-boards/:hookId',
     params: z.strictObject({ hookId: Id }),
