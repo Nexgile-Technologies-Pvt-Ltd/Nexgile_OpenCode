@@ -797,6 +797,28 @@ export const FLAGS = [
     enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
   },
   {
+    key: 'specs.demands',
+    description:
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered next_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.demandLists.create',
+        'specs.demandLists.update',
+        'specs.demandLists.delete',
+        'specs.demandLists.newEdition',
+        'specs.demandSections.read',
+        'specs.demands.create',
+        'specs.demands.update',
+        'specs.demands.decide',
+      ],
+    },
+    enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
+  },
+  {
     key: 'specs.integration_sheets',
     description:
       "The sheets of outside systems (DSI-3, a design document's ```integration block): while off, the project's registry answers none, so the Design page has no Outside systems list, a sheet has no page and a component does not show one it depends on. The blocks stay in their documents, and in the registry for when it is on again.",

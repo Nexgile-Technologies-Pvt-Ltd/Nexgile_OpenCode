@@ -73,6 +73,8 @@
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
  * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only.
+ * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read) and `propose_demands` (what it
+ * asks for, which waits for a person), chat-only.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -100,6 +102,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_skill',
   'list_terms',
   'list_quality_questions',
+  'read_demand_section',
   'read_shared_chats',
   'search_web',
   'read_web_page',
@@ -142,6 +145,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_contract',
   'propose_terms',
   'suggest_quality_targets',
+  'propose_demands',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',

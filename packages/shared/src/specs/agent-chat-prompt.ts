@@ -696,6 +696,11 @@ export interface AgentChatPromptInput {
    */
   qualityAvailable?: boolean;
   /**
+   * SCP-1: lists of demands are on (`specs.demands`): the agent reads the source of a list section by section
+   * (`read_demand_section`), and with `writesAvailable` proposes what it asks for (`propose_demands`).
+   */
+  demandsAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -853,6 +858,12 @@ export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
 export const AGENT_CHAT_QUALITY_TOOL_LINE =
   "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+
+/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, and what it asks for. */
+export const AGENT_CHAT_DEMANDS_READ_LINE =
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
+export const AGENT_CHAT_DEMANDS_TOOL_LINE =
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1084,6 +1095,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1127,6 +1139,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
+      ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,

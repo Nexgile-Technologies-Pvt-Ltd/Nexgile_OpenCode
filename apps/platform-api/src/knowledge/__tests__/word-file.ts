@@ -92,6 +92,14 @@ export function wordFile({ body, parts = {}, files = {} }: WordParts): Uint8Arra
   return zipSync(packed, { mtime: new Date('2026-01-01T00:00:00Z') })
 }
 
+/** One level of a list in `numbering.xml`: its format, and the text around its counts (`%1.%2`). */
+export const listLevel = (level: number, format: string, text: string, more = '') => `<w:lvl w:ilvl="${level}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`
+/** A list with the id `id`; `overrides` is the inside of its `w:num` after the list it is of. */
+export const listOf = (id: number, levels: string[]) => `<w:abstractNum w:abstractNumId="${id}">${levels.join('')}</w:abstractNum>`
+export const listNamed = (id: number, kind = id, overrides = '') => `<w:num w:numId="${id}"><w:abstractNumId w:val="${kind}"/>${overrides}</w:num>`
+/** What puts a paragraph into a list. */
+export const inList = (id: number, level = 0) => `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr>`
+
 /** The files of `fixtures/` this module writes. */
 export const WORD_FIXTURES: Record<string, () => Uint8Array> = {
   'word-table.docx': () =>

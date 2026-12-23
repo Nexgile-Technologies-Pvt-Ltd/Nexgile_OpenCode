@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_DEMANDS_READ_LINE,
+  AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
@@ -471,6 +473,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('SCP-1: the lists of demands are named while they are on: reading in every turn with tools, proposing in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, demandsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_DEMANDS_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ demandsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
+    expect(read).not.toContain('propose_demands');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, demandsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('read_demand_section');
+      expect(p).not.toContain('propose_demands');
     }
   });
 

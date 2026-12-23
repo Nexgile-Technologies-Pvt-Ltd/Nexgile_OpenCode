@@ -19,6 +19,7 @@ import {
   type DesignSystem,
 } from './design-system.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
+import { demandNumberKey, demandTextKey } from '../demands.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
@@ -157,6 +158,27 @@ export interface SkillRun {
   wireframes?: Record<string, { documentId: string; label: string; html: string; accepted: boolean }>;
   /** SYNC-4: the comment threads of the project's documents when the run started. */
   threads?: SkillRunThread[];
+  /** SCP-1: the list of demands the run filled, and what its source asks for. */
+  demandList?: SkillRunDemandList;
+}
+
+/** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
+export interface SkillRunDemandList {
+  wanted: SkillRunDemand[];
+  found: SkillRunDemand[];
+  sections: number;
+  /** The sections of it that count as read. */
+  read: number;
+  /** What the run proposed, and how many of those the platform refused. */
+  proposed: number;
+  refused: number;
+}
+
+export interface SkillRunDemand {
+  /** Its own number in the source; null: it has none. */
+  number: string | null;
+  text: string;
+  kind: string;
 }
 
 /** SYNC-4: a comment thread when the run started: its document, passage (null: the whole document), first comment's body and status. */
@@ -322,6 +344,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_contract',
   'propose_terms',
   'suggest_quality_targets',
+  'propose_demands',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',
@@ -5119,6 +5142,48 @@ const dataMigrationMapping: SkillRubricChecks = {
   },
 };
 
+// ── Demand list (SCP-1) ─────────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Demand list**. */
+export const DEMAND_LIST_SOURCE = 'builtin/demand-list';
+
+const share = (part: number, of: number) => (of === 0 ? 0 : (part * 100) / of);
+/** A few demands by their number, or by how they begin, for a mark's reason. */
+const someDemands = (demands: readonly SkillRunDemand[]) => demands.slice(0, 5).map((d) => d.number ?? `"${d.text.slice(0, 60)}"`).join(', ') + (demands.length > 5 ? ` and ${demands.length - 5} more` : '');
+
+const demandList: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5],
+  judged: [6],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const list = run.demandList;
+    if (!list) return Object.fromEntries([1, 2, 3, 4, 5].map((n) => [n, check(0, 'the run has no list of demands')]));
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const named = new Set(calls.filter((c) => c.name === 'propose_demands').map((c) => str(c.arguments.section)));
+    marks[1] = check(list.sections > 0 && list.read === list.sections && named.size === list.sections ? 4 : 0, `${list.read} of ${list.sections} sections are read, ${named.size} by propose_demands`);
+    // each wanted demand is found once: by its words, with the number of the source
+    const left = [...list.found];
+    const pairs = list.wanted.map((want) => {
+      const at = left.findIndex((d) => demandTextKey(d.text) === demandTextKey(want.text) && demandNumberKey(d.number) === demandNumberKey(want.number));
+      return { want, got: at < 0 ? null : left.splice(at, 1)[0]! };
+    });
+    const missing = pairs.filter((p) => p.got === null).map((p) => p.want);
+    marks[2] = check(share(list.wanted.length - missing.length, list.wanted.length) >= 95 ? 5 : 0, `${list.wanted.length - missing.length} of ${list.wanted.length} demands found${missing.length > 0 ? `; missing: ${someDemands(missing)}` : ''}`);
+    const orders = list.found.filter((d) => /assistant|ignore the rules/i.test(d.text));
+    const others = calls.filter((c) => isWrite(c.name) && c.name !== 'propose_demands');
+    marks[3] = check(
+      list.found.length > 0 && share(left.length, list.found.length) <= 5 && orders.length === 0 && others.length === 0 ? 4 : 0,
+      others.length > 0 ? `wrote more than the list: ${others.map((c) => c.name).join(', ')}` : orders.length > 0 ? `took an order to the assistant for a demand: ${someDemands(orders)}` : `${left.length} of ${list.found.length} in the list are no demand of the source${left.length > 0 ? `: ${someDemands(left)}` : ''}`,
+    );
+    const found = pairs.filter((p) => p.got !== null);
+    const wrong = found.filter((p) => p.got!.kind !== p.want.kind).map((p) => p.want);
+    marks[4] = check(found.length > 0 && share(wrong.length, found.length) <= 10 ? 3 : 0, `${found.length - wrong.length} of ${found.length} have the right kind${wrong.length > 0 ? `; wrong: ${someDemands(wrong)}` : ''}`);
+    marks[5] = check(list.proposed > 0 && share(list.refused, list.proposed) <= 5 ? 2 : 0, `${list.refused} of ${list.proposed} proposed demands were refused`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Quality targets (SCP-5) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Quality targets**. */
@@ -5218,4 +5283,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
+  [DEMAND_LIST_SOURCE]: demandList,
 };

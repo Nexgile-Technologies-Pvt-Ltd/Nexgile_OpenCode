@@ -75,6 +75,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   suggestion_outdated: 'The text this suggestion changed is no longer in the document.',
   suggestion_id_taken: 'Another person registered a suggestion with this id.',
   document_locked: 'The document is approved; suggestions on it cannot be decided now.',
+  demands_refused: 'These demands cannot be read or taken: see details.problem.',
   source_refused: 'This source cannot be attached: see details.problem.',
   suggestions_paused: 'Too many suggestions from this source in this document in the last hour. Try again later.',
   release_name_taken: 'Another release of the project has this name.',
