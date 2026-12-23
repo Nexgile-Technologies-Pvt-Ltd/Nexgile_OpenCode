@@ -45,7 +45,7 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   return items
 }
 
-/** Whether a repository's specs can be imported: from GitHub, GitLab (RPO-2.2) and Azure DevOps (RPO-3.2). */
+/** Whether a repository's specs can be imported: from GitHub, GitLab (RPO-2.2), Azure DevOps (RPO-3.2) and Bitbucket (RPO-4). */
 export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider !== 'generic'
 
 /** RUN-19: an export's request in words, by its address: a GitLab merge request ("Merge request !12"), Azure DevOps' "Pull request !12", else "Pull request #12". */
@@ -81,7 +81,6 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
 const REASON_KEYS: Readonly<Record<string, string>> = {
   installation_suspended: 'specs.repo.errors.installationSuspended',
   installation_removed: 'specs.repo.errors.installationRemoved',
-  repository_removed: 'specs.repo.errors.repositoryRemoved',
   provider_not_supported: 'specs.repo.errors.providerNotSupported',
   nothing_to_export: 'specs.repo.errors.nothingToExport',
   github_refused: 'specs.repo.errors.githubRefused',
@@ -97,10 +96,21 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   azure_devops_refused: 'specs.repo.errors.azureDevOpsRefused',
   azure_devops_rate_limited: 'specs.repo.errors.azureDevOpsUnavailable',
   azure_devops_unavailable: 'specs.repo.errors.azureDevOpsUnavailable',
+  bitbucket_access_unavailable: 'specs.repo.errors.bitbucketAccessUnavailable',
+  bitbucket_refused: 'specs.repo.errors.bitbucketRefused',
+  bitbucket_rate_limited: 'specs.repo.errors.bitbucketUnavailable',
+  bitbucket_unavailable: 'specs.repo.errors.bitbucketUnavailable',
   path_taken: 'specs.repo.errors.pathTaken',
   branch_taken: 'specs.repo.errors.githubRefused',
   import_applied: 'specs.repo.errors.importApplied',
   import_discarded: 'specs.repo.errors.importDiscarded',
+}
+
+/** `repository_removed`: from which connection; GitHub's installation when it is not said. */
+const REMOVED_KEYS: Readonly<Record<string, string>> = {
+  gitlab: 'specs.repo.errors.repositoryRemovedGitLab',
+  azure_devops: 'specs.repo.errors.repositoryRemovedAzureDevOps',
+  bitbucket: 'specs.repo.errors.repositoryRemovedBitbucket',
 }
 
 const pathsOf = (error: unknown): string[] => {
@@ -129,11 +139,14 @@ export function repoProblem(error: unknown): RepoProblem {
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
-  if (reason === 'repository_removed' && detailString(error, 'provider') === 'gitlab') return { key: 'specs.repo.errors.repositoryRemovedGitLab' }
-  if (reason === 'repository_removed' && detailString(error, 'provider') === 'azure_devops') return { key: 'specs.repo.errors.repositoryRemovedAzureDevOps' }
+  if (reason === 'repository_removed') {
+    const provider = detailString(error, 'provider')
+    return { key: provider && Object.hasOwn(REMOVED_KEYS, provider) ? REMOVED_KEYS[provider]! : 'specs.repo.errors.repositoryRemoved' }
+  }
   // RPO-3.2: the permission by Azure DevOps' own name for it
   if (reason === 'azure_devops_permission_missing') return { key: 'specs.repo.errors.azureDevOpsPermissionMissing', values: { permission: detailString(error, 'scope') ?? '' } }
-  if (reason === 'azure_devops_access_unavailable' && detailString(error, 'cause') === 'turned_off') return { key: 'specs.repo.errors.disabled' }
+  if (reason === 'bitbucket_scope_missing') return { key: 'specs.repo.errors.bitbucketScopeMissing', values: { scope: detailString(error, 'scope') ?? '' } }
+  if ((reason === 'azure_devops_access_unavailable' || reason === 'bitbucket_access_unavailable') && detailString(error, 'cause') === 'turned_off') return { key: 'specs.repo.errors.disabled' }
   if (code === 'rate_limited') return { key: 'specs.repo.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) }, retryable: true }
   if (reason && Object.hasOwn(REASON_KEYS, reason)) {
     const retryable = code === 'unavailable' || statusOf(error) === 503

@@ -6,15 +6,18 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { azureApi } from '../../modules/git/azure-devops/connection.ts'
 import { credentialOfStored } from '../../modules/git/azure-devops/entra.ts'
+import { bitbucketApi } from '../../modules/git/bitbucket/connection.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
 import type { PushLookDeps } from '../../modules/git/push-look.ts'
 import { credentialOf, tokenOf } from '../../modules/git/token-store.ts'
 import { importHost } from '../code-imports/host.ts'
 import { AzureDevOpsHostClient, AzureHostAccessError } from './azure-host-client.ts'
+import { BitbucketCloudHostClient } from './bitbucket-cloud-client.ts'
+import { BitbucketHostAccessError, type BitbucketHostClient } from './bitbucket-host-client.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
-import { HOST_NAMES } from './host-error-types.ts'
+import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { hostFailureOf } from './host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from './store.ts'
 
@@ -92,13 +95,44 @@ export function azureHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>, opts: { parts
     }, { ...(opts.parts ? { parts: opts.parts(orgId) } : {}), ...(opts.maxTreeBytes ? { maxTreeBytes: opts.maxTreeBytes } : {}) })
 }
 
+/**
+ * RPO-4: Bitbucket with the connection's token, decrypted when the client first calls it and never stored; the repository is
+ * asked for by its id there (`external_id` `<id>@<connection>`), so a renamed one is found before the next sync. The waits
+ * that Bitbucket asks for are shared by the whole process (`gitTokens.bitbucket`); a longer one than a request may take is
+ * `HostRateLimitError`. A token that the daily check marked invalid or expired, and the kill switch, are
+ * `BitbucketHostAccessError` before any call.
+ */
+export function bitbucketHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>, opts: { parts?: (orgId: string) => boolean; maxTreeBytes?: number } = {}): (orgId: string, repo: Pick<ConnectedRepository, 'installationId' | 'gitRepositoryId'>) => BitbucketHostClient {
+  const { gitTokens } = deps
+  return (orgId, repo) =>
+    new BitbucketCloudHostClient(async () => {
+      if (gitTokens.bitbucketEnabled && !gitTokens.bitbucketEnabled(orgId)) throw new BitbucketHostAccessError('turned_off')
+      const { credential, token, row } = await deps.db.withOrg(
+        orgId,
+        async (tx) => {
+          const credential = await credentialOf(tx, repo.installationId)
+          if (!credential) throw new BitbucketHostAccessError('no_credential')
+          if (credential.state !== 'valid') throw new BitbucketHostAccessError(credential.state === 'expired' ? 'credential_expired' : 'credential_invalid')
+          const [row] = await tx.named('specs.repo_sync.bitbucket_repository')<{ externalId: string; fullName: string; htmlUrl: string; cloneUrl: string }>`
+            select external_id as "externalId", full_name as "fullName", html_url as "htmlUrl", clone_url as "cloneUrl"
+            from repositories where org_id = ${tx.orgId} and id = ${repo.gitRepositoryId} and provider = 'bitbucket'`
+          return { credential, row, token: row ? await tokenOf(tx, gitTokens.decryptForOrg, repo.installationId) : null }
+        },
+        { name: 'specs.repo_sync.bitbucket_access' },
+      )
+      if (!row || !token) throw new BitbucketHostAccessError('no_credential')
+      const workspace = credential.baseUrl.split('/').at(-1)!
+      return { api: bitbucketApi(gitTokens, rulesOf(gitTokens), credential, token), address: `${workspace}/{${row.externalId.split('@')[0]!}}`, cloneUrl: row.cloneUrl, webUrl: row.htmlUrl }
+    }, { ...(opts.parts ? { parts: opts.parts(orgId) } : {}), ...(opts.maxTreeBytes ? { maxTreeBytes: opts.maxTreeBytes } : {}) })
+}
+
 /** The kill switch that stops the reads of a host's files beside `specs.repo_sync`; GitHub and imported databases have none. */
-const FILES_SWITCHES: Readonly<Record<string, 'specs.gitlab_code' | 'cloud.azure_devops' | undefined>> = { gitlab: 'specs.gitlab_code', azure_devops: 'cloud.azure_devops' }
-export const filesSwitchOf = (provider: string) => FILES_SWITCHES[provider] ?? null
+const FILES_SWITCHES: Readonly<Record<ConnectedHost, 'specs.gitlab_code' | 'cloud.azure_devops' | 'cloud.bitbucket'>> = { gitlab: 'specs.gitlab_code', azure_devops: 'cloud.azure_devops', bitbucket: 'cloud.bitbucket' }
+export const filesSwitchOf = (provider: string) => (isConnectedHost(provider) ? FILES_SWITCHES[provider] : null)
 
 /** RPO-3.2: 403 `feature_disabled` while the kill switch of the repository's host is off for the person, before anything is asked of it or recorded. */
-export function assertHostOn(deps: Pick<AppDeps, 'flags'>, who: { orgId: string; userId?: string }, provider: 'gitlab' | 'azure_devops'): void {
-  const flag = FILES_SWITCHES[provider]!
+export function assertHostOn(deps: Pick<AppDeps, 'flags'>, who: { orgId: string; userId?: string }, provider: ConnectedHost): void {
+  const flag = FILES_SWITCHES[provider]
   if (!deps.flags.isEnabled(flag, who)) throw new ApiError('feature_disabled', `Reading the files of ${HOST_NAMES[provider]} repositories is switched off for now.`, { details: { flag } })
 }
 
@@ -110,15 +144,18 @@ export const hostOn =
     return key === null || deps.flags.isEnabled(key, { orgId })
   }
 
-/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), Azure DevOps (RPO-3.2), or the rows of an imported database (DBR-1.2). */
+/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), Azure DevOps (RPO-3.2), Bitbucket (RPO-4), or the rows of an imported database (DBR-1.2). */
 export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
-  const azure = azureHost(deps, { parts: (orgId) => deps.flags.isEnabled('specs.code_areas', { orgId }) })
+  const parts = (orgId: string) => deps.flags.isEnabled('specs.code_areas', { orgId })
+  const azure = azureHost(deps, { parts })
+  const bitbucket = bitbucketHost(deps, { parts })
   return (orgId, repo) => {
     if (!readsFilesOf(repo.provider)) throw new ApiError('conflict', 'The files of repositories on this Git host are not read.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
     if (repo.provider === 'import') return importHost(deps.db, orgId, repo.gitRepositoryId)
     if (repo.provider === 'azure_devops') return azure(orgId, repo)
+    if (repo.provider === 'bitbucket') return bitbucket(orgId, repo)
     return repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo)
   }
 }

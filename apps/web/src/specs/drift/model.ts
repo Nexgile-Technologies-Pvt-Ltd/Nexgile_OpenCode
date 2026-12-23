@@ -34,6 +34,7 @@ type Provider = NonNullable<DriftCheck['repository']['provider']>
 const HOST_REASON_KEYS: Readonly<Partial<Record<Provider, Readonly<Record<string, string>>>>> = {
   gitlab: { github_access_lost: 'specs.drift.gitlabAccessLost', github_unavailable: 'specs.drift.gitlabUnavailable' },
   azure_devops: { github_access_lost: 'specs.drift.azureDevOpsAccessLost', github_unavailable: 'specs.drift.azureDevOpsUnavailable' },
+  bitbucket: { github_access_lost: 'specs.drift.bitbucketAccessLost', github_unavailable: 'specs.drift.bitbucketUnavailable' },
 }
 
 /** Why a check compared nothing (or why it is stale), in words; null when it has no reason. */
@@ -66,6 +67,7 @@ const STALE_KEYS: Readonly<Record<Provider, string>> = {
   github: STATUS_KEYS.stale,
   gitlab: 'specs.drift.status.staleGitLab',
   azure_devops: 'specs.drift.status.staleAzureDevOps',
+  bitbucket: 'specs.drift.status.staleBitbucket',
 }
 
 /** The label of a check's Retry button. */
@@ -73,6 +75,7 @@ export const RETRY_LABEL_KEYS: Readonly<Record<Provider, string>> = {
   github: 'specs.drift.list.retryLabel',
   gitlab: 'specs.drift.list.retryGitLabLabel',
   azure_devops: 'specs.drift.list.retryAzureDevOpsLabel',
+  bitbucket: 'specs.drift.list.retryBitbucketLabel',
 }
 
 /** The status column: the conclusion once there is one, else the status. */
@@ -125,9 +128,9 @@ export function safeGitHubUrl(url: string | null): string | null {
   }
 }
 
-/** `owner/name#12` for a GitHub pull request; `group/project!12`, the hosts' own reference, on GitLab and Azure DevOps. */
+/** `owner/name#12`, or `group/project!12` on GitLab and Azure DevOps: the hosts' own reference. */
 export function pullRequestLabel(check: Pick<DriftCheck, 'repository' | 'pullRequest'>): string {
-  return `${check.repository.fullName}${(check.repository.provider ?? 'github') === 'github' ? '#' : '!'}${check.pullRequest.number}`
+  return `${check.repository.fullName}${check.repository.provider === 'gitlab' || check.repository.provider === 'azure_devops' ? '!' : '#'}${check.pullRequest.number}`
 }
 
 const DRIFT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

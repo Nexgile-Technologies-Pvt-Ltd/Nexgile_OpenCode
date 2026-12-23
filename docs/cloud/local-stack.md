@@ -33,8 +33,8 @@ bun run local:dev stop
 | Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
-| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), and the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps). Also 4102, only where port 5432 is closed | |
+| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket). Also 4102, only where port 5432 is closed | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -157,6 +157,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4130 | fake OAuth MCP server (WEB-16) | `NEXGILE_DEV_OAUTH_MCP_PORT` |
 | 4140 | fake Microsoft, Google, Notion, Confluence, Jira and Figma (SRC-2, SRC-12, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
 | 4141 | fake Azure DevOps (RPO-3) | `NEXGILE_DEV_AZURE_DEVOPS_PORT` |
+| 4142 | fake Bitbucket (RPO-4) | `NEXGILE_DEV_BITBUCKET_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -277,6 +278,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
+| `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
 | `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, `KNOWLEDGE_OCR_MAX_PAGES` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page, `300` pages of a file | DRD-5 |
@@ -309,6 +311,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
 | `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, two made-up Confluences and two made-up Jiras ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
+| `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -833,6 +836,39 @@ with a type and a state of its own, about which the mapping asks, and the old sh
 addresses of this machine only.
 
 What is in it is gone when the server stops. An end-to-end test makes an organisation and an app of its own.
+
+## Fake Bitbucket
+
+`infra/dev/fake-bitbucket.ts` (port 4142) answers as Bitbucket Cloud, for `api.bitbucket.org` and for Git at `bitbucket.org`, with
+the workspace `https://bitbucket.org/fabrikam`, for the connections of [bitbucket.md](bitbucket.md). As with the others it listens
+on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The fake itself is
+`apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`, with a real Git repository behind it.
+
+The flag `cloud.bitbucket` is off by default. Turn it on for an organisation first, from `apps/platform-api`:
+`bun run admin flags set cloud.bitbucket --allow-org acme-dev --operator dev@acme.test --reason test`.
+
+`http://127.0.0.1:4142/_dev` lists what to enter to connect it (a token of the workspace, of a project, of a repository, and one
+that may only read) and the commands:
+
+```sh
+curl http://127.0.0.1:4142/_dev                                    # what is there, and every command
+# 2,000 repositories more, then one that is renamed
+curl -d '{"workspace":"fabrikam","repositories":2000}' http://127.0.0.1:4142/_dev/repository
+curl -d '{"workspace":"fabrikam","name":"web","rename":"web-shop"}' http://127.0.0.1:4142/_dev/repository
+# another token, and one that is revoked
+curl -d '{"token":"made-up-second-token","kind":"workspace","target":"fabrikam","scopes":["repository"]}' http://127.0.0.1:4142/_dev/token
+curl -d '{"token":"made-up-second-token","revoke":true}' http://127.0.0.1:4142/_dev/token
+# a commit, one on a new branch, and a pull request of it; then its merge (the answer of the third command has its number)
+curl -d '{"workspace":"fabrikam","name":"web","files":{"src/a.ts":"one\n"}}' http://127.0.0.1:4142/_dev/commit
+curl -d '{"workspace":"fabrikam","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4142/_dev/commit
+curl -d '{"workspace":"fabrikam","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4142/_dev/pull_request
+curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.1:4142/_dev/pull_request
+# few calls are left of the hour's 1,000
+curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
+curl http://127.0.0.1:4142/_dev/requests                           # what was asked, without the tokens
+```
+
+What is in it is gone when the server stops. An end-to-end test makes a workspace and tokens of its own.
 
 ## Test GitHub App (`--github=app`)
 

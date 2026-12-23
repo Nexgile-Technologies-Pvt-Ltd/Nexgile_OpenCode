@@ -176,7 +176,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: '429 `rescan_too_soon` with `Retry-After`',
   },
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
-  { route: 'git.connections.create', action: 'git_connection_creates', what: 'connections to GitLab, Azure DevOps and generic servers created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.create', action: 'git_connection_creates', what: 'connections to GitLab, Azure DevOps, Bitbucket and generic servers created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.rotate', action: 'git_token_rotations', what: 'connection token rotations, refused ones included', key: 'org', limit: TOKEN_ROTATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.webhook', action: 'git_webhook_setups', what: 'webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret)', key: 'org', limit: WEBHOOK_SETUPS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {

@@ -4,11 +4,9 @@
  * is missing and who can give it.
  */
 import type { AzureDevOpsSignIn, CreateConnectionBody, GitConnection } from '@nexgile/platform-client'
-import { codeOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
-import type { SettingsProblem } from '../settings-errors'
 import { certificateProblems, endsProblem, isAppId, isTenant, secretProblem } from './connection-model'
-import { gitProblem } from './git-model'
+import { hostRefusal, problemKeyOf, type HostRefusal } from './host-connection-model'
 import { expiresAtOf } from './secret-rules'
 
 export type SignInMethod = AzureDevOpsSignIn['method'] & GitConnection['signIn']
@@ -114,7 +112,6 @@ export const connectBody = (form: AzureForm): CreateConnectionBody => ({
 
 // ── refusals ─────────────────────────────────────────────────────────────────
 
-/** The words for a reason of the server; an unknown one is worded in general. */
 const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   tenant_unknown: 'web.settings.connections.problem.tenantUnknown',
   app_unknown: 'web.settings.git.azure.problem.appUnknown',
@@ -137,16 +134,12 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   too_many_requests: 'web.settings.git.azure.problem.tooManyRequests',
   unreachable: 'web.settings.git.azure.problem.unreachable',
 }
-export const azureProblemKey = (reason: string | null): string => (reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other')
-
-/** Nothing the person typed is wrong: a word about it does not belong under a field. */
-const NOT_THE_FORM = new Set(['too_many_requests', 'unreachable'])
+export const azureProblemKey = (reason: string | null): string => problemKeyOf(PROBLEM_KEYS, reason)
 
 const SIGN_IN_FIELDS: Readonly<Record<SignInMethod, AzureField>> = { certificate: 'certificate', client_secret: 'secret', token: 'token' }
 
 /** The form's field for a path of a 400. */
-function fieldOf(path: string, method: SignInMethod): AzureField | null {
-  const at = path.replace(/^body\./, '')
+function fieldOf(at: string, method: SignInMethod): AzureField | null {
   if (at === 'baseUrl') return 'organisation'
   if (at === 'signIn') return SIGN_IN_FIELDS[method]
   const part = at.replace(/^signIn\./, '')
@@ -154,38 +147,7 @@ function fieldOf(path: string, method: SignInMethod): AzureField | null {
   return part === 'tenant' || part === 'clientId' || part === 'certificate' || part === 'privateKey' || part === 'secret' || part === 'token' ? part : null
 }
 
-export interface AzureRefusal extends SettingsProblem {
-  fieldProblems?: AzureProblems
-}
+export type AzureRefusal = HostRefusal<AzureField>
 
 /** The words for a refused connection or credential; the ones about a field go under it. */
-export function azureRefusal(error: unknown, form: Pick<AzureForm, 'method'>): AzureRefusal {
-  const details = (error as { details?: unknown } | null)?.details
-  if (codeOf(error) === 'validation_failed' && Array.isArray(details)) {
-    const fieldProblems: AzureProblems = {}
-    for (const issue of details as Array<{ path?: unknown; reason?: unknown }>) {
-      const reason = typeof issue?.reason === 'string' ? issue.reason : null
-      if (reason && NOT_THE_FORM.has(reason)) return { key: azureProblemKey(reason) }
-      const field = typeof issue?.path === 'string' ? fieldOf(issue.path, form.method) : null
-      if (field) fieldProblems[field] ??= { key: reason ? azureProblemKey(reason) : 'web.settings.connections.form.refused' }
-    }
-    if (Object.keys(fieldProblems).length > 0) return { key: 'web.settings.invalid', fieldProblems }
-  }
-  return gitProblem(error)
-}
-
-// ── the connection's card ────────────────────────────────────────────────────
-
-/** Its credential ends within this time: the card says so (the notices come 14 and 3 days before). */
-const ENDS_SOON_MS = 14 * 24 * 3_600_000
-
-export type ConnectionState = 'ok' | 'ends_soon' | 'expired' | 'refused' | 'unreachable'
-
-/** What the card says first of a connection. A credential whose end has come counts as ended before the next daily check. */
-export function azureState(connection: Pick<GitConnection, 'credentialState' | 'tokenExpiresAt' | 'lastError'>, now: number): ConnectionState {
-  const left = connection.tokenExpiresAt === null ? null : Date.parse(connection.tokenExpiresAt) - now
-  if (connection.credentialState === 'expired' || (left !== null && left <= 0)) return 'expired'
-  if (connection.credentialState !== 'valid') return 'refused'
-  if (connection.lastError) return 'unreachable'
-  return left !== null && left <= ENDS_SOON_MS ? 'ends_soon' : 'ok'
-}
+export const azureRefusal = (error: unknown, form: Pick<AzureForm, 'method'>): AzureRefusal => hostRefusal(error, PROBLEM_KEYS, path => fieldOf(path, form.method))

@@ -293,7 +293,7 @@ export async function linksOutsideGitHub(tx: OrgTx, documentId: string): Promise
       select 1 from spec_document_links l
       join spec_project_repositories c on c.org_id = l.org_id and c.id = ${linkRepositorySql(tx)}
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider in ('gitlab', 'azure_devops', 'import'))`
+      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider in ('gitlab', 'azure_devops', 'bitbucket', 'import'))`
   return rows.length > 0
 }
 

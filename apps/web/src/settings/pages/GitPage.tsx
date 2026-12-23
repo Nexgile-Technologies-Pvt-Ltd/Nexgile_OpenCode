@@ -6,7 +6,8 @@
  * page shows where to uninstall the App on GitHub (detaching does not uninstall it).
  *
  * RPO-3: while `cloud.azure_devops` is on, they also connect an Azure DevOps organisation and replace what it signs in with
- * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`AzureDevOpsHooksDialog.tsx`, RPO-3.3).
+ * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`AzureDevOpsHooksDialog.tsx`, RPO-3.3). RPO-4: while
+ * `cloud.bitbucket` is on, the same of a workspace, a project or a repository of Bitbucket (`BitbucketDialog.tsx`).
  *
  * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
  * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
@@ -40,14 +41,26 @@ import { usePagedList } from '../components/use-paged-list'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
-import { AzureDevOpsConnection } from './AzureDevOpsConnection'
-import { AzureDevOpsDialog, type AzureConnected } from './AzureDevOpsDialog'
+import { METHOD_KEYS } from './azure-devops-model'
+import { AzureDevOpsDialog } from './AzureDevOpsDialog'
 import { AzureDevOpsHooksDialog } from './AzureDevOpsHooksDialog'
+import { BitbucketDialog } from './BitbucketDialog'
+import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
 import { gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+import type { HostConnected } from './HostConnectionDialog'
 
 /** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
+
+/** The hosts that are connected in a dialog of this page, each while its switch is on: the words of what it says of them. */
+const HOSTS = {
+  azure_devops: { Dialog: AzureDevOpsDialog, words: { connect: 'web.settings.git.azure.connect', connected: 'web.settings.git.azure.connected', replaced: 'web.settings.git.azure.replaced', limitReached: 'web.settings.git.azure.limitReached', cannotPush: 'web.settings.git.azure.cannotPush' } },
+  bitbucket: { Dialog: BitbucketDialog, words: { connect: 'web.settings.git.bitbucket.connect', connected: 'web.settings.git.bitbucket.connected', replaced: 'web.settings.git.bitbucket.replaced', limitReached: 'web.settings.git.bitbucket.limitReached', cannotPush: 'web.settings.git.bitbucket.cannotPush' } },
+} as const
+type DialogHost = keyof typeof HOSTS
+const DIALOG_HOSTS = Object.keys(HOSTS) as DialogHost[]
+const isDialogHost = (provider: string): provider is DialogHost => Object.hasOwn(HOSTS, provider)
 
 interface Removed {
   account: string
@@ -66,9 +79,10 @@ export default function GitPage() {
   const [round, setRound] = useState(0)
   const [removing, setRemoving] = useState<GitInstallation | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
-  const azureOn = useFlag('cloud.azure_devops', org.orgId)
-  const [azure, setAzure] = useState<{ replacing?: GitInstallation } | null>(null)
-  const [saved, setSaved] = useState<(AzureConnected & { replaced: boolean }) | null>(null)
+  const on: Record<DialogHost, boolean> = { azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId) }
+  const offered = DIALOG_HOSTS.filter(host => on[host])
+  const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
+  const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
   const [hooksOf, setHooksOf] = useState<GitInstallation | null>(null)
 
   // Said once: a reload of the page does not repeat the banner or the error
@@ -90,14 +104,15 @@ export default function GitPage() {
   }, [org.orgId, round])
 
   const count = installations?.length ?? 0
+  const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
 
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3 max-sm:[&>div]:w-full">
         <SettingsPageHeading title={t('web.settings.git.title')}>{t('web.settings.git.description')}</SettingsPageHeading>
-        {canManage && installations !== null && (azureOn || returned.kind !== 'error') && (
+        {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
           <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
-            {azureOn && <SecondaryButton className="min-h-9 max-sm:w-full" onClick={() => setAzure({})} data-azure-connect="">{t('web.settings.git.azure.connect')}</SecondaryButton>}
+            {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
             {returned.kind !== 'error' && <InstallButton orgId={org.orgId} client={platform} className="min-h-9 max-sm:w-full" label={count > 0 ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
           </div>
         )}
@@ -126,10 +141,10 @@ export default function GitPage() {
 
       {saved && (
         <Notice tone="info">
-          <span data-azure-saved={saved.installation.accountLogin}>
-            {t(saved.replaced ? 'web.settings.git.azure.replaced' : 'web.settings.git.azure.connected', { account: saved.installation.accountLogin, count: saved.repositories, number: formatNumber(saved.repositories) })}
-            {saved.warnings.includes('project_limit_reached') && <> {t('web.settings.git.azure.limitReached', { number: formatNumber(saved.repositories) })}</>}
-            {saved.warnings.includes('cannot_push') && <> {t('web.settings.git.azure.cannotPush')}</>}
+          <span data-host-saved={saved.installation.accountLogin}>
+            {t(HOSTS[saved.host].words[saved.replaced ? 'replaced' : 'connected'], { account: saved.installation.accountLogin, count: saved.repositories, number: formatNumber(saved.repositories) })}
+            {saved.warnings.includes('project_limit_reached') && <> {t(HOSTS[saved.host].words.limitReached, { number: formatNumber(saved.repositories) })}</>}
+            {saved.warnings.includes('cannot_push') && <> {t(HOSTS[saved.host].words.cannotPush)}</>}
           </span>
         </Notice>
       )}
@@ -172,8 +187,8 @@ export default function GitPage() {
           inst={inst}
           canManage={canManage}
           onRemove={() => setRemoving(inst)}
-          onReplace={inst.provider === 'azure_devops' && azureOn ? () => setAzure({ replacing: inst }) : undefined}
-          onHooks={inst.provider === 'azure_devops' && azureOn ? () => setHooksOf(inst) : undefined}
+          onReplace={hostOf(inst, on) ? () => setConnecting({ host: hostOf(inst, on)!, replacing: inst }) : undefined}
+          onHooks={hostOf(inst, on) === 'azure_devops' ? () => setHooksOf(inst) : undefined}
         />
       ))}
 
@@ -183,17 +198,17 @@ export default function GitPage() {
       {/* BRN-4: whose access the agent reads with */}
       {hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
 
-      {azure && (
-        <AzureDevOpsDialog
-          replacing={azure.replacing}
-          connected={installations?.filter(i => i.provider === 'azure_devops').map(i => i.accountLogin)}
-          onClose={() => setAzure(null)}
+      {connecting && (
+        <Connect
+          replacing={connecting.replacing}
+          connected={installations?.filter(i => i.provider === connecting.host).map(i => i.accountLogin)}
+          onClose={() => setConnecting(null)}
           onSaved={(result) => {
             const { installation } = result
             setInstallations(items => (items?.some(i => i.id === installation.id) ? items.map(i => (i.id === installation.id ? installation : i)) : [...(items ?? []), installation]))
-            setSaved({ ...result, replaced: azure.replacing !== undefined })
+            setSaved({ ...result, host: connecting.host, replaced: connecting.replacing !== undefined })
             setRemoved(null)
-            setAzure(null)
+            setConnecting(null)
           }}
         />
       )}
@@ -235,6 +250,9 @@ export default function GitPage() {
     </SettingsColumn>
   )
 }
+
+/** The host of a connection whose sign-in this page can replace now. */
+const hostOf = ({ provider }: GitInstallation, on: Record<DialogHost, boolean>): DialogHost | null => (isDialogHost(provider) && on[provider] ? provider : null)
 
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
 function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: {
@@ -284,8 +302,8 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
   const fixUrl = inst.suspended ? suspendedFixUrl(inst, repositories.items[0]?.htmlUrl) : null
   const selection = selectionKey(inst.repositorySelection)
   const created = formatDate(inst.createdAt, locale)
-  // the card of an Azure DevOps connection says it itself, with what to do
-  const credential = inst.connection && inst.provider !== 'azure_devops' && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
+  // the cards of these hosts say it themselves, with what to do
+  const credential = inst.connection && !isDialogHost(inst.provider) && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
 
   const columns: Column<Repository>[] = [
     {
@@ -350,7 +368,7 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
               {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
             </SecondaryButton>
             {onReplace && (
-              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t('web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-azure-replace="">
+              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t('web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-replace-sign-in="">
                 <KeyRound aria-hidden="true" className="size-4" />
                 {t('web.settings.connections.replaceCredential')}
               </SecondaryButton>
@@ -385,10 +403,10 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
           {inst.provider === 'gitlab' && inst.connection && <ConnectionFunctions provider="gitlab" connection={inst.connection} />}
-          {inst.provider === 'azure_devops' && inst.connection && (
+          {isDialogHost(inst.provider) && inst.connection && (
             <>
-              <AzureDevOpsConnection connection={inst.connection} now={Date.now()} />
-              <ConnectionFunctions provider="azure_devops" connection={inst.connection} />
+              <ConnectionCredential connection={inst.connection} kind={t(inst.provider === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
+              <ConnectionFunctions provider={inst.provider} connection={inst.connection} />
             </>
           )}
           <SettingsTable

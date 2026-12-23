@@ -149,7 +149,7 @@ describe('a refused save', () => {
   test('says why, with the folder', () => {
     expect(say(areaProblem(refused('conflict', { reason: 'folder_not_found', folder: 'src/x' })))).toBe('Nothing was saved: the default branch has no folder src/x. Names are case-sensitive.')
     expect(say(areaProblem(refused('conflict', { reason: 'never_counted', folder: 'node_modules' })))).toBe('Nothing was saved: files in node_modules are never read, so it cannot come first.')
-    for (const reason of ['repository_removed', 'gitlab_access_unavailable', 'azure_devops_access_unavailable', 'missing_scope']) expect([reason, typeof words[areaProblem(refused('conflict', { reason })).key]]).toEqual([reason, 'string'])
+    for (const reason of ['repository_removed', 'gitlab_access_unavailable', 'azure_devops_access_unavailable', 'bitbucket_access_unavailable', 'missing_scope']) expect([reason, typeof words[areaProblem(refused('conflict', { reason })).key]]).toEqual([reason, 'string'])
     expect(say(areaProblem(refused('validation_failed', [], 400)))).toBe('Enter a folder of the repository, such as src/billing.')
     expect(areaProblem(refused('unavailable', undefined, 503))).toMatchObject({ retryable: true })
     expect(areaProblem(refused('forbidden', undefined, 403))).toMatchObject({ notAllowed: true })

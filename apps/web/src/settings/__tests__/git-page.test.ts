@@ -83,6 +83,8 @@ describe('what an installation is', () => {
     expect(selectionKey('all')).toBe('web.settings.git.selection.all')
     expect(selectionKey('selected')).toBe('web.settings.git.selection.selected')
     expect(selectionKey(null)).toBeNull()
+    // RPO-4: how much of Bitbucket is connected
+    expect(['workspace', 'project', 'repository'].map(accountType => words[installationTypeKey({ provider: 'bitbucket', accountType })])).toEqual(['Bitbucket workspace', 'Bitbucket project', 'Bitbucket repository'])
     for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.azureDevOps', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
       expect(words[key], key).toBeString()
     }
@@ -94,7 +96,7 @@ describe('what is left to do at the host after a removal', () => {
     const connection = (signIn: 'token' | 'client_secret' | 'certificate') => ({ signIn }) as NonNullable<Parameters<typeof removedLinkKey>[0]['connection']>
     expect(removedLinkKey({ provider: 'github', connection: null })).toBe('web.settings.git.uninstallLink')
     expect(removedLinkKey({ provider: 'gitlab', connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
-    expect(removedLinkKey({ provider: 'azure_devops', connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
+    for (const provider of ['azure_devops', 'bitbucket'] as const) expect(removedLinkKey({ provider, connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
     for (const signIn of ['client_secret', 'certificate'] as const) expect(removedLinkKey({ provider: 'azure_devops', connection: connection(signIn) })).toBe('web.settings.git.azure.removeUserLink')
     for (const key of ['uninstallLink', 'revokeTokenLink', 'azure.removeUserLink']) expect(words[`web.settings.git.${key}`], key).toBeString()
   })

@@ -23,6 +23,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
+import { placeOfConnection, tokensPageOf } from './bitbucket/place.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
 import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
@@ -177,6 +178,7 @@ export function uninstallUrl(webUrl: string, i: InstallationRow): string {
 export function tokenSettingsUrl(i: InstallationRow, c: CredentialRow): string {
   // Azure DevOps: a person's own tokens, or the organisation's users, where the service principal is one
   if (i.provider === 'azure_devops') return c.signIn === 'token' ? `${c.baseUrl}/_usersSettings/tokens` : `${c.baseUrl}/_settings/users`
+  if (i.provider === 'bitbucket') return tokensPageOf(placeOfConnection({ baseUrl: c.baseUrl, host: c.host, ...i }))
   if (i.provider !== 'gitlab') return c.baseUrl
   const ns = i.accountLogin.split('/').map(encodeURIComponent).join('/')
   return i.accountType === 'group' ? `${c.baseUrl}/groups/${ns}/-/settings/access_tokens` : `${c.baseUrl}/${ns}/-/settings/access_tokens`

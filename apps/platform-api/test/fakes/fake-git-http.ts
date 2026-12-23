@@ -25,7 +25,7 @@ export interface FakeGitHttp {
   stop(): void
 }
 
-const pkt = (line: string) => `${(line.length + 4).toString(16).padStart(4, '0')}${line}`
+const pkt = (line: string) => `${(Buffer.byteLength(line) + 4).toString(16).padStart(4, '0')}${line}`
 
 /** The advertisement Git sends for `service`. */
 export function advertisement(service: string, repo: FakeRepository): string {

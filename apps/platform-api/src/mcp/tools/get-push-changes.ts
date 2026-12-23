@@ -1,7 +1,7 @@
 /**
- * `get_push_changes` (SYNC-1.1): what a push changed in a connected repository on GitHub, GitLab or Azure DevOps, from `before` to `after`,
+ * `get_push_changes` (SYNC-1.1): what a push changed in a connected repository on GitHub, GitLab, Azure DevOps or Bitbucket, from `before` to `after`,
  * through the repository's Git host client: GitHub's with PLT-05's `spec_link_check` installation tokens (contents and
- * metadata read, as SPC-09's link checks), GitLab's and Azure DevOps' with the connection's credential (RPO-2.2, RPO-3.2). It is the
+ * metadata read, as SPC-09's link checks), the others' with the connection's credential (RPO-2.2, RPO-3.2, RPO-4). It is the
  * comparison BRN-3.2 reads for moved files: from the merge base of both commits, each file's path, its earlier path after a rename, its status, its
  * line counts and its diff:
  *
@@ -16,7 +16,7 @@
  *
  * Needs `specs:read` and a role on a live project the repository is connected to (Viewers too); otherwise the repository
  * is not found. `feature_disabled` while the organisation's `specs.repo_sync` is off (it turns off Specs' reads of
- * repositories), and for a repository of a host whose own switch is (`specs.gitlab_code`, `cloud.azure_devops`); `unavailable` when the GitHub App is not
+ * repositories), and for a repository of a host whose own switch is (`specs.gitlab_code`, `cloud.azure_devops`, `cloud.bitbucket`); `unavailable` when the GitHub App is not
  * configured, the installation is suspended or removed, the host refuses the connection's credential or it lacks a right, or the host
  * fails; `rate_limited` at the host's limit; `not_found` for a commit it does not have. Paths and diffs are never logged:
  * the call's audit event holds the arguments' ids only.
@@ -172,7 +172,7 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   const repo = found.hit
   requireReads(deps, ctx, found.org, repo.provider)
   const host = HOST_NAMES[repo.provider as HostProvider] as string | undefined
-  if (!host) throw new McpToolFailure('unavailable', 'The changes of a push are read from repositories on GitHub, GitLab and Azure DevOps only.', { reason: 'no_comparison' })
+  if (!host) throw new McpToolFailure('unavailable', 'The changes of a push are read from repositories on GitHub, GitLab, Azure DevOps and Bitbucket only.', { reason: 'no_comparison' })
   if (repo.removed) {
     throw new McpToolFailure('repository_not_connected', `${repo.fullName} was removed from the organisation's ${repo.provider === 'github' ? 'GitHub App installation' : `${host} connection`}: a project admin connects it again in the web app.`)
   }
@@ -195,7 +195,7 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   if (!status) throw new McpToolFailure('unavailable', `${host} could not compare these commits.`, { reason: `${repo.provider}_error` })
   // the call acted on the project it found the repository through (its audit event)
   ctx.scope.projectId = repo.projectId
-  // GitLab and Azure DevOps compare thousands of files; the answer lists as many as GitHub's comparison has at most
+  // the other hosts compare thousands of files; the answer lists as many as GitHub's comparison has at most
   const shaped = pushFiles(comparison.files.slice(0, SPECS_MCP_LIMITS.pushFilesListed))
   const complete = !comparison.truncated && shaped.files.length === comparison.files.length
   const result = {

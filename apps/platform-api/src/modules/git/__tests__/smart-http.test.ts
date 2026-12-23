@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fetchAdvertisement, infoRefsUrl, parseAdvertisement, probeRepository, SmartHttpError } from '../smart-http.ts'
 
-const pkt = (s: string) => `${(s.length + 4).toString(16).padStart(4, '0')}${s}`
+const pkt = (s: string) => `${(Buffer.byteLength(s) + 4).toString(16).padStart(4, '0')}${s}`
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
 const C = 'c'.repeat(40)
@@ -29,6 +29,12 @@ describe('parseAdvertisement', () => {
       defaultBranch: 'main',
       empty: false,
     })
+  })
+
+  test('names in any script: the lengths of the lines count bytes', () => {
+    const body = advertisement('git-upload-pack', [[A, 'refs/heads/Größe'], [B, 'refs/heads/支付/🚚'], [C, 'refs/heads/z']], 'symref=HEAD:refs/heads/Größe')
+    const read = parseAdvertisement(bytes(body), 'git-upload-pack')
+    expect([read.branches.map((b) => b.name), read.defaultBranch]).toEqual([['Größe', '支付/🚚', 'z'], 'Größe'])
   })
 
   test('another default branch, none advertised, an empty repository, SHA-256 ids', () => {

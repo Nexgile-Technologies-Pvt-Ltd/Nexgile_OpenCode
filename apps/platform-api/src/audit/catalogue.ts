@@ -416,7 +416,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -440,9 +440,11 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 /** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
 const GitProvider = z.enum(GIT_PROVIDERS)
 /** The hosts connected with a credential of the customer's (PLT-06, RPO-3.1); GitHub is an App. */
-const TokenGitProvider = z.enum(['gitlab', 'generic', 'azure_devops'])
+const TokenGitProvider = z.enum(['gitlab', 'generic', 'azure_devops', 'bitbucket'])
+/** `read_api` at GitLab, `repository:write` at Bitbucket. */
+const GitScope = z.string().max(64).regex(/^[a-z_][a-z_:-]*$/)
 /** The hosts whose connections have a webhook of their own; GitHub's is the App's. */
-const WebhookGitProvider = z.enum(['gitlab', 'azure_devops'])
+const WebhookGitProvider = z.enum(['gitlab', 'azure_devops', 'bitbucket'])
 const GitSignInKind = z.enum(GIT_SIGN_INS)
 const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
@@ -832,19 +834,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({
       provider: TokenGitProvider,
       host: GitHost,
-      kind: z.enum(['project', 'group', 'server', 'organization']),
-      scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50),
+      kind: z.enum(['project', 'group', 'server', 'organization', 'workspace', 'repository']),
+      scopes: z.array(GitScope).max(50),
       expires_at: z.iso.datetime({ offset: true }).nullable(),
       repositories: Count,
-      validation_path: z.enum(['self', 'fallback', 'smart_http', 'organization']),
+      validation_path: z.enum(['self', 'fallback', 'smart_http', 'organization', 'place']),
       sign_in: GitSignInKind.optional(),
     }),
-    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, or an Azure DevOps organisation with a service principal or a personal token (`sign_in`), after it was validated (PLT-06, RPO-3.1).',
+    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, or an Azure DevOps organisation with a service principal or a personal token (`sign_in`), or a workspace, project or repository of Bitbucket with an access token, after it was validated (PLT-06, RPO-3.1, RPO-4).',
     sample: { provider: 'gitlab', host: 'gitlab.com', kind: 'project', scopes: ['read_api', 'read_repository', 'write_repository'], expires_at: '2027-11-30T23:59:59.999Z', repositories: 1, validation_path: 'self' },
   },
   'git.connection.token_rotated': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: TokenGitProvider, host: GitHost, scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50), expires_at: z.iso.datetime({ offset: true }).nullable(), sign_in: GitSignInKind.optional() }),
+    details: z.strictObject({ provider: TokenGitProvider, host: GitHost, scopes: z.array(GitScope).max(50), expires_at: z.iso.datetime({ offset: true }).nullable(), sign_in: GitSignInKind.optional() }),
     description: "An admin replaced a connection's token with a new one that was validated first (PLT-06).",
     sample: { provider: 'gitlab', host: 'gitlab.com', scopes: ['read_api', 'read_repository'], expires_at: null },
   },
@@ -930,7 +932,7 @@ export const AUDIT_ACTIONS = {
   'workspace.started': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call).',
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, bitbucket_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
   },
   'workspace.stopped': {

@@ -23,6 +23,7 @@ import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { assertHostOn, repoSyncHost } from './hosts.ts'
+import { isConnectedHost } from './host-error-types.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
@@ -56,7 +57,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     host: repoSyncHost(deps, 'spec_export'),
     assertHost: (orgId, repo) => {
       if ((repo === null || repo.provider === 'github') && !deps.git.app) throw githubNotConfigured()
-      if (repo?.provider === 'azure_devops') assertHostOn(deps, { orgId }, repo.provider)
+      if (repo?.provider === 'azure_devops' || repo?.provider === 'bitbucket') assertHostOn(deps, { orgId }, repo.provider)
     },
     publicUrl: deps.config.publicUrl,
     now: deps.now,
@@ -80,7 +81,7 @@ export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): Im
     assertHost: (org, repo) => {
       if (repo === null || repo.provider === 'github') {
         if (!deps.git.app) throw githubNotConfigured()
-      } else if (repo.provider === 'gitlab' || repo.provider === 'azure_devops') assertHostOn(deps, { orgId: org, userId: actorOf(ctx).userId }, repo.provider)
+      } else if (isConnectedHost(repo.provider)) assertHostOn(deps, { orgId: org, userId: actorOf(ctx).userId }, repo.provider)
     },
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     now: deps.now,
