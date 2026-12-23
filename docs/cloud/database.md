@@ -1003,6 +1003,10 @@ The base tables:
   last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
   `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
   already). Expand only.
+- `0233_rule_checks.sql` (RUL-3, [../specs/rule-checks.md](../specs/rule-checks.md)) adds `rule_checks` (one row for each
+  rule and person asked: the rule's words when it was sent or answered, the newest answer, the correction's suggestion and
+  the open point about answers that contradict each other) and `rule_check_answers` (every answer, only ever added to), on
+  the tenant convention. Rows go with their rule; deleted people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

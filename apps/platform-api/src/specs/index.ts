@@ -27,6 +27,7 @@ import type {
   GUEST_ROUTES,
   SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
+  SPECS_RULE_CHECK_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -98,6 +99,7 @@ import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
 import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
+import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -133,6 +135,7 @@ export function specsHandlers(
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_RULE_ID_ROUTES &
+    typeof SPECS_RULE_CHECK_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -182,6 +185,7 @@ export function specsHandlers(
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
     ...openPointHandlers(deps),
+    ...ruleCheckHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),

@@ -158,6 +158,7 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('test_to_run', sql`select tester_id::text from test_executions where id = any(${ids('test_to_run')}::uuid[])`)
   await look('urgent_fix', sql`select owner_user_id::text from urgent_fixes where id = any(${ids('urgent_fix')}::uuid[])`)
   await look('parity_check', sql`select second_id::text from parity_items where id = any(${ids('parity_check')}::uuid[])`)
+  await look('rule_check', sql`select expert_user_id::text from rule_checks where id = any(${ids('rule_check')}::uuid[])`)
   await look('security_contact', sql`select user_id::text from spec_security_contacts where project_id = any(${ids('security_contact')}::uuid[])`)
   await look('request_contact', sql`select settings #>> '{requests,personId}' from spec_projects where id = any(${ids('request_contact')}::uuid[])`)
   await look('saved_view', sql`select owner_user_id::text from spec_saved_views where id = any(${ids('saved_view')}::uuid[])`)
@@ -370,6 +371,37 @@ describe('passing on', () => {
     expect(await pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'work_item', to: P.owner.userId }], left: true })).toMatchObject({ passed: 1, stayed: stays })
     expect(await assignees()).toEqual([P.owner.userId, kim.userId])
     expect((await thingsOf(P.owner, kim.userId)).groups.map((g) => [g.kind, g.count])).toEqual([['work_item', 1]])
+  })
+
+  test('a rule to check goes to somebody who may suggest and has room for it, and waits once for who was asked about it already', async () => {
+    const { kim, project } = await kimWithEverything()
+    const con = await newMember('con')
+    await w.t.admin`insert into spec_project_members (org_id, project_id, user_id, role) values (${A}, ${project.id}, ${con.userId}, 'commenter')`
+    const give = (to: Person | null, from = kim.userId) => pass(P.pat, projectHand(project.id, from), { groups: everyKindTo(to, ['rule_check']) })
+    const waiting = async () => (await w.t.admin`select expert_user_id::text as who, sent_by::text as by, state from rule_checks where project_id = ${project.id} order by id`) as Array<{ who: string | null; by: string; state: string }>
+    expect((await give(P.vic)).stayed).toEqual([{ kind: 'rule_check', reason: 'role_too_low', count: 1, project }])
+    // Dana has as many as one person may
+    const full = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${full}, ${A}, ${project.id}, 'feature', 'full', 'Full', '', ${'0'.repeat(64)}, 0)`
+    await w.t.admin`insert into feature_rules (id, org_id, project_id, document_id, text, text_key, section, position) select gen_random_uuid(), ${A}, ${project.id}, ${full}, 'Rule ' || i, ${'1'.repeat(64)}, 'requirements', i from generate_series(1, 2000) i`
+    await w.t.admin`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_at) select gen_random_uuid(), org_id, project_id, document_id, id, ${P.dana.userId}, text, text_key, ${'0'.repeat(32)}, now() from feature_rules where document_id = ${full}`
+    expect((await give(P.dana)).stayed).toEqual([{ kind: 'rule_check', reason: 'refused', count: 1, project }])
+    await w.t.admin`delete from spec_documents where id = ${full}`
+    expect(await waiting()).toEqual([{ who: kim.userId, by: P.dana.userId, state: 'waiting' }])
+
+    expect(await give(con)).toEqual({ passed: 1, asked: 0, nobody: 0, stayed: [], more: false, removed: false })
+    expect(await waiting()).toEqual([{ who: con.userId, by: P.pat.userId, state: 'waiting' }])
+    // who has it already is not asked twice
+    await w.t.admin`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at) select ${Bun.randomUUIDv7()}, org_id, project_id, document_id, rule_id, ${kim.userId}, wording, wording_key, evidence_key, ${P.owner.userId}, sent_at from rule_checks where project_id = ${project.id}`
+    expect((await give(con)).passed).toBe(1)
+    expect(await waiting()).toEqual([{ who: con.userId, by: P.pat.userId, state: 'waiting' }])
+    // for nobody it waits on the home page until somebody has it
+    expect((await give(null, con.userId)).nobody).toBe(1)
+    expect((await waiting()).map((c) => c.who)).toEqual([null])
+    expect((await people_(P.vic, projectHand(project.id))).map((p) => [p.name, p.count])).toEqual([['Con Example', 1]])
+    expect((await pass(P.pat, `${projectHand(project.id, con.userId)}`, { left: true, groups: everyKindTo(P.dana, ['rule_check']) })).passed).toBe(1)
+    expect((await waiting()).map((c) => c.who)).toEqual([P.dana.userId])
+    expect(await people_(P.vic, projectHand(project.id))).toEqual([])
   })
 
   test('what the new person may not look after stays, with the reason', async () => {

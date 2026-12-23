@@ -665,6 +665,25 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
   }
 }
 
+/** RUL-3: the secret rule of A's feature waits for A's owner. */
+function ruleCheckFixture(make: (c: { projectId: string; featureId: string; checkId: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const rule = ruleChangeFixture((c) => ({ params: { orgId: ctx.orgA.id, ...c } }))
+      const { input: made, ids } = await rule.setup!(ctx)
+      const { featureId, ruleId } = made.params as { featureId: string; ruleId: string }
+      const checkId = Bun.randomUUIDv7()
+      const userId = ctx.members.A.owner.userId
+      const [row] = (await ctx.world.t.admin`
+        insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
+        select ${checkId}, org_id, project_id, document_id, id, ${userId}, text, ${'a'.repeat(64)}, ${'0'.repeat(32)}, ${userId}, now() from feature_rules where id = ${ruleId}
+        returning project_id as "projectId"`) as [{ projectId: string }]
+      const input = make({ projectId: row.projectId, featureId, checkId, userId }, ctx)
+      return { input, ids: [...ids, checkId], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-1.2: an imported database of A's project, with names only A knows. */
 function codeImportFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3045,6 +3064,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
   'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
+  // RUL-3: the rules of A that were sent, to whom, and answering in the place of A's owner
+  'specs.ruleChecks.progress': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.areas': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.rules': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.mine': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.send': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { areas: [{ documentId: c.featureId, personIds: [c.userId] }] } })),
+  'specs.ruleChecks.passOn': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { from: c.userId, to: null } })),
+  'specs.ruleChecks.answer': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, checkId: c.checkId }, body: { answer: 'unknown' } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // IMP-6: another organisation's overlapping specs, and what was agreed about them

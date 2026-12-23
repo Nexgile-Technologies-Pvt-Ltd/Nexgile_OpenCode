@@ -599,3 +599,25 @@ export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'us
   const allowed = specsActionsOf(role, orgRole).filter((a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && (project.kind !== 'org_knowledge' || ORG_KNOWLEDGE_ACTIONS.has(a)))
   return { role, allowed }
 }
+
+export interface ProjectPerson {
+  id: string
+  name: string | null
+  role: SpecsRole
+  /** What they may do on the project. */
+  actions: ReadonlySet<SpecsAction>
+}
+
+/** Everybody with a role on the project, by id: whom somebody can choose for a task there. */
+export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promise<Map<string, ProjectPerson>> {
+  const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; orgRole: OrgRole; projectRole: string | null }>`
+    select m.user_id as id, left(u.display_name, 200) as name, m.role as "orgRole", pm.role as "projectRole"
+    from memberships m join users u on u.id = m.user_id left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${project.id} and pm.user_id = m.user_id
+    where m.org_id = ${tx.orgId}`
+  const out = new Map<string, ProjectPerson>()
+  for (const r of rows) {
+    const role = combineRoles(r.orgRole, isSpecsRole(r.projectRole) ? r.projectRole : null, project.visibility)
+    if (role) out.set(r.id, { id: r.id, name: r.name, role, actions: new Set(specsActionsOf(role, r.orgRole)) })
+  }
+  return out
+}

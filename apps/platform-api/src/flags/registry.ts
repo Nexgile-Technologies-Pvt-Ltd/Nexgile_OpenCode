@@ -770,6 +770,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
+    key: 'specs.rule_checks',
+    description:
+      'Checks of single rules (RUL-3): rules of features sent to the people who know them, each with a queue of their own, where they say whether a rule is right. While off, its routes answer 403 feature_disabled, the pages and what sends rules are hidden, nobody is reminded, and an accepted correction confirms nothing. What was sent and answered is kept, and so are the confirmations that came of it. Also off while specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ruleChecks.progress', 'specs.ruleChecks.send', 'specs.ruleChecks.areas', 'specs.ruleChecks.rules', 'specs.ruleChecks.passOn', 'specs.ruleChecks.mine', 'specs.ruleChecks.answer'] },
+    enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",

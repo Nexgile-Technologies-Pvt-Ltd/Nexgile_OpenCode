@@ -605,6 +605,12 @@
  * `blockOnChangedSources` with its count and error, the notification type), which the page, the Sources tab, the approvals
  * and the Knowledge page read, adds 2,718 bytes minified and 519 gzip (642,277 and 149,515 on Linux before it, with
  * IMP-6; 644,995 and 150,034 with it), past 628 KB by 1,923 bytes. The budget is now 631 KB minified; 147 KB gzip holds.
+ *
+ * RUL-3 (2026-12-23): rules sent to the people who know them (the seven `specs.ruleChecks` routes with their answers and
+ * bodies, the states and answers of a check, `RULE_CHECK_LIMITS`, the two notification types and the kill switch's key),
+ * which the queue of a person and the sender's page read, adds 7,021 bytes minified and 1,874 gzip (644,995 and 150,034
+ * on Linux before it, with TRC-2.2; 652,016 and 151,908 with it). The budget is now 638 KB minified and 149 KB gzip (631
+ * and 147 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -620,7 +626,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 631 * 1024, gzipBytes: 147 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 638 * 1024, gzipBytes: 149 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

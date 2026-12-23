@@ -144,6 +144,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('RUL-3: rules to check open the queue of the person', () => {
+    for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
+      expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')
+      expect(link(type, { projectId: 'p', projectKey: 'nex/../x', count: 12 })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
     for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {

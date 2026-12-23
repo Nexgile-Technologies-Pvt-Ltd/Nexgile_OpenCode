@@ -608,6 +608,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
 
+/** RUL-3: the rules that wait for the reader's word, one at a time. */
+export function ruleChecksPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/checks`
+}
+
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`

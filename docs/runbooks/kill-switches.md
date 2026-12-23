@@ -943,6 +943,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
   with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
 
+### specs.rule_checks
+
+- **When**: sending rules to the people who know them (RUL-3) misbehaves: answers confirm the wrong rule, corrections land
+  on the wrong line, somebody gets too many notices, or the queue is slow.
+- **What people see**: nothing can be sent, passed on or answered (403 `feature_disabled`), nobody is reminded, and a
+  correction that is accepted while it is off confirms nothing. **Keeps working**: the rules and their states, **Confirm** in the
+  Rules tab, suggestions that answers made, open points about answers that contradict each other. What was sent and
+  answered stays stored. `specs.rule_certainty` turns this off too; without `specs.open_points` answers that contradict each
+  other make no point, and the rule still is not confirmed.
+- **Command and back on**: `kill specs.rule_checks` (or `set specs.rule_checks --deny-org <slug>` for one organisation), then
+  `set specs.rule_checks --enabled true`: the queues are as they were, and an accepted correction confirms its rule at the next
+  change of its document. Guide: [rule-checks.md](../specs/rule-checks.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too

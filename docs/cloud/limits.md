@@ -639,6 +639,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChanges.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.list` (GET /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.update` (PATCH /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
+| `specs.ruleChecks.answer` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/:checkId/answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.areas` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/areas) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.mine` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/mine) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.passOn` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/pass-on) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.progress` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1180,6 +1187,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading files of a repository while a source's lines are compared | request or call | 8 s | — | the rest are stored as not checked yet, and compared later | RUL-1 |
 | Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
+| Rules sent to one person that wait for their answer, in all projects | person and organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_waiting`), with who has how many (`details.people`); nothing of the send is stored | RUL-3 |
+| Rules sent at once | request | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_send`) | RUL-3 |
+| Features one send names, and the people each goes to | request | 500; 10 | — | 400 `validation_failed` | RUL-3 |
+| Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
 | Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |

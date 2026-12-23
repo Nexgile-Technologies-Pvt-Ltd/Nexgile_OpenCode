@@ -149,7 +149,7 @@ export async function peopleWhoLeft(tx: OrgTx, scope: Scope): Promise<HandoverPe
 
 // ── passing on ──────────────────────────────────────────────────────────────
 
-const EDITORS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+const AT_LEAST: Readonly<Record<'commenter' | 'editor', readonly SpecsRole[]>> = { commenter: ['owner', 'admin', 'editor', 'commenter'], editor: ['owner', 'admin', 'editor'] }
 
 /** The person's role on each of these projects; null where they have none. */
 async function rolesOn(tx: OrgTx, userId: string, projectIds: readonly string[]): Promise<Map<string, SpecsRole | null>> {
@@ -167,8 +167,9 @@ export function refusalOf(need: Need, orgRole: OrgRole, projectRole: SpecsRole |
   switch (need) {
     case 'role':
       return projectRole ? null : 'no_role'
+    case 'commenter':
     case 'editor':
-      return !projectRole ? 'no_role' : projectRole === 'none' || EDITORS.includes(projectRole) ? null : 'role_too_low'
+      return !projectRole ? 'no_role' : projectRole === 'none' || AT_LEAST[need].includes(projectRole) ? null : 'role_too_low'
     case 'org_admin':
       return orgRole === 'owner' || orgRole === 'admin' ? null : 'not_org_admin'
     case 'org_editor':

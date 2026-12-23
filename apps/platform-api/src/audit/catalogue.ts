@@ -1474,6 +1474,31 @@ export const AUDIT_ACTIONS = {
     description: 'What was agreed about two open specs that change the same was taken back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
+  // RUL-3: checks of single rules (ids, codes and counts; never a rule's words, a correction or a person's name).
+  'specs.rule_check.sent': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1), checks: z.number().int().min(1), people: z.number().int().min(1) }),
+    description: 'Somebody sent rules of feature documents to people to check: how many rules, checks (a rule and a person) and people.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 40, checks: 80, people: 2 },
+  },
+  'specs.rule_check.answered': {
+    targetType: 'rule_check',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, answer: z.enum(['right', 'wrong', 'unknown', 'not_mine']), corrected: z.boolean(), again: z.boolean() }),
+    description: 'A person who was asked about a rule answered; `corrected`: with what is right, as a suggestion; `again`: they had answered before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', answer: 'right', corrected: false, again: false },
+  },
+  'specs.rule_check.passed_on': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1) }),
+    description: 'Rules that waited for one person wait for another one now: by the person who was asked, or by an editor.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
+  },
+  'specs.rule_check.taken_back': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1) }),
+    description: 'An editor took rules back that waited for a person: they wait for nobody.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),

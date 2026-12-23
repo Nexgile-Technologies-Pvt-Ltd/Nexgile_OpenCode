@@ -138,6 +138,11 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.open_point.commented': 'specs.project.activity.openPointCommented',
   'specs.open_point.linked': 'specs.project.activity.openPointLinked',
   'specs.open_point.unlinked': 'specs.project.activity.openPointUnlinked',
+  // RUL-3: rules sent to people to check (the entry holds counts, never a rule)
+  'specs.rule_check.sent': 'specs.project.activity.ruleChecksSent',
+  'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
+  'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
+  'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)

@@ -50,6 +50,7 @@ export const HANDOVER_KINDS = [
   'test_to_run',
   'urgent_fix',
   'parity_check',
+  'rule_check',
   'security_contact',
   'request_contact',
   'saved_view',

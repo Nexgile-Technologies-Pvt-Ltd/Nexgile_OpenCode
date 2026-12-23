@@ -429,6 +429,12 @@
   "restricted_findings": {
     "optional": true
   },
+  "rule_check_answers": {
+    "optional": true
+  },
+  "rule_checks": {
+    "optional": true
+  },
   "runner_capacity": {
     "optional": false
   },

@@ -443,6 +443,17 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const checksPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/rule-checks`
+/** RUL-3: the scene's rule waits for this person, whatever they may do. */
+async function aCheckFor(s: Pick<Scene, 'ruleId'>, who: Person | null): Promise<string> {
+  const [check] = (await w.t.admin`
+    insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
+    select ${Bun.randomUUIDv7()}, org_id, project_id, document_id, id, ${who?.userId ?? null}, text, ${'a'.repeat(64)}, ${'0'.repeat(32)}, ${P.owner.userId}, now() from feature_rules where id = ${s.ruleId}
+    on conflict (org_id, rule_id, expert_user_id) where expert_user_id is not null do update set updated_at = now()
+    returning id`) as [{ id: string }]
+  return check.id
+}
+
 const addPointAs = (who: Person | null, projectId: string, specId: string) =>
   api(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points`, {
     title: 'Which limit holds?',
@@ -730,6 +741,14 @@ const MATRIX: Record<string, RouteCase> = {
   // RUL-2: a person says that a rule is right (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
   'specs.featureRules.confirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`, { text: 'The system shall take cards up to 100 euros.' }) },
   'specs.featureRules.unconfirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`) },
+  // RUL-3: rules sent to people who know them (the rest of their cases: rule-checks/__tests__/rule-checks.integration.ts)
+  'specs.ruleChecks.progress': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', checksPath(s)) },
+  'specs.ruleChecks.areas': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/areas`) },
+  'specs.ruleChecks.rules': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/rules`) },
+  'specs.ruleChecks.mine': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/mine`) },
+  'specs.ruleChecks.send': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', checksPath(s), { areas: [{ documentId: s.featureId, personIds: [P.owner.userId] }] }) },
+  'specs.ruleChecks.passOn': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${checksPath(s)}/pass-on`, { from: P.owner.userId, to: null }) },
+  'specs.ruleChecks.answer': { action: 'document.suggest', ok: 200, fresh: { ruleChange: true }, call: async (s, who) => api(who, 'PUT', `${checksPath(s)}/${await aCheckFor(s, who)}/answer`, { answer: 'unknown' }) },
   // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
   'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },

@@ -298,6 +298,13 @@ describe('the registry', () => {
       'specs.demandLinks.delete': 'specs.demands',
       'specs.demandLinks.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
+      'specs.ruleChecks.progress': 'specs.rule_checks',
+      'specs.ruleChecks.send': 'specs.rule_checks',
+      'specs.ruleChecks.areas': 'specs.rule_checks',
+      'specs.ruleChecks.rules': 'specs.rule_checks',
+      'specs.ruleChecks.passOn': 'specs.rule_checks',
+      'specs.ruleChecks.mine': 'specs.rule_checks',
+      'specs.ruleChecks.answer': 'specs.rule_checks',
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',

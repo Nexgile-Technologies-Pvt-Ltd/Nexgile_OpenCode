@@ -956,6 +956,34 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
+**Rules sent to people who know them (RUL-3, `src/specs/rule-checks/`, migration `0233_rule_checks.sql`).** What people read
+about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All paths are under `/spec-projects/:projectId/rule-checks`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` `?by=me\|everyone` | `specs.ruleChecks.progress` | `specs.document.edit` |
+| `POST …` `{ areas, states, needed }` | `specs.ruleChecks.send` | `specs.document.edit` |
+| `GET …/areas` | `specs.ruleChecks.areas` | `specs.document.edit` |
+| `GET …/rules` `?show=&documentId=&personId=&cursor=&limit=` | `specs.ruleChecks.rules` | `specs.document.edit` |
+| `POST …/pass-on` `{ from, to, documentId? }` | `specs.ruleChecks.passOn` | `specs.document.edit` |
+| `GET …/mine` `?show=waiting\|answered&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
+| `PUT …/:checkId/answer` | `specs.ruleChecks.answer` | `specs.document.suggest`, and the check is the caller's |
+
+- **One row for a rule and a person** (`store.ts`, `ask`): sent again it adds nothing, unless the rule has other words since the
+  answer or its confirmation was taken back. Whether a rule still waits is asked of the rule too: a confirmed one waits for
+  nobody. `rule_check_answers` has every answer.
+- **An answer** (`answerCheck`) names the words the person saw (409 `reworded`). A correction is `createWrittenSuggestion` on the
+  words that differ (`correction.ts`), made before the answer is stored, with an id that follows from the answer, so a request
+  that is repeated writes one; an answer that is not stored takes it back.
+- **What the answers mean together** is `settle.ts`: enough say right and nobody not right confirms the rule through RUL-2
+  (`writeConfirmation`); a contradiction makes an open point in a transaction of its own. An accepted correction confirms
+  after the document's next revision (`followCorrections`, on `onDocumentMaterialized`).
+- **Locks** go one way: the organisation's advisory lock of a send or hand-over, the document's row, the rule's, its checks' by id.
+- **Leaving**: the kind `rule_check` of `src/handover/kinds/work.ts`.
+- **Reminders** (`reminders.ts`, worker role): the hourly job `specs.rule_checks.remind`, after 5 and 10 working days.
+- **Events** `specs.rule_check.sent|answered|passed_on|taken_back`: ids and counts. Kill switch `specs.rule_checks`. Tests:
+  `rule-checks/__tests__/`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and

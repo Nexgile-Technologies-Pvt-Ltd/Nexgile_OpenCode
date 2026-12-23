@@ -127,6 +127,9 @@ const OpenPointRef = z.strictObject({
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable() })
 export const OpenPointDecidedPayload = OpenPointAssignedPayload.extend({ outcome: z.enum(['decided', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date() })
+/** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
+export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -603,6 +606,22 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RUL-3: single rules to check. `sent`: someone sent rules to the recipient (one for a send, whatever the number);
+  // `reminder`: they still wait after 5 and after 10 working days. Never a rule's words. To people who may see the project.
+  'specs.rule_checks.sent': {
+    category: 'specs',
+    owner: 'RUL-3',
+    payload: RuleChecksSentPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.rule_checks.reminder': {
+    category: 'specs',
+    owner: 'RUL-3',
+    payload: RuleChecksReminderPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
