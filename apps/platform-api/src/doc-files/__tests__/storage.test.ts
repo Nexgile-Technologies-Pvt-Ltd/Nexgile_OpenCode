@@ -102,6 +102,12 @@ describe('every kind of block', () => {
       else body(made)
     })
   }
+
+  // SCP-10: such a list is kept line by line
+  test('criteria with a mark keep their numbers', async () => {
+    const { body } = await page('1. THE shop SHALL refund it\n   _Variants: DE_\n2. THE shop SHALL answer\n1000. THE shop SHALL end', { kind: 'requirements' })
+    expect(body).toBe('<ul><li><p>1. THE shop SHALL refund it</p><ul><li><p><em>Variants: DE</em></p></li></ul></li><li><p>2. THE shop SHALL answer</p></li><li><p>1000. THE shop SHALL end</p></li></ul>')
+  })
 })
 
 describe('links', () => {

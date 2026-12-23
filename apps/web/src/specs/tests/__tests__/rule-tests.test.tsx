@@ -87,7 +87,7 @@ describe('which system a run tests', () => {
     const t = ((key: string) => en(key)) as never
     expect(TEST_SYSTEMS.map((s) => systemWords(t, s, s === 'other' ? 'Pilot' : null))).toEqual(['The new system', 'The old system', 'Pilot'])
     expect(render(<SystemTag system={null} name={null} />)).toBe('')
-    const x: TestCaseExecution = { id: ID(1), runId: ID(2), runName: 'Night', runStatus: 'in_progress', runSystem: 'old', runSystemName: null, result: 'pass', tester: null, finishedAt: AT, createdAt: AT }
+    const x: TestCaseExecution = { id: ID(1), runId: ID(2), runName: 'Night', runStatus: 'in_progress', runSystem: 'old', runSystemName: null, result: 'pass', variant: [], tester: null, finishedAt: AT, createdAt: AT }
     const html = render(<CaseRunsView orgSlug="acme-dev" projectKey="NEX" items={[x, { ...x, id: ID(3), runSystem: null }]} status="ready" hasMore={false} loadingMore={false} now={Date.parse(AT)} onMore={noop} onRetry={noop} />)
     expect(html.match(/data-run-system="old"/g)).toHaveLength(1)
   })

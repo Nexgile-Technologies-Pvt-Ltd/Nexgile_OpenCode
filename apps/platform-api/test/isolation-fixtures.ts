@@ -1337,6 +1337,23 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** SCP-10: the variants of A's project: names that can be A's customers. */
+function variantFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const dimensions = [{ name: 'A secret dimension', variants: [{ code: 'SECRET', name: 'A secret customer' }] }]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('test.variants')`insert into spec_project_variants (org_id, project_id, dimensions) values (${tx.orgId}, ${p.projectId}, (${{ v: dimensions }}::jsonb) -> 'v')`,
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make(p, ctx)
+      return { input, ids: [...p.ids, 'A secret dimension', 'A secret customer'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-6: a question set of A's project with its editor and somebody outside, not sent yet or sent. */
 function questionSetFixture(
   state: 'draft' | 'open',
@@ -4349,6 +4366,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // SCP-10: the variants of A's project (B gets 404 for it)
+  'specs.variants.get': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.variants.put': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { dimensions: [{ name: 'Written by B', variants: [{ code: 'B', name: 'Written by B' }] }], version: 1 } })),
+  'specs.variants.state': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SCP-1: A's list of demands, its sections and its demands
   'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),

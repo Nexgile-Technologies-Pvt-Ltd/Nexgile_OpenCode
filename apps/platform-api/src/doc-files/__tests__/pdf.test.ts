@@ -156,6 +156,12 @@ describe('every kind of block', () => {
       check(await pdf(markdown, kind ? { kind } : {}))
     })
   }
+
+  // SCP-10: such a list is kept line by line
+  test('criteria with a mark keep their numbers', async () => {
+    const { text } = await pdf('1. THE shop SHALL refund it\n   _Variants: DE_\n2. THE shop SHALL answer\n1000. THE shop SHALL end', { kind: 'requirements' })
+    expect(text).toMatch(/1\.\s*THE shop SHALL refund it\s+Variants: DE\s+2\.\s*THE shop SHALL answer\s+1000\.\s*THE shop SHALL end/)
+  })
 })
 
 /** The words of a document that have to be in its file: all but the source of a diagram that is drawn, and of the tables of design blocks. */

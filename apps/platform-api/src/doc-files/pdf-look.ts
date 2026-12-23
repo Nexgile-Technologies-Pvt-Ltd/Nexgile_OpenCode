@@ -83,7 +83,7 @@ export function lookSource(look: PdfLook): string {
 #let codeblock(words) = block(width: 100%, fill: shade, stroke: 0.5pt + line-colour, inset: 7pt, above: 9pt, below: 11pt, breakable: true, { set par(leading: 0.55em, justify: false); raw(block: true, words) })
 #let quoted(body) = quote(block: true, body)
 #let small(body) = text(fill: muted, body)
-#let task(indent, mark, body) = pad(left: indent, grid(columns: (16pt, 1fr), mark, body))
+#let task(indent, mark, body, width: 16pt) = pad(left: indent, grid(columns: (width, 1fr), mark, body))
 #let rule() = block(above: 10pt, below: 10pt, line(length: 100%, stroke: 0.7pt + rgb("#9ca3af")))
 #let grid-table(widths, size, head, repeat, ..cells) = {
   set text(size: size)

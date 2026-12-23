@@ -40,6 +40,9 @@ async function file(path: string, init: RequestInit = {}) {
 const unzip = async (path: string) => Object.fromEntries(Object.entries(unzipSync((await file(path)).bytes)).map(([name, bytes]) => [name, strFromU8(bytes)]))
 const change = (spec: Spec, markdown: string) => x.w.t.admin`update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sum(markdown)}, revision = revision + 1 where id = ${spec.docs.requirements!}`
 
+const VARIANTS = [{ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'FR', name: 'France' }] }]
+const FOR_COUNTRIES = `${TEXT}\n### Requirement 1: Cheques\n\n_Variants: FR_\n\nThe shop takes cheques.\n`
+
 /** Kim's name as a table of Markdown has it, and what stands beside it. */
 const KIM = 'Kim &#124; “Kimmy” Example'
 const kimIn = (text: string) => text.replaceAll('\\|', '&#124;')
@@ -99,6 +102,34 @@ describe('a text that somebody signed', () => {
     expect(all.status).toBe(200)
     expect(all.text.split('Signatures').length - 1).toBeGreaterThanOrEqual(1)
     expect(all.text.match(/Ed Editor/g)).toHaveLength(1)
+  })
+
+  test('a file for one variant shows its text, and says that all of it was signed (SCP-10)', async () => {
+    const saved = await x.w.call(P.owner, 'PUT', `/api/v1/orgs/${x.A}/spec-projects/${x.projectId}/variants`, { version: 0, dimensions: VARIANTS })
+    expect(errorOf(saved)).toEqual([200])
+    const spec = await x.aSpec()
+    const doc = spec.docs.requirements!
+    await change(spec, FOR_COUNTRIES)
+    await x.signed(P.kim, spec)
+    const files = [`/documents/${doc}/markdown?download=1&variant=DE`, `/spec-projects/${x.projectId}/download/combined?module=specs&specIds=${spec.id}&variant=DE`]
+    for (const path of files) {
+      const { status, text } = await file(path)
+      expect([path, status]).toEqual([path, 200])
+      expect(text).toContain('The shop takes cards.')
+      expect(text).not.toContain('The shop takes cheques.')
+      expect(kimIn(text)).toContain(KIM)
+      expect(text).toContain(sum(FOR_COUNTRIES))
+      expect(text).toContain('This file shows the text for Germany.')
+      expect(text).not.toContain('changed since')
+    }
+    // the same address without the variant has all of it
+    const whole = await file(`/documents/${doc}/markdown?download=1`)
+    expect(whole.text).toContain('The shop takes cheques.')
+    expect(whole.text).not.toContain('This file shows')
+    // and the text for programs is that of the variant, without a word about signatures
+    const plain = await file(`/documents/${doc}/markdown?variant=DE`)
+    expect(plain.text).not.toContain('Signatures')
+    expect(plain.headers.get('etag')).toBe(`"${sum(plain.text)}"`)
   })
 })
 

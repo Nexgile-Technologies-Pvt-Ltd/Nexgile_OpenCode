@@ -9,7 +9,7 @@ import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRA
 
 /** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10). */
 const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t))
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'set_workflow_state', 'file_bug', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'set_workflow_state', 'file_bug', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
@@ -67,6 +67,7 @@ describe('writeToolsCalled', () => {
       'propose_test_cases',
       'propose_test_links',
       'suggest_quality_targets',
+      'suggest_from_copy',
       'suggest_measured_targets',
       'record_topics',
       'propose_demands',

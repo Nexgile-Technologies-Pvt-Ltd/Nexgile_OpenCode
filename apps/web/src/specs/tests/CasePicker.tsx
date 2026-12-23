@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_RUN_LIMITS, type TestCaseListQuery, type TestCasePage, type TestCaseSummary } from '@nexgile/platform-client'
+import { TEST_RUN_LIMITS, type TestCaseListFilters, type TestCasePage, type TestCaseSummary } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -148,6 +148,7 @@ export function CasePickerView(props: CasePickerViewProps) {
   )
 }
 
+const NO_VARIANT: readonly string[] = []
 const EMPTY: PickerState = { status: 'loading', items: [], next: null, active: 0, draft: 0, problem: null }
 
 /** The picker with its reads; `selected` and `onSelected` belong to the dialog. */
@@ -157,6 +158,7 @@ export function CasePicker({
   client,
   selected,
   inRun = new Set(),
+  variant = NO_VARIANT,
   busy,
   rowExtra,
   onSelected,
@@ -166,6 +168,8 @@ export function CasePicker({
   client: SpecsClient
   selected: ReadonlyMap<string, string>
   inRun?: ReadonlySet<string>
+  /** SCP-10: the variant the run is for: only the cases for it are listed. */
+  variant?: readonly string[]
   busy: boolean
   rowExtra?: (c: TestCaseSummary) => ReactNode
   onSelected(next: Map<string, string>): void
@@ -175,6 +179,7 @@ export function CasePicker({
   const [state, setState] = useState<PickerState>(EMPTY)
   const [selectingAll, setSelectingAll] = useState(false)
   const [note, setNote] = useState<SelectAllNote | null>(null)
+  const forVariant = variant.join(',')
   const labels = useRef(new Map<string, string>())
   const read = useRef(0)
   const alive = useRef(true)
@@ -185,7 +190,7 @@ export function CasePicker({
     }
   }, [])
 
-  const query = useCallback((cursor?: string | null): TestCaseListQuery => ({ limit: 100, groupBy: 'status', ...(q.trim() ? { q: q.trim() } : {}), ...(label ? { label } : {}), ...(cursor ? { cursor } : {}) }) as TestCaseListQuery, [q, label])
+  const query = useCallback((cursor?: string | null): TestCaseListFilters => ({ limit: 100, groupBy: 'status', ...(q.trim() ? { q: q.trim() } : {}), ...(label ? { label } : {}), ...(forVariant ? { variant: forVariant } : {}), ...(cursor ? { cursor } : {}) }) as TestCaseListFilters, [q, label, forVariant])
 
   const load = useCallback(
     async (cursor: string | null = null) => {
@@ -230,7 +235,7 @@ export function CasePicker({
       do {
         const page: TestCasePage = await client.call('specs.testCases.list', {
           params: { orgId, projectId },
-          query: { ...query(cursor), status: 'active', groupBy: 'none' } as TestCaseListQuery,
+          query: { ...query(cursor), status: 'active', groupBy: 'none' } as TestCaseListFilters,
         })
         for (const c of page.items) {
           if (inRun.has(c.id)) continue

@@ -77,7 +77,8 @@
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
  * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only. IMP-8 adds the read
- * tool `list_measurements` for every client, and the chat's `suggest_measured_targets`, chat-only.
+ * tool `list_measurements` for every client, and the chat's `suggest_measured_targets`, chat-only. SCP-10 adds the
+ * chat's `suggest_from_copy`, chat-only.
  * SCP-12 adds the chat's `list_topics` (what a product of its kind must say something about) and `record_topics` (which of
  * it the documents say, with the words that prove it, and what is missing), chat-only. No tool takes a topic out.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
@@ -204,6 +205,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_open_point',
   'propose_terms',
   'suggest_quality_targets',
+  'suggest_from_copy',
   'suggest_measured_targets',
   'record_topics',
   'propose_demands',

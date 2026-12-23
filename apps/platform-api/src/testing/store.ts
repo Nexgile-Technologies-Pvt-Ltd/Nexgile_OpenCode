@@ -27,7 +27,9 @@ import {
   type TestCaseOrigin,
   type TestCaseStatus,
   type TestResult,
+  type SpecVariantMark,
   type TestCaseSummary,
+  type TestCaseVariantResult,
   type TestCaseWorkItem,
   type TestComment,
   type TestActorSource,
@@ -40,6 +42,7 @@ import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
 import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
+import { chosenVariant, isFor } from '../specs/variants/store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -83,6 +86,7 @@ export interface CaseRow {
   status: TestCaseStatus
   defaultAssigneeId: string | null
   defaultAssigneeName: string | null
+  variants: SpecVariantMark | null
   version: number
   source: TestActorSource
   sourceRef: string | null
@@ -95,7 +99,7 @@ export interface CaseRow {
 
 const CASE_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.project_id as "projectId", c.number, c.title, c.description, c.preconditions, c.steps, c.status,
-  c.default_assignee_id as "defaultAssigneeId", a.display_name as "defaultAssigneeName", c.version, c.source,
+  c.default_assignee_id as "defaultAssigneeId", a.display_name as "defaultAssigneeName", c.variant_mark as variants, c.version, c.source,
   c.source_ref as "sourceRef", c.created_by as "createdBy", cb.display_name as "createdByName",
   c.created_at as "createdAt", c.updated_at as "updatedAt", c.deleted_at as "deletedAt"`
 
@@ -166,7 +170,7 @@ export async function criteriaOf(tx: OrgTx, caseId: string): Promise<TestCaseCri
   return rows.map((r) => ({ ref: criterionRef(r.slug, r.criterionId), specId: r.specId, specSlug: r.slug, criterionId: r.criterionId, text: texts.get(r.specId)?.get(r.criterionId) ?? null }))
 }
 
-export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[], origin: TestCaseOrigin | null): TestCaseSummary {
+export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'variants' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[], origin: TestCaseOrigin | null): TestCaseSummary {
   return {
     id: row.id,
     key: testCaseKey(row.number),
@@ -176,6 +180,7 @@ export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | '
     status: row.status,
     defaultAssignee: row.defaultAssigneeId ? { id: row.defaultAssigneeId, name: cutName(row.defaultAssigneeName) } : null,
     labels,
+    variants: row.variants,
     stepCount: row.stepCount,
     version: row.version,
     origin,
@@ -193,6 +198,17 @@ export async function bugsOfCase(tx: OrgTx, caseId: string): Promise<TestCaseBug
     order by l.linked_at desc, l.bug_id
     limit ${TEST_BUG_LIMITS.bugsListedPerCase}`
   return rows.map((r) => ({ id: r.id, key: testBugKey(r.number), title: testBugTitle(r), status: r.status, deleted: r.deleted }))
+}
+
+/** SCP-10: the case's latest result for each variant that a run was made for, by the variant's codes. */
+export async function variantResultsOf(tx: OrgTx, caseId: string): Promise<TestCaseVariantResult[]> {
+  const rows = await tx.named('tests.case_variant_results')<Omit<TestCaseVariantResult, 'finishedAt'> & { finishedAt: Date | null }>`
+    select distinct on (r.variant) r.variant, e.result, r.id as "runId", r.name as "runName", e.finished_at as "finishedAt"
+    from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id
+    where e.org_id = ${tx.orgId} and e.case_id = ${caseId} and e.result <> 'untested' and r.variant is not null and r.deleted_at is null
+    order by r.variant, e.finished_at desc nulls last, e.id desc
+    limit 100`
+  return rows.map((r) => ({ ...r, finishedAt: r.finishedAt ? iso(r.finishedAt) : null }))
 }
 
 /** A case with what its page shows: steps, labels, work items, criteria and the bugs it guards (one query at a time on the transaction). */
@@ -213,6 +229,7 @@ export async function caseJson(tx: OrgTx, row: CaseRow): Promise<TestCase> {
     sourceRef: row.sourceRef,
     createdBy: row.createdBy ? { id: row.createdBy, name: cutName(row.createdByName) } : null,
     bugs,
+    variantResults: await variantResultsOf(tx, row.id),
   }
 }
 
@@ -246,6 +263,7 @@ interface ListRow {
   status: TestCaseStatus
   defaultAssigneeId: string | null
   defaultAssigneeName: string | null
+  variants: SpecVariantMark | null
   version: number
   stepCount: number
   createdAt: Date
@@ -269,6 +287,8 @@ interface ListFilters {
   key: { number: number; there: string } | null
   /** Only cases that nothing says the rule or the criterion of. */
   noRule: boolean
+  /** The marks of cases that are not for the variant asked for. */
+  notFor: SpecVariantMark[]
 }
 
 /** The work item a list filter names (its key or id), in the project; null when there is none (the list is empty). */
@@ -306,6 +326,14 @@ export const lastResult = (tx: OrgTx) => tx.fragment`(
   where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null and ${productRun(tx)}
   order by e.finished_at desc nulls last, e.id desc limit 1)`
 
+/** The marks in the project's cases that say no to the variant. */
+async function marksNotFor(tx: OrgTx, projectId: string, codes: readonly string[]): Promise<SpecVariantMark[]> {
+  const chosen = await chosenVariant(tx, projectId, codes, 'query.variant')
+  const marks = await tx.named('tests.case_marks')<{ mark: SpecVariantMark }>`
+    select distinct variant_mark as mark from test_cases where org_id = ${tx.orgId} and project_id = ${projectId} and variant_mark is not null and deleted_at is null`
+  return marks.map((m) => m.mark).filter((mark) => !isFor(mark, chosen))
+}
+
 async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, viewerId: string | null): Promise<ListFilters | null> {
   let workItemId: string | null = null
   if (q.workItem) {
@@ -334,6 +362,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     like: q.q && !keyed ? likePattern(q.q.trim()) : null,
     key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
     noRule: q.noRule === 'true',
+    notFor: q.variant ? await marksNotFor(tx, projectId, q.variant) : [],
   }
 }
 
@@ -355,7 +384,8 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
       and ((${f.rule}::uuid is null and ${f.feature}::uuid is null) or exists (
         select 1 from test_case_rules l ${RULE_OF(tx)} where l.org_id = c.org_id and l.case_id = c.id and l.status = 'accepted' and ${IS_THERE(tx)}
           and (${f.rule}::uuid is null or f.id = ${f.rule}::uuid) and (${f.feature}::uuid is null or f.document_id = ${f.feature}::uuid)))
-      ${f.noRule ? tx.fragment`and ${WITHOUT_RULE(tx)}` : tx.fragment``}`
+      ${f.noRule ? tx.fragment`and ${WITHOUT_RULE(tx)}` : tx.fragment``}
+      and (${f.notFor.length === 0} or c.variant_mark is null or not exists (select 1 from jsonb_array_elements((${{ v: f.notFor }}::jsonb) -> 'v') m where m = c.variant_mark))`
 }
 
 function orderOf(tx: OrgTx, groupBy: TestCaseGroup) {
@@ -401,7 +431,7 @@ export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQue
   const where = whereOf(tx, projectId, f)
   const rows = await tx.named('tests.case_list')<ListRow>`
     select c.id, c.project_id as "projectId", c.number, c.title, c.status, c.default_assignee_id as "defaultAssigneeId",
-      a.display_name as "defaultAssigneeName", c.version, jsonb_array_length(c.steps)::int as "stepCount",
+      a.display_name as "defaultAssigneeName", c.variant_mark as variants, c.version, jsonb_array_length(c.steps)::int as "stepCount",
       c.created_at as "createdAt", c.updated_at as "updatedAt"
     from test_cases c left join users a on a.id = c.default_assignee_id
     where ${where}

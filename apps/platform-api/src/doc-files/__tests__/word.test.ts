@@ -164,6 +164,12 @@ describe('every kind of block', () => {
     })
   }
 
+  // SCP-10: such a list is kept line by line
+  test('criteria with a mark keep their numbers', async () => {
+    const { file } = await word('1. THE shop SHALL refund it\n   _Variants: DE_\n2. THE shop SHALL answer\n1000. THE shop SHALL end', { kind: 'requirements' })
+    expect(file.paragraphs.filter((p) => /THE shop|Variants/.test(p))).toEqual(['1.THE shop SHALL refund it', 'Variants: DE', '2.THE shop SHALL answer', '1000.THE shop SHALL end'])
+  })
+
   // where LibreOffice is installed, and in cloud-ci's unit job, which installs it (OFFICE_TESTS=required)
   const office = Bun.which('soffice')
   test.skipIf(!office && process.env.OFFICE_TESTS !== 'required')(

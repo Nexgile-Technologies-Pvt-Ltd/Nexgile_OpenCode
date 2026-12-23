@@ -158,6 +158,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
+| Bring copies together | SCP-10 (#1061) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), and version 24 (DBR-7, #1018: what the tests of a feature say) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1199,6 +1200,29 @@ It writes no requirement and answers no question itself.
   scripted runs in `builtin-skills.test.ts` use the made-up wine shop: two sets that ask about both open points and four
   missing topics pass; a set without an open point, a question a document answers, and a requirement written before anybody
   answered fail their Musts. No run with a real model was made yet.
+
+### Bring copies together
+
+`bring-copies-together` (category Requirements, SCP-10, issue #1061) makes one text with marks out of a document and its copy for
+one country, customer or edition ([variants](variants.md#bring-copies-together)). **Ask the agent** in the
+project's settings, **Variants**, chooses it. The agent:
+
+1. reads both documents, also what the copy says about itself, and asks when it is not clear which one stays or for which
+   variant the copy was made; one copy at a time;
+2. compares them with `suggest_from_copy`, never by eye;
+3. judges each difference: what really differs, what was only corrected or written better in one of the texts, what means the
+   same, and what it cannot tell, which it asks on one card;
+4. suggests the real differences as marks, with a name for each value that says what it is, and the corrections for all with
+   `suggest_spec_change`;
+5. says what is marked, what is now for all, what stays as it was and what is open.
+
+It never changes the copy, and nothing changes in the common document before a person accepts.
+
+- Its rubric is [`bring-copies-together.rubric.md`](../../packages/spec-model/src/skills/rubrics/bring-copies-together.rubric.md);
+  the checks are `bringCopiesTogether` in `rubric-checks.ts`. The scripted runs in `bring-copies-together.test.ts` use the
+  made-up shop `greenfield-returns` and its copy for Germany: a run that marks the three real differences and brings the
+  correction to everybody passes; one that marks the correction as a difference, says nothing of it, leaves a rule out or changes
+  the copy fails its Musts. No run with a real model was made yet.
 
 ### Feedback skills
 

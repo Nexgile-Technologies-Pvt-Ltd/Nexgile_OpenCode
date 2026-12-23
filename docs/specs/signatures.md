@@ -66,6 +66,10 @@ signed with, and on its page.
 A file shows the signatures of the approvals that stand. The page, `signatures.md` and the download of an old version show those of
 withdrawn approvals too, and say on which day they were withdrawn.
 
+People sign the text with every [variant](variants.md). A Word file, a PDF or Markdown for one variant holds less than that, so each
+signature in it says: "Signed with the text of every variant. This file shows the text for Germany." Its SHA-256 is that of the whole
+text.
+
 ## Check a signature
 
 Select **Check** beside a signature. It answers two questions:

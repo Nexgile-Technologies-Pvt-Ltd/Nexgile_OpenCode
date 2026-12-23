@@ -19,6 +19,7 @@ build on these cases.
 | Work items | Work items of the same project, by key (`NEX-12`) or id | 50 per case |
 | Acceptance criteria | `<spec slug>:<criterion id>` (`cart:2.3`), the form work items use, of a live spec of the project | 100 per case |
 | Rules | Rules of the project's [feature documents](features.md), each with the limit of the rule that the case is below, at or above ([Cases and rules](#cases-and-rules)) | 20 per case, with the proposals |
+| Variants | Where the project has [variants](variants.md#tests): for all, only for some countries, customers or editions, or not for some | those of the project |
 | Attachments | Images and files, as on work items ([attachments.md](attachments.md)) | 20 per case |
 
 A project holds at most 5,000 test cases (deleted ones not counted). A case also has a **history** (one entry per
@@ -285,6 +286,10 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   with `skipInactive` they are left out instead, and the answer names them (`skipped`), so **Select all** can say how
   many Draft cases it skipped. More cases are added while the run is Draft or In progress; a case the run has already
   keeps its execution, so adding never removes or resets a result.
+- **For one variant** (SCP-10): in a project with [variants](variants.md#tests) a run can be made for one country, customer or
+  edition (`variant`, such as `["DE"]`; it stays what it was made for). It takes only the cases that are for it: naming
+  another is refused as a Draft one is (`other_variant`), or left out with `skipInactive`. Its results are the case's latest
+  ones for that variant (`variantResults` on the case).
 - **The copy**: an execution copies its case's title, preconditions and steps when it is made. Editing the case later
   does not change what the run checked; the execution says **The case changed since** (`caseChanged`: the title,
   preconditions or steps differ now) or that the case was deleted (`caseDeleted`).
@@ -720,8 +725,9 @@ organisation's [network access list](../cloud/organisations-and-roles.md) (Setti
 optionally the environment of the project's `.nexgile/browser.json` whose test accounts it may use and setup notes
 (test data, what to know about the environment; at most 4,000 characters). By default it takes every Untested
 execution you may record (yours and those given to nobody; all of them for the run's owner or a project admin); you can
-name some instead. One agent run at a time per project. The address must be a test system
+name some instead. One agent run at a time per project. The address must be a test system When the test run is [for one variant](variants.md#tests) (SCP-10), the
 ([Never on production](#never-on-production)).
+agent is told which, and records **Blocked** where the environment shows another one that it cannot change.
 
 For each execution the agent reads the case, sets up its preconditions through the app's own pages, follows the steps,
 compares what it sees with each expected result, and records **Pass**, **Fail** (which step, what it expected, what it

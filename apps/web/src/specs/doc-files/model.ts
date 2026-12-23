@@ -26,11 +26,14 @@ import type { SpecsProblem } from '../specs-errors'
 export const DOCUMENT_FILES_FLAG = 'specs.document_files'
 
 export type FileTarget =
-  /** `shared`: only this document is shared with the person, so the approvals of its spec are not theirs to see. */
-  | { of: 'document'; documentId: string; projectId: string; kind: SpecDocumentKind; shared: boolean }
+  /**
+   * `shared`: only this document is shared with the person, so the approvals of its spec are not theirs to see.
+   * `variants`: its rules can be for some variants only, and the person may read which the project has (SCP-10).
+   */
+  | { of: 'document'; documentId: string; projectId: string; kind: SpecDocumentKind; shared: boolean; variants?: boolean }
   | { of: 'spec'; specId: string; projectId: string }
-  /** A page's documents, as "Download as one file" joins them; with more than one module, the person picks. */
-  | { of: 'page'; projectId: string; modules: readonly [CombinedDownloadModule, ...CombinedDownloadModule[]]; specIds?: readonly string[] | undefined }
+  /** A page's documents, as "Download as one file" joins them; with more than one module, the person picks. `variant`: the one chosen on the page. */
+  | { of: 'page'; projectId: string; modules: readonly [CombinedDownloadModule, ...CombinedDownloadModule[]]; specIds?: readonly string[] | undefined; variant?: readonly string[] | undefined }
   /** The list of a parity plan (RPL-1). */
   | { of: 'parity'; projectId: string; planId: string }
   /** A plan for a switch-over, or one run of it (RPL-5). */
@@ -61,9 +64,18 @@ export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
   return DOCUMENT_FILE_PARTS.filter((part) => has[part])
 }
 
+/** The project whose variants a file can be made for; null where its documents have none (SCP-10). */
+export const variantsOf = (target: FileTarget): string | null =>
+  target.of === 'parity' || target.of === 'cutover' || (target.of === 'document' && !target.variants) ? null : target.projectId
+
+/** What is about the common text only, so not in the file of one variant. */
+export const isOfCommonText = (part: DocumentFilePart): boolean => part === 'comments' || part === 'suggestions'
+
 /** Asks for the file; throws the client's error. */
-export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, target: FileTarget, choice: { format: DocumentFileFormat; include: readonly DocumentFilePart[]; module?: CombinedDownloadModule }, idempotencyKey: string): Promise<SpecDocumentFile> {
-  const options = { format: choice.format, include: [...choice.include], timeZone: browserTimeZone() ?? 'UTC' }
+export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, target: FileTarget, choice: { format: DocumentFileFormat; include: readonly DocumentFilePart[]; module?: CombinedDownloadModule; variant?: readonly string[] }, idempotencyKey: string): Promise<SpecDocumentFile> {
+  const hasVariant = Boolean(choice.variant?.length)
+  const include = choice.include.filter((part) => !hasVariant || !isOfCommonText(part))
+  const options = { format: choice.format, include, timeZone: browserTimeZone() ?? 'UTC', ...(hasVariant ? { variant: [...choice.variant!] } : {}) }
   if (target.of === 'document') return client.call('specs.documentFiles.createForDocument', { params: { orgId, documentId: target.documentId }, body: options }, { idempotencyKey })
   const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : target.of === 'cutover' ? { cutoverPlanId: target.planId, ...(target.runId ? { runId: target.runId } : {}) } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}) }
   return client.call('specs.documentFiles.create', { params: { orgId, projectId: target.projectId }, body: { ...options, of } }, { idempotencyKey })

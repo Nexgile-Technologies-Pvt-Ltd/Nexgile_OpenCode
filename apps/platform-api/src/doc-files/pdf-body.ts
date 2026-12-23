@@ -332,7 +332,7 @@ export class PdfBody {
     if (line.type === 'meta') return `pad(left: ${left}, par(${block(this.placed(line.place, [{ type: 'text', text: `${line.key}: ${line.value}`, italic: true }], frame.change))}))`
     const text = inlineText(line.inline)
     const parts = () => this.placed(line.place, line.inline, frame.change)
-    if (line.type === 'line') return this.directed(text, () => (line.bullet ? `task(${left}, "•", ${block(parts())})` : `pad(left: ${left}, par(${block(parts())}))`))
+    if (line.type === 'line') return this.directed(text, () => (line.mark !== null ? `task(${left}, ${str(line.mark)}, ${block(parts())}${line.mark.length > 3 ? `, width: ${line.mark.length * 6}pt` : ''})` : `pad(left: ${left}, par(${block(parts())}))`))
     const { words } = this.file
     const after = [{ open: '', queued: words.taskQueued, doing: words.taskDoing, done: '' }[line.state], line.optional ? words.taskOptional : ''].filter(Boolean)
     return this.directed(text, () => `task(${left}, ${line.state === 'done' ? '"☒"' : '"☐"'}, ${block([...(line.id ? [`strong(${str(`${line.id} `)})`] : []), ...parts(), ...(after.length > 0 ? [str(` (${after.join(', ')})`)] : [])])})`)

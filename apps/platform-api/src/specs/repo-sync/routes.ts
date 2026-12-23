@@ -20,6 +20,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext,
 import type { TermsEnv } from '../terms.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
+import { requireVariants } from '../variants/flag.ts'
 import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { assertHostOn, repoSyncHost } from './hosts.ts'
@@ -210,6 +211,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: ARCHIVES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, query }) {
+        if (query.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
         const file = await buildCombinedDownload(archiveEnv(deps), params.orgId, actorOf(ctx), params.projectId, query)
         traceProject(ctx, file.projectId)
         attachmentHeaders(ctx.responseHeaders, file.fileName)

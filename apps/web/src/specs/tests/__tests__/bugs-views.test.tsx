@@ -145,6 +145,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     environment: '',
     system: null,
     systemName: null,
+    variant: [],
     status: 'in_progress',
     owner: EDDIE,
     counts: { untested: 0, pass: 0, fail: 1, blocked: 0, skipped: 0, invalid: 0, total: 1 },

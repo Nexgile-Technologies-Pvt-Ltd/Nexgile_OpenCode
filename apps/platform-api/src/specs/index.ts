@@ -80,6 +80,7 @@ import type {
   SPECS_TOPIC_ROUTES,
   SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
+  SPECS_VARIANT_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_PAST_VERSION_ROUTES,
@@ -170,6 +171,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { variantHandlers } from './variants/routes.ts'
 import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
@@ -244,6 +246,7 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
+    typeof SPECS_VARIANT_ROUTES &
     typeof SPECS_QUESTION_SET_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_AREA_ROUTES &
@@ -334,6 +337,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...variantHandlers(deps),
     ...questionSetHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),

@@ -310,6 +310,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_terms',
   // SCP-5: the person's quality targets as suggestions in a document
   'suggest_quality_targets',
+  // SCP-10: what a copy for one variant says otherwise, as suggestions with marks in the common document
+  'suggest_from_copy',
   // IMP-8: targets out of measured values, with the margins the person chose, as suggestions in a document
   'suggest_measured_targets',
   // SCP-12: which topics no document speaks of, on the project's page Topics

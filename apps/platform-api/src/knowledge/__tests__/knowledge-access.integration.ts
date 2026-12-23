@@ -331,6 +331,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_test_cases: { none: MADE_HERE },
   suggest_quality_targets: { none: MADE_HERE },
   suggest_measured_targets: { none: MADE_HERE },
+  suggest_from_copy: { none: MADE_HERE },
   propose_demands: { none: MADE_HERE },
   propose_demand_links: { none: MADE_HERE },
   propose_parity: { none: MADE_HERE },

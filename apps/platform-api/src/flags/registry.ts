@@ -1730,6 +1730,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
   },
   {
+    key: 'specs.variants',
+    description:
+      "Variants (SCP-10): while off, the list of a project's variants cannot be changed (403 feature_disabled; reading answers enabled: false), Show for is not offered above a document, a document, a file or read_spec_document for one variant is refused (403 feature_disabled), and the checks say nothing of variants. The marks in the documents are then only text; they and the list stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.variants.put'] },
+    enforcedIn: 'the route gate of the change, and `variantsOn` in specs/variants/flag.ts, which the checks, the downloads, the tests and the agent tools read',
+  },
+  {
     key: 'specs.question_sets',
     description:
       'Questions for each role (SCP-6): while off, no set is written, sent or answered and no answer is read (403 feature_disabled), the link of somebody who is asked opens nothing, the agent proposes none, nobody is reminded, and no set is closed. What was asked and answered stays, as do the suggestions and open points made from it; a set whose last day passed meanwhile is closed within the hour after the flag is on again.',

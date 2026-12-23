@@ -17,7 +17,7 @@
  *
  * Rights: `specs.document.read` on the project (every role), as the project's zip; the route answers 404 for an
  * archived project or one of another organisation. At most 200 specs, 2,000 documents and 50 MB (422
- * `limit_reached`). Every download is recorded (`specs.repo.combined_downloaded`: the module, how many documents and the
+ * `limit_reached`). With `variant` (SCP-10) each document is the text of that variant. Every download is recorded (`specs.repo.combined_downloaded`: the module, how many documents and the
  * file's size, never the text).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -29,6 +29,7 @@ import { recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { translator } from '../doc-files/words.ts'
 import { standingSignatures, withSignatures } from '../signatures/print.ts'
+import { chosenVariant, variantFileName } from '../variants/store.ts'
 import type { ArchiveEnv } from './archive.ts'
 
 /** The file's name for each module after the project's key, and the words of its title. */
@@ -132,7 +133,7 @@ export async function buildCombinedDownload(
   orgId: string,
   actor: SpecsChangeActor,
   projectId: string,
-  query: { module: CombinedDownloadModule; specIds?: readonly string[] | undefined },
+  query: { module: CombinedDownloadModule; specIds?: readonly string[] | undefined; variant?: readonly string[] | undefined },
   now: Date = new Date(),
 ): Promise<CombinedDownload> {
   return env.db.withOrg(
@@ -142,6 +143,7 @@ export async function buildCombinedDownload(
         select key, name from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null`
       if (!project) throw new ApiError('not_found')
       const module = query.module
+      const variant = query.variant ? await chosenVariant(tx, projectId, query.variant, 'query.variant') : null
       const parts = await combinedParts(tx, projectId, module, query.specIds)
       const listed = parts.flatMap((part) => part.documents)
       const count = listed.length
@@ -154,11 +156,15 @@ export async function buildCombinedDownload(
       // SGN-11: who signed a text stands below it
       const signatures = await standingSignatures(tx, listed.flatMap((d) => (d.specId === null ? [] : [d.id])))
       const t = translator()
-      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: withSignatures(texts.get(d.id) ?? '', signatures.get(d.id), t) })
+      const textOf = (d: CombinedEntry): string => {
+        const markdown = texts.get(d.id) ?? ''
+        return withSignatures(markdown, signatures.get(d.id), t, variant && { name: variant.name, markdown: variant.text(markdown, d.kind, { forOthers: true }).markdown })
+      }
+      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: textOf(d) })
       const items = parts.map((part): CombinedDocument | CombinedGroup => (part.spec ? { title: part.spec.title, documents: part.documents.map(document) } : document(part.documents[0])))
       const date = now.toISOString().slice(0, 10)
       const file = combineDocuments({
-        title: `${project.name}: ${MODULE_WORDS[module].title}`,
+        title: `${project.name}: ${MODULE_WORDS[module].title}${variant ? ` for ${variant.name}` : ''}`,
         subtitle: `Downloaded on ${date}: ${count === 1 ? '1 document' : `${count} documents`}.`,
         contentsHeading: 'Contents',
         items,
@@ -174,7 +180,7 @@ export async function buildCombinedDownload(
         actorUserId: actor.userId,
         data: { module, documents: file.documents, bytes },
       })
-      return { markdown: file.markdown, fileName: `${project.key.toLowerCase()}-${MODULE_WORDS[module].file}.md`, projectId, documents: file.documents }
+      return { markdown: file.markdown, fileName: variantFileName(`${project.key.toLowerCase()}-${MODULE_WORDS[module].file}.md`, variant), projectId, documents: file.documents }
     },
     { userId: actor.userId, name: 'specs.downloads.combined' },
   )

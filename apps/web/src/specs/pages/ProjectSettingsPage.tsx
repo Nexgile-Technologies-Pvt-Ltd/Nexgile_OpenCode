@@ -19,6 +19,8 @@
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
  * - Terms (everyone who can see the project; editing with `document.edit`, and the organisation's list for organisation
  *   owners and admins): DSI-4's `terms/TermsSettings.tsx`.
+ * - Variants (everyone who can see the project; editing with `document.edit`; while `specs.variants` is on): SCP-10's
+ *   `variants/VariantsSettings.tsx`.
  * - Approvals (everyone who can see the project; choosing with `project.manage`, and the organisation's approval
  *   templates for organisation owners and admins): SGN-1's `approvals/ApprovalsSettings.tsx`.
  * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
@@ -47,7 +49,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Split, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -82,6 +84,8 @@ import { ProgrammesSettings } from '../programmes/ProgrammesSettings'
 import { RequestSettings } from '../requests/RequestSettings'
 import { TrackersSettings } from '../trackers/TrackersSettings'
 import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
+import { VARIANTS_FLAG } from '../variants/flag'
+import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
@@ -107,6 +111,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'feedback-form': 'specs.project.settings.feedbackForm',
   templates: 'specs.project.settings.templates',
   terms: 'specs.project.settings.terms',
+  variants: 'specs.variants.title',
   approvals: 'specs.project.settings.approvals',
   statuses: 'specs.project.settings.statuses',
   'design-categories': 'specs.project.settings.designCategories',
@@ -132,6 +137,7 @@ const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   'feedback-form': MessageSquareText,
   templates: FileText,
   terms: BookA,
+  variants: Split,
   approvals: BadgeCheck,
   statuses: ListChecks,
   'design-categories': Palette,
@@ -168,8 +174,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const figmaOn = useFlag('specs.figma_frames', org.orgId)
   const publishingOn = useFlag('specs.publishing', org.orgId)
   const areasOn = useFlag(AREAS_FLAG, org.orgId)
+  const variantsOn = useFlag(VARIANTS_FLAG, org.orgId)
   // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'parts' || (areasOn && !org.personal)) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn) && (item !== 'figma' || figmaOn) && (item !== 'publishing' || publishingOn))
+  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'parts' || (areasOn && !org.personal)) && (item !== 'variants' || variantsOn) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn) && (item !== 'figma' || figmaOn) && (item !== 'publishing' || publishingOn))
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -186,7 +193,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
     const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
     list.scrollBy({ left, top })
-  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn])
+  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!tabs.includes(tab)) return <NotFoundPage />
@@ -231,6 +238,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'variants' && <VariantsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'approvals' && <ApprovalsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

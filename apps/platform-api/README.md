@@ -4398,6 +4398,27 @@ each role are asked, their answers side by side, and what becomes of them
 - A suggested requirement goes through `proposeBlockSuggestion` and has the people as its source.
 - **Events**: `question_set.changed` for the project; activity and audit log hold ids and counts, never words or addresses.
 
+## Variants of a text
+
+`src/specs/variants/` (SCP-10, #1061; migration `0331_spec_variants.sql`): one text with differences for each country, customer or
+edition ([docs/specs/variants.md](../../docs/specs/variants.md)). The table `spec_project_variants` holds only which variants a
+project has. What is for which one is written in the documents, in two lines that `@nexgile/spec-model/variant-marks` reads.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants` | `specs.document.read` | `enabled` is the kill switch `specs.variants`; an empty list for somebody with a part of the project |
+| `PUT …/variants` | `specs.document.edit` | The whole list with its `version`; 409 `version_conflict` with the list as it is now |
+| `GET …/variants/state` | `specs.document.read` | Worked out at each read; 60 a minute a person |
+
+- **The text of one variant** is never kept. `chosenVariant` (`store.ts`) reads the list and gives a function that makes it from
+  a document's Markdown; a document's download, the combined file, Word and PDF files and `read_spec_document` all use it.
+- **Codes from outside** are written as the project writes them (`chooseVariant`, `markOf`), or refused: 400 `validation_failed`,
+  and 422 `invalid_test_case` where a test case names one.
+- **Tests**: `test_cases.variant_mark` and `test_runs.variant` (`src/testing/`). A run for a variant takes only cases that are for
+  it (`isFor`); what it leaves out is in `skipped` as `other_variant`.
+- **Copies** (`copies.ts`, the tool `suggest_from_copy`): `@nexgile/spec-model/variant-copies` compares, the agent judges, and
+  what it chose becomes suggestions in the common document through the same way as `suggest_spec_change`.
+
 ## Terms
 
 `src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which

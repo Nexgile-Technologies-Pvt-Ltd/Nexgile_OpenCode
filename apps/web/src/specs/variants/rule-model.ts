@@ -1,0 +1,239 @@
+/**
+ * **Variants and values** for one rule (SCP-10), without React: what its lines say as a form, the numbers of its text that
+ * can become a value, what is wrong with the form, and the change of the document it makes
+ * (`@nexgile/spec-editor/variant-lines`).
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+import { blockSuggestionOf, N, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { setVariantLines, variantRuleAt, type TextChange, type VariantRule, type VariantRules } from '@nexgile/spec-editor/variant-lines'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { isValueName } from '@nexgile/spec-model/variant-copies'
+import { formatVariantValue, markText, readVariantMark, readVariantValue, VARIANT_LIMITS, VariantIndex, variantKey, type ProjectVariants, type VariantValue, type VariantValueEntry } from '@nexgile/spec-model/variant-marks'
+import { placeholdersIn } from '@nexgile/spec-model/variant-view'
+import { SUGGEST_TRACKED_META } from '../suggestions/suggest-plugin'
+import { markFormOf, markOfForm, type MarkForm } from './fields'
+
+/** Words of the rule, from the beginning of its text block. */
+export interface RulePlace {
+  from: number
+  to: number
+  text: string
+}
+
+export interface ValueRow {
+  key: number
+  /** One code of each dimension at most. */
+  codes: string[]
+  text: string
+}
+export interface ValueForm {
+  key: number
+  name: string
+  /** What stands there for everybody without a value of their own. */
+  base: string
+  rows: ValueRow[]
+  /** As the document has it; null for a new one. */
+  old: VariantValue | null
+  /** A new one: the words of the rule that its name takes the place of; null: it stands under the rule alone. */
+  place: RulePlace | null
+}
+export interface RuleForm {
+  mark: MarkForm
+  values: ValueForm[]
+  /** Values of the document that go, with their lines. */
+  removed: VariantValue[]
+}
+
+let keys = 0
+export const newValueRow = (codes: string[] = [], text = ''): ValueRow => ({ key: ++keys, codes, text })
+
+/** Each choice of one variant of each dimension that an entry names: `DE, AT, PRO` is Germany with PRO, and Austria with PRO. */
+function choicesOf(entry: VariantValueEntry, index: VariantIndex): string[][] {
+  const known = index.variants.map((_, d) => entry.codes.filter((c) => index.find(c)?.dimension === d))
+  const unknown = entry.codes.filter((c) => !index.find(c)).map((c) => [c])
+  const choices = known.filter((codes) => codes.length > 0).reduce<string[][]>((all, codes) => all.flatMap((a) => codes.map((c) => [...a, c])), [[]])
+  return [...choices.filter((c) => c.length > 0), ...unknown]
+}
+const rowsOf = (value: VariantValue, index: VariantIndex): ValueRow[] => value.entries.flatMap((e) => choicesOf(e, index).map((codes) => newValueRow(codes, e.text)))
+
+export const newValue = (place: RulePlace | null, name = ''): ValueForm => ({ key: ++keys, name, base: place?.text ?? '', rows: [newValueRow()], old: null, place })
+
+export type RuleAt =
+  | { status: 'none' }
+  /** A suggestion for its variants or values waits, or one has its whole list. */
+  | { status: 'waiting'; rule: VariantRule }
+  | { status: 'ready'; rules: VariantRules; rule: VariantRule; form: RuleForm; places: RulePlace[] }
+
+const isMark = (text: string) => readVariantMark(`_${text}_`) !== undefined || readVariantValue(`_${text}_`) !== undefined
+
+/** Whether a suggestion waits that says something of the rule's variants. */
+function waits({ node, top }: VariantRule): boolean {
+  if (blockSuggestionOf(top.node)) return true
+  let found = false
+  node.descendants((child) => {
+    if (!found && child.isText && child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete)) found = child.text!.split('\n').some((line) => isMark(line.trim()))
+    return !found
+  })
+  return found
+}
+
+/** A number that stands alone: not `001` of an id, nor a part of one. */
+const NUMBER = /(?<![\p{L}\p{N}_{.,:-])\d+(?:[.,:]\d+)*(?![\p{L}\p{N}_}-])/gu
+const PLACES = 8
+
+/** What a value can take the place of: the words that are selected in the rule, then its numbers. */
+function placesIn({ node, pos }: VariantRule, selection: { from: number; to: number }): RulePlace[] {
+  const out: RulePlace[] = []
+  const add = (place: RulePlace) => {
+    if (!out.some((p) => p.from < place.to && place.from < p.to)) out.push(place)
+  }
+  const free = (child: ProseMirrorNode) => child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete || m.type.name === N.code)
+  const [from, to] = [selection.from - pos - 1, selection.to - pos - 1]
+  node.forEach((child, offset) => {
+    if (!free(child) || from < offset || to > offset + child.nodeSize || from >= to) return
+    const text = child.text!.slice(from - offset, to - offset)
+    const [start, end] = [text.length - text.trimStart().length, text.trimEnd().length]
+    const words = text.trim()
+    if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) add({ from: from + start, to: from + end, text: words })
+  })
+  node.forEach((child, offset) => {
+    if (!free(child)) return
+    let at = 0
+    for (const line of child.text!.split(/(\n)/)) {
+      if (!isMark(line)) for (const m of line.matchAll(NUMBER)) add({ from: offset + at + m.index, to: offset + at + m.index + m[0].length, text: m[0] })
+      at += line.length
+    }
+  })
+  return out.slice(0, PLACES)
+}
+
+/** The rule at the caret, as a form. */
+export function ruleAt(state: EditorState, kind: SpecDocumentKind, variants: ProjectVariants): RuleAt {
+  const found = variantRuleAt(state.doc, kind, state.selection.from)
+  if (!found) return { status: 'none' }
+  const { rules, rule } = found
+  if (waits(rule)) return { status: 'waiting', rule }
+  const index = new VariantIndex(variants)
+  const values = rule.unit.values.map(({ value }) => ({ key: ++keys, name: value.name, base: value.base ?? '', rows: rowsOf(value, index), old: value, place: null }))
+  // a name in braces that nobody gave a value for yet
+  const defined = new Set(rules.units.flatMap((u) => u.values).map((v) => variantKey(v.value.name)))
+  const open = [...new Set(placeholdersIn(rule.node.textBetween(0, rule.node.content.size, '\n', ' ')))].filter((name) => !defined.has(variantKey(name)) && isValueName(name))
+  return {
+    status: 'ready',
+    rules,
+    rule,
+    form: { mark: markFormOf(rule.unit.mark?.mark ?? null, variants), values: [...values, ...open.map((name) => newValue(null, name))], removed: [] },
+    places: placesIn(rule, state.selection),
+  }
+}
+
+/** The rows that say something. */
+const saidIn = (value: ValueForm) => value.rows.filter((r) => r.text.trim() !== '' || r.codes.length > 0)
+
+/** The value's line: codes of the first dimension with the same text and the same others are one entry. */
+export function valueOf(form: ValueForm, variants: ProjectVariants): VariantValue {
+  const index = new VariantIndex(variants)
+  const entries: VariantValueEntry[] = []
+  const groups = new Map<string, VariantValueEntry>()
+  for (const row of saidIn(form)) {
+    const text = markText(row.text)
+    const first = row.codes.filter((c) => index.find(c)?.dimension === 0)
+    const rest = row.codes.filter((c) => index.find(c)?.dimension !== 0)
+    const key = first.length === 0 ? '' : JSON.stringify([text, rest.map(variantKey)])
+    const same = key === '' ? undefined : groups.get(key)
+    if (same) {
+      same.codes = index.inOrder([...same.codes, ...first])
+      continue
+    }
+    const entry = { codes: index.inOrder(row.codes), text }
+    entries.push(entry)
+    if (key !== '') groups.set(key, entry)
+  }
+  const base = markText(form.base)
+  return { name: markText(form.name), base: base === '' ? null : base, entries }
+}
+
+/** Whether the form says what the document has: its line then stays as somebody wrote it. */
+function unchanged(form: ValueForm, variants: ProjectVariants): boolean {
+  const { old } = form
+  if (!old || (old.base ?? '') !== markText(form.base)) return false
+  const said = (rows: readonly ValueRow[]) => rows.map((r) => JSON.stringify([r.codes.map(variantKey), markText(r.text)])).sort().join()
+  return said(rowsOf(old, new VariantIndex(variants))) === said(saidIn(form))
+}
+
+export interface RuleFault {
+  /** `mark`; `name`, `base` or `value` of a value, with its key; `text` or `codes` of a row, with its key. */
+  field: string
+  key: string
+  values?: Record<string, string | number>
+}
+
+/** What keeps the form from being written. */
+export function faultsOf(form: RuleForm, rules: VariantRules, rule: VariantRule, variants: ProjectVariants): RuleFault[] {
+  const faults: RuleFault[] = []
+  if (markOfForm(form.mark) === undefined) faults.push({ field: 'mark', key: 'specs.variants.for.empty' })
+  // a name that stands somewhere in the document already means what is there
+  const own = new Set(form.values.map((v) => v.old).filter((v) => v !== null))
+  const taken = new Set(rules.units.flatMap((u) => u.values).filter((v) => !own.has(v.value) && !(form.removed.includes(v.value))).map((v) => variantKey(v.value.name)))
+  const max = VARIANT_LIMITS.valueChars
+  for (const value of form.values) {
+    const name = markText(value.name)
+    if (value.old === null) {
+      if (name === '') faults.push({ field: `name${value.key}`, key: 'specs.variants.rule.nameMissing' })
+      else if (!isValueName(name)) faults.push({ field: `name${value.key}`, key: 'specs.variants.rule.nameSigns', values: { max: VARIANT_LIMITS.valueNameChars } })
+      else if (taken.has(variantKey(name))) faults.push({ field: `name${value.key}`, key: 'specs.variants.rule.nameTaken' })
+    }
+    taken.add(variantKey(name))
+    if (unchanged(value, variants)) continue
+    const rows = saidIn(value)
+    if (value.base.trim().length > max) faults.push({ field: `base${value.key}`, key: 'specs.variants.form.tooLong', values: { max } })
+    if (value.base.trim() === '' && rows.length === 0) faults.push({ field: `base${value.key}`, key: 'specs.variants.rule.valueMissing' })
+    const seen = new Set<string>()
+    for (const row of rows) {
+      const codes = JSON.stringify([...row.codes.map(variantKey)].sort())
+      if (row.codes.length === 0) faults.push({ field: `codes${row.key}`, key: 'specs.variants.rule.whom' })
+      else if (seen.has(codes)) faults.push({ field: `codes${row.key}`, key: 'specs.variants.rule.twice' })
+      seen.add(codes)
+      if (row.text.trim() === '') faults.push({ field: `text${row.key}`, key: 'specs.variants.rule.valueMissing' })
+      else if (row.text.trim().length > max) faults.push({ field: `text${row.key}`, key: 'specs.variants.form.tooLong', values: { max } })
+    }
+    // read as it would be written: a `;` or a colon at the wrong place says something else
+    const line = valueOf(value, variants)
+    const readsBack = (v: VariantValue) => {
+      const back = readVariantValue(formatVariantValue(v, 'en'))
+      return back !== undefined && back.base === v.base && JSON.stringify(back.entries) === JSON.stringify(v.entries)
+    }
+    if (faults.length === 0 && !readsBack(line)) {
+      const wrong = rows.find((r) => !readsBack({ name: 'x', base: null, entries: [{ codes: r.codes, text: markText(r.text) }] }))
+      faults.push({ field: wrong ? `text${wrong.key}` : `base${value.key}`, key: 'specs.variants.rule.valueSigns' })
+    }
+  }
+  return faults
+}
+
+/**
+ * The change of the document that a form makes; null when it says what the document has. `suggestion`: the id of the
+ * suggestion it is then (Suggesting). The rule is found by the form's own document: it must not have changed since.
+ */
+export function writeRule(state: EditorState, kind: SpecDocumentKind, rules: VariantRules, rule: VariantRule, form: RuleForm, variants: ProjectVariants, options: { language: SpecLanguage; suggestion?: string }): Transaction | null {
+  const tr = state.tr
+  const texts: TextChange[] = form.values.flatMap((v) => (v.old === null && v.place ? [{ from: v.place.from, to: v.place.to, text: `{${markText(v.name)}}` }] : []))
+  // a value that goes leaves what holds for all in the text
+  for (const value of form.removed) {
+    if (value.base === null) continue
+    rule.node.forEach((child, offset) => {
+      if (!child.isText || child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete)) return
+      for (const m of child.text!.matchAll(/\{([^{}\n]{1,200})\}/g)) if (variantKey(m[1]!) === variantKey(value.name)) texts.push({ from: offset + m.index, to: offset + m.index + m[0].length, text: value.base! })
+    })
+  }
+  const mark = markOfForm(form.mark) ?? null
+  const was = markFormOf(rule.unit.mark?.mark ?? null, variants)
+  const lines = {
+    mark: mark === null || JSON.stringify(markFormOf(mark, variants)) !== JSON.stringify(was) ? mark : (rule.unit.mark?.mark ?? null),
+    values: form.values.map((v) => (unchanged(v, variants) ? v.old! : valueOf(v, variants))),
+  }
+  if (setVariantLines(tr, kind, rules, rule.at, lines, { ...options, texts }) === 'none') return null
+  if (options.suggestion !== undefined) tr.setMeta(SUGGEST_TRACKED_META, options.suggestion)
+  return tr.scrollIntoView()
+}
