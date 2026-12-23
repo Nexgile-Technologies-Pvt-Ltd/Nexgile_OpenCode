@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Demand, DemandState, DocumentDemand, FoundRequirement, PlatformClient } from '@nexgile/platform-client'
 import { featurePath, isDocumentKind, specPath } from '../paths'
 import { ShellLink } from '../components/parts'
-import { KIND_KEYS, STATE_KEYS, type DemandKind } from './model'
+import { KIND_KEYS, stateKey, type DemandKind } from './model'
 
 export type DemandsClient = Pick<PlatformClient, 'call' | 'download'>
 
@@ -20,9 +20,9 @@ const STATE_LOOKS: Readonly<Record<DemandState, string>> = {
 }
 
 /** The state in words, never by colour alone. */
-export function StateBadge({ state }: { state: DemandState }) {
+export function StateBadge({ state, isControl = false }: { state: DemandState; isControl?: boolean }) {
   const { t } = useTranslation()
-  return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-label-sm ${STATE_LOOKS[state]}`} data-demand-state={state}>{t(STATE_KEYS[state])}</span>
+  return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-label-sm ${STATE_LOOKS[state]}`} data-demand-state={state}>{t(stateKey(state, isControl))}</span>
 }
 
 export function KindBadge({ kind }: { kind: DemandKind }) {

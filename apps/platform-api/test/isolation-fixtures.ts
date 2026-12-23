@@ -17,6 +17,7 @@ import type { OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
+import { ensureOrgKnowledgeProject } from '../src/specs/org-knowledge-project.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } from '../src/specs/change-requests/service.ts'
@@ -1097,6 +1098,33 @@ function demandFixture(make: (at: DemandIds, p: Awaited<ReturnType<typeof aSpecP
       )
       const input = make({ listId, sectionId, demandId, linkId, fileId }, p, ctx)
       return { input, ids: [...p.ids, listId, sectionId, demandId, linkId, 'A secret tender', 'A secret chapter', 'A secret demand', 'A secret criterion', 'A secret reason'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+type ControlIds = Record<'listId' | 'demandId' | 'proofId', string>
+/** SCP-7: a list of controls of A with one control, in A's project or (`isOrganisations`) in A's knowledge project and used by A's project, and a proof of the project. */
+function controlFixture(isOrganisations: boolean, make: (at: ControlIds, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [listId, demandId, proofId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const owner = isOrganisations ? (await ensureOrgKnowledgeProject(tx)).id : p.projectId
+          await tx.named('test.control_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${owner}, 'A secret policy', 'regulation')`
+          if (isOrganisations) await tx.named('test.control_use')`insert into demand_list_projects (org_id, list_id, project_id) values (${tx.orgId}, ${listId}, ${p.projectId})`
+          await tx.named('test.control')`
+            insert into demands (id, org_id, list_id, edition, position, title, body, text_key, kind, status, source)
+            values (${demandId}, ${tx.orgId}, ${listId}, 1, 0, 'A secret title', 'A secret control', ${'b'.repeat(64)}, 'must', 'listed', 'person')`
+          await tx.named('test.control_proof')`
+            insert into control_proofs (id, org_id, project_id, demand_id, kind, title, url, good_until) values (${proofId}, ${tx.orgId}, ${p.projectId}, ${demandId}, 'link', 'A secret proof', 'https://proof.example.com/a', '2099-01-01')`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ listId, demandId, proofId }, p, ctx)
+      return { input, ids: [...p.ids, listId, demandId, proofId, 'A secret policy', 'A secret title', 'A secret control', 'A secret proof'], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
     },
   }
 }
@@ -3556,6 +3584,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.demandLinks.create': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId }, body: { documentId: p.documentIds[0]!, anchor: '1.1' } })),
   'specs.demandLinks.delete': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId, linkId: at.linkId } })),
   'specs.demandLinks.decide': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { decision: 'accept', linkIds: [at.linkId] } })),
+  // SCP-7: the controls of a regulation: in A's project, with a proof, and in the lists of A's organisation
+  'specs.controls.list': controlFixture(false, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.controls.check': controlFixture(false, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId } })),
+  'specs.controlProofs.create': controlFixture(false, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId }, body: { kind: 'link', title: 'From B', url: 'https://b.example.com/', goodUntil: '2099-01-01' } })),
+  'specs.controlProofs.update': controlFixture(false, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId, proofId: at.proofId }, body: { revision: 1, title: 'From B' } })),
+  'specs.controlProofs.delete': controlFixture(false, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId, proofId: at.proofId } })),
+  'specs.controlLists.use': controlFixture(true, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { listId: at.listId } })),
+  'specs.controlLists.leave': controlFixture(true, (at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.controlLists.list': controlFixture(true, (_at, _p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.controlLists.create': controlFixture(true, (_at, _p, ctx) => ({ params: { orgId: A(ctx) }, body: { name: 'From B', kind: 'regulation', fileIds: [] } })),
+  'specs.controlLists.delete': controlFixture(true, (at, _p, ctx) => ({ params: { orgId: A(ctx), listId: at.listId } })),
+  'specs.controlLists.controls': controlFixture(true, (at, _p, ctx) => ({ params: { orgId: A(ctx), listId: at.listId } })),
   'specs.demandLists.exportCsv': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
   'specs.demandLists.workbook': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, query: { fileId: at.fileId } })),
   'specs.demandLists.fillWorkbook': demandFixture((at, p, ctx) => ({

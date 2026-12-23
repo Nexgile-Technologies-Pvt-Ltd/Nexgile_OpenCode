@@ -125,6 +125,7 @@ import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
+import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
@@ -665,6 +666,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
+    // SCP-7: the controls of a regulation that went back, every 15 minutes
+    registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due

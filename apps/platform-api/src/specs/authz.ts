@@ -34,7 +34,8 @@
  *   `findAnyProject` and the `spec_project*` resolvers do not find it, so its project routes answer 404 to everyone,
  *   and no project list, search or count shows it (`viewableProjectCondition`). Only a document's own resolvers
  *   (`findLiveDocumentProject`) reach it, and `spec_project_events`, the project event stream's, which needs
- *   `document.read` (the same people as `project.view` on a project of people).
+ *   `document.read` (the same people as `project.view` on a project of people), and `spec_project_demands`: the
+ *   organisation's own lists of demands are in it (SCP-7), and its owners and admins change them as its notes.
  * - SGN-4: a programme (`spec_projects.kind` `programme`) is a project here in everything: its own members, roles and
  *   visibility decide. Which projects are in it (`programme_projects`) decides nothing, so a role on a programme gives
  *   none on them, and the other way round.
@@ -440,6 +441,8 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
     // KB-3: the project event stream's project, which may be the organisation's knowledge project: everyone who reads
     // its notes (`document.read`) hears their comments, versions and changes at once, like a project's documents
     specsResolver('spec_project_events', async (_tx, id) => ({ projectId: id }), UUID, findLiveDocumentProject),
+    // SCP-7: the lists of demands of a project, and the organisation's own, which are in its knowledge project
+    specsResolver('spec_project_demands', async (_tx, id) => ({ projectId: id }), UUID, findLiveDocumentProject),
     specsResolver(
       'spec_project_key',
       async (tx, key) => {

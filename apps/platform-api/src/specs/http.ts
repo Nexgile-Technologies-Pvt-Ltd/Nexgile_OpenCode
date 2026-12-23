@@ -73,6 +73,8 @@ export const projectResource = (i: Params<'projectId'>): ResourceRef => ({ type:
 export const anyProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_any', id: i.params.projectId, orgId: i.params.orgId })
 /** KB-3: the project event stream's project, also the organisation's knowledge project (`spec_project_events`). */
 export const projectEventsResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_events', id: i.params.projectId, orgId: i.params.orgId })
+/** SCP-7: the project of a list of demands, also the organisation's knowledge project, where its own lists are. */
+export const demandProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_demands', id: i.params.projectId, orgId: i.params.orgId })
 export const projectKeyResource = (i: Params<'key'>): ResourceRef => ({ type: 'spec_project_key', id: i.params.key, orgId: i.params.orgId })
 export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec', id: i.params.specId, orgId: i.params.orgId })
 export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })

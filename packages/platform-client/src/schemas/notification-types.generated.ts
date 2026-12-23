@@ -60,6 +60,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.open_point.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.decided.title' },
   { type: 'specs.rule_checks.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.sent.title' },
   { type: 'specs.rule_checks.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.reminder.title' },
+  { type: 'specs.controls.went_back', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.controls.went_back.title' },
   { type: 'specs.change_request.waiting', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.change_request.waiting.title' },
   { type: 'specs.change_request.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.change_request.decided.title' },
   { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },

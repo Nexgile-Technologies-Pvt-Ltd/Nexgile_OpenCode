@@ -52,6 +52,11 @@ export const STATE_KEYS: Readonly<Record<DemandState, string>> = {
   refused: 'specs.demands.state.refused',
   not_a_demand: 'specs.demands.state.notADemand',
 }
+/** What a person can say about a control of a regulation (SCP-7): its state is worked out, not typed. */
+const CONTROL_STATE_KEYS: Partial<Record<DemandState, string>> = { open: 'specs.controls.answer.relevant', not_a_demand: 'specs.controls.answer.notRelevant' }
+export const stateKey = (state: DemandState, isControls: boolean): string => (isControls ? CONTROL_STATE_KEYS[state] : undefined) ?? STATE_KEYS[state]
+/** The states a person can choose for the demands of a list. */
+export const statesOf = (isControls: boolean): readonly DemandState[] => (isControls ? ['open', 'not_a_demand'] : DEMAND_STATES)
 export const KIND_KEYS: Readonly<Record<DemandKind, string>> = {
   must: 'specs.demands.kind.must',
   should: 'specs.demands.kind.should',
@@ -119,6 +124,7 @@ const REFUSED_KEYS: Readonly<Record<DemandSourceProblem, string>> = {
   too_large: 'specs.demands.errors.tooLarge',
   file_shared: 'specs.demands.errors.fileShared',
   file_limited: 'specs.demands.errors.fileLimited',
+  organisations_list: 'specs.controls.errors.organisationsList',
 }
 
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
@@ -275,9 +281,10 @@ export function demandQuery(view: Exclude<ListView, 'sections'>, f: DemandFilter
 
 export const characters = (text: string): number => [...text].length
 
-/** Whether a state can be stored: met needs a requirement or a reason, partly met and refused a reason. */
-export function needsReason(state: DemandState, reason: string, isLinked: boolean): boolean {
+/** Whether a state can be stored: met needs a requirement or a reason, partly met and refused a reason, and so does a control that is not relevant. */
+export function needsReason(state: DemandState, reason: string, isLinked: boolean, isControls = false): boolean {
   if (reason.trim() !== '') return false
+  if (isControls && state === 'not_a_demand') return true
   return state === 'partly_met' || state === 'refused' || (state === 'met' && !isLinked)
 }
 
@@ -329,8 +336,6 @@ export function sectionsShown(sections: readonly DemandSection[], filter: Sectio
 /** Sections nobody read: the agent or the rules go on there. */
 export const unread = (list: Pick<DemandList, 'sections'>): number => list.sections.total - list.sections.read
 
-export type CountedState = 'listed' | DemandState
-export const COUNTED_STATES: readonly CountedState[] = ['listed', ...DEMAND_STATES]
 
 // ---- contracts ----
 

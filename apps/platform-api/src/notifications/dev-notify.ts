@@ -116,6 +116,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
     case 'specs.rule_checks.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
+    case 'specs.controls.went_back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', listId: crypto.randomUUID(), count: 3 }
     case 'specs.change_request.waiting':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', documentId: null }
     case 'specs.change_request.decided':

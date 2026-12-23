@@ -11,7 +11,7 @@ import { DEMAND_SKILL_SOURCE } from '../ask-agent'
 import { clauseFaults, clauseFormOf, firstFault } from '../clause'
 import { answerBody, followed } from '../DemandDialog'
 import {
-  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, FILL_KEYS, fileNameOf, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, NO_FILTERS, NOTE_KEYS, outsideHref, OUTSIDE_VIEWS, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, todayOf, undoBatches, unnamedPlaces, writtenOver,
+  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, writtenOver,
   type DemandFilters,
 } from '../model'
 import { demandName } from '../parts'
@@ -99,6 +99,14 @@ describe('an answer', () => {
     expect(need(true)).toEqual(['partly_met', 'refused'])
     expect(need(false, ' \n ')).toEqual(['met', 'partly_met', 'refused'])
     expect(need(false, 'Law')).toEqual([])
+  })
+  test('of a control, a person says only whether it is relevant, and why it is not', () => {
+    expect(statesOf(true).filter((s) => needsReason(s, '', false, true))).toEqual(['not_a_demand'])
+    expect(needsReason('not_a_demand', 'No cards', false, true)).toBe(false)
+    expect(statesOf(true)).toEqual(['open', 'not_a_demand'])
+    expect(statesOf(false)).toEqual([...DEMAND_STATES])
+    // a state from before the list was a regulation's keeps its word
+    expect(DEMAND_STATES.map((s) => en(stateKey(s, true)))).toEqual(['Relevant', 'Met', 'Partly met', 'Refused', 'Not relevant'])
   })
   const before = demand({ state: 'refused', reason: 'Old', ownerUserId: id(6), dueOn: '2026-12-31', revision: 4 })
   const form = { state: 'refused' as const, kind: 'must' as const, reason: 'Old', answer: '', ownerUserId: id(6), dueOn: '2026-12-31', ...clauseFormOf(null) }

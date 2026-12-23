@@ -59,7 +59,8 @@ interface SpecRow {
   statuses: FinishItemStatus[]
 }
 
-async function mayReadTests(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
+/** Whether the reader may see the project's test cases (a token's scopes count). */
+export async function mayReadTests(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
   if (!reader.testsOn) return false
   const actions = await testsActionsOn(tx, reader.userId, projectId)
   if (!actions?.has('tests.read')) return false

@@ -82,6 +82,7 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
+  CONTROL_PROOF_KINDS,
   DEMAND_DECISIONS,
   CONTRACT_SCOPE_MARKS,
   DEMAND_LIST_KINDS,
@@ -184,7 +185,8 @@ const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'que
 /** SCP-1: a list of demands and a project's answers. */
 const DemandListKindName = z.enum(DEMAND_LIST_KINDS)
 const DemandStateName = z.enum(DEMAND_STATES)
-const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'])
+const ControlProofDetails = z.strictObject({ project_id: Uuid, list_id: Uuid, proof_id: Uuid, kind: z.enum(CONTROL_PROOF_KINDS), good_until: z.iso.date() })
+const DemandFieldName = z.enum(['kind', 'title', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'])
 const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
@@ -2368,8 +2370,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.demand_list.updated': {
     targetType: 'demand_list',
-    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'kind'])).min(1).max(2) }),
-    description: 'A list of demands got another name or kind (the field names only).',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'kind', 'source'])).min(1).max(3) }),
+    description: 'A list of demands got another name or kind, or another address or date of its official text (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['name'] },
   },
   'specs.demand_list.deleted': {
@@ -2404,13 +2406,13 @@ export const AUDIT_ACTIONS = {
   },
   'specs.demand.updated': {
     targetType: 'demand',
-    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(10) }),
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(11) }),
     description: "A project's answer to a demand changed (its state and the field names; never the answer).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', state: 'met', fields: ['state', 'answer'] },
   },
   'specs.demands.changed': {
     targetType: 'demand_list',
-    details: z.strictObject({ project_id: Uuid, demands: Count, fields: z.array(DemandFieldName).min(1).max(6), is_undo: z.boolean() }),
+    details: z.strictObject({ project_id: Uuid, demands: Count, fields: z.array(DemandFieldName).min(1).max(7), is_undo: z.boolean() }),
     description: "A project's answers to many demands changed in one step (how many, and the field names; `is_undo`: an earlier change was taken back).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', demands: 50, fields: ['state'], is_undo: false },
   },
@@ -2449,6 +2451,44 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, format: z.enum(['csv', 'xlsx']), demands: Count }),
     description: "A person downloaded the demands of a list with their answers, as CSV or filled into a copy of the customer's Excel file (how many demands).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'xlsx', demands: 300 },
+  },
+
+  // SCP-7: the controls of a regulation (ids, kinds and dates; never a control's words, a title or an address).
+  'specs.demand_list.taken_up': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A project uses a list of controls that belongs to the organisation.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.demand_list.left': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A project stopped using a list of the organisation: its answers, requirements and proofs for the list were deleted.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.control_proof.added': {
+    targetType: 'demand',
+    details: ControlProofDetails,
+    description: 'A person added a proof to a control (what it is, and until when it is good).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', proof_id: '01a2273d-97a2-7000-9e62-918f72541c93', kind: 'file', good_until: '2027-06-30' },
+  },
+  'specs.control_proof.changed': {
+    targetType: 'demand',
+    details: ControlProofDetails,
+    description: 'A person renewed a proof of a control or gave it another title.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', proof_id: '01a2273d-97a2-7000-9e62-918f72541c93', kind: 'file', good_until: '2027-06-30' },
+  },
+  'specs.control_proof.deleted': {
+    targetType: 'demand',
+    details: ControlProofDetails,
+    description: 'A person took a proof away from a control.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', proof_id: '01a2273d-97a2-7000-9e62-918f72541c93', kind: 'file', good_until: '2027-06-30' },
+  },
+  'specs.control.checked': {
+    targetType: 'demand',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid }),
+    description: 'A person looked at a control whose words had changed: its requirements and proofs still hold.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
 
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).

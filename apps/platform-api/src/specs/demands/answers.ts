@@ -10,7 +10,7 @@ import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { ADDED_POSITION, countDemands, keysOf, POSITIONS_PER_SECTION } from './finds.ts'
 import { DemandsRefused, sectionReader } from './source.ts'
-import { acceptedRequirements, lockDemands, requireDemand, requireList, sectionRows, uuids, type DemandRow, type ListRow } from './store.ts'
+import { acceptedRequirements, lockDemands, notTheProjects, requireDemand, requireList, requireOwnList, sectionRows, uuids, type DemandRow, type ListRow } from './store.ts'
 
 // ── found demands and changes ───────────────────────────────────────────────
 
@@ -26,9 +26,9 @@ import { acceptedRequirements, lockDemands, requireDemand, requireList, sectionR
  * - A declined demand that is taken back counts.
  */
 export async function decideDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, decision: DemandDecision, ids: readonly string[]): Promise<{ decided: number; skipped: number }> {
-  const list = await requireList(tx, projectId, listId, true)
+  const list = await requireOwnList(tx, projectId, listId)
   const wanted = [...new Set(ids)]
-  const rows = (await lockDemands(tx, listId, wanted)).filter((d) => (decision === 'restore' ? d.status === 'declined' : d.pending !== null))
+  const rows = (await lockDemands(tx, list, wanted)).filter((d) => (decision === 'restore' ? d.status === 'declined' : d.pending !== null))
   const at = new Date(ctx.now())
   const of = (pending: DemandRow['pending']) => rows.filter((d) => d.pending === pending)
   const idsOf = (demands: readonly DemandRow[]) => uuids(demands.map((d) => d.id))
@@ -127,15 +127,25 @@ async function applyChanges(tx: OrgTx, actor: SpecsChangeActor, list: ListRow, f
   // what the older words asked for: its day and proof stand in the note.
   const reworded = values.filter((v) => v.pending === 'change').map((v) => v.id)
   if (reworded.length === 0) return
+  const demands = uuids(reworded.flatMap((id) => id ?? []))
+  if (list.kind === 'regulation') {
+    // SCP-7: what covers a control was chosen for its old words, in each project that uses the list
+    await tx.named('specs.demands.recheck')`
+      insert into demand_answers as a (org_id, project_id, demand_id, recheck_at, updated_by, created_at, updated_at)
+      select ${tx.orgId}, c.project_id, c.demand_id, ${at}, ${actor.userId}, ${at}, ${at} from (
+        select project_id, demand_id from demand_requirements where org_id = ${tx.orgId} and demand_id = any(${demands}::uuid[]) and status = 'accepted'
+        union select project_id, demand_id from control_proofs where org_id = ${tx.orgId} and demand_id = any(${demands}::uuid[])
+      ) c on conflict (org_id, project_id, demand_id) do update set recheck_at = excluded.recheck_at, revision = a.revision + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+  }
   await tx.named('specs.demands.reopen')`
-    update demand_answers set state = 'open', note = 'demand_changed', note_detail = left(accepted_on::text || ' ' || accepted_proof, 500), reopened_from = null,
+    update demand_answers set state = 'open', note = 'demand_changed', note_detail = left(accepted_on::text || ' ' || accepted_proof, 500), reopened_from = null, state_by = ${actor.userId}, state_at = ${at},
       accepted_on = null, accepted_proof = null, accepted_by = null, accepted_at = null, revision = revision + 1, updated_by = ${actor.userId}, updated_at = ${at}
-    where org_id = ${tx.orgId} and demand_id = any(${uuids(reworded.flatMap((id) => id ?? []))}::uuid[]) and (state <> 'open' or reopened_from is not null or accepted_on is not null)`
+    where org_id = ${tx.orgId} and demand_id = any(${demands}::uuid[]) and (state <> 'open' or reopened_from is not null or accepted_on is not null)`
 }
 
 /** A demand a person adds: with a section, its words are looked for there; without one, it was said elsewhere. */
 export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: CreateDemandBody): Promise<string> {
-  const list = await requireList(tx, projectId, listId, true)
+  const list = await requireOwnList(tx, projectId, listId)
   const max = DEMAND_LIMITS.perList
   if ((await countDemands(tx, list)) >= max) {
     const limit = 'demands_per_list'
@@ -156,8 +166,8 @@ export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const status = section && list.edition > 1 && list.comparedAt === null ? 'found' : 'listed'
   const position = section && found ? section.position * POSITIONS_PER_SECTION + Math.min(found.line, POSITIONS_PER_SECTION - 1) : ADDED_POSITION
   const [row] = await tx.named('specs.demands.insert_added')<{ id: string }>`
-    insert into demands (id, org_id, list_id, section_id, edition, position, number, number_key, body, text_key, kind, heading_path, file_id, file_version, sheet_row, status, source, created_by, decided_by, decided_at, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${listId}, ${section?.id ?? null}, ${list.edition}, ${position}, ${number}, ${numberKey}, ${text}, ${textKey}, ${body.kind},
+    insert into demands (id, org_id, list_id, section_id, edition, position, number, number_key, title, body, text_key, kind, heading_path, file_id, file_version, sheet_row, status, source, created_by, decided_by, decided_at, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${listId}, ${section?.id ?? null}, ${list.edition}, ${position}, ${number}, ${numberKey}, ${body.title}, ${text}, ${textKey}, ${body.kind},
       array(select jsonb_array_elements_text((${{ path: found?.headingPath.slice(-20) ?? [] }}::jsonb) -> 'path')), ${source?.fileId ?? null}, ${source?.fileVersion ?? null}, ${found?.row ?? null}, ${status}, 'person', ${actor.userId}, ${status === 'listed' ? actor.userId : null}, ${status === 'listed' ? at : null}, ${at}, ${at})
     on conflict do nothing returning id`
   if (!row) throw new ApiError('name_taken', 'The section has this demand already.', { details: { reason: 'demand_taken' } })
@@ -168,13 +178,14 @@ export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
 
 // ── the project's answer ────────────────────────────────────────────────────
 
-const ANSWER_FIELDS = ['kind', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'] as const
+const ANSWER_FIELDS = ['kind', 'title', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'] as const
 /** What is said of the demand itself; the rest is the project's answer. */
-const DEMAND_FIELDS: readonly AnswerField[] = ['kind', 'deliverable', 'acceptance', 'has_penalty']
+const DEMAND_FIELDS: readonly AnswerField[] = ['kind', 'title', 'deliverable', 'acceptance', 'has_penalty']
 type AnswerField = (typeof ANSWER_FIELDS)[number]
 
 interface Answer {
   kind: DemandRow['kind']
+  title: string | null
   state: DemandState
   answer: string
   reason: string
@@ -185,7 +196,7 @@ interface Answer {
   has_penalty: boolean | null
   accepted: { on: string; proof: string } | null
 }
-const answerOf = (row: DemandRow): Answer => ({ kind: row.kind, state: row.state ?? 'open', answer: row.answer ?? '', reason: row.reason ?? '', owner: row.ownerUserId, due_on: row.dueOn,
+const answerOf = (row: DemandRow): Answer => ({ kind: row.kind, title: row.title, state: row.state ?? 'open', answer: row.answer ?? '', reason: row.reason ?? '', owner: row.ownerUserId, due_on: row.dueOn,
   deliverable: row.deliverable, acceptance: row.acceptance, has_penalty: row.hasPenalty, accepted: row.acceptedOn === null ? null : { on: row.acceptedOn, proof: row.acceptedProof ?? '' } })
 
 /** The answer once `body` is saved, and which fields that changes. */
@@ -193,6 +204,7 @@ function changedAnswer(row: DemandRow, body: Omit<UpdateDemandBody, 'revision'>)
   const now = answerOf(row)
   const next: Answer = {
     kind: body.kind ?? now.kind,
+    title: body.title === undefined ? now.title : body.title,
     state: body.state ?? now.state,
     answer: body.answer?.replace(/\r\n?/g, '\n') ?? now.answer,
     reason: body.reason?.replace(/\r\n?/g, '\n') ?? now.reason,
@@ -207,9 +219,27 @@ function changedAnswer(row: DemandRow, body: Omit<UpdateDemandBody, 'revision'>)
   return { now, next, fields: ANSWER_FIELDS.filter((f) => !isSame(f)) }
 }
 
+/**
+ * SCP-7: how the answers of a list are read. `isControls`: its demands are controls of a regulation, whose state is
+ * worked out; a person only says that one is not relevant, and why.
+ */
+export interface AnswerRules {
+  isControls: boolean
+}
+export const rulesOf = (list: Pick<ListRow, 'kind'>, controlsOn: boolean): AnswerRules => ({ isControls: controlsOn && list.kind === 'regulation' })
+
+/** The state of a control is not a person's to say; `isUndo` puts back one from before the list was a regulation's. */
+function requireWorkedOut(rules: AnswerRules, next: DemandState | undefined, isUndo: boolean): void {
+  if (!rules.isControls || isUndo || next === undefined || next === 'open' || next === 'not_a_demand') return
+  throw new ApiError('validation_failed', 'The state of a control is worked out from its requirements, tests and proofs. Link a requirement or add a proof, or say why it is not relevant.', {
+    details: [{ path: 'state', code: 'custom', message: 'cannot be set for a control' }],
+  })
+}
+
 /** Why a demand cannot have this state yet; null when it can. `met` rests on a requirement, or on a reason why it needs none. */
-function missingReason({ state, reason }: Answer, hasRequirement: boolean): string | null {
+function missingReason({ state, reason }: Answer, hasRequirement: boolean, { isControls }: AnswerRules): string | null {
   if (reason !== '') return null
+  if (isControls && state === 'not_a_demand') return 'Say why it is not relevant.'
   if (state === 'partly_met') return 'Say what is missing.'
   if (state === 'refused') return 'Say why it is refused.'
   return state === 'met' && !hasRequirement ? 'Link a requirement that answers it, or say why it needs none.' : null
@@ -229,24 +259,27 @@ const notAnOwner = (list: ListRow) =>
     ? new ApiError('validation_failed', 'The person is not one of the people the list is for.', { details: [{ path: 'ownerUserId', code: 'custom', message: 'is not one of the people the list is for' }] })
     : new ApiError('validation_failed', 'The person is not a member of the organisation.', { details: [{ path: 'ownerUserId', code: 'custom', message: 'is not a member of the organisation' }] })
 
+/** Whether somebody says the state now: they set it, or gave it another reason. */
+const isStated = (next: Pick<Answer, 'state'>, fields: readonly AnswerField[]) => fields.includes('state') || (fields.includes('reason') && next.state !== 'open')
+
 /**
  * Stores answers. Why a demand is open again (`note`) is kept beside a new answer, so that an undo shows it as before; it
  * goes when a person opens the demand again themselves.
  */
 async function saveAnswers(tx: OrgTx, actor: SpecsChangeActor, projectId: string, answers: ReadonlyArray<{ id: string; next: Answer; fields: readonly AnswerField[] }>, isUndo: boolean, at: Date): Promise<void> {
   if (answers.length === 0) return
-  const demands = answers.filter((a) => a.fields.some((f) => DEMAND_FIELDS.includes(f))).map(({ id, next }) => ({ id, kind: next.kind, deliverable: next.deliverable, acceptance: next.acceptance, penalty: next.has_penalty }))
+  const demands = answers.filter((a) => a.fields.some((f) => DEMAND_FIELDS.includes(f))).map(({ id, next }) => ({ id, kind: next.kind, title: next.title, deliverable: next.deliverable, acceptance: next.acceptance, penalty: next.has_penalty }))
   if (demands.length > 0) {
     await tx.named('specs.demands.set_fields')`
-      update demands d set kind = r.kind, deliverable = r.deliverable, acceptance = r.acceptance, has_penalty = r.penalty, updated_at = ${at}
-      from jsonb_to_recordset((${{ v: demands }}::jsonb) -> 'v') as r(id uuid, kind text, deliverable text, acceptance text, penalty boolean) where d.org_id = ${tx.orgId} and d.id = r.id`
+      update demands d set kind = r.kind, title = r.title, deliverable = r.deliverable, acceptance = r.acceptance, has_penalty = r.penalty, updated_at = ${at}
+      from jsonb_to_recordset((${{ v: demands }}::jsonb) -> 'v') as r(id uuid, kind text, title text, deliverable text, acceptance text, penalty boolean) where d.org_id = ${tx.orgId} and d.id = r.id`
   }
   await tx.named('specs.demands.answer')`
-    insert into demand_answers as a (org_id, project_id, demand_id, state, answer, reason, owner_user_id, due_on, accepted_on, accepted_proof, accepted_by, accepted_at, updated_by, created_at, updated_at)
+    insert into demand_answers as a (org_id, project_id, demand_id, state, answer, reason, owner_user_id, due_on, accepted_on, accepted_proof, accepted_by, accepted_at, state_by, state_at, updated_by, created_at, updated_at)
     select ${tx.orgId}, ${projectId}, r.id, r.state, r.answer, r.reason, r.owner, r.due_on, r.accepted_on, r.proof, case when r.accepted_on is not null then ${actor.userId}::uuid end, case when r.accepted_on is not null then ${at}::timestamptz end,
-      ${actor.userId}, ${at}, ${at}
-    from jsonb_to_recordset((${{ v: answers.map(({ id, next: { accepted, ...next } }) => ({ id, ...next, accepted_on: accepted?.on ?? null, proof: accepted?.proof ?? null })) }}::jsonb) -> 'v')
-      as r(id uuid, state text, answer text, reason text, owner uuid, due_on date, accepted_on date, proof text)
+      case when r.stated then ${actor.userId}::uuid end, case when r.stated then ${at}::timestamptz end, ${actor.userId}, ${at}, ${at}
+    from jsonb_to_recordset((${{ v: answers.map(({ id, fields, next: { accepted, ...next } }) => ({ id, ...next, stated: isStated(next, fields), accepted_on: accepted?.on ?? null, proof: accepted?.proof ?? null })) }}::jsonb) -> 'v')
+      as r(id uuid, state text, answer text, reason text, owner uuid, due_on date, accepted_on date, proof text, stated boolean)
     on conflict (org_id, project_id, demand_id) do update set state = excluded.state, answer = excluded.answer, reason = excluded.reason, owner_user_id = excluded.owner_user_id, due_on = excluded.due_on,
       accepted_on = excluded.accepted_on, accepted_proof = excluded.accepted_proof,
       accepted_by = case when (a.accepted_on, a.accepted_proof) is distinct from (excluded.accepted_on, excluded.accepted_proof) then excluded.accepted_by else a.accepted_by end,
@@ -254,6 +287,7 @@ async function saveAnswers(tx: OrgTx, actor: SpecsChangeActor, projectId: string
       note = case when ${isUndo} or excluded.state <> 'open' or a.state = 'open' then a.note end,
       note_detail = case when ${isUndo} or excluded.state <> 'open' or a.state = 'open' then a.note_detail end,
       reopened_from = case when ${isUndo} or excluded.state <> 'open' or a.state = 'open' then a.reopened_from end,
+      state_by = case when excluded.state_at is null then a.state_by else excluded.state_by end, state_at = coalesce(excluded.state_at, a.state_at),
       revision = a.revision + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
 }
 
@@ -265,16 +299,19 @@ export const saysMoreOfClause = (body: UpdateDemandBody): 'deliverable' | 'accep
  * Saves a project's answer to a listed demand. 409 `stale_revision` when it changed since `body.revision`; 400 for a state
  * that needs a reason (or a requirement) and has none. A save that changes nothing writes and records nothing.
  */
-export async function updateDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, demandId: string, body: UpdateDemandBody): Promise<void> {
+export async function updateDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, demandId: string, body: UpdateDemandBody, controlsOn: boolean): Promise<void> {
   const list = await requireList(tx, projectId, listId)
+  const rules = rulesOf(list, controlsOn)
   const isOfClause = saysMoreOfClause(body)
   if (isOfClause && list.kind !== 'contract') throw new ApiError('validation_failed', 'Only a clause of a contract has a deliverable, a way to accept it, a penalty and an acceptance.', { details: [{ path: isOfClause, code: 'custom', message: 'is for clauses of a contract' }] })
-  const row = await requireDemand(tx, listId, demandId)
+  const row = await requireDemand(tx, list, demandId)
   if (row.status !== 'listed') throw new ApiError('not_found')
   const { now, next, fields } = changedAnswer(row, body)
   if (fields.length === 0) return
+  if (list.isUsed && fields.some((f) => DEMAND_FIELDS.includes(f))) throw notTheProjects()
+  if (fields.includes('state')) requireWorkedOut(rules, next.state, false)
   if ((row.revision ?? 0) !== body.revision) throw new ApiError('stale_revision', 'Somebody changed this demand since you opened it: look at it again, then save.', { details: { revision: row.revision ?? 0 } })
-  const missing = missingReason(next, (await acceptedRequirements(tx, projectId, [demandId])).has(demandId))
+  const missing = missingReason(next, (await acceptedRequirements(tx, projectId, [demandId])).has(demandId), rules)
   if (missing) throw new ApiError('validation_failed', missing, { details: [{ path: 'reason', code: 'custom', message: 'is needed for this state' }] })
   if (next.owner !== null && next.owner !== now.owner && !(await ownersOf(tx, list, [next.owner])).has(next.owner)) throw notAnOwner(list)
   const at = new Date(ctx.now())
@@ -296,7 +333,7 @@ export async function updateDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
 }
 
 /** A change as the API names its fields. */
-const bodyOf = (answer: Answer, fields: readonly AnswerField[]): Omit<UpdateDemandBody, 'revision' | 'answer'> => ({
+const bodyOf = (answer: Answer, fields: readonly AnswerField[]): Omit<UpdateDemandBody, 'revision' | 'answer' | 'title'> => ({
   ...(fields.includes('kind') ? { kind: answer.kind } : {}),
   ...(fields.includes('state') ? { state: answer.state } : {}),
   ...(fields.includes('reason') ? { reason: answer.reason } : {}),
@@ -308,10 +345,13 @@ const bodyOf = (answer: Answer, fields: readonly AnswerField[]): Omit<UpdateDema
  * Changes many demands in one step, and answers what takes it back. One that somebody else changed meanwhile, that lacks a
  * reason, or that is not listed any more is skipped and named; the rest is changed.
  */
-export async function changeDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: ChangeDemandsBody): Promise<ChangeDemandsResult> {
+export async function changeDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: ChangeDemandsBody, controlsOn: boolean): Promise<ChangeDemandsResult> {
   const list = await requireList(tx, projectId, listId)
+  const rules = rulesOf(list, controlsOn)
+  if (list.isUsed && body.changes.some((c) => c.kind !== undefined)) throw notTheProjects()
+  for (const c of body.changes) requireWorkedOut(rules, c.state, body.isUndo)
   const wanted = new Map(body.changes.map((c) => [c.demandId, c]))
-  const rows = new Map((await lockDemands(tx, listId, [...wanted.keys()])).map((d) => [d.id, d]))
+  const rows = new Map((await lockDemands(tx, list, [...wanted.keys()])).map((d) => [d.id, d]))
   const answered = await acceptedRequirements(tx, projectId, [...rows.keys()])
   const members = await ownersOf(tx, list, body.changes.map((c) => c.ownerUserId))
   const skipped: ChangeDemandsResult['skipped'] = []
@@ -328,7 +368,7 @@ export async function changeDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     const { now, next, fields } = changedAnswer(row, isLeft ? { ...change, ownerUserId: null } : change)
     if (fields.length === 0) continue
     if ((row.revision ?? 0) !== change.revision) skipped.push({ demandId, why: 'stale' })
-    else if (missingReason(next, answered.has(demandId))) skipped.push({ demandId, why: 'needs_reason' })
+    else if (missingReason(next, answered.has(demandId), rules)) skipped.push({ demandId, why: 'needs_reason' })
     else changes.push({ id: demandId, now, next, fields, revision: change.revision + 1 })
   }
   const at = new Date(ctx.now())

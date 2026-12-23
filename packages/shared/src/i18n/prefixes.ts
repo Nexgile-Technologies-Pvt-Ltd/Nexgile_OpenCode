@@ -315,6 +315,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   standards: 'specs',
   // Specs product: SCP-5 (the catalogue of quality targets).
   quality: 'specs',
+  // Specs product: SCP-7 (the controls of a regulation, their proofs and the organisation's lists).
+  controls: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
   demands: 'specs',
   // Specs product: SCP-3 (the change requests of a project).

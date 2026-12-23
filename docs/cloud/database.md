@@ -1428,6 +1428,13 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
 - Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
   `apps/platform-api/test/helpers/fake-db.ts`: `ping` resolves, and every other method throws
   `fake Db: not available in unit tests`.
+- `0263_controls.sql` (SCP-7, [../specs/controls.md](../specs/controls.md)) adds four tables on the tenant convention.
+  `demand_list_projects`: which projects use a list of controls that belongs to the organisation (such a list is in the
+  organisation's knowledge project). `control_proofs`: the proofs a person added to a control, each good until a day.
+  `control_states` and `control_follows`: the state each control was last seen in and when it was looked at, to know since
+  when it is so and to tell its owner; the state itself is worked out when it is read. `demand_lists` gets the address and
+  the date of the official text, `demands` a title, `demand_answers` who gave the state and when, and since when the words
+  have to be looked at again. `spec_attachments` takes a proof as its target. Expand only.
 - Database tests are `*.integration.ts` files under the folders of `PLATFORM_TEST_FOLDERS` in
   `scripts/run-platform-integration-tests.ts` (`packages/db`, `apps/platform-api`). Run them with:
 

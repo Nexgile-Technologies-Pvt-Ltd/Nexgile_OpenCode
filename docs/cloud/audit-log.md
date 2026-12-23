@@ -537,7 +537,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.demand_list.created` | `demand_list` | `project_id`, `kind`, `sections`, `is_limited` |  | A list of demands was made from knowledge files (its kind, in how many sections its source is read, and with `is_limited` whether it is for named people alone). |
 | `specs.demand_list.people_changed` | `demand_list` | `project_id`, `is_limited`, `people`, `added`, `removed` |  | A list of demands is for named people alone now, for other ones, or for everybody again (`is_limited: false`): how many people, and how many of them are new or were taken off. Its files are read by the same people. Whoever manages the project can do it without being one of them. |
 | `specs.contract_scope.marked` | `spec_project` | `project_id`, `mark`, `features`, `specs`, `work_items` |  | A person said why features, specs or work items are done that no clause of a contract asks for (how many of each), or took that back (`none`). |
-| `specs.demand_list.updated` | `demand_list` | `project_id`, `fields` |  | A list of demands got another name or kind (the field names only). |
+| `specs.demand_list.updated` | `demand_list` | `project_id`, `fields` |  | A list of demands got another name or kind, or another address or date of its official text (the field names only). |
 | `specs.demand_list.deleted` | `demand_list` | `project_id`, `kind`, `demands` |  | A list of demands was deleted with its answers (how many demands counted in it). |
 | `specs.demand_list.edition_started` | `demand_list` | `project_id`, `edition`, `sections`, `same_sections` |  | A newer version of the source of a list of demands is read (`same_sections`: the ones with the same text as before, which are not read again). |
 | `specs.demands.found` | `demand_list` | `project_id`, `sections`, `found` |  | The agent or a person read sections of the source of a list of demands (how many demands wait for a decision because of it). |
@@ -551,6 +551,12 @@ audit rows until retention or OPS-07 removes them.
 | `specs.demands.requirements_proposed` | `demand_list` | `project_id`, `proposed` |  | The agent proposed requirements that answer demands of a list (how many wait for a decision because of it). |
 | `specs.demands.requirements_decided` | `demand_list` | `project_id`, `decision`, `requirements` |  | A person accepted or declined proposed requirements of demands. |
 | `specs.demand_list.exported` | `demand_list` | `project_id`, `format`, `demands` |  | A person downloaded the demands of a list with their answers, as CSV or filled into a copy of the customer's Excel file (how many demands). |
+| `specs.demand_list.taken_up` | `demand_list` | `project_id` |  | A project uses a list of controls that belongs to the organisation. |
+| `specs.demand_list.left` | `demand_list` | `project_id` |  | A project stopped using a list of the organisation: its answers, requirements and proofs for the list were deleted. |
+| `specs.control_proof.added` | `demand` | `project_id`, `list_id`, `proof_id`, `kind`, `good_until` |  | A person added a proof to a control (what it is, and until when it is good). |
+| `specs.control_proof.changed` | `demand` | `project_id`, `list_id`, `proof_id`, `kind`, `good_until` |  | A person renewed a proof of a control or gave it another title. |
+| `specs.control_proof.deleted` | `demand` | `project_id`, `list_id`, `proof_id`, `kind`, `good_until` |  | A person took a proof away from a control. |
+| `specs.control.checked` | `demand` | `project_id`, `list_id` |  | A person looked at a control whose words had changed: its requirements and proofs still hold. |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

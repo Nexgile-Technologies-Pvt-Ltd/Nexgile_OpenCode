@@ -1561,6 +1561,22 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.contract_scope`, then `set specs.contract_scope --enabled true`; a page shows the change when it
   is loaded again. Guide: [../specs/demands.md](../specs/demands.md#contracts).
 
+### specs.controls
+
+- **When**: the controls of a regulation (SCP-7) misbehave: a control shows a state its requirements, tests and proofs do not
+  give, working the states out loads the database, people get many notices about controls that went back, or somebody sees a
+  project or a proof they may not open (then also tell the security contact).
+- **What stops**: nobody adds, renews or deletes a proof or uploads its file, says that a changed control still holds, makes or
+  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). The job
+  `specs.controls.follow` looks at no list, so nobody is told. The list of demands works as for a tender: "met" and the other
+  states can be typed again.
+- **What stays**: every list, state, requirement and proof can be read. A state that was typed meanwhile does not count once
+  the switch is back. The first look after that tells about everything that went back meanwhile, one notice for a person and a
+  list. While `specs.demands` is off, this is off too.
+- **Command and back on**: `kill specs.controls` (or `set specs.controls --deny-org <slug>` for one organisation), then
+  `set specs.controls --enabled true`; a page shows the change when it is loaded again. Guide:
+  [../specs/controls.md](../specs/controls.md).
+
 ### specs.change_requests
 
 - **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the

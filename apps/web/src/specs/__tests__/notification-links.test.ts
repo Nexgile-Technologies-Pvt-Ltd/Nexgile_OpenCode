@@ -159,6 +159,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test("SCP-7: controls that went back open their list, or the project's lists without a usable id; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', listId: '01a2273d-97a2-7000-9e62-918f72541cb0', count: 3 }
+    expect(link('specs.controls.went_back', payload)).toBe('/o/acme-dev/specs/NEX/demands?list=01a2273d-97a2-7000-9e62-918f72541cb0')
+    for (const listId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.controls.went_back', { ...payload, listId })).toBe('/o/acme-dev/specs/NEX/demands')
+    expect(link('specs.controls.went_back', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test('RUL-3: rules to check open the queue of the person', () => {
     for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
       expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')

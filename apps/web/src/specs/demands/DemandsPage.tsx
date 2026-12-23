@@ -77,6 +77,7 @@ function Demands({ org, project, client }: PageProps) {
   const isOn = state.status === 'ready' && state.value.enabled
   const mayEdit = isOn && project.allowed.includes('document.edit')
   const mayLimit = useFlag('specs.contract_scope', org.orgId) && mayEdit
+  const controlsOn = useFlag('specs.controls', org.orgId)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="demands">
       <div className="flex min-w-0 flex-col gap-5" data-demands="">
@@ -109,7 +110,7 @@ function Demands({ org, project, client }: PageProps) {
               </div>
               {mayEdit && <PrimaryButton className="sm:shrink-0" onClick={() => setMaking(true)} data-demand-list-new="">{t('specs.demands.new.button')}</PrimaryButton>}
             </div>
-            <AllLists lists={lists} hasOthers={state.value.limited.length > 0} orgSlug={org.slug} projectKey={project.key} titleId={`${id}-title`} mayEdit={mayEdit} />
+            <AllLists lists={lists} hasOthers={state.value.limited.length > 0} orgSlug={org.slug} projectKey={project.key} titleId={`${id}-title`} mayEdit={mayEdit} controlsOn={controlsOn} />
             <LimitedLists lists={state.value.limited} mayEdit={mayLimit} onPeople={setPeopleOf} />
           </section>
         )}
@@ -119,7 +120,7 @@ function Demands({ org, project, client }: PageProps) {
             <ShellLink href={demandsPath(org.slug, project.key)} className="text-label-sm font-medium underline underline-offset-2">{t('specs.demands.list.all')}</ShellLink>
           </ProjectEmpty>
         )}
-        {list !== null && <OneList key={list.id} org={org} project={project} client={client} list={list} me={me} mayEdit={mayEdit} mayLimit={mayLimit} reload={() => reload(true)} />}
+        {list !== null && <OneList key={list.id} org={org} project={project} client={client} list={list} me={me} mayEdit={mayEdit} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} />}
       </div>
       {peopleOf !== null && (
         <ListPeopleDialog
@@ -200,7 +201,7 @@ const EMPTY_KEYS: Readonly<Record<Exclude<ListView, 'sections'>, string>> = {
   dropped: 'specs.demands.rows.noneDropped',
 }
 
-function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: PageProps & { list: DemandList; me: ListPerson | null; mayEdit: boolean; mayLimit: boolean; reload(): Promise<void> }) {
+function OneList({ org, project, client, list, me, mayEdit, mayLimit, isControls, reload }: PageProps & { list: DemandList; me: ListPerson | null; mayEdit: boolean; mayLimit: boolean; isControls: boolean; reload(): Promise<void> }) {
   const { t } = useTranslation()
   const id = useId()
   const members = usePeople({ org, project, client })
@@ -367,7 +368,9 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
 
   const agentOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.agent_chat_skills', org.orgId)].every(Boolean)
   const ask = (key: string) => askAboutDemands({ orgId: org.orgId, projectId: project.id }, t(key, { list: list.name }))
-  const mayDelete = mayEdit && project.allowed.includes('project.manage')
+  // SCP-7: a list of the organisation is changed by its Owners and Admins; here a project gives its answers
+  const mayEditList = mayEdit && !list.isOrganisations
+  const mayDelete = mayEditList && project.allowed.includes('project.manage')
   const close = () => setDialog(null)
   const common = { client, orgId: org.orgId, projectId: project.id, onClose: close }
   const changed = (words: string) => {
@@ -379,7 +382,8 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
   const at = rows.items.findIndex((d) => d.id === demandId)
   const next = at >= 0 ? rows.items[at + 1] : undefined
   const listProblem: DemandsProblem | null = rows.error === null || rows.error === undefined ? null : demandsProblem(rows.error)
-  const withDecisions = view === 'waiting' && mayEdit
+  const withDecisions = view === 'waiting' && mayEditList
+  const mayTick = view === 'demands' ? mayEdit : mayEditList && view !== 'dropped'
 
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-demand-list-page={list.id}>
@@ -391,13 +395,13 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
             <h2 ref={heading} tabIndex={-1} id={`${id}-title`} dir="auto" className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none">{list.name}</h2>
             <ListBadges list={list} />
           </div>
-          <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto">{list.files.map((f) => f.name ?? t('specs.demands.files.hidden')).join(', ') || t('specs.demands.files.gone')}</p>
+          <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto">{list.files.map((f) => f.name ?? t('specs.demands.files.hidden')).join(', ') || t(list.sections.total === 0 ? 'specs.controls.list.noFile' : 'specs.demands.files.gone')}</p>
           {list.people !== null && <p className="text-label-sm wrap-anywhere text-foreground/70" data-list-people-names={list.people.length}>{t('specs.demands.people.for')} <PeopleNames people={list.people} /></p>}
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           <SecondaryButton onClick={() => setDialog('export')} data-demands-export="">{t('specs.demands.export.button')}</SecondaryButton>
           {mayEdit && agentOn && list.counts.listed > 0 && <SecondaryButton onClick={() => ask('specs.demands.agent.links')} data-demands-agent-links="">{t('specs.demands.agent.linksButton')}</SecondaryButton>}
-          {mayEdit && (
+          {mayEditList && (
             <>
               <SecondaryButton onClick={() => setDialog('add')} data-demand-add="">{t('specs.demands.add.button')}</SecondaryButton>
               <SecondaryButton onClick={() => setDialog('edition')} data-demand-edition="">{t('specs.demands.edition.new')}</SecondaryButton>
@@ -410,7 +414,7 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
       </div>
       <ListProgress
         list={list}
-        mayEdit={mayEdit}
+        mayEdit={mayEditList}
         agentOn={agentOn}
         reading={reading}
         waitingHref={hrefOf({ view: 'waiting' })}
@@ -444,7 +448,7 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
           projectId={project.id}
           list={list}
           sections={sections.state}
-          mayEdit={mayEdit}
+          mayEdit={mayEditList}
           demandsHref={(section) => hrefOf({ filters: { section } })}
           onRetry={() => void sections.reload(false)}
           onChanged={(words) => {
@@ -456,10 +460,10 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
       )}
       {rowsView !== null && (
         <>
-          {view === 'demands' && <StateCounts counts={list.counts} state={filters.state} onState={(state) => go({ view, filters: { ...filters, state } })} />}
+          {view === 'demands' && <StateCounts counts={list.counts} state={filters.state} isControls={isControls} onState={(state) => go({ view, filters: { ...filters, state } })} />}
           {view === 'demands' && list.delivery !== null && <DeliveryCounts counts={list.delivery} chosen={filters.delivery} onChoose={(delivery) => go({ view, filters: { ...filters, delivery } })} />}
           <DemandFilterBar filters={filters} people={people} sectionTitle={sectionTitle} isAnswered={view === 'demands'} onFilters={(f) => go({ view, filters: f })} />
-          {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} onChange={changeAll} onLinks={decideLinks} />}
+          {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} isControls={isControls} mayEditList={mayEditList} onChange={changeAll} onLinks={decideLinks} />}
           {rows.status === 'loading' && <SkeletonRows rows={4} label={t('specs.demands.loading')} />}
           {rows.status === 'error' && <SpecsProblemNotice problem={listProblem} onRetry={() => void rowsList.load()} />}
           {rows.status === 'ready' && rows.items.length === 0 && (
@@ -469,7 +473,7 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
             <>
               <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
                 <p className="text-foreground/70" data-demand-total={total.current}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: total.current })}</p>
-                {mayEdit && view !== 'dropped' && (
+                {mayTick && (
                   <label className="inline-flex items-center gap-2">
                     <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(shownIds) : new Set())} data-demand-tick-all="" />
                     {t('specs.demands.bulk.all')}
@@ -481,14 +485,14 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
                     <SecondaryButton disabled={busy} onClick={() => decide('decline', chosen.map((d) => d.id))} data-demands-decline={chosen.length}>{t('specs.demands.waiting.declineMany', { count: chosen.length })}</SecondaryButton>
                   </>
                 )}
-                {view === 'declined' && mayEdit && chosen.length > 0 && <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>}
+                {view === 'declined' && mayEditList && chosen.length > 0 && <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>}
               </div>
               <DemandListBox label={t(VIEW_KEYS[view])}>
                 {rows.items.map((d) =>
                   view === 'demands' ? (
-                    <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={project.key} href={hrefOf({ ...here, demand: d.id })} ticked={ticked.has(d.id)} onTick={mayEdit ? (on) => tick(d.id, on) : null} />
+                    <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={project.key} href={hrefOf({ ...here, demand: d.id })} isControl={isControls} ticked={ticked.has(d.id)} onTick={mayTick ? (on) => tick(d.id, on) : null} />
                   ) : (
-                    <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayEdit && view !== 'dropped' ? (on) => tick(d.id, on) : null} onDecide={mayEdit && view !== 'dropped' ? (decision) => decide(decision, [d.id]) : null} />
+                    <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayTick ? (on) => tick(d.id, on) : null} onDecide={mayTick ? (decision) => decide(decision, [d.id]) : null} />
                   ),
                 )}
               </DemandListBox>
@@ -511,6 +515,8 @@ function OneList({ org, project, client, list, me, mayEdit, mayLimit, reload }: 
           demandId={demandId}
           known={rows.items.find((d) => d.id === demandId && d.status === 'listed') ?? null}
           mayEdit={mayEdit}
+          mayEditList={mayEditList}
+          isControls={isControls}
           people={people}
           onNext={next ? () => go({ ...here, demand: next.id }) : null}
           onClose={() => go(here)}

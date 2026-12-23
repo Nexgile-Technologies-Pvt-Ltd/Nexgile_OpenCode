@@ -4,24 +4,24 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DEMAND_KINDS, DEMAND_STATES, type Demand, type DemandList, type DemandState } from '@nexgile/platform-client'
+import { DEMAND_KINDS, type Demand, type DemandList, type DemandState } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useVersionTimes } from '../versions/parts'
 import { ClauseLine } from './clause'
 import type { Person } from './DemandDialog'
-import { CHANGE_FILTERS, CHANGE_KEYS, COUNTED_STATES, hasFilters, KIND_KEYS, NO_FILTERS, NOTE_KEYS, REQUIREMENT_FILTERS, SEARCH_CHARS, STATE_KEYS, type BulkChange, type DemandFilters, type DemandKind } from './model'
+import { CHANGE_FILTERS, CHANGE_KEYS, hasFilters, KIND_KEYS, NO_FILTERS, NOTE_KEYS, REQUIREMENT_FILTERS, SEARCH_CHARS, stateKey, statesOf, type BulkChange, type DemandFilters, type DemandKind } from './model'
 import { demandName, FIELD, KindBadge, Labelled, RequirementName, SELECT, StateBadge } from './parts'
 
 const REQUIREMENT_KEYS = { none: 'specs.demands.filter.requirementNone', proposed: 'specs.demands.filter.requirementProposed', linked: 'specs.demands.filter.requirementLinked' } as const
 
 /** The numbers of the list, each a button that shows those demands. */
-export function StateCounts({ counts, state, onState }: { counts: DemandList['counts']; state: DemandState | null; onState(state: DemandState | null): void }) {
+export function StateCounts({ counts, state, isControls, onState }: { counts: DemandList['counts']; state: DemandState | null; isControls: boolean; onState(state: DemandState | null): void }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={t('specs.demands.filter.state')} data-demand-counts="">
-      {COUNTED_STATES.map((s) => {
+      {(['listed', ...statesOf(isControls)] as const).map((s) => {
         const isOn = s === 'listed' ? state === null : state === s
         return (
           <button
@@ -32,7 +32,7 @@ export function StateCounts({ counts, state, onState }: { counts: DemandList['co
             className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${isOn ? 'border-accent/40 bg-accent-tint text-accent' : 'border-border bg-raised hover:bg-fill-hover'}`}
             data-demand-count={s}
           >
-            {t(s === 'listed' ? 'specs.demands.filter.all' : STATE_KEYS[s])}
+            {t(s === 'listed' ? 'specs.demands.filter.all' : stateKey(s, isControls))}
             <span className="font-semibold tabular-nums" data-count={counts[s]}>{counts[s]}</span>
           </button>
         )
@@ -91,7 +91,7 @@ export function DemandFilterBar({ filters, people, sectionTitle, isAnswered, onF
 }
 
 /** What is done with every ticked demand at once. */
-export function BulkBar({ count, proposed, people, busy, onChange, onLinks }: { count: number; proposed: number; people: readonly Person[]; busy: boolean; onChange(change: BulkChange): void; onLinks(decision: 'accept' | 'decline'): void }) {
+export function BulkBar({ count, proposed, people, busy, isControls, mayEditList, onChange, onLinks }: { count: number; proposed: number; people: readonly Person[]; busy: boolean; isControls: boolean; mayEditList: boolean; onChange(change: BulkChange): void; onLinks(decision: 'accept' | 'decline'): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [state, setState] = useState('')
@@ -106,22 +106,24 @@ export function BulkBar({ count, proposed, people, busy, onChange, onLinks }: { 
     ...(owner ? { ownerUserId: owner === 'none' ? null : owner } : {}),
     ...(due ? { dueOn: due } : {}),
   }
-  const hint = t('specs.demands.bulk.reasonHint')
+  const hint = t(isControls ? 'specs.controls.answer.reasonHint' : 'specs.demands.bulk.reasonHint')
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-accent/40 bg-raised p-3" role="region" aria-label={t('specs.demands.bulk.label')} data-demand-bulk="">
       <p className="basis-full text-label-sm font-medium" aria-live="polite" data-demand-ticked={count}>{t('specs.demands.bulk.ticked', { count })}</p>
       <Labelled id={`${id}-state`} label={t('specs.demands.field.state')}>
         <select id={`${id}-state`} className={SELECT} value={state} disabled={busy} onChange={(event) => setState(event.target.value)} data-bulk-field="state">
           <option value="">{t('specs.demands.bulk.keep')}</option>
-          {DEMAND_STATES.map((s) => <option key={s} value={s}>{t(STATE_KEYS[s])}</option>)}
+          {statesOf(isControls).map((s) => <option key={s} value={s}>{t(stateKey(s, isControls))}</option>)}
         </select>
       </Labelled>
-      <Labelled id={`${id}-kind`} label={t('specs.demands.field.kind')}>
-        <select id={`${id}-kind`} className={SELECT} value={kind} disabled={busy} onChange={(event) => setKind(event.target.value)} data-bulk-field="kind">
-          <option value="">{t('specs.demands.bulk.keep')}</option>
-          {DEMAND_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
-        </select>
-      </Labelled>
+      {mayEditList && (
+        <Labelled id={`${id}-kind`} label={t('specs.demands.field.kind')}>
+          <select id={`${id}-kind`} className={SELECT} value={kind} disabled={busy} onChange={(event) => setKind(event.target.value)} data-bulk-field="kind">
+            <option value="">{t('specs.demands.bulk.keep')}</option>
+            {DEMAND_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
+          </select>
+        </Labelled>
+      )}
       <Labelled id={`${id}-owner`} label={t('specs.demands.field.owner')}>
         <select id={`${id}-owner`} className={SELECT} value={owner} disabled={busy} onChange={(event) => setOwner(event.target.value)} data-bulk-field="owner">
           <option value="">{t('specs.demands.bulk.keep')}</option>
@@ -149,7 +151,7 @@ export function BulkBar({ count, proposed, people, busy, onChange, onLinks }: { 
 /** Requirements a row names; the rest are counted, and the demand's dialog has them all. */
 const ROW_REQUIREMENTS = 3
 
-export function DemandRow({ demand: d, orgSlug, projectKey, href, ticked, onTick }: { demand: Demand; orgSlug: string; projectKey: string; href: string; ticked: boolean; onTick: ((on: boolean) => void) | null }) {
+export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, ticked, onTick }: { demand: Demand; orgSlug: string; projectKey: string; href: string; isControl: boolean; ticked: boolean; onTick: ((on: boolean) => void) | null }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   return (
@@ -157,13 +159,14 @@ export function DemandRow({ demand: d, orgSlug, projectKey, href, ticked, onTick
       {onTick && <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={ticked} onChange={(event) => onTick(event.target.checked)} aria-label={t('specs.demands.bulk.tick', { name: demandName(d) })} data-demand-tick="" />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <StateBadge state={d.state} />
+          <StateBadge state={d.state} isControl={isControl} />
           <KindBadge kind={d.kind} />
           {d.change && <span className="rounded border border-accent/40 px-1.5 py-0.5 text-label-sm text-accent" data-demand-change={d.change}>{t(CHANGE_KEYS[d.change])}</span>}
           {d.note && d.state === 'open' && <span className="text-label-sm font-medium" data-demand-note={d.note}>{t(NOTE_KEYS[d.note])}</span>}
         </div>
         <ShellLink href={href} className="min-w-0 text-label-sm underline-offset-2 hover:underline" data-demand-open="">
           {d.number !== null && <span className="mr-2 font-mono font-semibold" dir="auto">{d.number}</span>}
+          {d.title !== null && <span className="mr-2 font-semibold wrap-anywhere" dir="auto">{d.title}</span>}
           <span className="line-clamp-3 whitespace-pre-line wrap-anywhere" dir="auto">{d.text}</span>
         </ShellLink>
         <ClauseLine demand={d} />

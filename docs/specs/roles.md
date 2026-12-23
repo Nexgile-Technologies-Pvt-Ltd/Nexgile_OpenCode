@@ -112,6 +112,10 @@ A list can be for [named people](demands.md#lists-for-named-people) (SCP-2): the
 somebody else is an Admin or Owner of the project or the organisation. Who manages the project sees that the list is there and
 can change its people.
 
+Controls of a regulation (SCP-7, [controls.md](controls.md#who-may-do-what)): Editors and above add proofs and use a list of the
+organisation, Admins and Owners stop using it. The organisation's own lists are read by every member of the organisation and changed by
+its Owners and Admins only.
+
 ## Change requests
 
 Requests to change a frozen version (SCP-3, [change-requests.md](change-requests.md#who-may-do-what)): every role of the project

@@ -352,6 +352,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contracts.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contracts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.replace` (PUT /api/v1/orgs/:orgId/contracts/:documentId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.update` (PATCH /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.controlLists.controls` (GET /api/v1/orgs/:orgId/control-lists/:listId/controls) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlLists.create` (POST /api/v1/orgs/:orgId/control-lists) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlLists.delete` (DELETE /api/v1/orgs/:orgId/control-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlLists.leave` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/control-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlLists.list` (GET /api/v1/orgs/:orgId/control-lists) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlLists.use` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/control-lists) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlProofs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/proofs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlProofs.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/proofs/:proofId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controlProofs.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/proofs/:proofId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controls.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/checked) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
+| `specs.controls.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/controls) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-7 |
 | `specs.cutover.acceptProposal` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
 | `specs.cutover.act` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs/:runId/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
 | `specs.cutover.addStep` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
@@ -1374,6 +1385,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Demands accepted or declined at once; sections a person reads at once | request | 200; 200 | — | 400 `validation_failed`; the answer says how many sections are left | SCP-1 |
 | Demands changed at once; proposed requirements decided at once | request | 200; 200 | — | 400 `validation_failed` | SCP-1 |
 | Requirements that answer a demand, proposed ones too | demand | 20 | — | 422 `limit_reached` (`details.limit`: `requirements_per_demand`) | SCP-1 |
+| Proofs a person added | control and project | 20 | — | 422 `limit_reached` (`details.limit`: `proofs_per_control`) | SCP-7 |
+| Files of a proof | proof | 1 | — | 422 `limit_reached` (`details.limit`: `attachments_per_control_proof`) | SCP-7 |
+| The organisation's lists of controls a project uses; the projects that use one | project; list | 50; 100 | — | 422 `limit_reached` (`details.limit`: `control_lists_per_project`); 422 `limit_reached` (`details.limit`: `projects_per_control_list`) | SCP-7 |
 | The customer's Excel file that is filled in with the answers | file | 20 MiB | — | 422 `demands_refused` (`details.problem`: `too_large`) | SCP-1 |
 | Repositories of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `repositories_per_project`) | RPO-5 |
 | Repositories a project admin chose to keep open for the agent | project | 5 | — | 409 `conflict` (`details.reason`: `five_kept_open`) | RPO-5 |

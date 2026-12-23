@@ -101,7 +101,7 @@ describe('the create request', () => {
   })
 
   test('TST-3.2: an execution of a test run takes evidence: a work item\'s types and MP4 or WebM videos, never HTML or SVG; 10 files', () => {
-    expect(ATTACHMENT_TARGET_TYPES).toEqual(['document', 'comment', 'work_item', 'test_case', 'test_execution', 'test_bug'])
+    expect(ATTACHMENT_TARGET_TYPES).toEqual(['document', 'comment', 'work_item', 'test_case', 'test_execution', 'test_bug', 'control_proof'])
     expect(CreateAttachmentRequest.parse({ ...ok, targetType: 'test_execution', name: 'failure.webm', contentType: 'video/webm', sizeBytes: 50 * 1024 * 1024 }).targetType).toBe('test_execution')
     expect([...ATTACHMENT_EVIDENCE_TYPES]).toEqual([...ATTACHMENT_CONTENT_TYPES, 'video/mp4', 'video/webm'])
     for (const type of ['image/png', 'application/pdf', 'text/plain', 'video/mp4', 'video/webm']) expect({ type, ok: isEvidenceAttachmentType(type) }).toEqual({ type, ok: true })
