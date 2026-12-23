@@ -54,7 +54,7 @@ import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
-import { knowledgeNotePath } from '../paths'
+import { knowledgeNotePath, orgKnowledgePath } from '../paths'
 import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
 import { codeOf, detailString } from '../../shell/errors'
@@ -75,6 +75,8 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
 import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
+import { LegalDeletionDialog } from './LegalDeletionDialog'
+import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
@@ -129,6 +131,8 @@ export interface FileRowProps {
   onAskDelete(): void
   onDelete(): void
   onCancelDelete(): void
+  /** SRC-19: opens the deletion for legal reasons; for the organisation's Owners and Admins only. */
+  onEraseAsk?(): void
   /** DOC-4: the file a mention leads to (`?file=<id>` in the address), and DRD-11's a person went to: marked. */
   highlighted?: boolean
   /** KB-3: the organisation's slug, for a note's page in the editor; without it a note has no Open. */
@@ -371,6 +375,14 @@ export function FileRow(p: FileRowProps) {
           </span>
         )}
       </div>
+      {p.canManage && p.confirmingDelete && p.onEraseAsk && (
+        <p className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-end text-label-sm" data-knowledge-erase-offer="">
+          <span className="min-w-0 break-words text-foreground/70">{t('specs.knowledge.removal.legal.offer')}</span>
+          <button type="button" className="inline-flex min-h-6 items-center rounded font-medium text-destructive underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={p.onEraseAsk} disabled={p.busy} aria-haspopup="dialog" aria-label={t('specs.knowledge.removal.legal.openOf', { name: p.file.name })} data-knowledge-erase="">
+            {t('specs.knowledge.removal.legal.open')}
+          </button>
+        </p>
+      )}
       {movable && p.movingOpen && (
         <MoveToFolder
           folders={p.folders ?? []}
@@ -502,6 +514,11 @@ export interface KnowledgePanelProps {
   uploadDeps?: Omit<KnowledgeUploadDeps, 'client'>
   /** KB-3: the organisation's slug, for the notes' pages in the editor (Open). */
   orgSlug?: string
+  /** SRC-19: may delete a file for legal reasons: an Owner or Admin of the organisation. */
+  canErase?: boolean
+  /** The page has the list of removed files itself: it reads it again, and shows it instead of a link to it. */
+  onErased?(): void
+  onShowRemoved?(): void
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
@@ -529,7 +546,7 @@ function folderInAddress(): string | null {
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -539,6 +556,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [actionProblem, setActionProblem] = useState<SpecsProblem | null>(null)
+  const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
+  const [erasedName, setErasedName] = useState<string | null>(null)
+  const erasedNote = useRef<HTMLParagraphElement>(null)
   const [expanded, setExpanded] = useState<{ fileId: string; versions: KnowledgeVersion[] | null } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busyFile, setBusyFile] = useState<string | null>(null)
@@ -686,6 +706,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
+  const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
   // TRC-2: an earlier version beside the one of now
   const changesOn = useFlag('specs.source_changes', orgId)
   const [comparedVersion, setComparedVersion] = useState<{ file: KnowledgeFile; version: number } | null>(null)
@@ -1011,6 +1032,23 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       setConfirming(null)
     }
   }
+
+  /** SRC-19: the file is gone with everything that went with it; the list of removed files says where its words still stand. */
+  function erased(file: KnowledgeFile, fileIds: readonly string[]) {
+    setErasing(null)
+    setConfirming(null)
+    setActionProblem(null)
+    setList((l) => (l.status === 'ready' ? { ...l, files: l.files.filter((f) => !fileIds.includes(f.id)) } : l))
+    if (expanded && fileIds.includes(expanded.fileId)) setExpanded(null)
+    setErasedName(file.name)
+    void loadFolders()
+    void loadUndecided()
+    onErased?.()
+  }
+  // the row with the focus is gone: the message with the way to the list has it
+  useEffect(() => {
+    if (erasedName !== null) erasedNote.current?.focus()
+  }, [erasedName])
 
   /** REG-2: says which near-copy counts, and shows it on the rows of the files it is about. */
   async function decideCopy(file: Pick<KnowledgeFile, 'id'>, body: KnowledgeCopiesBody) {
@@ -1406,6 +1444,22 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       )}
 
       <SpecsProblemNotice problem={actionProblem} />
+      {erasedName !== null && (
+        <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">
+          <span className="min-w-0 break-words">{t('specs.knowledge.removal.legal.done', { name: erasedName })}</span>
+          {onShowRemoved ? (
+            <button type="button" className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={onShowRemoved} data-knowledge-erased-show="">
+              {t('specs.knowledge.removal.legal.seePlaces')}
+            </button>
+          ) : (
+            orgSlug && (
+              <ShellLink href={`${orgKnowledgePath(orgSlug)}#${REMOVED_ANCHOR}`} className="font-medium underline underline-offset-2" data-knowledge-erased-show="">
+                {t('specs.knowledge.removal.legal.seePlaces')}
+              </ShellLink>
+            )
+          )}
+        </p>
+      )}
 
       <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row xl:flex-wrap' : 'flex min-w-0 flex-col rounded-lg border border-border bg-background md:flex-row'} data-knowledge-browser="">
         {showFolders && (
@@ -1489,6 +1543,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onAskDelete={() => setConfirming(file.id)}
                     onDelete={() => void remove(file)}
                     onCancelDelete={() => setConfirming(null)}
+                    {...(eraseOn && erasable(file) ? { onEraseAsk: () => setErasing(file) } : {})}
                     folderPath={folderId === null && folders ? folderPath(folders, file.folderId) : null}
                     {...(folders ? { folders } : {})}
                     movingOpen={moving?.fileId === file.id}
@@ -1547,6 +1602,21 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           problemOf={knowledgeProblem}
           comparing={copiesOpen.comparing}
           onClose={() => setCopiesOpen(null)}
+        />
+      )}
+      {erasing && (
+        <LegalDeletionDialog
+          orgId={orgId}
+          file={erasing}
+          client={client}
+          onDeleted={(fileIds) => erased(erasing, fileIds)}
+          onGone={(problem) => {
+            setErasing(null)
+            setConfirming(null)
+            setActionProblem(problem)
+            refreshQuietly()
+          }}
+          onClose={() => setErasing(null)}
         />
       )}
       {comparedVersion && <CompareVersionsDialog client={client} orgId={orgId} file={comparedVersion.file} version={comparedVersion.version} problemOf={knowledgeProblem} onClose={() => setComparedVersion(null)} />}

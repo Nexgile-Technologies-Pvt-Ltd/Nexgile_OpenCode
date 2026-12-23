@@ -111,6 +111,9 @@ address in a name.
 - An entry keeps the name, the version and the SHA-256 sum of the file that proves it.
 - That file cannot be deleted while an entry names it, and that version of it is kept when newer versions come. Remove
   the entries first, then delete the file. Proposals that nobody confirmed do not stop it: they go with the file.
+- A file that has to go, because its original was deleted or for legal reasons, is deleted all the same
+  ([removed-files.md](removed-files.md)). The entry stays, says that the file was removed and when, and keeps the day, the names and
+  the SHA-256 sum, but not the file's name or its words.
 - A link is kept as you wrote it. Nexgile does not open it and does not check that it still works.
 
 ## For an auditor

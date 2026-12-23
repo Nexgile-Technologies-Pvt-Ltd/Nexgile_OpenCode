@@ -2069,6 +2069,21 @@ function knowledgeFixture(make: (f: { projectId: string; documentId: string; fil
   }
 }
 
+/** SRC-19: a fixture of a route on what A removed: a file's row in the report, with a document of A that still quotes it. */
+function removalFixture(make: (r: { removalId: string }, orgId: string) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const r = { removalId: Bun.randomUUIDv7(), fileId: Bun.randomUUIDv7() }
+      await ctx.world.t.admin`insert into knowledge_removals (id, org_id, project_id, file_id, reason, asked_by, versions, bytes, state, removed_at, places_state)
+        values (${r.removalId}, ${A(ctx)}, ${p.projectId}, ${r.fileId}, 'legal', ${ctx.members.A.owner.userId}, 1, 10, 'removed', now(), 'known')`
+      await ctx.world.t.admin`insert into knowledge_removal_places (org_id, removal_id, kind, object_id, project_id, document_id, passages, chars, current_text)
+        values (${A(ctx)}, ${r.removalId}, 'document', ${p.documentIds[0]!}, ${p.projectId}, ${p.documentIds[0]!}, 1, 60, true)`
+      return { input: make(r, A(ctx)), ids: [...p.ids, r.removalId, r.fileId], mixed: make(r, B(ctx)) }
+    },
+  }
+}
+
 /** JSY-5: a fixture of a route on the history A's document had before Nexgile, with an entry taken over and one proposed. */
 function pastVersionFixture(make: (v: { documentId: string; proposedId: string; takenId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3635,6 +3650,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),
   'specs.knowledgeConnections.states.set': documentConnectionFixture({ body: { words: [{ word: 'Pending', meaning: 'valid' }] } }),
+  // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
+  'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledgeRemovals.create': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledgeRemovals.get': removalFixture((r, orgId) => ({ params: { orgId, removalId: r.removalId } })),
+  'specs.knowledgeRemovals.list': { setup: async (ctx) => { const { input, ids } = await removalFixture((_r, orgId) => ({ params: { orgId } })).setup!(ctx); return { input, ids } } },
   'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.notCopied': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.retry': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),

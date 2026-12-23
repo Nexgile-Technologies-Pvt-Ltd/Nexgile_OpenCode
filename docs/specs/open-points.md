@@ -32,6 +32,9 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
 | Wrong | an assumption that does not hold: what holds instead, how it was found out, who and when |
 | Dismissed | there is nothing to decide, and why |
 
+When a file that a side quotes had to be deleted, the side stays without its words and says so
+([removed-files.md](removed-files.md#what-goes)).
+
 A decided, confirmed, wrong or dismissed point can be opened again, with a reason. What was decided stays in its history.
 
 ## Who may do what

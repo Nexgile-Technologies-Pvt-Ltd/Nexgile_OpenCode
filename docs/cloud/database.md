@@ -1058,6 +1058,14 @@ The base tables:
   with the ids of the projects they are in), of which the newest one of a spec is kept beside the one under way, and
   `spec_impact_repositories`, the repositories it looked through with the files it touches, against which a push is compared.
   Rows go with the spec. Expand only.
+- `0247_knowledge_removals.sql` (SRC-19, [../specs/removed-files.md](../specs/removed-files.md)) adds three tables on the tenant
+  convention for files that were deleted because their original had to go. `knowledge_removals`: one row a file, with the reason,
+  the numbers and how far the deletion is, and no name; `knowledge_removal_places`: where at least 40 characters of it still stand,
+  by id and without the words; `knowledge_never_copied`: digests of originals that no sync and no push brings back.
+  `knowledge_sources.delete_after_days` is a source's rule (null: the copies stay), `knowledge_files.source_gone_at` since when a file
+  is gone at its source, kept by a trigger. `passage_removed_at` of `requirement_sources` and `open_point_sides`, and
+  `spec_past_versions.proof_removed_at`, say since when the quoted words are gone from the row. `0248_knowledge_removals_indexes.sql`
+  builds two indexes concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
