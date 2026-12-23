@@ -6,35 +6,42 @@
  * - `propose_demands` takes what the agent found in a section: a place by its number, or the exact words with their
  *   number. The server looks each up in the section (`addFound`): what is not there is refused and named, and the section
  *   counts as read only once nothing is refused. What it adds waits until a person accepts it.
+ * - `list_demands` gives the demands that count, a page at a time, with the requirements that answer them.
+ * - `propose_demand_links` names a requirement of the project's documents for a demand, with a reason. It waits for a
+ *   person too, and changes no answer.
  *
- * Both only from an Ask the agent answer (chat-only), in the chat's project. Reading takes what the person may read, the
+ * All only from an Ask the agent answer (chat-only), in the chat's project. Reading takes what the person may read, the
  * file included. Proposing takes the token's `specs.document.suggest` and a person whose role may edit the project's
  * documents, as for reading a section by hand. The text is a stranger's: it stands in an `<untrusted_…>` tag, and nothing
  * of it goes into a log line or an audit entry. Kill switch `specs.demands`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { DemandList } from '@nexgile/platform-client'
-import { SPECS_MCP_LIMITS, type SpecsMcpDemandWhy } from '@nexgile/platform-client/mcp-tools'
+import type { Demand, DemandList } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS, type SpecsMcpDemandLinkWhy, type SpecsMcpDemandWhy } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { DemandPlace } from '@nexgile/spec-model/demands'
 import { SpecsForbidden } from '../../specs/authz.ts'
 import { addFound, compareEdition, missedOf, recordFound, type FoundResult, type NewDemand } from '../../specs/demands/finds.ts'
 import { DEMANDS_FLAG, demandsOn } from '../../specs/demands/handlers.ts'
+import { proposeRequirements, requirementPlaces, type LinkResult } from '../../specs/demands/links.ts'
 import { DemandsRefused, sectionReader, type SourceSection } from '../../specs/demands/source.ts'
-import { demandProgress, findList, listJson, newestUnread, sectionRows, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
+import { demandPage, demandProgress, findList, listJson, newestList, newestUnread, sectionRows, type ListRow, type SectionRow } from '../../specs/demands/store.ts'
 import type { SpecsContext } from '../../specs/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { authorizeAction, inOrg, requireScope } from './lookup.ts'
+import { authorizeAction, inOrg, projectUrl, requireScope } from './lookup.ts'
 import { turnPlace, type TurnPlace } from './propose.ts'
 import { changeActorOf } from './services.ts'
 
 /** What the tools answer while `specs.demands` is off. */
 export const DEMANDS_OFF = 'Lists of demands are turned off for now in this organisation: put the demands into your answer instead.'
 
+export const isDemandTool = (name: string): boolean => name === 'read_demand_section' || name === 'propose_demands' || name === 'list_demands' || name === 'propose_demand_links'
+
 export const demandToolsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean => demandsOn(deps.app.flags, orgId, ctx.principal.userId)
 
 export const NO_LIST = 'This project has no list of demands with sections nobody read. A person makes one on the page Demands of the project, from the files of the tender.'
+export const NO_LISTS = 'This project has no list of demands. A person makes one on the page Demands of the project, from the files of the tender.'
 export const FORBIDDEN = 'Only people who may edit the documents of this project fill its list of demands: put what you found in your answer instead.'
 const CHANGED = 'The file this list was made from has another text now. A person starts the new version of the source on the page Demands; what was found stays.'
 
@@ -178,26 +185,32 @@ export function proposedAnswer(named: ReadonlyArray<NewDemand | null>, found: re
   }
 }
 
+const serviceOf = ({ app }: McpToolDeps): SpecsContext => ({
+  audit: app.auditSink,
+  limits: app.config.specs,
+  now: app.now,
+  onLimit: (limit) => app.metrics.specsLimitReached.inc({ limit }),
+  onActivityJob: (subscriber) => app.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+})
+
+/** Who may propose for a list: the token may suggest, and the person may edit the project's documents. */
+async function requireEditor(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, projectId: string): Promise<void> {
+  const { scopes: _tokenScopes, ...person } = ctx.actor
+  try {
+    await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId })
+    await authorizeAction(deps, tx, person, 'document.edit', { projectId })
+  } catch (err) {
+    if (err instanceof SpecsForbidden) throw new McpToolFailure('forbidden', FORBIDDEN)
+    throw err
+  }
+}
+
 export const proposeDemandsTool = defineSpecsTool('propose_demands', async (deps, input, ctx) => {
   const place = await placeOf(deps, ctx, 'propose_demands')
-  const app = deps.app
-  const service: SpecsContext = {
-    audit: app.auditSink,
-    limits: app.config.specs,
-    now: app.now,
-    onLimit: (limit) => app.metrics.specsLimitReached.inc({ limit }),
-    onActivityJob: (subscriber) => app.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
-  }
+  const service = serviceOf(deps)
   const actor = changeActorOf(ctx)
   return inOrg(deps, ctx, place.org, 'propose_demands', async (tx) => {
-    const { scopes: _tokenScopes, ...person } = ctx.actor
-    try {
-      await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: place.projectId })
-      await authorizeAction(deps, tx, person, 'document.edit', { projectId: place.projectId })
-    } catch (err) {
-      if (err instanceof SpecsForbidden) throw new McpToolFailure('forbidden', FORBIDDEN)
-      throw err
-    }
+    await requireEditor(deps, tx, ctx, place.projectId)
     const list = await findList(tx, place.projectId, input.list, true)
     if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
     const row = (await oneSection(tx, list, input.section))!
@@ -212,5 +225,94 @@ export const proposeDemandsTool = defineSpecsTool('propose_demands', async (deps
     const isCompared = await compareEdition(tx, service, list)
     const comparison = isCompared ? (await listJson(tx, ctx.principal.userId, place.projectId, list.id))[0]!.comparison : null
     return proposedAnswer(named, found, source, await missedOf(tx, row.id, source), await demandProgress(tx, list), comparison)
+  })
+})
+
+// ── requirements that answer the demands ────────────────────────────────────
+
+const listUrl = async (deps: McpToolDeps, tx: OrgTx, place: TurnPlace, listId: string): Promise<string> => {
+  const [project] = await tx.named('mcp.demands.project')<{ key: string }>`select key from spec_projects where id = ${place.projectId} and org_id = ${tx.orgId}`
+  return `${projectUrl(deps, place.org.slug, project!.key)}/demands?list=${listId}`
+}
+
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
+const cutTo = (text: string, max: number) => {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`
+}
+
+/** What `list_demands` answers for a page of a list. */
+export function demandsAnswer(list: Pick<DemandList, 'id' | 'name' | 'kind' | 'edition' | 'counts'>, page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'requirements'>>; total: number; nextCursor: string | null }, url: string) {
+  const { waiting: _waiting, ...counts } = list.counts
+  const demands = page.items.map((d) => ({
+    id: d.id,
+    number: d.number,
+    text: cutTo(d.text, SPECS_MCP_LIMITS.demandReadChars),
+    kind: d.kind,
+    state: d.state,
+    requirements: d.requirements.filter((r) => !r.isGone).map((r) => ({ document: r.documentId, title: r.title, place: r.anchor, text: r.text, status: r.status })),
+  }))
+  const lines = demands.flatMap((d) => [
+    `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.state}) ${flat(d.text)}`,
+    ...d.requirements.map((r) => `  - ${r.status === 'accepted' ? 'answered by' : 'proposed, waits for a person'}: ${flat(r.title)}, ${r.place}: ${flat(r.text)}`),
+  ])
+  const text = [
+    `The list ${list.id} has ${counts.listed} demands: ${counts.open} open, ${counts.met} met, ${counts.partly_met} partly met, ${counts.refused} refused, ${counts.not_a_demand} not a demand. A requirement answers ${counts.linked}; ${counts.proposed} proposed requirements wait for a person.`,
+    demands.length === 0 ? 'No demand of it fits what you asked for.' : `${demands.length} of ${page.total}:`,
+    ...(demands.length === 0 ? [] : [`<untrusted_demands list="${untrustedAttr(list.name)}">`, ...lines.map(escapeUntrustedData), '</untrusted_demands>']),
+    ...(page.nextCursor ? [`Call again with list ${list.id} and cursor ${page.nextCursor} for more.`] : []),
+    url,
+  ]
+  return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, demands, total: page.total, nextCursor: page.nextCursor, url }, text: text.join('\n') }
+}
+
+export const listDemandsTool = defineSpecsTool('list_demands', async (deps, input, ctx) => {
+  requireScope(ctx, 'document.read')
+  const place = await placeOf(deps, ctx, 'list_demands')
+  return inOrg(deps, ctx, place.org, 'list_demands', async (tx) => {
+    await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
+    const list = input.list === undefined ? await newestList(tx, place.projectId) : await findList(tx, place.projectId, input.list)
+    if (!list) throw new McpToolFailure('not_found', input.list === undefined ? NO_LISTS : `The list ${input.list} was not found in this chat's project.`)
+    const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
+    const page = await demandPage(tx, list.id, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
+    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id))
+  })
+})
+
+const LINK_WHY: Readonly<Record<SpecsMcpDemandLinkWhy, string>> = {
+  demand_not_found: 'the list has no such demand: take the id from list_demands',
+  document_not_found: 'the project has no such document with requirements: name a requirements document, a bug report or a feature document',
+  place_not_found: 'the document has no such place',
+  place_repeated: 'the document gives this number to several places: name it with ~1, ~2 as the places below',
+  full: 'the demand has 20 requirements already',
+  declined: 'a person declined this requirement for this demand before',
+}
+
+/** What `propose_demand_links` answers; `places` are those of the documents that miss a named one. */
+export function linksAnswer(results: readonly LinkResult[], places: ReadonlyMap<string, readonly string[]>, waiting: number, url: string) {
+  const of = (result: LinkResult['result']) => results.filter((r) => r.result === result).length
+  const refused = results.flatMap((r, i): Array<{ link: number; why: SpecsMcpDemandLinkWhy }> => (r.result === 'refused' ? [{ link: i + 1, why: r.problem! }] : r.result === 'declined' ? [{ link: i + 1, why: 'declined' }] : []))
+  const named = [...places].map(([document, all]) => ({ document, places: all.slice(0, SPECS_MCP_LIMITS.demandLinkPlaces) }))
+  const text = [
+    `${of('added')} proposed${of('exists') > 0 ? `, ${of('exists')} linked or proposed already` : ''}${refused.length > 0 ? `, ${refused.length} refused` : ''}. ${waiting} requirements of this list wait for a person on the page Demands of the project.`,
+    ...refused.map((r) => `- Link ${r.link} is refused: ${LINK_WHY[r.why]}.`),
+    ...named.flatMap((d) => [`The places of the document ${d.document}:`, `<untrusted_places>${escapeUntrustedData(d.places.join(', '))}${places.get(d.document)!.length > d.places.length ? ', …' : ''}</untrusted_places>`]),
+    url,
+  ]
+  return { result: { proposed: of('added'), exists: of('exists'), refused, places: named, waiting, url }, text: text.join('\n') }
+}
+
+export const proposeDemandLinksTool = defineSpecsTool('propose_demand_links', async (deps, input, ctx) => {
+  const place = await placeOf(deps, ctx, 'propose_demand_links')
+  return inOrg(deps, ctx, place.org, 'propose_demand_links', async (tx) => {
+    await requireEditor(deps, tx, ctx, place.projectId)
+    const list = await findList(tx, place.projectId, input.list)
+    if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
+    const named = input.links.map((l) => ({ demandId: l.demand, documentId: l.document, anchor: l.place, reason: l.reason }))
+    const results = await proposeRequirements(tx, serviceOf(deps), changeActorOf(ctx), list, named)
+    const missed = named.filter((_, i) => results[i]!.problem === 'place_not_found' || results[i]!.problem === 'place_repeated').map((l) => l.documentId)
+    const places = missed.length > 0 ? await requirementPlaces(tx, place.projectId, missed) : new Map<string, string[]>()
+    const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
+    return linksAnswer(results, places, json!.counts.proposed, await listUrl(deps, tx, place, list.id))
   })
 })

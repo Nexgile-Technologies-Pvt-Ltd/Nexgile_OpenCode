@@ -5,6 +5,9 @@
  *
  * `useRequirementSources` hands the plugin where the marks go (`setSourceMarks`) each time the text or the sources
  * change; between two times they are mapped through every edit.
+ *
+ * A `MarkLook` says which marks these are: SCP-1's marks of the demands a requirement answers
+ * (`demands/useDocumentDemands.ts`) are the same buttons with another picture.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
@@ -31,17 +34,30 @@ interface MarksState {
 
 type MarksMeta = { marks: readonly SourceMark[]; open: (anchor: string) => void }
 
+/** One kind of marks: its plugin, its picture and its place among the others after the same line. */
+export interface MarkLook {
+  key: PluginKey<MarksState>
+  /** The buttons' class and data attribute. */
+  className: string
+  attribute: string
+  /** The picture's path, in a 16 by 16 box. */
+  icon: string
+  side: number
+}
+
 export const sourceMarksKey = new PluginKey<MarksState>('specSourceMarks')
+/** A page with a folded corner; after the count of the criterion's tests, which stands at the same place (side 1). */
+const SOURCE_LOOK: MarkLook = { key: sourceMarksKey, className: 'spec-source-mark', attribute: 'data-source-mark', icon: 'M4 1.5h5L13 5.5v9H4zM9 1.5v4h4M6.5 8.5h4M6.5 11h4', side: 2 }
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-/** The button of a mark: a page with a folded corner and the number of sources. */
-export function markElement(mark: SourceMark, open: (anchor: string) => void, doc: Document = document): HTMLElement {
+/** The button of a mark: its look's picture and the number. */
+export function markElement(mark: SourceMark, open: (anchor: string) => void, doc: Document = document, look: MarkLook = SOURCE_LOOK): HTMLElement {
   const button = doc.createElement('button')
   button.type = 'button'
   button.contentEditable = 'false'
-  button.className = 'spec-source-mark'
-  button.setAttribute('data-source-mark', mark.anchor)
+  button.className = look.className
+  button.setAttribute(look.attribute, mark.anchor)
   button.setAttribute('data-count', String(mark.count))
   if (mark.toCheck > 0) button.setAttribute('data-to-check', String(mark.toCheck))
   button.setAttribute('aria-label', mark.label)
@@ -50,7 +66,7 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   icon.setAttribute('viewBox', '0 0 16 16')
   icon.setAttribute('aria-hidden', 'true')
   const path = doc.createElementNS(SVG, 'path')
-  path.setAttribute('d', 'M4 1.5h5L13 5.5v9H4zM9 1.5v4h4M6.5 8.5h4M6.5 11h4')
+  path.setAttribute('d', look.icon)
   icon.appendChild(path)
   const count = doc.createElement('span')
   count.textContent = String(mark.count)
@@ -71,34 +87,36 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   return button
 }
 
-function draw(doc: ProseMirrorNode, meta: MarksMeta): DecorationSet {
+function draw(doc: ProseMirrorNode, meta: MarksMeta, look: MarkLook): DecorationSet {
   const decorations = meta.marks
     .filter((mark) => mark.pos >= 0 && mark.pos <= doc.content.size)
     .map((mark) =>
-      // after the count of the criterion's tests, which stands at the same place (side 1)
-      Decoration.widget(mark.pos, () => markElement(mark, meta.open), { side: 2, key: `source-mark:${mark.anchor}:${mark.count}:${mark.label}`, ignoreSelection: true, stopEvent: () => true, sourceAnchor: mark.anchor, count: mark.count }),
+      Decoration.widget(mark.pos, () => markElement(mark, meta.open, document, look), { side: look.side, key: `${look.className}:${mark.anchor}:${mark.count}:${mark.label}`, ignoreSelection: true, stopEvent: () => true, sourceAnchor: mark.anchor, count: mark.count }),
     )
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
 
-function apply(tr: Transaction, value: MarksState, state: EditorState): MarksState {
-  const meta = tr.getMeta(sourceMarksKey) as MarksMeta | undefined
-  if (meta) return { open: meta.open, decorations: draw(state.doc, meta) }
+function apply(tr: Transaction, value: MarksState, state: EditorState, look: MarkLook): MarksState {
+  const meta = tr.getMeta(look.key) as MarksMeta | undefined
+  if (meta) return { open: meta.open, decorations: draw(state.doc, meta, look) }
   return tr.docChanged && value.decorations !== DecorationSet.empty ? { ...value, decorations: value.decorations.map(editMapping(tr), tr.doc) } : value
 }
 
-export function sourceMarksPlugin(): Plugin<MarksState> {
+export function countMarksPlugin(look: MarkLook): Plugin<MarksState> {
   return new Plugin<MarksState>({
-    key: sourceMarksKey,
-    state: { init: () => ({ open: () => undefined, decorations: DecorationSet.empty }), apply: (tr, value, _old, state) => apply(tr, value, state) },
-    props: { decorations: (state) => sourceMarksKey.getState(state)?.decorations ?? DecorationSet.empty },
+    key: look.key,
+    state: { init: () => ({ open: () => undefined, decorations: DecorationSet.empty }), apply: (tr, value, _old, state) => apply(tr, value, state, look) },
+    props: { decorations: (state) => look.key.getState(state)?.decorations ?? DecorationSet.empty },
   })
 }
 
 /** The transaction that shows `marks` (none: takes them away); `open` is told the place of a pressed one. */
-export function setSourceMarks(tr: Transaction, marks: readonly SourceMark[], open: (anchor: string) => void): Transaction {
-  return tr.setMeta(sourceMarksKey, { marks, open } satisfies MarksMeta).setMeta('addToHistory', false)
+export function setCountMarks(look: MarkLook, tr: Transaction, marks: readonly SourceMark[], open: (anchor: string) => void): Transaction {
+  return tr.setMeta(look.key, { marks, open } satisfies MarksMeta).setMeta('addToHistory', false)
 }
+
+export const sourceMarksPlugin = (): Plugin<MarksState> => countMarksPlugin(SOURCE_LOOK)
+export const setSourceMarks = (tr: Transaction, marks: readonly SourceMark[], open: (anchor: string) => void): Transaction => setCountMarks(SOURCE_LOOK, tr, marks, open)
 
 /** A place of the text on the screen: the line that names it. */
 export interface PlacedAnchor {

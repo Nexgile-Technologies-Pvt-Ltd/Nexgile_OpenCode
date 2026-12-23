@@ -264,6 +264,10 @@ describe('the registry', () => {
       'specs.demands.create': 'specs.demands',
       'specs.demands.update': 'specs.demands',
       'specs.demands.decide': 'specs.demands',
+      'specs.demands.changeMany': 'specs.demands',
+      'specs.demandLinks.create': 'specs.demands',
+      'specs.demandLinks.delete': 'specs.demands',
+      'specs.demandLinks.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',

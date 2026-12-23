@@ -483,11 +483,11 @@ describe('buildAgentChatInstructions', () => {
     expect(both).toContain(AGENT_CHAT_DEMANDS_TOOL_LINE);
     const read = buildAgentChatInstructions(input({ demandsAvailable: true }));
     expect(read).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
-    expect(read).not.toContain('propose_demands');
+    expect(read).toContain('- list_demands:');
+    expect(read).not.toContain('propose_demand');
     for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, demandsAvailable: true, toolsAvailable: false })]) {
       const p = buildAgentChatInstructions(without);
-      expect(p).not.toContain('read_demand_section');
-      expect(p).not.toContain('propose_demands');
+      expect(p).not.toMatch(/_demands?(_|\b)/);
     }
   });
 

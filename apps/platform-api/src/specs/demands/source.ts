@@ -21,6 +21,8 @@ export const DEMAND_PROBLEM_TEXT: Readonly<Record<DemandSourceProblem, string>> 
   nothing_new: 'These files have the same text as before.',
   quote_not_found: 'These words are not in this section of the source.',
   number_not_found: 'The section has these words, but not this number.',
+  not_excel: 'Only an Excel file (.xlsx) without a password can be filled in.',
+  too_large: 'This Excel file is too large to be filled in.',
 }
 
 /** 422 `demands_refused`: why a source or a demand is not taken. */

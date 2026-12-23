@@ -478,9 +478,16 @@ audit rows until retention or OPS-07 removes them.
 | `specs.demand_list.deleted` | `demand_list` | `project_id`, `kind`, `demands` |  | A list of demands was deleted with its answers (how many demands counted in it). |
 | `specs.demand_list.edition_started` | `demand_list` | `project_id`, `edition`, `sections`, `same_sections` |  | A newer version of the source of a list of demands is read (`same_sections`: the ones with the same text as before, which are not read again). |
 | `specs.demands.found` | `demand_list` | `project_id`, `sections`, `found` |  | The agent or a person read sections of the source of a list of demands (how many demands wait for a decision because of it). |
-| `specs.demands.decided` | `demand_list` | `project_id`, `decision`, `added`, `changed`, `dropped` |  | A person accepted or declined found demands, or changes between two versions of the source. |
+| `specs.demands.decided` | `demand_list` | `project_id`, `decision`, `added`, `changed`, `dropped` |  | A person accepted or declined found demands, or changes between two versions of the source, or took back declined demands (`restore`). |
 | `specs.demand.created` | `demand` | `project_id`, `list_id` |  | A person added a demand to a list by hand. |
 | `specs.demand.updated` | `demand` | `project_id`, `list_id`, `state`, `fields` |  | A project's answer to a demand changed (its state and the field names; never the answer). |
+| `specs.demands.changed` | `demand_list` | `project_id`, `demands`, `fields`, `is_undo` |  | A project's answers to many demands changed in one step (how many, and the field names; `is_undo`: an earlier change was taken back). |
+| `specs.demands.reopened` | `spec_document` | `project_id`, `opened`, `restored` |  | Requirements of a document were deleted, so the demands they answered are open again; or they are there again, and so is the state of their demands (`restored`). |
+| `specs.demand.requirement_linked` | `demand` | `project_id`, `list_id`, `document_id` |  | A person linked a demand to a requirement that answers it (the document of the requirement). |
+| `specs.demand.requirement_unlinked` | `demand` | `project_id`, `list_id`, `document_id` |  | A person took a requirement away from a demand (the document of the requirement). |
+| `specs.demands.requirements_proposed` | `demand_list` | `project_id`, `proposed` |  | The agent proposed requirements that answer demands of a list (how many wait for a decision because of it). |
+| `specs.demands.requirements_decided` | `demand_list` | `project_id`, `decision`, `requirements` |  | A person accepted or declined proposed requirements of demands. |
+| `specs.demand_list.exported` | `demand_list` | `project_id`, `format`, `demands` |  | A person downloaded the demands of a list with their answers, as CSV or filled into a copy of the customer's Excel file (how many demands). |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

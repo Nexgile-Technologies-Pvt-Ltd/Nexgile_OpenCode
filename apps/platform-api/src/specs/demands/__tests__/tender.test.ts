@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { DEMAND_KINDS, DEMAND_LIMITS } from '@nexgile/platform-client'
 import { compareDemands, DEMAND_NUMBER_MAX_CHARS, DEMAND_TEXT_MAX_CHARS, demandFinder, type ComparedDemand, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
-import { HOSTILE, tenderDemands, tenderSections as sectionsOf } from './tender-file.ts'
+import { HOSTILE, tenderDemands } from './tender-file.ts'
+import { tenderSections as sectionsOf } from './tender-sections.ts'
 
 const placesOf = (sections: DemandSection[]): ComparedDemand[] => sections.flatMap((s, i) => s.places.map((p, n) => ({ id: `${i}.${n}`, number: p.number, text: p.text, headingPath: s.headingPath })))
 
