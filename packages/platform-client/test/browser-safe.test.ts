@@ -599,6 +599,12 @@
  * IMP-6 (2026-12-23): open specs that change the same (the three `specs.overlaps` routes with their answer) add 3,108
  * bytes minified and 599 gzip (639,169 and 148,916 on Linux before them, with SRC-3.2; 642,277 and 149,515 with them),
  * past 626 KB by 1,253 bytes and past 146 KB gzip by 11. The budget is now 628 KB minified and 147 KB gzip.
+ *
+ * TRC-2.2 (2026-12-23): the sources to check of a project (`specs.sources.toCheck` with its list, a source's change with
+ * both passages and who said that it is still right, the comparison of two versions of a file, the policy
+ * `blockOnChangedSources` with its count and error, the notification type), which the page, the Sources tab, the approvals
+ * and the Knowledge page read, adds 2,718 bytes minified and 519 gzip (642,277 and 149,515 on Linux before it, with
+ * IMP-6; 644,995 and 150,034 with it), past 628 KB by 1,923 bytes. The budget is now 631 KB minified; 147 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -614,7 +620,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 628 * 1024, gzipBytes: 147 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 631 * 1024, gzipBytes: 147 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

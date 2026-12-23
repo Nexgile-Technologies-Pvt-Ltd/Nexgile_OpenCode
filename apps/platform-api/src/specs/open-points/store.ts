@@ -260,6 +260,10 @@ function asSource(r: SideRow & { kind: Exclude<OpenPointSideKind, 'document'> },
     createdAt: at,
     activatedAt: at,
     removedAt: null,
+    confirmedAt: null,
+    confirmedBy: null,
+    confirmedByName: null,
+    confirmNote: null,
   }
 }
 

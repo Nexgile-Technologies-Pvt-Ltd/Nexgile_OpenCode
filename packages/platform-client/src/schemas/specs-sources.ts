@@ -5,6 +5,7 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.create    specs.document.edit, or specs.document.suggest for one of the person's own pending suggestion (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check      specs.sources.toCheck   specs.project.view, with a role on the project
  * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
  * GET    /api/v1/orgs/:orgId/document-versions/:versionId/sources      specs.sources.version   specs.document.read
  *
@@ -15,6 +16,10 @@
  * file and compares. While the host does not answer it is kept `unchecked` and compared later. A push that changes the
  * lines makes it `changed`, with what stands there now beside them (`now`), until a person says that it is still right.
  *
+ * TRC-2: a new version of a knowledge file is compared with the passage each source quotes. One whose words changed, or
+ * are gone, has a `change` with the passage before and now, until a person says that the place is still right, changes
+ * the document, or removes the source. `specs.sources.toCheck` lists them for the project, lines of code included.
+ *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
  */
@@ -23,6 +28,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { SPEC_PHASES } from './specs-approvals.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
@@ -77,6 +83,14 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   codeRepositoryChars: 512,
   codeRoutineChars: 200,
   codePartChars: 80,
+  /** TRC-2: a paragraph, list item or table row of a file, and the words in place of a quote. */
+  passageChars: 3000,
+  nowQuoteChars: 2000,
+  /** What a person writes when they say that a place is still right. */
+  confirmNoteChars: 500,
+  /** One page of the sources to check, and the names of people who can open one that the reader cannot. */
+  toCheckPage: 50,
+  openers: 5,
   /** Files without evidence that are named for one repository. */
   filesNamed: 100,
   /** Reads of a document's files a minute per person (each may ask the host for the head of the default branch). */
@@ -238,6 +252,44 @@ export const RequirementSourceCode = z.strictObject({
 })
 export type RequirementSourceCode = z.infer<typeof RequirementSourceCode>
 
+/** TRC-2: what a new version of the file did to the passage a source quotes. */
+export const SOURCE_CHANGE_STATES = ['changed', 'gone'] as const
+export type SourceChangeState = (typeof SOURCE_CHANGE_STATES)[number]
+
+const HeadingPath = z.array(z.string().max(L.headingChars)).max(L.headings)
+
+export const RequirementSourceChange = z.strictObject({
+  /** `changed`: other words stand in its place; `gone`: nothing does. */
+  state: z.enum(SOURCE_CHANGE_STATES),
+  changedAt: Timestamp,
+  /** The file itself is the same: only its text was read again, or corrected by a person. */
+  readBetter: z.boolean(),
+  /** The passage as it was; null when it is not known, or the reader may not open the file. */
+  was: z.string().max(L.passageChars).nullable(),
+  /** What stands in its place, in the file that counts now. Null when it is gone, or the reader may not open that file. */
+  now: z
+    .strictObject({
+      fileId: Id,
+      fileName: z.string().max(L.labelChars),
+      version: z.number().int().min(1),
+      headingPath: HeadingPath,
+      passage: z.string().max(L.passageChars),
+      /** The words in place of the quote. */
+      quote: z.string().max(L.nowQuoteChars),
+    })
+    .nullable(),
+})
+export type RequirementSourceChange = z.infer<typeof RequirementSourceChange>
+
+/** TRC-2: who said last that the place is still right after its source changed. */
+export const RequirementSourceConfirmed = z.strictObject({
+  at: Timestamp,
+  by: Id.nullable(),
+  byName: z.string().max(200).nullable(),
+  note: z.string().max(L.confirmNoteChars).nullable(),
+})
+export type RequirementSourceConfirmed = z.infer<typeof RequirementSourceConfirmed>
+
 export const RequirementSource = z.strictObject({
   id: Id,
   documentId: Id,
@@ -249,7 +301,7 @@ export const RequirementSource = z.strictObject({
   state: z.enum(REQUIREMENT_SOURCE_STATES),
   kind: z.enum(REQUIREMENT_SOURCE_KINDS),
   createdAt: Timestamp,
-  /** Whether the reader may open what it names. When not, everything below is null. */
+  /** Whether the reader may open what it names. When not, everything below is null, and a `change` says only when. */
   readable: z.boolean(),
   /** The suggestion it was named with. */
   suggestionId: Id.nullable(),
@@ -275,6 +327,9 @@ export const RequirementSource = z.strictObject({
   documentState: KnowledgeStateMark.nullable(),
   /** The lines of a source of the kind `code`; null for another kind. */
   code: RequirementSourceCode.nullable(),
+  /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
+  change: RequirementSourceChange.nullable(),
+  confirmed: RequirementSourceConfirmed.nullable(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),
@@ -301,12 +356,59 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2: "still right": the lines that stand there now take the place of the old ones. */
+/** RUL-1.2, TRC-2: "still right": the lines or the passage that stand there now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`): when a push changed the lines again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
+  /** Why it is still right, for who reads it later. */
+  note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
 })
 export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
+
+/** TRC-2: what the reader may do with a source to check. `reopen`: the document is approved, and they may reopen its phase. */
+export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'reopen', 'remove'] as const
+export type SourceCheckAction = (typeof SOURCE_CHECK_ACTIONS)[number]
+
+/** A source whose file or lines changed, with the document it belongs to. */
+export const SourceToCheck = z.strictObject({
+  source: RequirementSource,
+  document: z.strictObject({
+    id: Id,
+    kind: z.string().max(40),
+    /** A product, steering, design, skill or feature document's name; null for a spec's document. */
+    name: z.string().max(200).nullable(),
+    title: z.string().max(4000),
+    specId: Id.nullable(),
+    specSlug: z.string().max(200).nullable(),
+    specTitle: z.string().max(4000).nullable(),
+    approved: z.boolean(),
+    /** The phase the document belongs to; null for a document that is not a spec's. */
+    phase: z.enum(SPEC_PHASES).nullable(),
+    /** Who looks after it: whom it was passed on to (SGN-9), who made the spec, or who first wrote the document; null when nobody is known. */
+    ownerName: z.string().max(200).nullable(),
+  }),
+  /** Of one the reader cannot open: people who can. */
+  openers: z.array(z.string().max(200)).max(L.openers),
+  allowed: z.array(z.enum(SOURCE_CHECK_ACTIONS)).max(SOURCE_CHECK_ACTIONS.length),
+})
+export type SourceToCheck = z.infer<typeof SourceToCheck>
+
+export const ListSourcesToCheckQuery = z.strictObject({
+  /** Only one document. */
+  document: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(L.toCheckPage).default(L.toCheckPage),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type ListSourcesToCheckQuery = z.input<typeof ListSourcesToCheckQuery>
+
+/** The sources to check of a project: approved documents first, then the newest change first. */
+export const SourcesToCheck = z.strictObject({
+  items: z.array(SourceToCheck).max(L.toCheckPage),
+  /** Of the whole list, not of the page. `hidden`: how many the reader cannot open. */
+  counts: z.strictObject({ all: z.number().int().min(0), approved: z.number().int().min(0), hidden: z.number().int().min(0) }),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+export type SourcesToCheck = z.infer<typeof SourcesToCheck>
 
 /**
  * RUL-1: how many of the files that a document's code links cover hold evidence of its rules, in each repository it
@@ -369,6 +471,17 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
     body: ConfirmRequirementSourceBody,
     response: RequirementSource,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** TRC-2: the project's sources whose file or lines changed since somebody last looked. */
+  'specs.sources.toCheck': defineRoute({
+    id: 'specs.sources.toCheck',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: ListSourcesToCheckQuery,
+    response: SourcesToCheck,
     auth: 'session',
     scope: 'org',
   }),

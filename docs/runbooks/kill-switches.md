@@ -1011,9 +1011,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
-  changed passage that is the same, the job takes the database's time, or automations start by mistake for changed files.
+  changed passage that is the same, the job takes the database's time, people are told of changes by mistake, or automations start by mistake for changed files.
 - **What people see**: nothing new is found when a file changes, and no automation starts with "A knowledge file has a new version".
-  **Keeps working**: the files, their versions, and the sources of requirements. What was found before stays.
+  Files are not under **Sources to check** any more (lines of code are), nothing is said of them in the Sources tab, before an approval
+  or in `read_spec_document`, and none of them blocks an approval; an earlier version cannot be compared with the one of now (403
+  `feature_disabled`), and nobody is notified. **Keeps working**: the files, their versions, and the sources of requirements. What was found
+  before stays, and is shown once it is on again.
 - **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
   then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
   alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).

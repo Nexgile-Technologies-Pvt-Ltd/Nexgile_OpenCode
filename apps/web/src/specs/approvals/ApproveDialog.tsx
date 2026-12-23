@@ -1,8 +1,8 @@
 /**
  * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
- * suggestions and open comments and the open points that concern the spec (REG-1.3, `PointsToDecide`), saying when the
- * policy blocks on them; an optional note (at most 2,000 characters).
+ * suggestions, open comments, sources that changed (TRC-2) and the open points that concern the spec (REG-1.3,
+ * `PointsToDecide`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
  * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
  * save of the text moves the revision without a project event). When the document changed since (409
  * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
@@ -42,10 +42,10 @@ export interface ApprovalCallTarget {
 export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null }) {
   const { t } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
-  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0)
+  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0) || (policy.blockOnChangedSources === true && step.changedSources > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
       <p data-approve-revision={revision ?? ''}>
@@ -63,6 +63,13 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           {t('specs.approvals.approve.openComments', { count: step.openComments })}
           {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
+        {/* TRC-2: said when there are any; it stops the approval only where the policy says so */}
+        {step.changedSources > 0 && (
+          <li data-approve-changed-sources={step.changedSources}>
+            {t('specs.approvals.approve.changedSources', { count: step.changedSources })}
+            {policy.blockOnChangedSources && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
+          </li>
+        )}
         {/* REG-3: it does not keep anyone from approving */}
         {restsOnLines(step).map(({ state, key, count }) => (
           <li key={state} className="text-info" data-approve-rests-on={state}>

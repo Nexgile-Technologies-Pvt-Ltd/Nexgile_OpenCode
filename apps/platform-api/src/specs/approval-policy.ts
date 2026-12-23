@@ -50,12 +50,12 @@ export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
 }
 
 /**
- * The policy's own fields, as `specs.approval_policy` keeps them: `requireBreakingChangeReasons` (DSI-1) and
- * `requireRehearsal` (RPL-2) only when they are on, so a release before them, which does not know the keys, still reads
+ * The policy's own fields, as `specs.approval_policy` keeps them: `requireBreakingChangeReasons` (DSI-1),
+ * `blockOnChangedSources` (TRC-2) and `requireRehearsal` (RPL-2) only when they are on, so a release before them, which does not know the keys, still reads
  * every other policy.
  */
-export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal' | 'requireBreakingChangeReasons'> & { requireRehearsal?: true; requireBreakingChangeReasons?: true } {
-  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireBreakingChangeReasons, requireRehearsal } = policy
+export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal' | 'requireBreakingChangeReasons' | 'blockOnChangedSources'> & { requireRehearsal?: true; requireBreakingChangeReasons?: true; blockOnChangedSources?: true } {
+  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireBreakingChangeReasons, blockOnChangedSources, requireRehearsal } = policy
   return {
     approverRoles,
     approvers,
@@ -63,6 +63,7 @@ export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requ
     blockOnOpenComments,
     blockOnPendingSuggestions,
     ...(requireBreakingChangeReasons ? { requireBreakingChangeReasons } : {}),
+    ...(blockOnChangedSources ? { blockOnChangedSources } : {}),
     ...(requireRehearsal ? { requireRehearsal } : {}),
   }
 }
@@ -71,7 +72,7 @@ export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
 const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
 /** The fields of a policy, in the order the activity names them. */
-export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'requireRehearsal', ...STEP_FIELDS] as const
+export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
 
 /** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
 function withTotals<T extends PhaseApprovalRule>(rule: T): T {

@@ -3631,6 +3631,13 @@ anyone else gets 404, signed out 401.
   transaction and writes only while `sources_due_at` is what it was, so a version that comes meanwhile wins. `tellChanged` records
   `specs.knowledge.file_changed` once for each new version of a project's file, when its text was read: the automation trigger
   `knowledge_file_changed`. Kill switch: `specs.source_changes`.
+- **Sources to check** (TRC-2, `../specs/source-changes/to-check.ts`, `rows.ts`, `tell.ts` and `note.ts`, migration `0232_sources_to_check.sql`).
+  `rows.ts` is the one place that says which sources wait for a person: a passage that changed or is gone, and lines of code that a
+  push changed. The list of a project (`specs.sources.toCheck`) reads it with the reader's rights on each file and each document, the
+  approvals count it by document (`changedSourcesOf`, and 409 `changed_sources` while the policy asks for it), and `read_spec_document` tells the agent
+  (`changedSources`). `specs.sources.confirm` takes the passage of now over (`takePassageOfNow`) under the row's lock and names who was first;
+  an accepted suggestion that names the new words closes the entry (`closeTakenOver`). `tellOfChanges` tells the author and the approvers,
+  once for a file and day (`specs.source.changed`).
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

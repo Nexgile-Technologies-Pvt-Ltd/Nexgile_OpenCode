@@ -323,8 +323,8 @@ describe('the parts of the page', () => {
 
   test('versions, newest first, each with its download link through the session; one not stored has none', () => {
     const versions: KnowledgeVersion[] = [
-      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true, personalData: null },
-      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false, personalData: null },
+      { version: 2, contentType: 'application/pdf', sizeBytes: 2048, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-03T11:00:00.000Z', downloadable: true, comparable: true, personalData: null },
+      { version: 1, contentType: 'application/pdf', sizeBytes: 1024, sha256: 'b'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-02T11:00:00.000Z', downloadable: false, comparable: false, personalData: null },
     ]
     const html = render(<FileRow {...rowProps({ expanded: true, versions })} />)
     expect(html).toContain(`href="${knowledgeDownloadPath(ORG, FILE, 2)}"`)

@@ -124,6 +124,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   pending_suggestions: 'The document has pending suggestions: decide them before approving.',
   open_comments: 'The document has open comments: resolve them before approving.',
   open_points: 'Open points concern this spec: decide them before approving.',
+  changed_sources: 'Sources of the document changed: look at each of them before approving.',
   already_approved: 'You already approved this phase.',
   phase_not_approved: 'This phase is not approved, so there is nothing to reopen.',
   guest_not_allowed: 'This organisation does not allow this guest.',

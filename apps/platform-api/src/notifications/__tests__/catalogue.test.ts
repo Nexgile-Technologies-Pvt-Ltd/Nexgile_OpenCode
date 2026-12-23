@@ -98,6 +98,12 @@ describe('the catalogue', () => {
         expect(spec.resource.action).toBe(type.endsWith('.withdrawal') ? 'knowledge.decide' : 'knowledge.read')
         continue
       }
+      if (type === 'specs.source.changed') {
+        // TRC-2: the project whose requirements quote the file
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', count: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.parity.')) {
         // RPL-1: the project of the plan
         const projectId = Bun.randomUUIDv7()

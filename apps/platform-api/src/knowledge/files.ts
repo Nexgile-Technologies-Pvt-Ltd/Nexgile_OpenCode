@@ -590,9 +590,11 @@ const ATTACHMENTS_SHOWN = 200
 /** The file with its versions, newest first, and what was attached to it. */
 export async function fileDetail(tx: OrgTx, fileId: string): Promise<{ file: KnowledgeFile; attachments: KnowledgeFileRef[]; versions: KnowledgeVersion[] }> {
   const file = await requireFile(tx, fileId)
-  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null } & PersonalDataColumns>`
+  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null; comparable: boolean } & PersonalDataColumns>`
     select v.version, v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes", v.sha256, v.uploaded_by as "uploadedBy", v.uploaded_at as "uploadedAt", o.state,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt"
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt",
+      (exists (select 1 from knowledge_version_texts t where t.org_id = v.org_id and t.file_id = v.file_id and t.version = v.version)
+        or exists (select 1 from knowledge_chunks c where c.org_id = v.org_id and c.file_id = v.file_id and c.version = v.version)) as comparable
     from knowledge_versions v left join objects o on o.id = v.object_id and o.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId}
     order by v.version desc`
@@ -609,6 +611,7 @@ export async function fileDetail(tx: OrgTx, fileId: string): Promise<{ file: Kno
       uploadedBy: v.uploadedBy,
       uploadedAt: iso(v.uploadedAt),
       downloadable: v.state === 'ready' && versionIsOpen(tx.orgId, { state: v.personalData, version: v.version, currentVersion: file.currentVersion, fileStatus: file.status, contentType: v.contentType }),
+      comparable: v.comparable,
       personalData: summaryOf(v),
     })),
   }

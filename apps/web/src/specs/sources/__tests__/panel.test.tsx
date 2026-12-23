@@ -91,7 +91,7 @@ describe('a source in the list', () => {
     const refused = view([mine, other], { onStillRight: noop, confirmProblem: { sourceId: other.id, problem: { key: 'specs.sources.errors.changedAgain' } } })
     expect(refused.match(/data-source-confirm-problem/g)).toHaveLength(1)
     expect(refused.indexOf('data-source-confirm-problem')).toBeGreaterThan(refused.indexOf(`data-source="${other.id}"`))
-    expect(textOf(refused)).toContain('A push changed these lines again.')
+    expect(textOf(refused)).toContain('This source changed again. Look at it once more.')
     // another file: named beside the new lines
     expect(textOf(view([code({ ...CHANGED, now: { ...CHANGED.now!, path: 'src/money.ts' } })]))).toContain('As it is now · src/money.ts · lines 44 to 46')
     // lines that are gone, or as they were, have no new ones to say yes to

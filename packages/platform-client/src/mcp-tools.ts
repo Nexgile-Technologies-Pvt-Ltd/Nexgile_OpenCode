@@ -132,6 +132,8 @@ export const SPECS_MCP_LIMITS = {
   ruleStateChars: 600,
   /** `read_spec_document` (RUL-2): the rules it names that were not read in the code. */
   ruleCertainties: 200,
+  /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
+  changedSources: 20,
   /** `list_projects` answers at most this many projects. */
   projects: 200,
   /** `list_work_items` and KB-4's `list_done_work_items` pages. */
@@ -2342,6 +2344,31 @@ export const RuleCertaintyNote = z.strictObject({
 })
 export type RuleCertaintyNote = z.infer<typeof RuleCertaintyNote>
 
+/** TRC-2: places of a document that quote a knowledge file whose words changed since, and nobody looked at yet. */
+const ChangedSourcesNote = z.strictObject({
+  sources: z
+    .array(
+      z.strictObject({
+        /** The criterion, requirement or heading, as `sources` of `suggest_spec_change` names it. */
+        place: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars),
+        /** The file that has the words of today, and its version. */
+        fileId: Id,
+        fileName: z.string().max(REQUIREMENT_SOURCE_LIMITS.labelChars),
+        version: z.number().int().min(1),
+        section: z.string().max(3000),
+        /** The passage as it was; null when it is not known. */
+        was: z.string().max(REQUIREMENT_SOURCE_LIMITS.passageChars).nullable(),
+        /** What stands in its place now; null when nothing does. */
+        now: z.string().max(REQUIREMENT_SOURCE_LIMITS.passageChars).nullable(),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.changedSources),
+  /** All of them; `sources` holds the newest. `hidden`: of files you cannot open. */
+  total: z.number().int().min(1),
+  hidden: z.number().int().min(0),
+})
+export type ChangedSourcesNote = z.infer<typeof ChangedSourcesNote>
+
 const ReadSpecDocumentOutput = z.strictObject({
   id: Id,
   kind: SpecDocumentKindSchema,
@@ -2356,6 +2383,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   ruleStates: RuleStatesNote.optional(),
   /** RUL-2: on the first page of a feature document, how far its rules can be relied on; absent while nobody said anything of them. */
   ruleCertainty: RuleCertaintyNote.optional(),
+  /** TRC-2: on the first page, the places whose source changed; absent when there are none. */
+  changedSources: ChangedSourcesNote.optional(),
   /** SCP-4: the release the text is from and its moment, when the call named one. */
   release: z.strictObject({ name: z.string().max(RELEASE_LIMITS.nameChars), frozenAt: Timestamp }).optional(),
 })
@@ -3547,7 +3576,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      "The Markdown of a spec document (an API contract's YAML or JSON), by its id or by spec and kind, in pages of at most 100000 characters: if truncated, read again from offset plus the length returned. Pending suggestions are not included. ruleStates says which rules a planned spec changes: planned rules are not in the code yet. ruleCertainty says how far the rules of a feature can be relied on: a concluded one is uncertain. With release, the document as it was in that frozen release or baseline.",
+      "The Markdown of a spec document (an API contract's YAML or JSON), by its id or by spec and kind, in pages of at most 100000 characters: if truncated, read again from offset plus the length returned. Pending suggestions are not included. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how far a feature's rules can be relied on (concluded: uncertain). changedSources: places quoting a file whose words changed. With release: as it was in that release or baseline.",
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),

@@ -43,7 +43,7 @@ import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
-import { useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
+import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -234,6 +234,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
+  useShownSourcesSwitch((orgId) => ({ sources: flags.isEnabled('specs.requirement_sources', { orgId }), code: flags.isEnabled('specs.rule_evidence', { orgId }) }))
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {

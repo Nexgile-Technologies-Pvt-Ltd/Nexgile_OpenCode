@@ -27,7 +27,7 @@ The Specs product uses these groups:
 | SAG epic | `specs.agent.*`, `specs.knowledge.*`, `specs.skillsLibrary.*`, `specs.automations.*`, `specs.feedback.*`, `specs.drift.*`, `specs.codeIndex.*` |
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
 | DOC epic (#614) | `specs.mentions.*` |
-| TRC epic (#853) | `specs.sources.*` |
+| TRC epic (#853) | `specs.sources.*`, `specs.sourcesToCheck.*` |
 | REG epic (#854) | `specs.openPoints.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |

@@ -23,7 +23,8 @@ leads to the spec's work items.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
-  its pending suggestions and open comments, and the [open points](open-points.md) that concern the spec. It also says
+  its pending suggestions and open comments, how many of its sources changed since somebody looked at them
+  ([sources.md](sources.md#sources-to-check)), and the [open points](open-points.md) that concern the spec. It also says
   how many requirements rest on a draft, on a replaced file or on one that looks like either
   ([knowledge.md](knowledge.md#draft-valid-or-replaced)); that does not block. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
@@ -59,6 +60,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
 | Open points block | on for new specs, off for older ones | No phase of a spec can be approved, nor finished, while an [open point](open-points.md) concerns it. Specs from before this setting (December 2026) keep it off until somebody turns it on. An approval template from before it starts its specs with it on. |
+| Changed sources block | off | A phase cannot be approved while a file or lines of code that its document quotes changed and nobody looked at it since ([sources.md](sources.md#sources-to-check)); for the design, those of its API contracts count too. |
 | A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 

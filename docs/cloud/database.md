@@ -999,6 +999,10 @@ The base tables:
   pair of open specs that were found to change the same, with what a person says was agreed. What the two share is worked out
   when it is read, never stored. `specs.design_files_at` says that a design's files were read once; null for a spec from
   before. Rows go with either spec. Expand only.
+- `0232_sources_to_check.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#sources-to-check)) adds to `requirement_sources` who said
+  last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
+  `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
+  already). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

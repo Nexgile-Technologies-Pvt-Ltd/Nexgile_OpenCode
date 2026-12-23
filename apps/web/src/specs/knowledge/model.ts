@@ -218,6 +218,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     if (flag === 'specs.knowledge_passwords') return { key: 'specs.knowledge.errors.passwordsDisabled' }
     return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
   }
+  // TRC-2: an earlier version whose text went
+  if (code === 'conflict' && detailString(error, 'reason') === 'text_not_kept') return { key: 'specs.knowledge.errors.textNotKept' }
   // KB-2: folders
   if (code === 'folder_not_empty') return { key: 'specs.knowledge.folders.errors.notEmpty' }
   if (code === 'tree_invalid') return { key: detailString(error, 'reason') === 'cycle' ? 'specs.knowledge.folders.errors.cycle' : 'specs.knowledge.folders.errors.tooDeep' }

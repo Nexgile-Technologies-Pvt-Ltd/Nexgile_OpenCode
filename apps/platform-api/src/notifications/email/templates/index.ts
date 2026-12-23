@@ -340,6 +340,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
@@ -453,6 +454,19 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** TRC-2: a file that requirements of the project quote has other words now. Never which file, or a word of it. */
+function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, count: data.count }
+  const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.source.changed.body`, params }],
+    action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
+    reason: reason(ctx),
+  }
 }
 
 /** RPL-1: the recipient is the second person for a drop in a parity plan. Never what is dropped, or why. */

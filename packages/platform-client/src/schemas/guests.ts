@@ -280,8 +280,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
       approvals: z.array(GuestSeenApproval).max(200),
       count: z.number().int().min(0),
       required: z.number().int().min(1),
-      /** Open comments, pending suggestions and open points, when the policy lets nobody approve before they are dealt with. */
-      blockedBy: z.strictObject({ comments: z.number().int().min(0), suggestions: z.number().int().min(0), openPoints: z.number().int().min(0) }),
+      /** Open comments, pending suggestions, open points and sources that changed (TRC-2; absent when there are none), when the policy lets nobody approve before they are dealt with. */
+      blockedBy: z.strictObject({ comments: z.number().int().min(0), suggestions: z.number().int().min(0), openPoints: z.number().int().min(0), sources: z.number().int().min(1).optional() }),
     })
     .nullable(),
 })

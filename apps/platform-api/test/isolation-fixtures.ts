@@ -530,6 +530,22 @@ function sourceFixture(make: (source: { id: string; documentId: string; versionI
   }
 }
 
+/** TRC-2: a source of A's requirement that quotes a file whose words changed. */
+const changedSourceFixture: IsolationFixture = {
+  setup: async (ctx) => {
+    const f = await aKnowledgeFile(ctx)
+    const id = Bun.randomUUIDv7()
+    const was = `A secret of 14 days ${++n}`
+    const now = `A secret of 7 days ${n}`
+    await ctx.world.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, quote, quote_sha256, origin, source, activated_at)
+      values (${id}, ${A(ctx)}, ${f.projectId}, ${f.documentId}, '1.1', 'A secret place', 'knowledge', ${f.fileId}, 1, ${was}, ${'a'.repeat(64)}, 'named', 'person', now())`
+    await ctx.world.t.admin`insert into requirement_source_files (source_id, org_id, project_id, file_id, state, was, now_file_id, now_version, now_heading_path, now_passage, now_key, now_quote, changed_at)
+      values (${id}, ${A(ctx)}, ${f.projectId}, ${f.fileId}, 'changed', ${was}, ${f.fileId}, 2, '{}', ${now}, ${'b'.repeat(64)}, ${now}, now())`
+    const input = { params: { orgId: A(ctx), projectId: f.projectId } }
+    return { input, ids: [...f.ids, id, was, now], mixed: underB(ctx, input) }
+  },
+}
+
 /** REG-1: an open point of A's project with a statement on each side, a comment, and A's spec as what it concerns. */
 async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; number: string; linkId: string; updatedAt: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -2947,6 +2963,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
   'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
+  'specs.sources.toCheck': changedSourceFixture,
   'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
@@ -3332,6 +3349,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.org.copies.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeFile(ctx)).ids }) },
   'specs.knowledge.project.copies.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
   'specs.knowledge.copies.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, otherId: f.fileId } })),
+  'specs.knowledge.versions.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

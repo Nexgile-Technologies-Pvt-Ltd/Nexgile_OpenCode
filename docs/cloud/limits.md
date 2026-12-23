@@ -490,6 +490,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.versions.compare` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.choice` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.create` (POST /api/v1/orgs/:orgId/knowledge-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
@@ -665,6 +666,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.sources.create` (POST /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.list` (GET /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.toCheck` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.version` (GET /api/v1/orgs/:orgId/document-versions/:versionId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |

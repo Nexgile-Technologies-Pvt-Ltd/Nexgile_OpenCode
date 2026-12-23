@@ -95,6 +95,7 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
 import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
@@ -179,6 +180,7 @@ export function specsHandlers(
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
+    ...sourcesToCheckHandlers(deps),
     ...openPointHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),

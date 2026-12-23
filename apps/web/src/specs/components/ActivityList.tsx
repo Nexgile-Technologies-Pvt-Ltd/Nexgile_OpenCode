@@ -169,6 +169,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
   // SGN-9: what somebody looked after, passed on in one step
   'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
+  // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
+  'specs.source.changed': 'specs.project.activity.sourceChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',

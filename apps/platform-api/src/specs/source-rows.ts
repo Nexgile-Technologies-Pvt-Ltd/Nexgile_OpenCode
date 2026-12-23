@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
+import { closeTakenOver } from './source-changes/rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A Postgres uuid[] literal (Bun binds a JS array as comma text). */
@@ -87,7 +88,8 @@ export interface AcceptedSuggestions {
  * at its place in the text as it is now (`placeAcceptedSource`): under another ID when the suggestion was placed or
  * numbered differently, and gone (`anchor_gone_at`) when the place was taken out of the suggestion before it was
  * accepted. `text_changed` when its words are no longer those the source was named for. One the place has already
- * (another suggestion named it too) is not kept twice.
+ * (another suggestion named it too) is not kept twice. TRC-2: a source whose file changed gives way to one that names the
+ * words of today at the same place.
  */
 export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions, now: Date): Promise<number> {
   const document = await lockSourceDocument(tx, input.documentId)
@@ -121,7 +123,10 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
         and o.missing_file_id is not distinct from r.missing_file_id and o.ref_id is not distinct from r.ref_id and o.url is not distinct from r.url and o.quote_sha256 is not distinct from r.quote_sha256
         and (o.wording_key is null or r.wording_key is null or o.wording_key = r.wording_key))
     returning r.id`
-  await replaceSourcesInTx(tx, input.documentId, rows.map((r) => r.id), now)
+  const doubled = new Set(twice.map((r) => r.id))
+  const kept = rows.flatMap((r) => (doubled.has(r.id) ? [] : [r.id]))
+  await replaceSourcesInTx(tx, input.documentId, kept, now)
+  await closeTakenOver(tx, input.documentId, kept, now)
   return rows.length - twice.length
 }
 

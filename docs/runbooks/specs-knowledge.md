@@ -292,6 +292,10 @@ of sources that are the same, changed and gone, never a word of them.
 - **`knowledge.source_changes_failed` in the log**: one file could not be compared; every run tries it again, and the others go on.
 - **A passage is said to have changed that says the same**: `select state, read_better, now_file_id, now_version, changed_at from requirement_source_files where
   source_id = '<id>'`. `read_better`: only the text was read again. `now_file_id` is another file: a person said that it counts instead.
+- **Nobody was told of a change**: `select told_at from requirement_source_files where source_id = '<id>'` is set when the notification
+  `specs.source.changed` was made, for the author of the spec and the people who may approve, once a day for a file; never for `read_better`.
+- **An approval is refused with `changed_sources`**: the spec's policy asks that each changed source is looked at. The page Sources
+  to check of the project lists them (`…/sources-to-check?document=<id>`).
 - **Compare a file again**: `update knowledge_files set sources_due_at = now() where id = '<id>'`, as the organisation. It is safe at any time.
 - **Turn it off**: `specs.source_changes` ([kill-switches.md](kill-switches.md#specssource_changes)).
 

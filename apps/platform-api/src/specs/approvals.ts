@@ -130,6 +130,7 @@ import { OPEN_POINTS_FLAG } from './open-points/service.ts'
 import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
 import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
+import { changedSourcesOf } from './source-changes/rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 import { projectWritingStandard } from './templates.ts'
@@ -301,6 +302,11 @@ const forPhase = (people: readonly Approver[], phase: SpecPhase): Approver[] => 
 function peopleOfSteps(people: readonly Approver[], steps: readonly Who[]): Approver[] {
   return people.filter((p) => steps.some((step) => roleMayApprove(step, p.userId, p.role)))
 }
+/** TRC-2: the people of the project who may approve `phase`, in any of its steps. Guests are not among them. */
+export async function phaseApprovers(tx: OrgTx, spec: Pick<SpecPolicyRef, 'projectId' | 'approvalPolicy'>, phase: SpecPhase): Promise<string[]> {
+  return peopleOfSteps(await projectPeople(tx, spec.projectId), stepsOfPhase(spec.approvalPolicy, phase)).map((p) => p.userId)
+}
+
 const idsOf = (people: readonly Approver[]) => (step: Who) => people.filter((p) => roleMayApprove(step, p.userId, p.role)).map((p) => p.userId)
 
 // ---- rows ----
@@ -632,8 +638,9 @@ async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, p
   }
 }
 
-/** The pending suggestions and open comments of the documents to approve: the phase's own and, for Design, the API contracts. */
-async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentIds: string): Promise<void> {
+/** The pending suggestions, open comments and changed sources (TRC-2) of the documents to approve: the phase's own and, for Design, the API contracts. */
+async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documents: readonly string[]): Promise<void> {
+  const documentIds = uuidArray(documents)
   if (policy.blockOnPendingSuggestions) {
     const [{ n }] = (await tx.named('specs.approvals.pending_suggestions')<{ n: number }>`
       select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = any(${documentIds}::uuid[]) and status = 'pending'`) as [{ n: number }]
@@ -643,6 +650,10 @@ async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentIds: st
     const [{ n }] = (await tx.named('specs.approvals.open_comments')<{ n: number }>`
       select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = any(${documentIds}::uuid[]) and status = 'open'`) as [{ n: number }]
     if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
+  }
+  if (policy.blockOnChangedSources) {
+    const n = sumOf((await changedSourcesOf(tx, documents)).values())
+    if (n > 0) throw new ApiError('changed_sources', undefined, { details: { count: n } })
   }
 }
 
@@ -655,6 +666,8 @@ async function requirePointsDecided(env: ApprovalsEnv, tx: OrgTx, actor: SpecsAc
   const { n } = await openPointsOfSpec(tx, spec.id, 1)
   if (n > 0) throw new ApiError('open_points', undefined, { details: { count: n } })
 }
+
+const sumOf = (counts: Iterable<number>) => [...counts].reduce((sum, n) => sum + n, 0)
 
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
 async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, contracts: ContractVersions): Promise<SpecWorkflowState> {
@@ -755,7 +768,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
-        const approving = uuidArray([doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])])
+        const approving = [doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])]
         if (!stepped) {
           await requireDecided(tx, spec.approvalPolicy, approving)
           await requirePointsDecided(env, tx, actor, spec)
@@ -1548,6 +1561,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
   // REG-3: what rests on a draft or a replaced file
   const restsOn = sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
+  // TRC-2: what changed since somebody looked
+  const changed = sources ? await changedSourcesOf(tx, docs.map((d) => d.id)) : new Map<string, number>()
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1563,6 +1578,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         const turn = now.stepped && state === 'current' ? stepToApprove(now.progress, now.given, actor.userId, belongs, { allowSamePerson }) : null
         const doc = docs.find((d) => d.kind === phase)
         const count = doc ? counts.find((c) => c.documentId === doc.id) : undefined
+        const changedSources = sumOf([...(doc ? [doc.id] : []), ...(phase === 'design' ? docs.flatMap((d) => (d.kind === 'contract' ? [d.id] : [])) : [])].map((id) => changed.get(id) ?? 0))
         return {
           phase,
           state,
@@ -1579,6 +1595,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
           ...(doc && restsOn.has(doc.id) ? { restsOn: restsOn.get(doc.id)! } : {}),
+          ...(changedSources > 0 ? { changedSources } : {}),
           ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
             ? {
                 contracts: docs
@@ -1677,7 +1694,7 @@ export interface GuestSigning {
   approvals: SpecPhaseApproval[]
   count: number
   required: number
-  blockedBy: { comments: number; suggestions: number; openPoints: number }
+  blockedBy: { comments: number; suggestions: number; openPoints: number; sources?: number }
 }
 
 /**
@@ -1705,6 +1722,8 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending') as suggestions
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = any(${specIds}::uuid[]) and d.deleted_at is null order by lower(d.name), d.id`
   const contracts = Map.groupBy(texts.filter((d) => d.kind === 'contract'), (d) => d.specId)
+  const blocks = specs.some((s) => policyOf(s.approvalPolicy, s.approvalSteps).blockOnChangedSources)
+  const changed = blocks ? await changedSourcesOf(tx, texts.map((d) => d.documentId)) : new Map<string, number>()
   const phasesOfSpec = await guestPhases(tx, actor.userId, new Map([...contracts].map(([specId, list]) => [specId, list.length])))
   const bySpec = new Map(specs.map((row) => [row.id, specOf(row)]))
   const byDocument = new Map(texts.map((d) => [d.documentId, d]))
@@ -1726,6 +1745,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
     // somebody who may no longer approve the design (a contract they cannot read) is not told of its contracts either
     const seen = phase === 'design' && may ? (contracts.get(spec.id) ?? []) : []
     const total = (count: 'comments' | 'suggestions') => [text, ...seen].reduce((sum, d) => sum + d[count], 0)
+    const sources = spec.approvalPolicy.blockOnChangedSources ? sumOf([text, ...seen].map((d) => changed.get(d.documentId) ?? 0)) : 0
     out.set(doc.documentId, {
       phase,
       state,
@@ -1742,6 +1762,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
         comments: spec.approvalPolicy.blockOnOpenComments ? total('comments') : 0,
         suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
         openPoints: openPoints && spec.approvalPolicy.blockOnOpenPoints ? (await openPointsOfSpec(tx, spec.id, 1)).n : 0,
+        ...(sources > 0 ? { sources } : {}),
       },
     })
   }

@@ -28,7 +28,7 @@ import { WorkflowBar } from './WorkflowBar'
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
 
 /** The project events that change the bar: approvals and reopens, and the counts the Approve dialog shows. */
-const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed', 'open_point.changed'])
+const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed', 'open_point.changed', 'requirement_source.changed'])
 const SETTLE_MS = 300
 
 const OPEN_STATUSES = WORK_ITEM_STATUSES.filter(status => status !== 'done' && status !== 'canceled')
@@ -54,7 +54,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, buildHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, buildHref, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -65,6 +65,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   hrefOf(phase: SpecPhase): string
   /** The spec's work items (`WorkflowBar`). */
   buildHref?: string
+  /** The page of the sources to check (`WorkflowBar`). */
+  sourcesHref?(documentId: string | null): string
   /** The document on the screen (`WorkflowBar`). */
   shown?: SpecPhase | null
   /** Changes when something in the project did: the count of done work items is read again. */
@@ -153,6 +155,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         userId={userId}
         hrefOf={hrefOf}
         buildHref={buildHref}
+        sourcesHref={sourcesHref}
         items={items}
         shown={shown}
         busy={open ? 'dialog' : null}

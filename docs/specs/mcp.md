@@ -210,6 +210,14 @@ feature document how far its rules can be relied on: `counts` (`read`, `conclude
 one the `reason`; `total` counts them all. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
 
+`changedSources` (TRC-2, [sources.md](sources.md#sources-to-check)) says on the first page which places of the document
+quote a knowledge file that changed since, and that nobody looked at yet: `sources`, at most the 20 newest, each with the `place`, the file
+(`fileId`, `fileName`, `version`) and its `section`, the passage as it `was` and as it is `now` (null when nothing stands in its
+place); `total` counts them all and `hidden` those of files the person cannot open, which are not in `sources`. In the text
+both passages stand inside the tags that mark a file's words as data. To say that a place changed, `suggest_spec_change`
+takes the `now` as its source; when it still holds, that is a person's to say. Absent when there is none, and while
+`specs.source_changes` or `specs.requirement_sources` is off.
+
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
 since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
@@ -1655,6 +1663,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
   regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
   or in its exact words; each demand waits for a person).
+- **2026-12 (TRC-2.2):** `read_spec_document` answers `changedSources`: the places that quote a file whose words changed
+  since, with the words before and now. Its description says so, in fewer words than before.
 - **2026-12 (RUL-2):** `suggest_spec_change` and `propose_document` take `states`: which rules of a feature the agent
   concluded, with the reason; `confirmed` is refused. `read_spec_document` answers `ruleCertainty`, `get_code_coverage`
   answers `rules`, and `concluded` stands with a rule of `ruleStates`. Their descriptions say so.

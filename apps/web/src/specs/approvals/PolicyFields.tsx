@@ -151,6 +151,9 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
             {t('specs.approvals.policy.blockPoints')}
           </Check>
         )}
+        <Check checked={draft.blockOnChangedSources} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnChangedSources: on })} data-policy-block="changed-sources">
+          {t('specs.approvals.policy.blockSources')}
+        </Check>
         {rehearsal && (
           <Check checked={draft.requireRehearsal} disabled={busy} onChange={(on) => onChange({ ...draft, requireRehearsal: on })} data-policy-block="rehearsal">
             {t('specs.migration.policy.require')}

@@ -265,6 +265,8 @@ export const ERROR_CODES = {
   open_comments: { status: 409, i18nKey: 'specs.approvals.errors.openComments' },
   /** REG-1.3: the policy blocks approval while open points concern the spec (`details.count`). */
   open_points: { status: 409, i18nKey: 'specs.approvals.errors.openPoints' },
+  /** The policy blocks approval while sources of the document changed and nobody looked at them (`details.count`). */
+  changed_sources: { status: 409, i18nKey: 'specs.approvals.errors.changedSources' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */

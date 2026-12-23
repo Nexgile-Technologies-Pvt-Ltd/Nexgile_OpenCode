@@ -52,6 +52,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.theme_case.value_check', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.value_check.title' },
   { type: 'specs.knowledge_source.failing', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.failing.title' },
   { type: 'specs.knowledge_source.withdrawal', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.withdrawal.title' },
+  { type: 'specs.source.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.source.changed.title' },
   { type: 'specs.parity.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.parity.asked.title' },
   { type: 'specs.open_point.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.assigned.title' },
   { type: 'specs.open_point.due', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.due.title' },

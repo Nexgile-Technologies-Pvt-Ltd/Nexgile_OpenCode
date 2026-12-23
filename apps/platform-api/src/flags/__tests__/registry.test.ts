@@ -65,6 +65,7 @@ describe('the registry', () => {
       'specs.knowledge.org.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
+      'specs.knowledge.versions.compare': 'specs.source_changes',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
@@ -94,7 +95,6 @@ describe('the registry', () => {
       'specs.overlaps.agree': 'specs.overlaps',
       'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
-      'specs.sources.confirm': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',

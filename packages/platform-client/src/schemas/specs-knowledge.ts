@@ -26,6 +26,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge-copies                              specs.knowledge.org.copies.list     knowledge.read (the groups of near-copies; REG-2)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies     specs.knowledge.project.copies.list knowledge.read (those with a file of the project)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId             specs.knowledge.copies.compare      knowledge.read (on both; where their texts differ)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes   specs.knowledge.versions.compare    knowledge.read (where a later version's text differs; TRC-2)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
@@ -733,6 +734,8 @@ export const KnowledgeVersion = z.strictObject({
   uploadedAt: Timestamp,
   /** Whether its bytes are stored and checked, so the download route can hand out a link. */
   downloadable: z.boolean(),
+  /** TRC-2: its text is kept, so it can be compared with another version. */
+  comparable: z.boolean(),
   /** DSI-6: the personal data found in this version, or null. */
   personalData: KnowledgePersonalDataSummary.nullable(),
 })
@@ -1472,6 +1475,17 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId',
     params: CopyParams,
+    response: KnowledgeComparison,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** TRC-2: where the text of a later version (`to`, or the one that is searched now) differs from this one's. 409 `conflict` (reason `text_not_kept`) for a version whose text was not kept. */
+  'specs.knowledge.versions.compare': defineRoute({
+    id: 'specs.knowledge.versions.compare',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes',
+    params: VersionParams,
+    query: z.strictObject({ to: z.coerce.number().int().min(1).max(1_000_000).optional() }),
     response: KnowledgeComparison,
     auth: 'session',
     scope: 'org',

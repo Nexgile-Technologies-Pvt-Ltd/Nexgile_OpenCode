@@ -99,6 +99,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
+/** TRC-2: a project, and how many of its requirements quote a file that changed. Never the file's name or its words. */
+export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1) })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -561,6 +563,15 @@ export const NOTIFICATION_TYPES = {
     payload: KnowledgeSourcePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
+  },
+  // TRC-2: a file that requirements quote has other words now: to the author of each spec and the people who may approve
+  // the document, once a day for a file. To people who may still see the project.
+  'specs.source.changed': {
+    category: 'specs',
+    owner: 'TRC-2',
+    payload: SourceChangedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // RPL-1: someone named the recipient as the second person for a drop in a parity plan. Never the feature's name or the
   // reason. To people who may still see the project.

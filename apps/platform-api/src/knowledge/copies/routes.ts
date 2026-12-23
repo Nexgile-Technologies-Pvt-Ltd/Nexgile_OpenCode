@@ -10,9 +10,10 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf } from '../../specs/http.ts'
 import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE } from '../authz.ts'
+import { compareVersions } from '../version-texts.ts'
 import { compareCopies, decideCopies, listCopies } from './store.ts'
 
-type Routes = Pick<Handlers<typeof SPECS_KNOWLEDGE_ROUTES>, 'specs.knowledge.org.copies.list' | 'specs.knowledge.project.copies.list' | 'specs.knowledge.copies.compare' | 'specs.knowledge.copies.decide'>
+type Routes = Pick<Handlers<typeof SPECS_KNOWLEDGE_ROUTES>, 'specs.knowledge.versions.compare' | 'specs.knowledge.org.copies.list' | 'specs.knowledge.project.copies.list' | 'specs.knowledge.copies.compare' | 'specs.knowledge.copies.decide'>
 
 /** An open Knowledge page asks again while files are being compared. */
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -34,6 +35,13 @@ export function copyHandlers(deps: AppDeps): Routes {
       rateLimit: READS,
       audit: null,
       handle: (ctx, { params }) => listCopies(orgScope(ctx).tx, actorOf(ctx).userId, params.projectId),
+    },
+
+    'specs.knowledge.versions.compare': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: CHANGES,
+      audit: null,
+      handle: (ctx, { params, query }) => compareVersions(orgScope(ctx).tx, params.fileId, params.version, query.to),
     },
 
     'specs.knowledge.copies.compare': {

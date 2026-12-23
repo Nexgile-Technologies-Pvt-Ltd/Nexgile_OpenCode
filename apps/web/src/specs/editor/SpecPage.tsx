@@ -52,7 +52,7 @@ import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, specContractPath, specPath } from '../paths'
+import { isDocumentKind, sourcesToCheckPath, specContractPath, specPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -289,6 +289,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
                 buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
+                sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
                 shown={contractId ? null : kind}
                 refreshKey={eventsSeen}
                 onChanged={afterApproval}

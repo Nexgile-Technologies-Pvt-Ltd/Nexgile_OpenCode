@@ -7,8 +7,8 @@
 import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
 import { changedLines, CODE_STATE_KEYS, codeHost, codePlace } from './model'
+import { StillRight } from './PassageChange'
 
 type Place = Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo' | 'commit' | 'text'> & { url: string | null }
 
@@ -95,12 +95,7 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
         </p>
       )}
       {now && onStillRight && (
-        <div className="flex flex-col gap-1">
-          <SecondaryButton className="h-8 w-fit px-3 text-label-sm" disabled={busy} aria-disabled={busy} aria-label={t('specs.sources.code.stillRightOf', { place: codePlace(code) })} onClick={onStillRight} data-source-still-right="">
-            {t('specs.sources.code.stillRight')}
-          </SecondaryButton>
-          <p className="text-foreground/70">{t('specs.sources.code.stillRightHint')}</p>
-        </div>
+        <StillRight name={codePlace(code)} busy={busy} onStillRight={onStillRight} hintKey="specs.sources.code.stillRightHint" />
       )}
     </>
   )

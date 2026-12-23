@@ -751,7 +751,7 @@ describe('the project tab', () => {
       </ProjectFrame>,
     )
     const tabs = [...html.matchAll(/data-project-tab="([^"]+)"/g)].map((m) => m[1])
-    expect(tabs.slice(tabs.indexOf('ask'), tabs.indexOf('history') + 1)).toEqual(['ask', 'automations', 'openPoints', 'demands', 'releases', 'history'])
+    expect(tabs.slice(tabs.indexOf('ask'), tabs.indexOf('history') + 1)).toEqual(['ask', 'automations', 'openPoints', 'sourcesToCheck', 'demands', 'releases', 'history'])
     expect(html).toMatch(/aria-current="page" data-project-tab="automations"/)
     expect(html).toContain('href="/o/acme-dev/specs/NEX/automations"')
   })

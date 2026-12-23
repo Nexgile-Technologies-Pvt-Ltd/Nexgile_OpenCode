@@ -53,6 +53,11 @@ describe('specsNotificationLink', () => {
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
   })
 
+  test('TRC-2: sources that changed open the list of sources to check', () => {
+    expect(link('specs.source.changed', { projectKey: 'NEX', count: 3 })).toBe('/o/acme-dev/specs/NEX/sources-to-check')
+    expect(link('specs.source.changed', { projectKey: '../NEX', count: 3 })).toBe('/o/acme-dev/specs')
+  })
+
   test('missing fields give the next shorter link', () => {
     expect(link('specs.comment.mentioned', { ...FULL, threadId: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
     expect(link('specs.comment.mentioned', { ...FULL, documentKind: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle')
