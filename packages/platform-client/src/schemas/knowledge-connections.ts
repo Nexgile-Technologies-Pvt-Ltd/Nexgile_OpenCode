@@ -1,5 +1,6 @@
 /**
- * SRC-2 (#893): connections of an organisation to its document systems, for Owners and Admins (`knowledge.connect`):
+ * SRC-2 (#893): connections of an organisation to its document systems, and to its Jira (JSY-1, #1086), for Owners and
+ * Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -21,8 +22,12 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
+/** The kinds whose tickets are read (`schemas/trackers.ts`); the others hold documents. */
+export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter'] as const satisfies readonly KnowledgeConnectionKind[]
+export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
+export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
 
 /**
  * `ok`: the last check signed in and could read; `failing`: it could not (`lastErrorCode` says why); `expired`: the
@@ -33,25 +38,27 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
 
 /**
  * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
- * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-confluence.md`) name. A call that needs
- * another right adds it here, and the tests then ask for its sentence in the form and its row in the guide.
+ * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-confluence.md`, `connect-jira.md`) name. A
+ * call that needs another right adds it here, and the tests then ask for its sentence in the form and its row in the guide.
  *
- * SharePoint: application permissions of Microsoft Graph. Confluence Cloud: scopes of the service account's token. A
- * token of Confluence Data Center has no scopes: it may do what its account may.
+ * SharePoint: application permissions of Microsoft Graph. Confluence Cloud and Jira Cloud: scopes of the service account's
+ * token. A token of a Data Center has no scopes: it may do what its account may.
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
   sharepoint: ['Sites.Selected'],
   confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:hierarchical-content:confluence', 'read:label:confluence', 'read:attachment:confluence'],
   confluence_datacenter: [],
+  jira_cloud: ['read:jira-work', 'read:jira-user'],
+  jira_datacenter: [],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
-/** What the app or the account gets on each chosen place: a site's role, or a space's permission. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', confluence_cloud: 'View', confluence_datacenter: 'View' } as const satisfies Record<KnowledgeConnectionKind, string>
+/** What the app or the account gets on each chosen place: a site's role, or a permission of a space or of a Jira project. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', confluence_cloud: 'View', confluence_datacenter: 'View', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects' } as const satisfies Record<KnowledgeConnectionKind, string>
 export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
 
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
-  /** Sites or spaces of one connection. */
+  /** Sites, spaces or Jira projects of one connection. */
   places: 50,
   nameChars: 100,
   addressChars: 1000,
@@ -81,6 +88,7 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'address_private',
   'address_unknown',
   'not_confluence',
+  'not_jira',
   'unreachable',
   'too_many_requests',
 ] as const
@@ -92,7 +100,7 @@ const Printable = z.string().regex(/^[\x21-\x7e]+$/, 'printable characters witho
 const Secret = Printable.min(8).max(KNOWLEDGE_CONNECTION_LIMITS.secretChars)
 const Pem = z.string().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.pemChars)
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
-/** A site's address (SharePoint), or a space's key or address (Confluence), as a person gives it. */
+/** A site's address (SharePoint), or the key or address of a space (Confluence) or a project (Jira), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })
 const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 
@@ -107,7 +115,7 @@ const Tenant = z
 
 /** The app's secret, or its certificate with the private key (both PEM). */
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
-/** The service account's API token; with its email address, the token is sent as that account's password. */
+/** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
 /** A personal access token of the reading account. */
 export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
@@ -127,6 +135,10 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Confluence; a path is kept. */
   z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** `https://<site>.atlassian.net`. `places`: the only Jira projects that may be read; none: each one the account sees. */
+  z.strictObject({ kind: z.literal('jira_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** The base address of the customer's own Jira; a path is kept. */
+  z.strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
@@ -146,7 +158,7 @@ export const KnowledgeConnectionCredentialBody = z.strictObject({
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
 export const KnowledgeConnectionPlace = z.strictObject({
-  /** The site's address, or the space's key. */
+  /** The site's address, or the key of the space or the Jira project. */
   ref: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars),
   /** Its name there; null until it was read once. */
   name: z.string().max(255).nullable(),
@@ -170,7 +182,7 @@ export const KnowledgeConnection = z.strictObject({
   /** SharePoint. */
   tenant: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars).nullable(),
   clientId: z.string().max(36).nullable(),
-  /** Confluence: the base address. */
+  /** Confluence and Jira: the base address. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** What kind of credential is stored. Never the credential. */
   credential: z.enum(['secret', 'certificate', 'token']),
@@ -182,7 +194,7 @@ export const KnowledgeConnection = z.strictObject({
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),
-  /** The sources that read through it, and how many files they hold here. */
+  /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets. */
   sourceCount: z.number().int().min(0),
   fileCount: z.number().int().min(0),
   createdBy: Id.nullable(),

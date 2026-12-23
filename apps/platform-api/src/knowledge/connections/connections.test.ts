@@ -7,14 +7,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { checkConnection, sitePath } from './check.ts'
 import { developmentRules, FAKE_DOCUMENT_HOSTS } from './development.ts'
-import { confluenceAddressOf, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { baseAddressOf, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 import { openSession, readCertificate, userAgentOf } from './session.ts'
 
 const PUBLIC = ['93.184.215.14']
@@ -66,10 +66,10 @@ describe('what a person gives', () => {
   })
 
   test("Confluence's address is cut to where its programs begin", () => {
-    expect(confluenceAddressOf('confluence_cloud', 'fabrikam.atlassian.net')).toBe('https://fabrikam.atlassian.net/wiki')
-    expect(confluenceAddressOf('confluence_cloud', 'https://Fabrikam.atlassian.net/wiki/spaces/SHOP/overview?x=1')).toBe('https://fabrikam.atlassian.net/wiki')
-    expect(confluenceAddressOf('confluence_datacenter', 'https://intranet.fabrikam.test/confluence/display/SHOP')).toBe('https://intranet.fabrikam.test/confluence')
-    expect(confluenceAddressOf('confluence_datacenter', 'https://wiki.fabrikam.test:8443/')).toBe('https://wiki.fabrikam.test:8443')
+    expect(baseAddressOf('confluence_cloud', 'fabrikam.atlassian.net')).toBe('https://fabrikam.atlassian.net/wiki')
+    expect(baseAddressOf('confluence_cloud', 'https://Fabrikam.atlassian.net/wiki/spaces/SHOP/overview?x=1')).toBe('https://fabrikam.atlassian.net/wiki')
+    expect(baseAddressOf('confluence_datacenter', 'https://intranet.fabrikam.test/confluence/display/SHOP')).toBe('https://intranet.fabrikam.test/confluence')
+    expect(baseAddressOf('confluence_datacenter', 'https://wiki.fabrikam.test:8443/')).toBe('https://wiki.fabrikam.test:8443')
   })
 
   test('a wrong address of Confluence is refused with a reason', async () => {
@@ -83,7 +83,7 @@ describe('what a person gives', () => {
       ['confluence_datacenter', 'https://'],
       ['confluence_datacenter', 'ftp://wiki.fabrikam.test'],
     ]
-    for (const [kind, address] of given) expect([address, await problem(() => confluenceAddressOf(kind as 'confluence_cloud', address))]).toEqual([address, 'address_invalid'])
+    for (const [kind, address] of given) expect([address, await problem(() => baseAddressOf(kind as 'confluence_cloud', address))]).toEqual([address, 'address_invalid'])
   })
 
   test('the same place twice is one place, and a wrong one is named by its number', () => {
@@ -160,7 +160,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-const configs: Record<KnowledgeConnectionKind, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

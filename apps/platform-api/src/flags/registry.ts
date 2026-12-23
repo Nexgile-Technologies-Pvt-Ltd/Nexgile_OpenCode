@@ -568,13 +568,24 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connections',
     description:
-      "Connections to SharePoint and Confluence (SRC-2): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+      "Connections to SharePoint, Confluence and Jira (SRC-2, JSY-1): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
     enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+  },
+  {
+    key: 'specs.trackers',
+    description:
+      "Reading tickets from the organisation's Jira (JSY-1): while off, no Jira project can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackers.choices', 'specs.trackers.add', 'specs.trackers.update', 'specs.trackers.read'] },
+    enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.done_work_items',

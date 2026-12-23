@@ -66,13 +66,18 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
   return tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources as "sourceCount", n.files as "fileCount"
+      n.sources + t.projects as "sourceCount", n.files + t.tickets as "fileCount"
     from knowledge_connections c
       cross join lateral (
         select count(*)::int as sources,
           coalesce(sum((select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')), 0)::int as files
         from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id
       ) n
+      -- JSY-1: the projects of a tracker and their tickets
+      cross join lateral (
+        select count(*)::int as projects, coalesce(sum((select count(*) from tracker_items i where i.org_id = p.org_id and i.tracker_id = p.id)), 0)::int as tickets
+        from tracker_projects p where p.org_id = c.org_id and p.connection_id = c.id
+      ) t
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
     order by lower(c.name), c.id`
 }

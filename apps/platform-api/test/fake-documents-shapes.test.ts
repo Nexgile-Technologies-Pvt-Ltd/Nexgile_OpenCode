@@ -1,11 +1,12 @@
 /**
- * Every kind of answer of the fake Microsoft and the two fake Confluences has the shape its documentation gives it
- * (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
+ * Every kind of answer of the fake Microsoft, the two fake Confluences and the two fake Jiras (JSY-1.1, #1087) has the
+ * shape its documentation gives it (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, GRAPH_ANSWERS, type Documented } from './fakes/documented.ts'
+import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
+import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
 import { shapeProblems } from './fakes/shape.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
@@ -154,8 +155,70 @@ for (const product of ['cloud', 'datacenter'] as const) {
   })
 }
 
+for (const product of ['cloud', 'datacenter'] as const) {
+  describe(product === 'cloud' ? 'Jira Cloud' : 'Jira Data Center', () => {
+    const jira = createFakeJira({ product })
+    const mia = jira.person('Mia Member', 'mia@fabrikam.test')
+    const shop = jira.project('SHOP', 'Shop')
+    jira.project('TEAM', 'Team')
+    const refunds = shop.addTicket({ title: 'Refunds', text: jiraText('Within 14 days.'), labels: ['shop'], components: ['Orders'], fixVersions: ['2.0'], by: mia })
+    jira.link(refunds, 'Blocks', shop.addTicket({ title: 'Pay later' }))
+    jira.change(refunds, { status: 'Done' })
+    const root = product === 'cloud' ? `https://api.atlassian.com/ex/jira/${jira.cloudId}/rest/api/3` : `${jira.address}/rest/api/2`
+    const wanted = ['summary', 'description', 'issuetype', 'status', 'priority', 'labels', 'components', 'fixVersions', 'created', 'updated', 'resolutiondate', 'reporter', 'assignee', 'issuelinks']
+    let server: SourceServer
+    const headers = { authorization: 'Bearer made-up-token', 'content-type': 'application/json' }
+    const get = async (path: string): Promise<any> => (await server.ask(`${root}${path}`, { headers })).json()
+    const post = async (path: string, body: object): Promise<any> => (await server.ask(`${root}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })).json()
+
+    beforeAll(async () => {
+      server = await serveSources([jira])
+      jira.token('made-up-token', { account: mia, ...(product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+    })
+    afterAll(() => server.stop())
+
+    if (product === 'cloud') {
+      const show = (name: keyof typeof JIRA_CLOUD_ANSWERS, answer: unknown) => same('jira', name, JIRA_CLOUD_ANSWERS[name], answer)
+
+      test('the account, projects, types, statuses and fields', async () => {
+        show('myself', await get('/myself'))
+        show('projects', await get('/project/search?maxResults=1'))
+        show('project', await get('/project/SHOP'))
+        show('statuses', await get('/project/SHOP/statuses'))
+        show('statusList', await get('/status'))
+        show('fields', await get('/field'))
+        show('linkTypes', await get('/issueLinkType'))
+        show('permissions', await get('/mypermissions?permissions=EDIT_ISSUES'))
+      })
+
+      test('the search', async () => {
+        show('searchIds', await post('/search/jql', { jql: 'project = SHOP', maxResults: 1, fields: ['id'] }))
+        show('search', await post('/search/jql', { jql: `key = ${refunds}`, fields: wanted, expand: 'changelog' }))
+        show('count', await post('/search/approximate-count', { jql: 'project = SHOP' }))
+        show('error', await post('/search/jql', { jql: 'project = NONE' }))
+      })
+    } else {
+      const show = (name: keyof typeof JIRA_DATA_CENTER_ANSWERS, answer: unknown) => same('jira-datacenter', name, JIRA_DATA_CENTER_ANSWERS[name], answer)
+
+      test('the account, projects, types, statuses and fields', async () => {
+        show('myself', await get('/myself'))
+        show('projects', await get('/project'))
+        show('statuses', await get('/project/SHOP/statuses'))
+        show('fields', await get('/field'))
+        const { permissions } = await get('/mypermissions?projectKey=SHOP')
+        show('permissions', { permissions: { EDIT_ISSUES: permissions.EDIT_ISSUES } })
+      })
+
+      test('the search', async () => {
+        show('search', await post('/search', { jql: `key = ${refunds}`, fields: wanted, expand: ['changelog', 'renderedFields'] }))
+        show('error', await post('/search', { jql: 'project = NONE' }))
+      })
+    }
+  })
+}
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
   for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)

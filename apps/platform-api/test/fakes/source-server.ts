@@ -64,7 +64,8 @@ export interface SeenRequest {
 
 /** One product: which hosts it answers for, its answers, and its documented body for a status. */
 export interface SourceFake {
-  answersFor(host: string): boolean
+  /** Two products of one maker share a host: the path tells them apart. */
+  answersFor(host: string, path?: string): boolean
   handle(request: SourceRequest): SourceAnswer | Promise<SourceAnswer>
   /** The answer of an ordered failure: the documented error body, and what goes with it (the new address of a 410). */
   failure(status: number, request: SourceRequest): SourceAnswer
@@ -137,7 +138,7 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     seen.push(entry)
     if (seen.length > SEEN_KEPT) seen.splice(0, seen.length - SEEN_KEPT)
 
-    const fake = fakes.find((f) => f.answersFor(host)) ?? (fakes.length === 1 && !headers['x-fake-host'] ? fakes[0] : undefined)
+    const fake = fakes.find((f) => f.answersFor(host, request.url.pathname)) ?? (fakes.length === 1 && !headers['x-fake-host'] ? fakes[0] : undefined)
     const fault = faultFor(request)
     if (fault?.kind === 'cut' && fault.afterBytes === undefined) return void incoming.socket.destroy()
     if (fault?.kind === 'slow') await Bun.sleep(fault.ms)
