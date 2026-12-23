@@ -1,11 +1,27 @@
 /**
  * The memory a new process may take here: what the machine has available, or what is left of the container's own limit
- * (cgroup v2) when that is less. Pages of files count as free, as the kernel gives them back.
+ * (cgroup v2) when that is less. Pages of files count as free, as the kernel gives them back. On a Mac `freemem` leaves
+ * them out, and says a few hundred MB on a machine with nothing to do: there `vm_stat` is asked.
  */
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { freemem } from 'node:os'
 
-export function freeMemoryBytes(read: (path: string) => string = (path) => readFileSync(path, 'utf8'), machine: () => number = freemem): number {
+/** What `vm_stat` prints of the pages that are free or given back at once, in bytes; null when it is not its output. */
+export function macAvailableBytes(vmStat: string): number | null {
+  const pageSize = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1])
+  const pages = ['free', 'speculative', 'inactive'].map((kind) => Number(new RegExp(`^Pages ${kind}:\\s+(\\d+)\\.`, 'm').exec(vmStat)?.[1]))
+  const available = pageSize * pages.reduce((sum, n) => sum + n, 0)
+  return Number.isFinite(available) ? available : null
+}
+
+function machineFreeBytes(): number {
+  if (process.platform !== 'darwin') return freemem()
+  const { stdout } = spawnSync('/usr/bin/vm_stat', { encoding: 'utf8', timeout: 2000 })
+  return macAvailableBytes(stdout ?? '') ?? freemem()
+}
+
+export function freeMemoryBytes(read: (path: string) => string = (path) => readFileSync(path, 'utf8'), machine: () => number = machineFreeBytes): number {
   const text = (path: string): string => {
     try {
       return read(path)

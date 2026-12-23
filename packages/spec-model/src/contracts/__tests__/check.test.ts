@@ -181,11 +181,12 @@ describe('a hostile file', () => {
     const at = memory();
     expect(said(`${HEAD}paths: {}\nx-one: &one {a: 1}\nx-all:\n${'  - *one\n'.repeat(200_000)}`)).toEqual([]);
     expect(memory() - at).toBeLessThan(500 * 1024 * 1024);
-  });
+    // (6 s on GitHub's macOS runner)
+  }, 20_000);
 
   it('with more values than the limit is refused', () => {
     expect(said(`${HEAD}x-all: [${'1,'.repeat(MAX_CONTRACT_NODES + 1)}1]\n`)).toEqual(['3 CONTRACT_TOO_COMPLEX']);
-  });
+  }, 20_000);
 
   it('with an alias inside itself, or nested without end, is refused', () => {
     expect(said(`${HEAD}x-a: &a\n  b: *a\n`)).toEqual(['4 CONTRACT_ALIAS_LOOP']);
