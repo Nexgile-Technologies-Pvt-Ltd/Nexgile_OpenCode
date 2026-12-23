@@ -418,6 +418,9 @@
   "knowledge_sync_runs": {
     "optional": true
   },
+  "knowledge_threads": {
+    "optional": true
+  },
   "knowledge_version_texts": {
     "optional": true
   },

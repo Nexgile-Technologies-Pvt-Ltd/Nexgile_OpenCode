@@ -4535,6 +4535,19 @@ export const AUDIT_ACTIONS = {
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
   },
+  // SRC-13: threads of a chat (never what was written, a channel or a link).
+  'specs.knowledge.thread_saved': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid, kind: Code, again: z.boolean() }),
+    description: 'SRC-13: somebody sent a thread of a chat (`kind`) to a project with **Save to Specs**; `again`: it was there, and is read once more. The sync that reads it writes what came of it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'slack', again: false },
+  },
+  'specs.knowledge.thread_refused': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: Code, reason: z.enum(['invalid']) }),
+    description: 'SRC-13: a message that named the workspace of a connection was refused with 401, because the signing secret of the connection did not sign it (at most one row per connection a minute).',
+    sample: { kind: 'slack', reason: 'invalid' },
+  },
   // SRC-13: the address of a project for forwarded emails (never the address).
   'specs.knowledge.mail_address_made': {
     targetType: 'spec_project',

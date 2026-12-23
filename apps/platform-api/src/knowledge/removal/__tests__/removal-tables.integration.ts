@@ -48,6 +48,8 @@ const GOES = [
   'knowledge_links',
   'knowledge_fingerprints',
   'knowledge_sync_items',
+  // that it is a thread somebody saved from a chat: where it is there (SRC-13)
+  'knowledge_threads',
   // its paragraph under a quote, before and after a change
   'requirement_source_files',
   // a file marked as Standards: its rules, and what the checks said of each
