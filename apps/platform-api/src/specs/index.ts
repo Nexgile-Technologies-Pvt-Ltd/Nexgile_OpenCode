@@ -35,6 +35,7 @@ import type {
   SPECS_SKILLS_ROUTES,
   SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
+  SPECS_OPEN_POINT_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
@@ -84,6 +85,7 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
@@ -109,6 +111,7 @@ export function specsHandlers(
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
+    typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
@@ -159,6 +162,7 @@ export function specsHandlers(
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
+    ...openPointHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),

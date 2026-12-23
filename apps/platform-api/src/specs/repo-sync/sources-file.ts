@@ -23,7 +23,7 @@
  * after the import (`specs.evidence.check`), and are "not checked yet" until then.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CodePath, CommitSha, REQUIREMENT_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type RequirementSourceKind } from '@nexgile/platform-client'
+import { CodePath, CommitSha, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
@@ -55,7 +55,7 @@ export const SourcesFileEntry = z
     anchor: text(L.anchorChars),
     /** The words of the place when it was written. */
     anchorText: z.string().max(L.quoteChars).default(''),
-    kind: z.enum(REQUIREMENT_SOURCE_KINDS),
+    kind: z.enum(NAMED_SOURCE_KINDS),
     /** A knowledge file: the version the source was read from, and the SHA-256 of its bytes (absent: not known here). */
     file: z.object({ id: z.uuid().toLowerCase(), version: z.number().int().min(1).max(2_147_483_647).nullish(), sha256: Sha256.nullish(), name: text(L.labelChars).nullish() }).optional(),
     /** Not everyone who reads the document may open it: no name, no headings, no quote. */
@@ -120,7 +120,7 @@ export interface ExportSource {
   documentKind: string
   anchor: string
   anchorText: string
-  kind: RequirementSourceKind
+  kind: NamedSourceKind
   fileId: string | null
   fileVersion: number | null
   fileSha256: string | null
@@ -156,7 +156,8 @@ function entryOf(s: ExportSource): SourcesFileEntry {
     case 'comment':
       return { ...place, ...(s.refId ? { ref: s.refId } : {}) }
     case 'statement':
-      return { ...place, ...words }
+      // a decision names its open point (`OP-12`), which stays in this project
+      return { ...place, ...(s.label ? { label: s.label } : {}), ...words }
     case 'code': {
       const { repository, path, from, to, commit, routine, part } = s.code!
       return { ...place, code: { repository, path, lines: { from, to }, ...(commit ? { commit } : {}), ...(routine ? { routine } : {}), ...(part ? { part } : {}) } }
@@ -226,6 +227,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     left join knowledge_versions v on v.file_id = r.file_id and v.org_id = r.org_id and v.version = r.file_version
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
+      and r.kind <> 'open_point'
     order by r.id`
 }
 
@@ -305,7 +307,7 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
     case 'web':
       return { checked: { ...base, url: new URL(entry.url!).href.slice(0, L.urlChars), label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
     case 'statement':
-      return { checked: { ...base, quote }, missingFileId: null }
+      return { checked: { ...base, label: clean(entry.label, L.labelChars), quote }, missingFileId: null }
     case 'work_item':
       return { checked: { ...base, refId: entry.ref ?? null, label: clean(entry.label, L.labelChars) }, missingFileId: null }
     case 'attachment':

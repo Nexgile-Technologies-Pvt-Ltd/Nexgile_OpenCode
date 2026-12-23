@@ -2,20 +2,24 @@
  * The values of **Add source** (TRC-1.3) and what they become: the place, the kind and what that kind needs. What is
  * wrong is said under its own field, before anything is sent.
  */
-import { REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, type CreateRequirementSourceBody } from '@nexgile/platform-client'
+import { REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
 import type { Choice, FileChoice, QuoteChoice } from './choices'
 
 /** What a person can name; a file of a chat is the agent's to name. */
 export const ADD_KINDS = ['knowledge', 'web', 'work_item', 'comment', 'statement'] as const
 export type AddKind = (typeof ADD_KINDS)[number]
+/** What a form can ask for: a side of an open point (REG-1) can also be a document of the project. */
+export type TargetKind = AddKind | 'document'
 /** On a document that is only shared with the person: nothing that is read from the project. */
 export const SHARED_ADD_KINDS: readonly AddKind[] = ['web', 'comment', 'statement']
 
 export interface AddValues {
   place: string
-  kind: AddKind
+  kind: TargetKind
   file: FileChoice | null
+  /** The words of the file, or of the document. */
   quote: QuoteChoice | null
+  document: Choice | null
   url: string
   title: string
   webQuote: string
@@ -24,9 +28,9 @@ export interface AddValues {
   statement: string
 }
 
-export const emptyValues = (place: string | null, kind: AddKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, url: '', title: '', webQuote: '', item: null, comment: null, statement: '' })
+export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', item: null, comment: null, statement: '' })
 
-export type AddField = 'place' | 'file' | 'quote' | 'url' | 'title' | 'webQuote' | 'item' | 'comment' | 'statement'
+export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'item' | 'comment' | 'statement'
 export type AddFaults = Partial<Record<AddField, { key: string; values?: Record<string, number> }>>
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -40,15 +44,21 @@ export function webAddress(typed: string): string {
 }
 
 /** What is missing or wrong, field by field, in the order of the form. */
-export function checkAdd(values: AddValues): AddFaults {
+export const checkAdd = (values: AddValues): AddFaults => ({ ...(values.place ? {} : { place: { key: 'specs.sources.add.placeMissing' } }), ...checkTarget(values) })
+
+/** The same of what it rests on, without the place. */
+export function checkTarget(values: AddValues): AddFaults {
   const faults: AddFaults = {}
   const put = (field: AddField, fault: { key: string; values?: Record<string, number> } | undefined) => {
     if (fault) faults[field] = fault
   }
-  if (!values.place) put('place', { key: 'specs.sources.add.placeMissing' })
   switch (values.kind) {
     case 'knowledge':
       if (!values.file) put('file', { key: 'specs.sources.add.fileMissing' })
+      else if (!values.quote) put('quote', { key: 'specs.sources.add.quoteMissing' })
+      break
+    case 'document':
+      if (!values.document) put('document', { key: 'specs.openPoints.add.documentMissing' })
       else if (!values.quote) put('quote', { key: 'specs.sources.add.quoteMissing' })
       break
     case 'web':
@@ -77,21 +87,23 @@ function sectionOf(path: readonly string[]): { section?: string } {
   return section ? { section } : {}
 }
 
-/** The request of values that `checkAdd` finds nothing wrong with. */
-export function bodyOf(values: AddValues): CreateRequirementSourceBody {
-  const target = ((): RequirementSourceTarget => {
-    switch (values.kind) {
-      case 'knowledge':
-        return { kind: 'knowledge', fileId: values.file!.id, version: values.quote!.version, quote: values.quote!.text, ...sectionOf(values.quote!.headingPath) }
-      case 'web':
-        return { kind: 'web', url: webAddress(values.url), ...(values.title.trim() ? { title: values.title.trim() } : {}), ...(values.webQuote.trim() ? { quote: values.webQuote.trim() } : {}) }
-      case 'work_item':
-        return { kind: 'work_item', workItemId: values.item!.id }
-      case 'comment':
-        return { kind: 'comment', commentId: values.comment!.id }
-      case 'statement':
-        return { kind: 'statement', statement: values.statement.trim() }
-    }
-  })()
-  return { anchor: values.place, target }
+/** What the values name, once `checkTarget` finds nothing wrong with them. */
+export function targetOf(values: AddValues): OpenPointSideBody['target'] {
+  switch (values.kind) {
+    case 'knowledge':
+      return { kind: 'knowledge', fileId: values.file!.id, version: values.quote!.version, quote: values.quote!.text, ...sectionOf(values.quote!.headingPath) }
+    case 'document':
+      return { kind: 'document', documentId: values.document!.id, quote: values.quote!.text, ...sectionOf(values.quote!.headingPath) }
+    case 'web':
+      return { kind: 'web', url: webAddress(values.url), ...(values.title.trim() ? { title: values.title.trim() } : {}), ...(values.webQuote.trim() ? { quote: values.webQuote.trim() } : {}) }
+    case 'work_item':
+      return { kind: 'work_item', workItemId: values.item!.id }
+    case 'comment':
+      return { kind: 'comment', commentId: values.comment!.id }
+    case 'statement':
+      return { kind: 'statement', statement: values.statement.trim() }
+  }
 }
+
+/** The request of values that `checkAdd` finds nothing wrong with. */
+export const bodyOf = (values: AddValues): CreateRequirementSourceBody => ({ anchor: values.place, target: RequirementSourceTarget.parse(targetOf(values)) })

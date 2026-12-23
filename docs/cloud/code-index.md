@@ -185,7 +185,8 @@ through its indexes again.
 
 ## Freshness
 
-- **A push to the default branch** reaches PLT-05's webhook route; platform-api enqueues one `code_index.refresh` job per
+- **A push to the default branch** reaches the webhook route of GitHub or GitLab, or is found by the look every 15 minutes at
+  a GitLab repository without a webhook ([git-hosts.md](git-hosts.md#pushes)); platform-api enqueues one `code_index.refresh` job per
   workspace that checks the repository out (`code-index:<workspace>:<repository>:<commit>`, so a webhook delivered again
   adds nothing). A running workspace's runner fetches the branch, reads only the files changed since its index commit
   (`git diff`; more than 1,000 changed files, or a commit no longer in the history after a force push, reads them all),

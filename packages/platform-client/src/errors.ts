@@ -154,6 +154,9 @@ export const ERROR_CODES = {
   // SCP-1: the demands of a tender.
   /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
   demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
+  // REG-1: open points.
+  /** A point about the same passages is there already (`details.number` and `details.state`). */
+  open_point_exists: { status: 409, i18nKey: 'specs.openPoints.errors.exists' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },

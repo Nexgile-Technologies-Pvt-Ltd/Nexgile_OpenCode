@@ -641,7 +641,7 @@ describe('propose_document: the links of a design off the default branch (the ep
     expect(await w.t.admin`select 1 from spec_suggestions where document_id = ${id}`).toHaveLength(0)
     const taken = await suggest('replace', 'The greeting is old.', `The greeting is in #[[file:${BETA}//src/greet.ts]].`)
     const kept = await suggest('insert', 'Gone:', ' (before #[[file:octo-org/gone//b.ts]])')
-    // both names pass; this world has no co-editing service, which is what writes a suggestion
-    for (const out of [taken, kept]) expect(out.content[0]!.text).toBe('unavailable: Live documents cannot be changed from this process.')
+    // both names pass; this world has no co-editing service, which is what writes a suggestion (or one another file of the run shut down)
+    for (const out of [taken, kept]) expect(out.content[0]!.text).toMatch(/^unavailable: (Live documents cannot be changed from this process|The co-editing service is shutting down)\.$/)
   })
 })

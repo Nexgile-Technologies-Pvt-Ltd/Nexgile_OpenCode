@@ -469,6 +469,46 @@ describe('links into the database', () => {
   })
 })
 
+// ── a large database ────────────────────────────────────────────────────────
+
+describe('20,000 objects', () => {
+  test('are read, compared and cloned in a fraction of the half hour that export and import may take; a second version keeps only what is new', async () => {
+    const { projectId } = await aProject([alpha])
+    const body = (i: number, limit: number) =>
+      `create procedure app.p_${i}(in_id bigint)\nlanguage plpgsql\nas $$\nbegin\n${Array.from({ length: 40 }, (_, l) => `  update t_${i % 700} set c${l} = c${l} + ${i * l} where id = in_id and state <> 'closed ${l}';`).join('\n')}\n  if (select sum(amount) from t_${i % 700}) > ${limit} then raise exception 'above the limit'; end if;\nend $$;`
+    const objects = (limit: (i: number) => number): ExportedObject[] => [
+      ...Array.from({ length: 8_000 }, (_, i): ExportedObject => ({ kind: 'table', schema: `s${i % 20}`, name: `t_${i}`, text: `create table s${i % 20}.t_${i} (\n${Array.from({ length: 25 }, (__, l) => `  c${l} numeric(18, 2) default ${l} not null`).join(',\n')}\n);` })),
+      ...Array.from({ length: 12_000 }, (_, i): ExportedObject => ({ kind: 'procedure', schema: 'app', name: `p_${i}`, text: body(i, limit(i)) })),
+    ]
+    const timed = async <T>(what: () => Promise<T>): Promise<[T, number]> => {
+      const at = performance.now()
+      return [await what(), Math.round(performance.now() - at)]
+    }
+    const text = exportText('postgresql', objects(() => 5000), { name: 'large' })
+    const [{ importId }, first] = await timed(() => importExport(w.deps, { orgId: A, projectId, userId: P.owner.userId, text }))
+    expect((await detail(importId)).current!.ready).toMatchObject({ objects: 20_000, unreadable: 0, masked: 0 })
+    const [comparison, comparing] = await timed(() => compared(importId))
+    expect(comparison.result).toMatchObject({ same: 0, different: { total: 0 }, onlyInDatabase: { total: 12_000 } })
+    expect(comparison.result!.onlyInDatabase.items).toHaveLength(CODE_IMPORT_LIMITS.listed)
+
+    const rows = () => count(w.t.admin`select count(*)::int as n from code_import_objects where import_id = ${importId}`)
+    const before = await rows()
+    const [, second] = await timed(() => importExport(w.deps, { orgId: A, projectId, userId: P.owner.userId, importId, text: exportText('postgresql', objects((i) => (i % 100 === 0 ? 6000 : 5000)), { name: 'large' }) }))
+    expect((await detail(importId)).current!.ready!.changes).toEqual({ added: 0, changed: 120, removed: 0 })
+    // 120 files, the folders above them, what the import says of itself, and the commit
+    expect((await rows()) - before).toBeLessThan(140)
+
+    const dir = folder()
+    const token = await tokenFor(await aWorkspace([await repositoryOf(importId)]))
+    const name = (await detail(importId)).fullName!
+    const [clone, cloning] = await timed(() => git(['clone', '--quiet', '--', `http://127.0.0.1:${http.port}/api/v1/git/${name}.git`, 'copy'], { cwd: dir, token }))
+    expect([clone.code, clone.err]).toEqual([0, ''])
+    expect((await git(['ls-files', '*.sql'], { cwd: join(dir, 'copy') })).out.split('\n')).toHaveLength(20_000)
+    console.log(`[code-imports] 20,000 objects (${Math.round(text.length / 1e6)} MB): read in ${first} ms, compared in ${comparing} ms, second version in ${second} ms, cloned in ${cloning} ms`)
+    expect(first + comparing).toBeLessThan(5 * 60_000)
+  }, 600_000)
+})
+
 // ── a runner's Git ──────────────────────────────────────────────────────────
 
 async function aWorkspace(repositoryIds: string[], orgId = A, owner = P.owner): Promise<string> {

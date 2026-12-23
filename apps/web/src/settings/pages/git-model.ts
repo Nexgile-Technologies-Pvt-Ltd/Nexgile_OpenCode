@@ -114,18 +114,20 @@ export function gitProblem(error: unknown): SettingsProblem {
 export interface ConnectionFunction {
   /** The words of the thing. */
   key: string
-  state: 'works' | 'scope' | 'webhook' | 'both' | 'token'
+  /** `later`: it works without the webhook, but not at once (RPO-2.2). */
+  state: 'works' | 'later' | 'scope' | 'webhook' | 'both' | 'token'
   /** The scope a new token must have, for `scope` and `both`. */
   scope?: string
 }
 
-/** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook. */
-const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: true }> = [
+/** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook or is only faster with it. */
+const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: 'needed' | 'faster' }> = [
   { key: 'web.settings.git.functions.clone', scopes: ['read_repository', 'write_repository', 'api'] },
   { key: 'web.settings.git.functions.push', scopes: ['write_repository', 'api'] },
   { key: 'web.settings.git.functions.code', scopes: ['read_api', 'api'] },
+  { key: 'web.settings.git.functions.pushes', scopes: ['read_api', 'api'], webhook: 'faster' },
   { key: 'web.settings.git.functions.export', scopes: ['api'] },
-  { key: 'web.settings.git.functions.drift', scopes: ['api'], webhook: true },
+  { key: 'web.settings.git.functions.drift', scopes: ['api'], webhook: 'needed' },
 ]
 
 /** What works with a GitLab connection's token and webhook, and what each other thing needs. */
@@ -133,8 +135,9 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
   return GITLAB_FUNCTIONS.map(({ key, scopes, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     const scope = scopes.some(s => connection.scopes.includes(s)) ? null : scopes[0]!
-    const hook = webhook === true && !connection.webhook
+    const hook = webhook === 'needed' && !connection.webhook
     if (scope) return { key, state: hook ? 'both' : 'scope', scope }
-    return { key, state: hook ? 'webhook' : 'works' }
+    if (hook) return { key, state: 'webhook' }
+    return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
   })
 }

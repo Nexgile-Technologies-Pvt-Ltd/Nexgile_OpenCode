@@ -20,8 +20,14 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
-/** What a source can be: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
-export const REQUIREMENT_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
+/** What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
+export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
+/**
+ * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
+ * once it is, a `statement` with the decision takes its place. Both name the point: `refId`, and its key in `name`.
+ */
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -136,8 +142,8 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** What a new source names. The server checks that the person may open it, and that the words are in it. */
-export const RequirementSourceTarget = z.discriminatedUnion('kind', [
+/** What a new source names, all but lines of code: also what a side of an open point can name (REG-1). */
+export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('knowledge'),
     fileId: Id,
@@ -152,6 +158,10 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
+])
+/** What a new source names. The server checks that the person may open it, and that the words are in it. */
+export const RequirementSourceTarget = z.discriminatedUnion('kind', [
+  ...WordsTarget.options,
   z.strictObject({
     kind: z.literal('code'),
     /** `owner/name` of a connected repository; without it the project's first one. */

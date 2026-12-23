@@ -37,6 +37,8 @@
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
+ * - the open points of a project: contradictions with their owner, date and decision (`SPECS_OPEN_POINT_ROUTES`,
+ *   `OPEN_POINT_LIMITS`, REG-1);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
@@ -142,6 +144,7 @@ export * from './skills-library.ts'
 export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
+export * from './schemas/specs-open-points.ts'
 export * from './schemas/specs-migration.ts'
 export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'

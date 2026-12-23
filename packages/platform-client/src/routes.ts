@@ -83,6 +83,7 @@ import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
+import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
 import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
@@ -126,6 +127,7 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
+  ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_TEMPLATE_ROUTES,

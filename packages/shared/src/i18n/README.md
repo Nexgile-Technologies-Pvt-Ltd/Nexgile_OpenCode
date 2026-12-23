@@ -28,6 +28,7 @@ The Specs product uses these groups:
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
 | DOC epic (#614) | `specs.mentions.*` |
 | TRC epic (#853) | `specs.sources.*` |
+| REG epic (#854) | `specs.openPoints.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |

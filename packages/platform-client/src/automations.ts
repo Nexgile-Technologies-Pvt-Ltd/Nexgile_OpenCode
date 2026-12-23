@@ -339,6 +339,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_quality_questions',
   'list_parity',
   'list_repository_templates',
+  'list_open_points',
   'read_shared_chats',
   'list_feedback_themes',
   'get_feedback_item',

@@ -421,6 +421,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   Tests: `requirement-sources.integration.ts`, `suggestion-sources.integration.ts`,
   `repo-sync/__tests__/sources-file.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`,
   `test/mcp-agent-writes.integration.ts`.
+- **Open points** (REG-1, `src/specs/open-points/`, migration `0206_open_points.sql`,
+  [open-points.md](../../docs/specs/open-points.md)): `/spec-projects/:projectId/open-points` lists, adds, changes,
+  decides, comments on and links what is not settled. `service.ts` holds the rights and the changes, `store.ts` the reads
+  (each side only for a reader who may open its source, through TRC-1's `sourceViews`), `notify.ts` whom a change is told,
+  `reminders.ts` the hourly job `specs.open_points.due`. Sides are checked as TRC-1 checks a source (`checkSourceTarget`),
+  a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
+  409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
+  `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
+  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
+  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -1164,14 +1175,15 @@ all under `/api/v1/orgs/:orgId`):
   `specs.trees.read` and `specs.trees.failed` (ids, counts, commit, the host's status: never paths); alert
   `SpecsLinkChecksFailing`, runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
 - **Rechecks on a push** (BRN-3.1, `design-docs/push-rechecks.ts`): the Git event bus subscriber
-  `specs.links.pushes` (worker role) takes GitHub `push` deliveries to a repository's default branch (the branch the
-  payload names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one
+  `specs.links.pushes` (worker role) takes pushes of GitHub and GitLab (RPO-2.2: `pushOf(event)`, see
+  [Pushes](#pushes-of-every-host)) to a repository's default branch (the branch the
+  message names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one
   `specs.links.recheck` job (5 attempts) per project connected to the repository, payload `{ projectId, repositoryId,
   commit }`, dedupe `specs-links-recheck:<projectId>:<repositoryId>:<commit>` (a redelivery or a second delivery of the
   commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
   into that connection (not deleted, not of a deleted spec), so statuses follow the push without an
   edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
-  queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
+  queued recheck queues no checks. Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
   counts).
 - **Moved and deleted files** (BRN-3.2, `design-docs/moved-links.ts`): when a check finds links `missing` that were
@@ -1193,7 +1205,7 @@ all under `/api/v1/orgs/:orgId`):
   is `links:<head>:<connection>`. A compare that fails is logged `specs.links.follow_failed` and
   the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
-  a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
+  a short commit: never a path). On GitLab the comparison is `GET /projects/:id/repository/compare` (RPO-2.1).
 - **Code coverage** (BRN-2, `design-docs/coverage.ts`): for each connected repository (at most 50), the files the code
   index takes (`classifyPath` of `@nexgile/shared/codebase-index/file-rules`, no submodule or symbolic link) in the
   link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
@@ -2353,7 +2365,7 @@ to the item, and the item's status follows it.
 | `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
-| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes; 409 `conflict` with `reason: provider_not_supported` for a repository that is not on GitHub) | `specs.repositories.manage` |
 
 A link's `ref` holds GitHub's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
 the pull request was read, and `staleSince` while GitHub does not return it ("Not reachable"). Each repository of the
@@ -2443,7 +2455,8 @@ intake at 100 a second for a minute and fails when the hook ends 2 seconds or mo
 Each workspace's runner indexes the default branch of its repositories; platform-api keeps it current and uses it.
 
 - `push-events.ts`: a Git event bus subscriber (worker role) that enqueues one `code_index.refresh` job per workspace
-  checking out a repository whose default branch was pushed (dedupe `code-index:<workspace>:<repository>:<commit>`).
+  checking out a repository whose default branch was pushed, on GitHub or GitLab (`defaultBranchCommit(pushOf(event))`;
+  dedupe `code-index:<workspace>:<repository>:<commit>`).
 - `refresh-job.ts`: the job. A running workspace's runner gets `codebaseIndex:refresh` (PLT-15, service `code-index`,
   acting for the automation `code-index`, `wake: false`); a stopped one is never woken, the push is kept pending
   (`index_pending_commit`, `index_pending_pushes`) and the runner catches up at its next start.
@@ -2683,7 +2696,7 @@ Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contrac
 
 `src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
 wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
-behind the kill switch `specs.code_imports`. Migration `0205_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+behind the kill switch `specs.code_imports`. Migration `0208_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
 row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
 
 - `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
@@ -2785,7 +2798,11 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
   `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file, skill or feature goes
   through `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
-  applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
+  applying again carries on. GitHub is read with a `repository_read` token, a GitLab repository with its connection's
+  token through `GitLabHostClient` (RPO-2.2; `routes.ts`' `importEnv`): GitLab's list of files has no sizes, so only the
+  specs, steering, skills and features folders are listed, a file is read up to its limit and refused as `too_large`
+  past it, and an image is measured when it is read. Before the first call `assertHost` answers what a GitLab connection
+  cannot do (`gitlab_access_unavailable`). `discardImport` drops a preview.
 - **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
   becomes the export version's text at the merge commit (a blob equal to the text with its image links in the
@@ -2847,7 +2864,39 @@ API): a never-synced export refused as `repository_changed`, an import with "Tak
 files byte for byte, a second export on it, the `_dev` merge and its webhook, a tick on `main`, two exports at once,
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
-`apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+`apps/web/e2e/specs/specs-repo-sync.e2e.ts`. An import from a GitLab repository is in `gitlab-export.integration.ts`.
+
+### Pushes of every host
+
+The code index, the link rechecks and the "Code is pushed" automations start from a push, on GitHub and on GitLab (RPO-2.2;
+people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#pushes)).
+
+- **One shape** (`src/modules/git/push.ts`): `pushOf(event)` gives a Git event's `GitPush`: `branch` or `tag`, `change`
+  (`created`, `updated`, `deleted`), `forced` (null when the host does not say, as GitLab), `before`, `after`, `files` with
+  `complete`, and `defaultBranch`. `githubPush` and `gitlabPush` are the only functions that read a host's push message, and
+  a subscriber reads only `pushOf` or `defaultBranchCommit`. `complete: false` means "ask the host": GitLab's message has
+  at most the newest 20 commits.
+- **GitLab's webhook** (`gitlab-webhooks.ts`): the `gitlab.webhook` job publishes `Push Hook` (a push of the default branch
+  once a head, see below) and `Tag Push Hook`, beside `Merge Request Hook`.
+- **Without a webhook** (`gitlab-push-look.ts`): `git.pushes.sweep`, every 15 minutes, queues one `git.pushes.look` per GitLab
+  connection. A look asks for the default branch (`GET /projects/:id/repository/branches/:branch`) of at most 300
+  repositories, 4 at once, those looked at longest ago first, and queues `git.pushes.found` for a branch that moved,
+  which publishes the push. Looked at are repositories somebody used in the last 14 days (in a workspace that ran, or
+  connected to a live project where something happened) and of which no webhook reported a push in the last 24 hours. The
+  first look keeps the head and starts nothing. A 429, a refused token or three answers in a row that say "not now" end a
+  look; what is left goes first in the next one.
+- **Once** (`repository-heads.ts`, migration `0205_gitlab_pushes.sql`): `repositories.head_branch`, `head_commit`,
+  `head_source` and `head_checked_at` keep the head last heard of, compared and set in one statement, so a push that both
+  the webhook and the look see starts one thing. A webhook's delivery that arrives late is still published and does not
+  take the newer head back.
+- **Changed files** (`src/specs/repo-sync/push-files.ts`): GitLab's comparison of the two commits, for `linkedFilesOnly`. A
+  comparison GitLab cut short is "not known", never "nothing".
+
+Kill switch `specs.gitlab_pushes` ([kill switches](../../docs/runbooks/kill-switches.md#specsgitlab_pushes)): off, a GitLab
+push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes.looked`, `git.push_found`,
+`gitlab_push_known` (ids, counts, a short commit; never a branch or a name); metric
+`git_push_looks_total{result}`. Tests: `push.test.ts` (messages of both hosts), `test/gitlab-pushes.integration.ts` and
+`apps/web/e2e/specs/specs-gitlab-pushes.e2e.ts`.
 
 ### Demands
 
@@ -4156,8 +4205,8 @@ made before the skill shipped); refused for room or a name, the automation is ad
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
 
-**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub and
-connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
+**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub or
+GitLab (RPO-2.2; not while `specs.gitlab_pushes` is off) and connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
 paused, on pushes to it, added from the entry or following its skill). The answer has `offer` for who may add automations,
 `ask` (names) for the others, and `runAnswer`: the answer that ended the project's Reverse engineering run
 (`spec_workflow_runs.ended_message_id`, written by `saveWorkflowRun` with the step `done` and emptied by any other), when
@@ -4262,15 +4311,17 @@ Owners, the runs they run as for anyone else.
     deleted meanwhile starts nothing.
   - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
     `automations.push` for each automation of the repository whose project still has it connected and whose branch
-    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
+    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). It reads
+    `pushOf(event)` ([Pushes](#pushes-of-every-host)), so GitHub's and GitLab's pushes alike. A tag, a deleted
     branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id, the repository
     (`repositoryId`), the commit and the commit before it (`before`, absent for a new branch), never the branch name,
-    a path or commit messages. SYNC-1.1, `linkedFilesOnly`: the subscriber reads the changed paths from the payload's
-    commits (`pushedPaths`) and asks `specs/design-docs/linking.ts` whether a live document of the project links one
+    a path or commit messages. SYNC-1.1, `linkedFilesOnly`: the subscriber takes the changed paths from the push
+    (`GitPush.files`; for GitLab, whose message never lists them all, from GitLab's comparison of the two commits,
+    `specs/repo-sync/push-files.ts`) and asks `specs/design-docs/linking.ts` whether a live document of the project links one
     (or a folder above it) through this repository; a `false` in the job's `linked` records the run skipped
     `no_linked_documents` (no action, no cost, no limit counted). A payload that may not list every path (a new branch,
-    a forced push, 20 commits or more, a commit of 3,000 files, more than 5,000 paths) leaves `linked` null: the run
-    goes on.
+    a forced push, 20 commits or more, a commit of 3,000 files, more than 5,000 paths), or a comparison GitLab cut
+    short, leaves `linked` null: the run goes on.
   - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
     runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
     depth through the quiet period. SAG-01 records an agent job's work as `automation:<id>` without a depth, so it

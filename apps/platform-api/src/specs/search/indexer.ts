@@ -18,14 +18,18 @@
  * - `indexTestCase`: a test case (TST-1), by its key (`TC-2`) and title only.
  */
 import type { OrgTx } from '@nexgile/db'
+import { openPointKey } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '../../text-search/language.ts'
 import { plainEnglish, readPassage, type SearchConfig } from '../../text-search/passage.ts'
 import { orgSearchConfigs, rememberConfigs } from '../../text-search/store.ts'
 import { runVector } from '../../text-search/words.ts'
-import { commentChunk, documentChunks, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
+import { commentChunk, documentChunks, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
-export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case'
+export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point'
+
+/** The kinds of one chunk each, whose first line is their title. */
+const TITLED: ReadonlySet<SearchObjectType> = new Set(['work_item', 'test_case', 'open_point'])
 
 export interface IndexWrite {
   inserted: number
@@ -67,7 +71,7 @@ interface Reading {
 function readChunk(p: Placed, whole: TextLanguage | null, org: readonly SearchConfig[]): Reading {
   const reading = readPassage(p.chunk.text, { whole, org })
   // an item's title is its first line, and counts as a heading does
-  const heading = p.chunk.headingPath ?? (p.objectType === 'work_item' || p.objectType === 'test_case' ? (p.chunk.text.split('\n', 1)[0] ?? '') : '')
+  const heading = p.chunk.headingPath ?? (TITLED.has(p.objectType) ? (p.chunk.text.split('\n', 1)[0] ?? '') : '')
   const headingRuns = runVector(heading)
   if (plainEnglish(reading) && headingRuns === null) return { configs: reading.configs, words: null, heading_runs: null, runs: null }
   return { configs: reading.configs, words: reading.plain ?? p.chunk.text, heading_runs: headingRuns, runs: reading.runs }
@@ -154,15 +158,13 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
   return { inserted: inserts.length, updated: changed.size, deleted: deletes.length }
 }
 
-async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case', id: string): Promise<IndexWrite> {
+async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case' | 'open_point', id: string): Promise<IndexWrite> {
   const rows =
     where === 'document'
       ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${id} returning id`
       : where === 'thread'
         ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'comment' and anchor->>'threadId' = ${id} returning id`
-        : where === 'work_item'
-          ? await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'work_item' and object_id = ${id} returning id`
-          : await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'test_case' and object_id = ${id} returning id`
+        : await tx.named(name)`delete from spec_search_chunks where org_id = ${tx.orgId} and object_type = ${where} and object_id = ${id} returning id`
   return { ...NO_WRITE, deleted: rows.length }
 }
 
@@ -259,6 +261,19 @@ export async function indexTestCase(tx: OrgTx, caseId: string): Promise<IndexWri
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'test_case' and object_id = ${caseId}`
   return applyChunks(tx, row.projectId, stored, [{ objectType: 'test_case', objectId: caseId, documentId: null, specId: null, chunk }], null)
+}
+
+/** An open point's chunk: its key, title, note and decision (REG-1). */
+export async function indexOpenPoint(tx: OrgTx, pointId: string): Promise<IndexWrite> {
+  await lockObject(tx, pointId)
+  const [row] = await tx.named('specs.search.open_point')<{ projectId: string; number: number; title: string; note: string | null; decision: string | null; reason: string | null }>`
+    select project_id as "projectId", number, title, note, decision, reason from open_points where org_id = ${tx.orgId} and id = ${pointId}`
+  if (!row) return forget(tx, 'specs.search.forget_open_point', 'open_point', pointId)
+  const chunk = openPointChunk({ ...row, key: openPointKey(row.number) })
+  const stored = await tx.named('specs.search.stored_open_point')<Stored>`
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
+    from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'open_point' and object_id = ${pointId}`
+  return applyChunks(tx, row.projectId, stored, [{ objectType: 'open_point', objectId: pointId, documentId: null, specId: null, chunk }], null)
 }
 
 /** Everything of a spec (its documents, their threads and its work items): after a restore. */

@@ -1204,8 +1204,12 @@ describe('RPO-13: the offer to keep the documents in step with the code', () => 
   })
 
   test("only repositories whose pushes start an automation: none on another host, none removed; a project without a design that links code has no offer", async () => {
+    // RPO-2.2: a push to a GitLab repository starts an automation too
     await w.t.admin`update repositories set provider = 'gitlab' where id = ${git.beta}`
+    const both = (await offerOf(P.editor)).offer?.repositories.map((r: { repositoryId: string }) => r.repositoryId).sort()
+    await w.t.admin`update repositories set provider = 'generic' where id = ${git.beta}`
     try {
+      expect(both).toEqual([git.alpha, git.beta].sort())
       expect((await offerOf(P.editor)).offer).toMatchObject({ documents: 1, repositories: [{ repositoryId: git.alpha }], estimatedCostUsd: 0.05 })
       await w.t.admin`update repositories set removed_at = now() where id = ${git.alpha}`
       expect(await offerOf(P.editor)).toEqual(NOTHING)

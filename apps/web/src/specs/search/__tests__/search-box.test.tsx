@@ -22,8 +22,8 @@ const noop = () => {}
 function box(props: Partial<SearchBoxViewProps>): string {
   return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
-const page = (value: string, state = IDLE_SEARCH, testsOn?: boolean) =>
-  render(<SearchPageView orgSlug="acme-dev" value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(testsOn === undefined ? {} : { testsOn })} />)
+const page = (value: string, state = IDLE_SEARCH, on?: { tests: boolean; openPoints: boolean }) =>
+  render(<SearchPageView orgSlug="acme-dev" value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(on ? { on } : {})} />)
 
 function apiError(status: number, code: PlatformErrorCode, details?: Record<string, unknown>) {
   return new PlatformApiError({ status, code, message: 'English words a page never shows', ...(details ? { details } : {}), requestId: 'req_1' })
@@ -137,10 +137,10 @@ describe('the search page', () => {
     expect(page('lockout')).toMatch(/aria-pressed="false"[^>]*data-search-chip="in:tests"/)
     expect(page('lockout in:tests')).toMatch(/aria-pressed="true"[^>]*data-search-chip="in:tests"/)
     expect(textOf(page('lockout'))).toContain('in:tests')
-    const off = page('lockout', IDLE_SEARCH, false)
+    const off = page('lockout', IDLE_SEARCH, { tests: false, openPoints: true })
     expect(off).not.toContain('data-search-chip="in:tests"')
     expect(textOf(off)).not.toContain('in:tests')
-    const typed = page('lockout in:tests', IDLE_SEARCH, false)
+    const typed = page('lockout in:tests', IDLE_SEARCH, { tests: false, openPoints: true })
     expect(typed).toContain(`aria-label="${en('specs.search.filters.remove', { filter: 'in:tests' })}"`)
   })
 

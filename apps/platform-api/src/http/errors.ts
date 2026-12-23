@@ -77,6 +77,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   document_locked: 'The document is approved; suggestions on it cannot be decided now.',
   demands_refused: 'These demands cannot be read or taken: see details.problem.',
   source_refused: 'This source cannot be attached: see details.problem.',
+  open_point_exists: 'The project has an open point about the same passages: see details.number.',
   suggestions_paused: 'Too many suggestions from this source in this document in the last hour. Try again later.',
   release_name_taken: 'Another release of the project has this name.',
   release_frozen: 'The release is frozen: nothing of it can change.',

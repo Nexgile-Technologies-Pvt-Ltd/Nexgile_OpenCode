@@ -8,10 +8,11 @@
  * - `automations.event` `{ automationId, activityId }`, key `automation-event:<automationId>:<activityId>`: one run per
  *   automation and activity row (document created, work item created or status, knowledge file, feedback, and TST-6's
  *   test case created, test run completed and bug reported);
- * - `automations.push` `{ automationId, deliveryId, commit, before, linked, triggerIndex, repositoryId }`, key `automation-push:<automationId>:<deliveryId>`:
- *   one run per automation and GitHub delivery, also when GitHub redelivers it. `before` is the commit the branch was at
- *   (null for a new branch); `linked` (SYNC-1.1, a `linkedFilesOnly` trigger) whether a document links a file the push
- *   changed, null when not asked or not known (a job queued before SYNC-1.1 has neither);
+ * - `automations.push` `{ automationId, deliveryId, commit, before, linked, compare, triggerIndex, repositoryId }`, key
+ *   `automation-push:<automationId>:<deliveryId>`: one run per automation and delivery, also when the host redelivers it.
+ *   `before` is the commit the branch was at (null for a new branch); `linked` (SYNC-1.1, a `linkedFilesOnly` trigger)
+ *   whether a document links a file the push changed, null when not asked or not known (a job queued before SYNC-1.1 has
+ *   neither); `compare` (RPO-2.2) only when the job is to ask the host's comparison for it;
  * - `automations.debounce` `{ automationId, documentId }` at the end of the quiet period rounded up to the whole
  *   minute, key `automation-debounce:<automationId>:<documentId>:<minute>`: the edits whose quiet periods end within the
  *   same minute share one job, which finds all of them over. A quiet period that ends within the hour after the last
@@ -86,6 +87,8 @@ export interface PushFacts {
   commit: string | null
   before: string | null
   linked: boolean | null
+  /** RPO-2.2: `linked` is not known from the host's message: the job asks the host to compare the commits. */
+  compare?: boolean
   /** AUTO-3: the first of the automation's code-push triggers that matched, and the pushed repository. */
   triggerIndex?: number
   repositoryId?: string
@@ -101,6 +104,7 @@ export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: s
         commit: push.commit,
         before: push.before,
         linked: push.linked,
+        ...(push.compare ? { compare: true } : {}),
         ...(push.triggerIndex !== undefined ? { triggerIndex: push.triggerIndex } : {}),
         ...(push.repositoryId !== undefined ? { repositoryId: push.repositoryId } : {}),
       },

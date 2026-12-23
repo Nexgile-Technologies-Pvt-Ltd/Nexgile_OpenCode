@@ -31,6 +31,18 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.area_step.restored', actorUserId: null, data: { answer: 'replaced' } }))).toBe('Someone brought back the next step of an area')
   })
 
+  test('REG-1: what happened to an open point, by its key and nothing of its words', () => {
+    const point = { point: 'OP-12' }
+    const words = (verb: string, data: Record<string, unknown> = point) => say(entry({ verb, objectType: 'open_point', data }))
+    expect(words('specs.open_point.created')).toBe('Alice added the open point OP-12')
+    expect(words('specs.open_point.updated')).toBe('Alice changed the open point OP-12')
+    expect(words('specs.open_point.decided')).toBe('Alice settled or reopened the open point OP-12')
+    expect(words('specs.open_point.commented')).toBe('Alice commented on the open point OP-12')
+    expect(words('specs.open_point.linked')).toBe('Alice linked the open point OP-12 to what it concerns')
+    expect(words('specs.open_point.unlinked')).toBe('Alice removed a link of the open point OP-12')
+    expect(words('specs.open_point.created', { point: '<b>' })).not.toContain('<b>')
+  })
+
   test('each verb SPC-01 records', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")

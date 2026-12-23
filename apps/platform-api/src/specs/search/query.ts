@@ -22,6 +22,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   encodeSpecsSearchCursor,
+  openPointKey,
   parseSpecsSearchQuery,
   SPECS_SEARCH_LIMITS,
   SPECS_SEARCH_OBJECT_TYPES,
@@ -44,11 +45,16 @@ export interface SpecsSearchViewer {
   orgRole: OrgRole
 }
 
+/** The object types whose own switch is off for the caller: the search answers none of them. */
+export function hiddenSearchTypes(isOn: (flag: 'specs.tests' | 'specs.open_points') => boolean): SpecsSearchObjectType[] {
+  return [...(isOn('specs.tests') ? [] : ['test_case' as const]), ...(isOn('specs.open_points') ? [] : ['open_point' as const])]
+}
+
 export interface SpecsSearchInput {
   q: string
   projectId?: string
   type?: SpecsSearchObjectType
-  /** Object types left out whatever the query asks (`test_case` while the organisation's `specs.tests` is off). */
+  /** Object types left out whatever the query asks (`hiddenSearchTypes`). */
   without?: readonly SpecsSearchObjectType[]
   cursor?: SpecsSearchCursor | null
   limit?: number
@@ -228,6 +234,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, m
   const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
   const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
   const caseIds = [...new Set(hits.filter((h) => h.objectType === 'test_case').map((h) => h.objectId))]
+  const pointIds = [...new Set(hits.filter((h) => h.objectType === 'open_point').map((h) => h.objectId))]
   const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const docs = docIds.length
     ? await tx.named('specs.search.documents')<DocumentRow>`
@@ -247,6 +254,11 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, m
     ? await tx.named('specs.search.test_cases')<{ id: string; number: number; title: string }>`
         select id, number, title from test_cases where org_id = ${tx.orgId} and id = any(${uuids(caseIds)}::uuid[]) and deleted_at is null`
     : []
+  const points = pointIds.length
+    ? await tx.named('specs.search.open_points')<{ id: string; number: number; title: string }>`
+        select id, number, title from open_points where org_id = ${tx.orgId} and id = any(${uuids(pointIds)}::uuid[])`
+    : []
+  const pointById = new Map(points.map((p) => [p.id, p]))
   const caseById = new Map(cases.map((c) => [c.id, c]))
   const docById = new Map(docs.map((d) => [d.id, d]))
   const slugById = new Map(specs.map((s) => [s.id, s.slug]))
@@ -270,6 +282,13 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, m
       const found = caseById.get(h.objectId)
       if (!found) continue
       out.push({ ...base, title: found.title, anchor: { key: `TC-${found.number}` }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/tests/cases/${found.number}` })
+      continue
+    }
+    if (h.objectType === 'open_point') {
+      const point = pointById.get(h.objectId)
+      if (!point) continue
+      const key = openPointKey(point.number)
+      out.push({ ...base, title: point.title, anchor: { key }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/open-points/${key}` })
       continue
     }
     const doc = h.documentId ? docById.get(h.documentId) : undefined

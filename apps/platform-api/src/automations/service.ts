@@ -100,6 +100,11 @@ export interface AutomationsEnv {
    * (absent in unit tests: no copy is made).
    */
   specsLimits?: SpecsLimits
+  /**
+   * RPO-2.2: every path a push to a project's connection changed, by the host's comparison; null when the host cannot tell
+   * them all, throws when it may answer later. Absent (unit tests): not known.
+   */
+  pushedPaths?(orgId: string, push: { projectId: string; connectionId: string; before: string; after: string }): Promise<readonly string[] | null>
   /** Step 13's metrics (none in unit tests). */
   metrics?: AutomationMetrics
   /** The request of a person's change (null for a trigger). */

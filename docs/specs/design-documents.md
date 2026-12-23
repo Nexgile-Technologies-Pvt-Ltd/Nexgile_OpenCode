@@ -282,7 +282,8 @@ read again. A rate limit, a restart or a new release goes on where the reading s
 so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
 right away, every document of each project connected to it whose code links point into that repository, so a file
 added, moved or deleted on the branch shows in the statuses without an edit; a push to another branch, a tag or a
-deleted branch changes nothing, and the same push delivered twice is checked once. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
+deleted branch changes nothing, and the same push delivered twice is checked once. A push to a GitLab repository without a
+webhook is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)). **Check again** (`POST …/documents/:documentId/links/check`, anyone who
 can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
 minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
 commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an

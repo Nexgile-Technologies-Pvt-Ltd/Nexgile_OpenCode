@@ -113,7 +113,7 @@ describe('registerLinkRecheckPushes', () => {
     expect(bus.names()).toEqual([LINK_PUSH_SUBSCRIBER])
     first()
     expect(bus.names()).toEqual([LINK_PUSH_SUBSCRIBER])
-    // a push reaches it (switched off here: logged, nothing read); a GitLab push does not
+    // a push reaches it (switched off here: logged, nothing read); an event that is no push of its host does not
     await bus.publish(event())
     await bus.publish(event({ provider: 'gitlab', event: 'Push Hook' }))
     expect(log.entries().filter((e) => e.event === 'specs.links.recheck_skipped')).toHaveLength(1)

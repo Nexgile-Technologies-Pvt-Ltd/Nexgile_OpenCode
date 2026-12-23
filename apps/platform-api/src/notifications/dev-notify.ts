@@ -95,6 +95,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.open_point.assigned':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
+    case 'specs.open_point.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
+    case 'specs.open_point.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }

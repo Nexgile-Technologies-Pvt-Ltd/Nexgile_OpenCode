@@ -21,6 +21,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import type { SpecsContext } from '../store.ts'
@@ -255,16 +256,15 @@ export function registerCodeImportJobs(registry: JobRegistry, env: () => CodeImp
 
 /** A push to a repository of a project with an import: its routines may be other ones now. Worker role, main.ts. */
 export function registerComparisonPushes(bus: GitEventBus, env: ComparisonEnv): () => void {
-  return bus.subscribe('specs.code_imports.pushes', {}, async (e: GitEvent) => {
-    const pushed = (e.provider === 'github' && e.event === 'push') || (e.provider === 'gitlab' && e.event === 'Push Hook')
-    if (!pushed || !e.repositoryId || !env.importsEnabled(e.orgId)) return
+  return bus.subscribe('specs.code_imports.pushes', { events: PUSH_EVENTS }, async (e: GitEvent) => {
+    const push = pushOf(e)
+    if (!push?.branch || !e.repositoryId || !env.importsEnabled(e.orgId)) return
     const gitRepositoryId = e.repositoryId
     await env.db.withOrg(
       e.orgId,
       async (tx) => {
         const [repo] = await tx.named('specs.code_imports.pushed_branch')<{ branch: string | null }>`select default_branch as branch from repositories where org_id = ${tx.orgId} and id = ${gitRepositoryId}`
-        const ref = (e.payload as { ref?: unknown } | null)?.ref
-        if (repo?.branch && ref === `refs/heads/${repo.branch}`) await comparedSideChanged(tx, env.db, { gitRepositoryId }, new Date(env.now()))
+        if (repo && defaultBranchCommit(push, repo.branch)) await comparedSideChanged(tx, env.db, { gitRepositoryId }, new Date(env.now()))
       },
       { name: 'specs.code_imports.pushes' },
     )

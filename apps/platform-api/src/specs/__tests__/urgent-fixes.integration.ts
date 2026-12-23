@@ -147,7 +147,7 @@ beforeAll(async () => {
   off = w.app({ deps: { flags: killed } })
   app = w.app({ deps: { gitTokens } })
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
-  registerGitLabWebhookJob(registry, () => gitTokens, () => w.deps.git.bus)
+  registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => w.deps.git.bus)
 
   await shareAiConnection(app, P.owner, A)
   collab = await startCollab({ db: w.t.db, config: collabConfig(app.config.specsCollab), logger: w.deps.logger, authenticator: app.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })

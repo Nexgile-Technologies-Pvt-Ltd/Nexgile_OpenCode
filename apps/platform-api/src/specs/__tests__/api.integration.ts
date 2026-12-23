@@ -145,6 +145,8 @@ interface Scene {
   contractId: string | null
   /** A database whose definitions the owner imported (DBR-1.2). */
   codeImportId: string | null
+  /** REG-1: an open point of the project about the spec, the owner's, when asked for one. */
+  openPoint: { number: number; updatedAt: string; linkId: string } | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -183,7 +185,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -258,6 +260,7 @@ async function scene(
         sourceId: null as string | null,
         contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
         codeImportId: null as string | null,
+        openPoint: null as Scene['openPoint'],
       }
     },
     { userId: P.owner.userId },
@@ -277,6 +280,7 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.openPoint) result = { ...result, openPoint: await openPointOf(made.projectId, made.specId) }
   if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
   if (opts.codeImport) result = { ...result, codeImportId: (await importExport(w.deps, { orgId: A, projectId: made.projectId, userId: P.owner.userId, name: made.key })).importId }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
@@ -434,6 +438,18 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const addPointAs = (who: Person | null, projectId: string, specId: string) =>
+  api(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points`, {
+    title: 'Which limit holds?',
+    sides: [{ target: { kind: 'statement', statement: 'Refunds take five days' } }, { target: { kind: 'statement', statement: 'Refunds take two days' } }],
+    links: [{ specId }],
+  })
+async function openPointOf(projectId: string, specId: string): Promise<NonNullable<Scene['openPoint']>> {
+  const { point } = (await addPointAs(P.owner, projectId, specId)).body as { point: { number: number; updatedAt: string; links: Array<{ id: string }> } }
+  return { number: point.number, updatedAt: point.updatedAt, linkId: point.links[0]!.id }
+}
+const pointPath = (s: Scene) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/open-points/${s.openPoint!.number}`
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -442,7 +458,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -558,6 +574,15 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
   'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
   'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
+  // REG-1: a person who may only comment changes and unlinks their own points: open-points.integration.ts
+  'specs.openPoints.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points`) },
+  'specs.openPoints.get': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', pointPath(s)) },
+  'specs.openPoints.create': { action: 'document.comment', ok: 201, fresh: {}, call: (s, who) => addPointAs(who, s.projectId, s.specId) },
+  'specs.openPoints.update': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'PATCH', pointPath(s), { title: 'Another title', updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
+  'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
+  'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },

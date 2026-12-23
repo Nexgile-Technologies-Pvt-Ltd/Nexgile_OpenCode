@@ -60,6 +60,9 @@ import {
   LIBRARY_SKILL_TARGETS,
   LIBRARY_SCAN_LEVELS,
   OAUTH_CLIENT_KINDS,
+  OPEN_POINT_KEY_PATTERN,
+  OPEN_POINT_KINDS,
+  OPEN_POINT_LIMITS,
   OAUTH_DONE_RESULTS,
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
@@ -232,6 +235,8 @@ const SuggestionDetails = z.strictObject({
 const RepositoryTemplateDetails = z.strictObject({ provider: z.enum(['github', 'gitlab']), usable_by: z.enum(REPOSITORY_TEMPLATE_USERS) })
 /** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
 const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
+/** REG-1: what every event of an open point says. */
+const OpenPointDetails = z.strictObject({ project_id: Uuid, point: z.string().max(20).regex(OPEN_POINT_KEY_PATTERN), kind: z.enum(OPEN_POINT_KINDS) })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
 const AgentJobDetails = z.strictObject({
   project_id: Uuid,
@@ -1555,6 +1560,44 @@ export const AUDIT_ACTIONS = {
     details: RequirementSourceDetails,
     description: 'A source was taken away from a place of a document; the versions that had it still show it.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
+  },
+
+  // REG-1: the open points of a project (ids, the point's key, codes and counts; never its title, a decision or a quote).
+  'specs.open_point.created': {
+    targetType: 'open_point',
+    details: OpenPointDetails.extend({ state: z.enum(['proposed', 'open']), sides: z.number().int().min(0).max(OPEN_POINT_LIMITS.sidesMax), links: z.number().int().min(0).max(OPEN_POINT_LIMITS.links) }),
+    description: 'An open point was added, or proposed by an agent (state `proposed`): how many sides it has and how many specs, documents and places it concerns.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', state: 'open', sides: 2, links: 1 },
+  },
+  'specs.open_point.updated': {
+    targetType: 'open_point',
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'owner', 'due'])).min(1).max(4) }),
+    description: 'The title, the note, the owner or the date of an open point was changed (the field names only).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
+  },
+  'specs.open_point.decided': {
+    targetType: 'open_point',
+    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'dismissed', 'reopened']), follows_side: z.boolean() }),
+    description: 'A person accepted a proposed open point, decided or dismissed one, or opened it again; `follows_side`: whether the decision is what one of its sides says.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', outcome: 'decided', follows_side: true },
+  },
+  'specs.open_point.commented': {
+    targetType: 'open_point',
+    details: OpenPointDetails,
+    description: 'Someone commented on an open point (never the comment).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction' },
+  },
+  'specs.open_point.linked': {
+    targetType: 'open_point',
+    details: OpenPointDetails.extend({ to: z.enum(['spec', 'document', 'place']) }),
+    description: 'An open point was linked to a spec, a document or a place of one that it concerns.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', to: 'place' },
+  },
+  'specs.open_point.unlinked': {
+    targetType: 'open_point',
+    details: OpenPointDetails.extend({ to: z.enum(['spec', 'document', 'place']) }),
+    description: 'A spec, a document or a place was taken off an open point.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', to: 'spec' },
   },
 
   // SPC-08: product and steering documents, SSK-1's project skills and DOC-1's feature documents (ids, kinds and field names; never a name, title, text or front matter value).
@@ -3017,9 +3060,9 @@ export const AUDIT_ACTIONS = {
   // SPC-14: the search index rebuilt by an operator (counts only, never a word).
   'specs.search.reindexed': {
     targetType: 'organization',
-    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, test_cases: Count.optional(), chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
-    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments, work items and test cases (specs:search:reindex); the chunks it holds after it and what was written.",
-    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, test_cases: 25, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
+    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, test_cases: Count.optional(), open_points: Count.optional(), chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
+    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments, work items, test cases and open points (specs:search:reindex); the chunks it holds after it and what was written.",
+    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, test_cases: 25, open_points: 12, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
   },
 
   // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;

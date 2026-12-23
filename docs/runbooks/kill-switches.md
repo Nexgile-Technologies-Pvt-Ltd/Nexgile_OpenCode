@@ -535,6 +535,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.gitlab_code`, then `set specs.gitlab_code --enabled true`; the next change to a
   document, or "Check again", checks its links again. The lists of files that were read stay and are used again.
 
+### specs.gitlab_pushes
+
+- **When**: pushes to GitLab repositories (RPO-2.2) go wrong: a webhook or the look every 15 minutes starts index refreshes,
+  link checks or automations that nobody expects or too many of them, or the look loads a GitLab with its calls. Pushes to
+  GitHub repositories are not concerned.
+- **Stops**: what a push to a GitLab repository starts (a refresh of the code index, a new check of the code links,
+  automations with the trigger "Code push"), and the look (`git.pushes.sweep`, `git.pushes.look`, `git.pushes.found`).
+  **Keeps working**: merge requests of the same webhooks (exports, drift checks), the index a workspace refreshes when it
+  starts, "Check again", and automations started by hand or by a schedule.
+- **Command and back on**: `kill specs.gitlab_pushes`, then `set specs.gitlab_pushes --enabled true`. The next look finds
+  what was pushed to the default branches meanwhile and starts it as one push. Pushes to other branches while it was off
+  are not made up for.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
@@ -621,6 +634,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.requirement_sources` (or `set specs.requirement_sources --deny-org <slug>` for
   one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
   [sources.md](../specs/sources.md).
+
+### specs.open_points
+
+- **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
+  points too often, or decisions end up as the source of the wrong criterion.
+- **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
+  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
+  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  the decision it rests on.
+- **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
+  then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
+  within the hour. Docs: [open-points.md](../specs/open-points.md).
 
 ### specs.approval_steps
 

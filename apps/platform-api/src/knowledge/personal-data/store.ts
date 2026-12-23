@@ -127,20 +127,32 @@ export async function removeEarlierUndecided(tx: OrgTx, objects: Pick<ObjectsSer
 }
 
 /**
- * The words that requirements quote from a file whose values are hidden (TRC-1's `requirement_sources`), hidden as in
+ * The words that requirements (TRC-1) and open points (REG-1) quote from a file whose values are hidden, hidden as in
  * the file; what only a column's heading gives away stays, as nothing in the sentence says what it is.
  */
 export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<PersonalDataDecision, 'hide' | 'leaveOut'>, found: readonly PersonalDataFinding[]): Promise<number> {
   const out = new Set(choice.leaveOut)
   const kinds = found.filter((f) => choice.hide.includes(f.kind) || f.columns.some((c) => out.has(`${c.table}:${c.column}`))).map((f) => f.kind)
-  const rows = await tx.named('knowledge.personal_data.quotes')<{ id: string; quote: string }>`
-    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  const hidden = (words: string) => {
+    const quote = Array.from(maskPersonalData(words, { kinds }).text).slice(0, REQUIREMENT_SOURCE_LIMITS.quoteChars).join('')
+    return quote === words ? null : { quote, sha256: createHash('sha256').update(quote).digest('hex') }
+  }
   let changed = 0
-  for (const r of rows) {
-    const quote = Array.from(maskPersonalData(r.quote, { kinds }).text).slice(0, REQUIREMENT_SOURCE_LIMITS.quoteChars).join('')
-    if (quote === r.quote) continue
-    await tx.named('knowledge.personal_data.quote')`
-      update requirement_sources set quote = ${quote}, quote_sha256 = ${createHash('sha256').update(quote).digest('hex')} where id = ${r.id} and org_id = ${tx.orgId}`
+  const sources = await tx.named('knowledge.personal_data.quotes')<{ id: string; quote: string }>`
+    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  for (const r of sources) {
+    const to = hidden(r.quote)
+    if (!to) continue
+    await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
+    changed++
+  }
+  // REG-1: what the sides of open points quote from it
+  const sides = await tx.named('knowledge.personal_data.side_quotes')<{ id: string; quote: string }>`
+    select id, quote from open_point_sides where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  for (const r of sides) {
+    const to = hidden(r.quote)
+    if (!to) continue
+    await tx.named('knowledge.personal_data.side_quote')`update open_point_sides set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
     changed++
   }
   return changed

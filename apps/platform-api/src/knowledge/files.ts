@@ -745,6 +745,8 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
   // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
   await tx.named('knowledge.requirement_sources.name')`
     update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  // REG-1: and so do the sides of open points
+  await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`

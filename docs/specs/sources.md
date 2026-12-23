@@ -13,7 +13,9 @@ an answer in the document, not only in the note of an old suggestion.
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
-  connected repository ([rule-evidence.md](rule-evidence.md)).
+  connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  **open point** that concerns it ([open-points.md](open-points.md)); once that is decided, its decision stands there
+  instead. Only the point's own page puts it there and takes it away.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -38,7 +40,7 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code: a role on the project.
+- lines of code and an open point: a role on the project.
 
 ## On the page
 

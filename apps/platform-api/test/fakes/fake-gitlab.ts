@@ -237,7 +237,13 @@ export interface FakeGitLab {
    * SYNC-6: a commit on `branch` of a seeded project that writes `files` (a null removes the file), made from the
    * branch's head, or from `from` (a branch) for a new branch; its id.
    */
-  commitFiles(projectId: number, branch: string, files: Record<string, string | null>, message: string, from?: string): string
+  commitFiles(projectId: number, branch: string, files: Record<string, string | Uint8Array | null>, message: string, from?: string): string
+  /**
+   * RPO-2.2: what GitLab's webhook says of a push of `ref` (`refs/heads/…` or `refs/tags/…`) from one commit to another
+   * (null: a new or a deleted ref): the newest 20 commits, oldest first, the real number in `total_commits_count`, a renamed
+   * file only with its new path under `added`, and nothing of a rewritten history.
+   */
+  pushHook(projectId: number, ref: string, before: string | null, after: string | null): { event: 'Push Hook' | 'Tag Push Hook'; body: Record<string, unknown> }
   /** SYNC-6: the commit statuses written through the API, oldest first. */
   statuses(projectId: number): FakeGitLabCommitStatus[]
   /** SYNC-6: a merge request's notes, oldest first (the discussions' notes in order). */
@@ -1311,7 +1317,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
             if (gitBytes(dir, ['update-index', '--index-info'], { env, input: Buffer.from(`0 ${'0'.repeat(40)}\t${path}\n`) }).code !== 0) throw new Error(`fake GitLab: could not remove ${path}`)
             continue
           }
-          const blob = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(text, 'utf8') }).stdout.toString('utf8').trim()
+          const blob = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(text as string) }).stdout.toString('utf8').trim()
           if (gitBytes(dir, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env }).code !== 0) throw new Error(`fake GitLab: could not add ${path}`)
         }
         const tree = gitBytes(dir, ['write-tree'], { env }).stdout.toString('utf8').trim()
@@ -1321,6 +1327,47 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         return sha
       } finally {
         rmSync(work, { recursive: true, force: true })
+      }
+    },
+    pushHook(projectId, ref, before, after) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId)) throw new Error(`fake GitLab: project ${projectId} has no repository`)
+      const dir = repoDir(p)
+      const none = '0'.repeat(40)
+      const tag = ref.startsWith('refs/tags/')
+      // as GitLab: the commits that are new since `before`; a new branch lists those the default branch does not have
+      const range = after === null || tag ? [] : before === null ? [after, `^refs/heads/${p.defaultBranch}`] : [after, `^${before}`]
+      const ids = range.length === 0 ? [] : git(['rev-list', ...range], { cwd: dir }).stdout.split('\n').filter(Boolean)
+      const commits = ids
+        .slice(0, 20)
+        .reverse()
+        .map((id) => {
+          const lists = { added: [] as string[], modified: [] as string[], removed: [] as string[] }
+          for (const line of git(['-c', 'core.quotePath=false', 'diff-tree', '--root', '--no-commit-id', '-r', '-M', '--name-status', id], { cwd: dir }).stdout.split('\n').filter(Boolean)) {
+            const [status, ...paths] = line.split('\t')
+            if (status!.startsWith('R') || status === 'A') lists.added.push(paths.at(-1)!)
+            else if (status === 'D') lists.removed.push(paths[0]!)
+            else lists.modified.push(paths[0]!)
+          }
+          return { id, message: git(['log', '-1', '--format=%B', id], { cwd: dir }).stdout.trim(), author: { name: 'A Person', email: '[REDACTED]' }, ...lists }
+        })
+      const event = tag ? 'Tag Push Hook' : 'Push Hook'
+      return {
+        event,
+        body: {
+          object_kind: tag ? 'tag_push' : 'push',
+          event_name: tag ? 'tag_push' : 'push',
+          before: before ?? none,
+          after: after ?? none,
+          ref,
+          ref_protected: false,
+          checkout_sha: after,
+          project_id: projectId,
+          project: { id: projectId, path_with_namespace: fullPathOf(p), default_branch: p.defaultBranch, web_url: `${baseUrl}/${fullPathOf(p)}` },
+          commits,
+          total_commits_count: ids.length,
+          push_options: {},
+        },
       }
     },
     statuses(projectId) {

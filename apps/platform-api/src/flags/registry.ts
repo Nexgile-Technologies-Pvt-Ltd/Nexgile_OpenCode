@@ -810,6 +810,17 @@ export const FLAGS = [
     enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
   },
   {
+    key: 'specs.open_points',
+    description:
+      'Open points of a project (REG-1): while off, its page is hidden and its routes answer 403 feature_disabled, the search and the tools of agents answer none, no agent can propose one, nobody is reminded of one, and an approval waits for none. The points, their decisions and the places they concern are kept; a requirement still shows the decision it rests on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.approval_steps',
     description:
       "Approval steps (SGN-1): while off, a spec's approval policy cannot get steps or a rule for a single phase (403 feature_disabled), and nobody is reminded of an open step. The policies that have steps keep counting by step, so turning this off never lets a phase through with fewer approvals; an owner or admin can still take the steps away.",
@@ -1211,6 +1222,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
+  },
+  {
+    key: 'specs.gitlab_pushes',
+    description:
+      'Pushes to GitLab repositories (RPO-2.2): while off, a push starts nothing, whether a webhook reports it or the look every 15 minutes would find it: no refresh of the code index, no new check of the code links, no automation of the kind "code push". Merge requests of the same webhooks, the index a workspace refreshes when it starts, "Check again", and every push to a GitHub repository go on. On again: the next look finds what was pushed to the default branch meanwhile, as one push.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

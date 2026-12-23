@@ -1,5 +1,5 @@
 /**
- * Import of specs from a connected repository (SPC-13 steps 4 and 5).
+ * Import of specs from a connected repository, on GitHub or on GitLab (SPC-13 steps 4 and 5; GitLab with RPO-2.2).
  *
  * Preview (`previewImport`, the route `specs.imports.create`): 10 an hour per project. The tree of the ref (a branch,
  * or a full commit sha) is listed once; under the specs folder each `<slug>/` folder's `requirements.md`, `bugfix.md`,
@@ -16,8 +16,9 @@
  * state is at its path, else the feature of that name, else a new feature named after the file and titled by its first
  * heading (`invalid_name`, `too_large` over 256 KB and `name_reserved` as for a skill; a file in a folder under it is left
  * alone until DOC-2's tree). The sync state keeps the kind of a file whose front matter the desktop rewrote without `kind` (the plan
- * notes `kind_from_export`). Before any blob is read, the listing is checked: a file
- * over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
+ * notes `kind_from_export`). GitLab lists the folders an import reads only (its whole tree takes a call for each 100 files), and
+ * tells no file's size: there a file is read up to its limit, and refused with the same reason past it. Before any blob is
+ * read, the listing is checked: a file over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
  * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
  * specs or 50 MB of text answers 422 `import_too_large`. Each spec's type is its `workflow.json` flow, or, without one,
  * whether it has `bugfix.md` (the grammar's rule); a spec of the project whose type differs is `type_changed`. Each file
@@ -136,8 +137,10 @@ export interface ImportEnv {
   specs: SpecsContext
   /** SPC-07's environment, for the approvals read from `workflow.json`. */
   approvals: ApprovalsEnv
-  /** The Git host of a connected repository (GitHub with PLT-05's `repository_read` tokens; memory in the tests). */
+  /** The Git host of a connected repository (GitHub with PLT-05's `repository_read` tokens, GitLab with the connection's; memory in the tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
+  /** Throws when the repository's host cannot be read here now: no GitHub App (also for a repository that is not connected: null), or GitLab's files switched off. */
+  assertHost?: (orgId: string, repo: ConnectedRepository | null) => void
   maxDocumentBytes: number
   now: () => number
   logger: Logger
@@ -166,6 +169,7 @@ const isContractFile = (file: string) => file.startsWith(CONTRACT_PREFIX)
 const isDocumentFile = (name: string) => name.endsWith('.md')
 /** The largest file that is read, by its name in its spec's folder: a `sources.json` holds the sources of every document of its spec. */
 const maxBytesOf = (name: string) => (name === SOURCES_FILE ? SOURCES_FILE_MAX_BYTES : isContractFile(name) ? MAX_CONTRACT_BYTES : SPEC_DOCUMENT_MAX_BYTES)
+type BlobHost = Pick<GitHostClient, 'readBlob' | 'readBlobUpTo'>
 /** Blobs read at once. */
 const READ_CONCURRENCY = 8
 /** A stored plan stays under the column's 8 MB check. */
@@ -343,7 +347,26 @@ function textOf(blob: Uint8Array, contract: boolean): string | null {
   }
 }
 
-/** Each listed file's text, by path; null for one that is not UTF-8. */
+/** A listed file's bytes; null when they are more than `maxBytes` and the listing did not tell (GitLab's trees have no sizes). */
+const readListed = (host: BlobHost, ref: RepoRef, entry: Pick<GitTreeEntry, 'sha' | 'size'>, maxBytes: number): Promise<Uint8Array | null> =>
+  entry.size === undefined && host.readBlobUpTo ? host.readBlobUpTo(ref, entry.sha, maxBytes) : host.readBlob(ref, entry.sha)
+
+/** Refuses a listed file that turned out to be too large when it was read, as `listRepository` does for one whose size it knows. */
+function refuseTooLarge(listing: Listing, path: string, blobSha: string | null): void {
+  const refuse = (extra: Partial<SpecImportFile>) => listing.refused.push(refusedFile(path, 'too_large', { blobSha, ...extra }))
+  for (const [slug, files] of listing.specs) {
+    for (const [name, f] of files) {
+      if (f.path !== path) continue
+      files.delete(name)
+      if (files.size === 0) listing.specs.delete(slug)
+      return void refuse({ spec: slug, ...(isContractFile(name) ? { kind: 'contract' as const } : {}) })
+    }
+  }
+  for (const files of [listing.steering, listing.skills, listing.features]) for (const [name, f] of files) if (f.path === path) files.delete(name)
+  refuse({})
+}
+
+/** Each listed file's text, by path; null for one that is not UTF-8. One that is too large moves to `listing.refused`. */
 async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, listing: Listing): Promise<Map<string, string | null>> {
   const all = [
     ...[...listing.specs.values()].flatMap((m) => [...m].map(([name, f]) => ({ ...f, name }))),
@@ -353,13 +376,14 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
   let bytes = 0
   for (let i = 0; i < all.length; i += READ_CONCURRENCY) {
     const batch = all.slice(i, i + READ_CONCURRENCY)
-    const blobs = await Promise.all(batch.map((f) => host.readBlob(ref, f.entry.sha)))
+    const blobs = await Promise.all(batch.map((f) => readListed(host, ref, f.entry, maxBytesOf(f.name))))
     batch.forEach((f, j) => {
-      const b = blobs[j]!
+      const b = blobs[j] ?? null
+      if (b === null) return refuseTooLarge(listing, f.path, blobShaOf(f.entry))
       bytes += b.byteLength
       out.set(f.path, b.byteLength > maxBytesOf(f.name) ? null : textOf(b, isContractFile(f.name)))
     })
-    // a tree without sizes (GitHub gives them; a host may not) is checked as the bytes come
+    // a tree without sizes (GitHub gives them, GitLab does not) is checked as the bytes come
     if (bytes > REPO_SYNC_LIMITS.importTextBytes) throw tooLarge('import_text_bytes', REPO_SYNC_LIMITS.importTextBytes, 'An import reads at most 50 MB of text: choose folders.')
   }
   return out
@@ -392,7 +416,7 @@ export function withKnownImages(listing: Listing, texts: ReadonlyMap<string, str
  * links to it, as apply adds it.
  */
 export async function planAssets(
-  host: Pick<GitHostClient, 'readBlob'>,
+  host: BlobHost,
   ref: RepoRef,
   listing: Listing,
   texts: ReadonlyMap<string, string | null>,
@@ -400,7 +424,7 @@ export async function planAssets(
   counts: ReadonlyMap<string, number>,
 ): Promise<SpecImportFile[]> {
   const out: SpecImportFile[] = []
-  const toRead: Array<{ file: SpecImportFile; name: string }> = []
+  const toRead: Array<{ file: SpecImportFile; name: string; size: number | undefined }> = []
   const planned = new Map<string, number>()
   let files = 0
   let bytes = 0
@@ -430,17 +454,26 @@ export async function planAssets(
           planned.set(target, (planned.get(target) ?? 0) + 1)
           files += 1
           bytes += size
-          toRead.push({ file, name: assetName })
+          toRead.push({ file, name: assetName, size: f.entry.size })
         }
       }
     }
   }
   for (let i = 0; i < toRead.length; i += READ_CONCURRENCY) {
     const batch = toRead.slice(i, i + READ_CONCURRENCY)
-    const blobs = await Promise.all(batch.map((a) => host.readBlob(ref, a.file.blobSha!)))
+    // GitLab told no sizes: past the limit of one import nothing more is read
+    const full = bytes > ASSET_LIMITS.importBytes
+    const blobs = full ? [] : await Promise.all(batch.map((a) => readListed(host, ref, { sha: a.file.blobSha!, size: a.size }, ATTACHMENT_LIMITS.maxBytes)))
     batch.forEach((a, j) => {
-      const check = checkAssetFile(a.name, blobs[j]!)
-      out.push(check.ok ? a.file : { ...a.file, status: 'refused', reason: check.reason })
+      const blob = blobs[j] ?? null
+      const refuse = (reason: SpecImportRefusal) => out.push({ ...a.file, status: 'refused', reason })
+      if (full) return refuse('asset_limit_reached')
+      if (blob === null) return refuse('asset_too_large')
+      if (a.size === undefined) bytes += blob.byteLength
+      if (bytes > ASSET_LIMITS.importBytes) return refuse('asset_limit_reached')
+      const check = checkAssetFile(a.name, blob)
+      if (check.ok) out.push(a.file)
+      else refuse(check.reason)
     })
   }
   return out
@@ -725,6 +758,9 @@ async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>
   return head
 }
 
+/** The folders an import reads. */
+const importRoots = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
+
 /** The listing without the `sources.json` files: nothing is said about them while `specs.requirement_sources` is off. */
 function leaveSourcesOut(listing: Listing): void {
   for (const [slug, files] of listing.specs) if (files.delete(SOURCES_FILE) && files.size === 0) listing.specs.delete(slug)
@@ -782,9 +818,13 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     input.orgId,
     async (tx) => {
       if (!(await getProject(tx, input.projectId))) throw new ApiError('not_found')
-      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId)
-      if (repo.removed) throw new ApiError('conflict', 'The repository was removed from the GitHub installation.', { details: { reason: 'repository_removed' } })
-      if (repo.provider !== 'github') throw new ApiError('conflict', 'Import reads GitHub repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId).catch((e: unknown) => {
+        if (e instanceof ApiError && e.code === 'not_found') env.assertHost?.(input.orgId, null)
+        throw e
+      })
+      env.assertHost?.(input.orgId, repo)
+      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub installation'}.`, { details: { reason: 'repository_removed', ...(repo.provider === 'gitlab' ? { provider: repo.provider } : {}) } })
+      if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Import reads GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       const hour = await importsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.importsPerHour) {
         const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))
@@ -802,7 +842,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     const ref = repoRefOf(input.orgId, repo)
     const head = await resolveRef(host, ref, refName, repo)
     commitSha = head.commitSha
-    const listing = listRepository(await host.readTree(ref, head.treeSha), repo, input.body.paths)
+    const listing = listRepository(await host.readTree(ref, head.treeSha, importRoots(repo)), repo, input.body.paths)
     const sources = env.sources?.flagEnabled({ orgId: input.orgId, ...(input.actor.userId ? { userId: input.actor.userId } : {}) }) === true
     if (!sources) leaveSourcesOut(listing)
     const read = await readTexts(host, ref, listing)
@@ -1325,6 +1365,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
     { userId: input.actor.userId, name: 'specs.repo_sync.import.read' },
   )
   const { row, repo } = loaded
+  env.assertHost?.(input.orgId, repo)
   if (row.status === 'applied') throw new ApiError('conflict', 'This import was applied already.', { details: { reason: 'import_applied' } })
   if (row.status === 'discarded') throw new ApiError('conflict', 'This import was discarded: preview it again.', { details: { reason: 'import_discarded' } })
   const resolutions = input.resolutions ?? {}

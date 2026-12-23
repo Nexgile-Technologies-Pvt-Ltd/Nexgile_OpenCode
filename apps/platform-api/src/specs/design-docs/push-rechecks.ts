@@ -2,11 +2,11 @@
  * BRN-3 step 2: a push to the default branch of a connected repository re-checks the code links of every document
  * that points into it, not only a document whose links changed (SPC-09's checks, link-check.ts and jobs.ts).
  *
- * - **The push.** `registerLinkRecheckPushes` subscribes to PLT-05's Git event bus (worker role, main.ts) for GitHub
- *   `push` deliveries, the same pushes as SAG-07's code index (`push-events.ts`: `refs/heads/<default>`, the default
- *   branch the payload names, else `repositories.default_branch`; not a deletion, a tag or another branch). For each
- *   project the repository is connected to, it queues one `specs.links.recheck` job with `{ projectId, repositoryId,
- *   commit }` (the project's connection, not the Git repository) and the dedupe key
+ * - **The push.** `registerLinkRecheckPushes` subscribes to PLT-05's Git event bus (worker role, main.ts) for the
+ *   pushes of every host (RPO-2.2, `modules/git/push.ts`), the same ones as SAG-07's code index: to the default branch the
+ *   push names, else `repositories.default_branch`; not a deletion, a tag or another branch. For each project the
+ *   repository is connected to, it queues one `specs.links.recheck` job with `{ projectId, repositoryId, commit }` (the
+ *   project's connection, not the Git repository) and the dedupe key
  *   `specs-links-recheck:<projectId>:<repositoryId>:<commit>`, so a redelivered webhook, a second delivery of the same
  *   commit or a retried webhook job adds nothing.
  * - **The recheck.** The job queues SPC-09's `specs.links.check` for each live document of the project (not deleted,
@@ -17,14 +17,14 @@
  * - **Turned off.** While `specs.repo_sync` is off for the organisation, a push queues nothing (logged
  *   `specs.links.recheck_skipped`) and a recheck queued before it was turned off queues no checks.
  *
- * GitLab pushes queue nothing: code links are checked against GitHub only. Logs: `specs.links.recheck_requested` per
- * job queued and `specs.links.recheck_queued` per job run (ids, a short commit and counts; never a branch or a path).
+ * Logs: `specs.links.recheck_requested` per job queued and `specs.links.recheck_queued` per job run (ids, a short commit
+ * and counts; never a branch or a path).
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import { payloadDefaultBranch, pushedDefaultCommit } from '../../code-index/push-events.ts'
 import { repositoryOf } from '../../code-index/store.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
 import { linkRepositorySql } from './link-repository.ts'
@@ -77,10 +77,9 @@ async function connectionsOf(tx: OrgTx, gitRepositoryId: string): Promise<Array<
 
 /** Queues the rechecks of one push; returns the projects it queued one for now (none on a redelivery). Idempotent. */
 export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent): Promise<string[]> {
-  if (e.provider !== 'github' || e.event !== 'push' || !e.repositoryId) return []
-  // The payload is checked before the switch is read, so a tag is never logged as skipped
-  const ref = (e.payload as { ref?: unknown } | null)?.ref
-  if (typeof ref !== 'string' || !ref.startsWith('refs/heads/')) return []
+  const push = pushOf(e)
+  // The push is read before the switch, so a tag is never logged as skipped
+  if (!push || push.branch === null || !e.repositoryId) return []
   if (!o.enabled(e.orgId)) {
     o.logger.info('A push did not re-check code links: specs.repo_sync is off', { event: 'specs.links.recheck_skipped', org_id: e.orgId, repository_id: e.repositoryId, reason: 'disabled' })
     return []
@@ -91,8 +90,7 @@ export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent
     e.orgId,
     async (tx) => {
       const repo = await repositoryOf(tx, gitRepositoryId)
-      // GitHub's payload names the default branch as it was at the push; the synced column is the fallback
-      const commit = repo ? pushedDefaultCommit(e.payload, payloadDefaultBranch(e.payload) ?? repo.defaultBranch) : null
+      const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return []
       const out: string[] = []
       for (const c of await connectionsOf(tx, gitRepositoryId)) {
@@ -198,7 +196,7 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerLinkRecheckPushes(o: LinkRecheckPushOptions): () => void {
   registered.get(o.bus)?.()
-  const off = o.bus.subscribe(LINK_PUSH_SUBSCRIBER, { provider: 'github', events: ['push'] }, async (e) => {
+  const off = o.bus.subscribe(LINK_PUSH_SUBSCRIBER, { events: PUSH_EVENTS }, async (e) => {
     await linkRechecksForPush(o, e)
   })
   let removed = false

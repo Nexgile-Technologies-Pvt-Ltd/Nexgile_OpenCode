@@ -22,7 +22,7 @@ import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../compone
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, withoutTests } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
@@ -35,12 +35,13 @@ export interface SearchPageViewProps {
   onMore(): void
   onRetry(): void
   /** Whether test cases are on (`specs.tests`): off, the page offers no `in:tests` chip. Default on. */
-  testsOn?: boolean
+  /** The kinds of result whose switch is on. */
+  on?: { tests: boolean; openPoints: boolean }
 }
 
 const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
-const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical }
+const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical, open_point: CircleHelp }
 
 function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
@@ -89,12 +90,14 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
   links[next]?.focus()
 }
 
+const ALL_ON = { tests: true, openPoints: true }
+
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, testsOn = true }: SearchPageViewProps) {
+export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, on = ALL_ON }: SearchPageViewProps) {
   const { t } = useTranslation()
   const query = searchableQuery(value)
   const present = queryFilters(value)
-  const chips = withoutTests(FILTER_CHIPS, testsOn)
+  const chips = wordsOf(FILTER_CHIPS, on)
   const chipTokens = new Set<string>(chips.map(chip => chip.token))
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
@@ -180,7 +183,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
             <div className="mt-2 flex flex-col gap-2 rounded-lg bg-sunken p-3 text-label-sm text-muted-foreground">
               <p id="specs-search-page-help">{t('specs.search.page.help')}</p>
               <div className="flex flex-wrap gap-1.5">
-                {withoutTests(FILTER_SYNTAX, testsOn).map(word => (
+                {wordsOf(FILTER_SYNTAX, on).map(word => (
                   <code key={word} className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">{word}</code>
                 ))}
               </div>
@@ -241,7 +244,7 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
   const [value, setValue] = useState(queryOfAddress)
   const query = searchableQuery(value)
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client })
-  const testsOn = useFlag('specs.tests', org.orgId)
+  const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)
   // the address follows the words (replaced, so Back leaves the page rather than stepping through each key)
   useEffect(() => {
@@ -259,5 +262,5 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} testsOn={testsOn} />
+  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} on={on} />
 }

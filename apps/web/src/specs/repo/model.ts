@@ -45,8 +45,8 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   return items
 }
 
-/** RUN-19: whether a repository's specs can be imported (GitHub only for now; a GitLab repository is exported to only). */
-export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider === undefined || provider === 'github'
+/** Whether a repository's specs can be imported: from GitHub, and from GitLab since RPO-2.2. */
+export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider !== 'generic'
 
 /** RUN-19: an export's request in words: a GitLab merge request ("Merge request !12") by its address, else a pull request ("#12"). */
 export function exportRequestKeys(url: string): { opened: string; updated: string; open: string; status: string } {
