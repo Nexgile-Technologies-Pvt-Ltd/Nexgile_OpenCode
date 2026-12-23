@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodeSourceState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
+import type { TestCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { filePage } from '../repo-sync/host-pages.ts'
 
@@ -30,6 +31,8 @@ export interface CheckedCode {
   text: string | null
   state: CodeSourceState
   checkedAt: Date | null
+  /** DBR-7: of lines of a test, whether it runs (test-code.ts); absent for other code, and while nobody has read the file. */
+  test?: TestCodeState | null
   /** RUL-1.2: `commit` was the head of the default branch: a push is followed from there. */
   seen?: boolean
 }
@@ -57,10 +60,10 @@ export function codeIdentity(code: Pick<CheckedCode, 'repository' | 'path' | 'li
 
 export async function insertCode(tx: OrgTx, sourceId: string, projectId: string, code: CheckedCode, now: Date): Promise<void> {
   await tx.named('specs.rule_evidence.insert')`
-    insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, seen_commit_sha, blob_sha, routine, part, lines, state, checked_at, created_at, updated_at)
+    insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, seen_commit_sha, blob_sha, routine, part, lines, state, test_state, checked_at, created_at, updated_at)
     values (${sourceId}, ${tx.orgId}, ${projectId}, (select id from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${code.repositoryId}::uuid),
             ${code.repository}, ${code.path}, ${code.lineFrom}, ${code.lineTo}, ${code.commit}, ${code.seen ? code.commit : null}, ${code.blob}, ${code.routine}, ${code.part}, ${code.text === null ? null : storedLines(code.text)},
-            ${code.state}, ${code.checkedAt}, ${now}, ${now})`
+            ${code.state}, ${code.test ?? null}, ${code.checkedAt}, ${now}, ${now})`
 }
 
 interface CodeRow {
@@ -78,6 +81,7 @@ interface CodeRow {
   checkedAt: Date | null
   changedAt: Date | null
   commitGone: boolean
+  test: TestCodeState | null
   nowPath: string | null
   nowFrom: number | null
   nowTo: number | null
@@ -103,7 +107,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
   if (sourceIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_evidence.rows')<CodeRow>`
     select x.source_id as "sourceId", x.repository, x.repository_id as "repositoryId", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine, x.part,
-           x.lines as text, x.state, x.checked_at as "checkedAt", x.changed_at as "changedAt", x.commit_gone as "commitGone",
+           x.lines as text, x.state, x.checked_at as "checkedAt", x.changed_at as "changedAt", x.commit_gone as "commitGone", x.test_state as test,
            x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from requirement_source_code x
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
@@ -127,6 +131,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
         url: r.commitGone ? null : codeLinesUrl(r, r),
         changedAt: r.changedAt?.toISOString() ?? null,
         commitGone: r.commitGone,
+        ...(r.test ? { test: r.test } : {}),
         now: nowOf(r),
       },
     ]),

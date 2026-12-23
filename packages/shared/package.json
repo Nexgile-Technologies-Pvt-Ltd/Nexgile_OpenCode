@@ -266,6 +266,7 @@
     "./codebase-index/readers": "./src/codebase-index/readers/index.ts",
     "./codebase-index/submodule-text": "./src/codebase-index/submodule-text.ts",
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
+    "./codebase-index/test-code": "./src/codebase-index/test-code.ts",
     "./codebase-index/worth-documenting": "./src/codebase-index/worth-documenting.ts",
     "./skills/types": "./src/skills/types.ts",
     "./skills/overrides": "./src/skills/overrides.ts",

@@ -3,6 +3,9 @@ import type { AppDeps } from '../../http/deps.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
 import type { CodeCheckEnv } from './check.ts'
 
+/** DBR-7: lines of a test are told apart from other code, and a test that is switched off is no evidence. */
+export const TEST_EVIDENCE_FLAG = 'specs.test_evidence'
+
 export function codeCheckEnv(deps: AppDeps): CodeCheckEnv {
   return {
     db: deps.db,
@@ -11,5 +14,6 @@ export function codeCheckEnv(deps: AppDeps): CodeCheckEnv {
     access: { db: deps.db, git: deps.git },
     now: deps.now,
     logger: deps.logger,
+    testsOn: (orgId) => deps.flags.isEnabled(TEST_EVIDENCE_FLAG, { orgId }),
   }
 }

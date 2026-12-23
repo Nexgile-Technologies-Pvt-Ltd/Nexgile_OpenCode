@@ -13,6 +13,8 @@
  *   another try (jobs.ts). After one such answer a repository is not asked again for the rest of the call.
  * - A file of rules (CIX-8: a process, a decision table) is read in words by agents: a quote may be a line of those, as
  *   long as it comes from the lines named (in-words.ts). The file's own lines are kept.
+ * - Lines of a test are marked as such (DBR-7). A test that its file switches off proves nothing: it is refused, with the line
+ *   that switches it off.
  * - The file's lines are kept with credentials masked (`redactSecretsInText`), as snippets of code are everywhere.
  *
  * Nothing of a file is logged, and no more of it is kept than the lines named.
@@ -21,6 +23,8 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodePage, type RequirementSourceProblem } from '@nexgile/platform-client'
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { workbookText, type RulesText } from '@nexgile/shared/codebase-index/readers'
+import { switchedOff } from '@nexgile/shared/codebase-index/test-code'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheck, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { ApiError } from '../../http/errors.ts'
@@ -54,7 +58,7 @@ export interface NamedCode {
   masked?: boolean | undefined
 }
 
-/** Why a piece is refused; `places`: where its words stand in the file, `lines`: how many the file has. */
+/** Why a piece is refused; `places`: where its words stand in the file (of a test that is off, what switches it off), `lines`: how many the file has. */
 export interface CodeRefusal {
   problem: RequirementSourceProblem
   places?: CodeRange[]
@@ -75,6 +79,10 @@ export interface CodeCheckEnv {
   now: () => number
   logger: Logger
   budgetMs?: number
+  /** DBR-7, the kill switch `specs.test_evidence` for an organisation: off, lines of a test are code like any other. On when not given. */
+  testsOn?: (orgId: string) => boolean
+  /** Evidence that was named before is kept although its test is switched off: it only stops to count (jobs.ts, an import). */
+  keepsTestsThatAreOff?: boolean
 }
 
 /** Each problem of a comparison (`checkCode`) as a source is refused for it. */
@@ -303,7 +311,10 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit } }
+    const isTest = isTestPath(n.path) && (env.testsOn?.(orgId) ?? true)
+    const off = isTest ? switchedOff(n.path, file.lines, range.from, range.to) : null
+    if (off && !env.keepsTestsThatAreOff) return { refused: { problem: 'test_off', places: [{ from: off.line, to: off.line }] } }
+    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', test: isTest ? (off ? 'off' : 'on') : null, checkedAt: new Date(env.now()), seen: !n.commit } }
   }
 
   try {
@@ -327,6 +338,8 @@ export function codeRefusalText(refusal: CodeRefusal): string {
       return `The quote is too short to prove anything: copy at least ${CODE_EVIDENCE_MIN_SIGNS} signs, better the whole lines.`
     case 'no_text':
       return 'The file is not text.'
+    case 'test_off':
+      return `This test is switched off (line ${(refusal.places ?? []).map(span).join(', ')}), so it proves nothing. Leave it out, and name it in your answer among the tests that are switched off.`
     default:
       return ''
   }
