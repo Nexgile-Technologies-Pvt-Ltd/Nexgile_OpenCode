@@ -7,6 +7,8 @@
  * - `search_specs`: a hit in such a spec's documents, comments or work items carries the spec's state.
  * - Ask the agent (SAG-09): the documents of such a spec carry it in the prompt.
  * - The brief of a work item (SPC-10) lists the rules its spec changes, as they hold today and as they will be.
+ * - RUL-2: how far each rule can be relied on: `read_spec_document` says it of every rule of a feature document
+ *   (`ruleCertaintyNote`), and a rule that is named in one of the notes above says when it was only concluded.
  *
  * Only specs with a change of a rule a person accepted are marked, so nothing changes for a project that links none.
  * The words are people's: callers hand them on as data. Every caller checks the kill switch `specs.rule_states`, and
@@ -14,9 +16,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItem } from '@nexgile/platform-client'
-import { SPECS_MCP_LIMITS, type RuleStatesNote } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, type RuleCertaintyNote, type RuleStatesNote } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData } from '@nexgile/spec-model/agent-jobs'
+import { isMarked, ruleCountsText, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import { isOpenChange, linksOfDocument, ruleRows, specProgress, syncFeatureRules, wordingsOf } from './feature-rules.ts'
+import { concludedRules, countsOf, rulesOfFeature } from './rule-certainty.ts'
 import { contextReader } from './work-items/context.ts'
 import { briefSectionIds, registerBriefSection, unregisterBriefSection } from './work-items/brief.ts'
 import { uuidArray } from './work-items/rules.ts'
@@ -51,28 +55,33 @@ const flat = (text: string) => {
 }
 
 /** What the reader of a document should know about the rules in it, or null when there is nothing to say. */
-export async function ruleStatesNote(tx: OrgTx, doc: { id: string; kind: string; specId: string | null }, at: Date): Promise<RuleStatesNote | null> {
+export async function ruleStatesNote(tx: OrgTx, doc: { id: string; kind: string; specId: string | null }, at: Date, opts: Certainty): Promise<RuleStatesNote | null> {
   if (doc.kind === 'feature') {
-    const rules = await changingRules(tx, doc.id, at, null)
+    const rules = await changingRules(tx, doc.id, at, null, opts)
     return rules.length > 0 ? { spec: null, rules: rules.slice(0, SPECS_MCP_LIMITS.ruleStates), total: rules.length } : null
   }
   if (!doc.specId) return null
   const state = (await openRuleSpecs(tx, [doc.specId])).get(doc.specId)
   if (!state) return null
   const [spec] = await tx.named('specs.feature_rules.spec_slug')<{ slug: string }>`select slug from specs where org_id = ${tx.orgId} and id = ${doc.specId}`
-  const rules = await rulesOfSpecNow(tx, doc.specId, at)
+  const rules = await rulesOfSpecNow(tx, doc.specId, at, opts)
   return { spec: { slug: spec!.slug, state }, rules: rules.slice(0, SPECS_MCP_LIMITS.ruleStates), total: rules.length }
 }
 
 type NotedRule = RuleStatesNote['rules'][number]
+/** Whether the rules say how far they can be relied on (`specs.rule_certainty`). */
+interface Certainty {
+  certainty: boolean
+}
 
 /** The rules of a feature that an open spec, or a finished one the text does not have yet, changes. */
-async function changingRules(tx: OrgTx, documentId: string, at: Date, ruleIds: ReadonlySet<string> | null): Promise<NotedRule[]> {
+async function changingRules(tx: OrgTx, documentId: string, at: Date, ruleIds: ReadonlySet<string> | null, opts: Certainty): Promise<NotedRule[]> {
   if (!(await syncFeatureRules(tx, documentId, at))) return []
   const links = (await linksOfDocument(tx, documentId)).filter((l) => isOpenChange(l) && (!ruleIds || ruleIds.has(l.ruleId)))
   if (links.length === 0) return []
   const rows = new Map((await ruleRows(tx, documentId)).filter((r) => r.goneAt === null).map((r) => [r.id, r]))
   const wording = await wordingsOf(tx, links)
+  const reasons = opts.certainty ? await concludedRules(tx, documentId) : new Map<string, string>()
   return links
     .flatMap((l) => {
       const rule = rows.get(l.ruleId)
@@ -87,6 +96,7 @@ async function changingRules(tx: OrgTx, documentId: string, at: Date, ruleIds: R
         state: l.state as NotedRule['state'],
         action: l.action,
         wording: words === null ? null : flat(words),
+        ...(reasons.has(rule.id) ? { concluded: reasons.get(rule.id)! } : {}),
       }
       return [{ noted, position: rule.position }]
     })
@@ -95,7 +105,7 @@ async function changingRules(tx: OrgTx, documentId: string, at: Date, ruleIds: R
 }
 
 /** The rules a spec changes, each with every open spec's change of it: another spec may plan something else. */
-async function rulesOfSpecNow(tx: OrgTx, specId: string, at: Date): Promise<NotedRule[]> {
+async function rulesOfSpecNow(tx: OrgTx, specId: string, at: Date, opts: Certainty): Promise<NotedRule[]> {
   const rows = await tx.named('specs.feature_rules.rules_of_spec')<{ ruleId: string; documentId: string }>`
     select distinct r.id as "ruleId", r.document_id as "documentId" from spec_rule_changes c
     join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
@@ -104,7 +114,7 @@ async function rulesOfSpecNow(tx: OrgTx, specId: string, at: Date): Promise<Note
   const byDocument = new Map<string, Set<string>>()
   for (const r of rows) byDocument.set(r.documentId, (byDocument.get(r.documentId) ?? new Set()).add(r.ruleId))
   const out: NotedRule[] = []
-  for (const [documentId, ruleIds] of byDocument) out.push(...(await changingRules(tx, documentId, at, ruleIds)))
+  for (const [documentId, ruleIds] of byDocument) out.push(...(await changingRules(tx, documentId, at, ruleIds, opts)))
   return out
 }
 
@@ -114,7 +124,8 @@ const SPEC_WORDS: Record<NotedRule['state'], string> = { planned: 'planned, not 
 function ruleLine(r: NotedRule, feature: boolean): string {
   const id = r.ref ? `${r.ref}: ` : ''
   const becomes = r.action === 'remove' ? 'removes it' : `${r.action === 'replace' ? 'replaces it with' : 'changes it to'} ${r.wording === null ? 'new words (its criterion is gone)' : `"${r.wording}"`}`
-  return `- ${id}today "${r.today}"${feature ? ` (feature document ${r.documentId})` : ''}. The spec ${r.spec} (${SPEC_WORDS[r.state]}) ${becomes} (criterion ${r.criterionId}).`
+  const uncertain = r.concluded ? ` (uncertain: concluded, not read in the code: "${r.concluded}")` : ''
+  return `- ${id}today "${r.today}"${uncertain}${feature ? ` (feature document ${r.documentId})` : ''}. The spec ${r.spec} (${SPEC_WORDS[r.state]}) ${becomes} (criterion ${r.criterionId}).`
 }
 
 /** The note in words, after a document's text. */
@@ -126,15 +137,52 @@ export function ruleStatesText(note: RuleStatesNote): string {
   return [`_${head}_`, '', ...note.rules.map((r) => ruleLine(r, note.spec !== null)), ...more].join('\n')
 }
 
+/** RUL-2: how far the rules of a feature document can be relied on, or null while nobody said anything of them. */
+export async function ruleCertaintyNote(tx: OrgTx, documentId: string, at: Date): Promise<RuleCertaintyNote | null> {
+  if (!(await syncFeatureRules(tx, documentId, at))) return null
+  const rows = await rulesOfFeature(tx, documentId)
+  const counts = countsOf(rows)
+  if (!isMarked(counts)) return null
+  const others = rows.filter((r) => r.state !== 'read')
+  return {
+    counts,
+    rules: others.slice(0, SPECS_MCP_LIMITS.ruleCertainties).map((r) => ({ ref: r.ref, ...(r.ref ? {} : { words: startOf(r.text) }), state: r.state, ...(r.state === 'concluded' && r.reason ? { reason: r.reason } : {}) })),
+    total: others.length,
+  }
+}
+
+const START_MAX = 80
+const startOf = (text: string) => {
+  const chars = Array.from(text.replace(/\s+/g, ' ').trim())
+  return chars.length <= START_MAX ? chars.join('') : `${chars.slice(0, START_MAX - 1).join('')}…`
+}
+
+/** The note in words, after a feature document's text: what is not read, for the rest is. */
+export function ruleCertaintyText(note: RuleCertaintyNote): string {
+  const named = (r: RuleCertaintyNote['rules'][number]) => r.ref ?? `"${r.words}"`
+  const of = (state: RuleCertainty) => note.rules.filter((r) => r.state === state)
+  const listed = (state: RuleCertainty) => of(state).map(named).join(', ')
+  const more = note.total - note.rules.length
+  return [
+    `_How far these rules can be relied on, not part of the document: ${ruleCountsText(note.counts)}._`,
+    '',
+    ...(of('concluded').length > 0 ? ['Concluded by an agent, not read in the code: uncertain. Say so when you name one, and do not build on it before you read the code or a person confirms it:', ...of('concluded').map((r) => `- ${named(r)}: ${r.reason ?? 'no reason given'}`)] : []),
+    ...(of('confirmed').length > 0 ? [`Confirmed by a person: ${listed('confirmed')}.`] : []),
+    ...(of('without_evidence').length > 0 ? [`Without evidence, so nobody has said where it comes from: ${listed('without_evidence')}.`] : []),
+    ...(more > 0 ? [`… and ${more} more that ${more === 1 ? 'is' : 'are'} not read.`] : []),
+    ...(note.counts.read > 0 ? [more > 0 ? 'The others were read in the code, or are among those left out here.' : 'The others were read in the code.'] : []),
+  ].join('\n')
+}
+
 // ── the brief ───────────────────────────────────────────────────────────────
 
 export const RULES_BRIEF_SECTION = 'imp-3.rules'
 
 /** The brief's "Rules this spec changes", for an item of a planned spec or one in work; null when it changes none. */
-export async function rulesBriefSection(tx: OrgTx, item: Pick<WorkItem, 'projectId' | 'specId'>, viewerId: string, at: Date): Promise<string | null> {
+export async function rulesBriefSection(tx: OrgTx, item: Pick<WorkItem, 'projectId' | 'specId'>, viewerId: string, at: Date, opts: Certainty): Promise<string | null> {
   if (!item.specId || !(await openRuleSpecs(tx, [item.specId])).has(item.specId)) return null
   if (!(await contextReader(tx, viewerId, item.projectId)).documents) return null
-  const rules = await rulesOfSpecNow(tx, item.specId, at)
+  const rules = await rulesOfSpecNow(tx, item.specId, at, opts)
   if (rules.length === 0) return null
   const shown = rules.slice(0, SPECS_MCP_LIMITS.ruleStates)
   return [
@@ -150,7 +198,7 @@ export async function rulesBriefSection(tx: OrgTx, item: Pick<WorkItem, 'project
 }
 
 /** Register the brief section for this process; the app is built more than once in tests, the newest one's switch counts. */
-export function registerRulesBriefSection(env: { enabled: (orgId: string) => boolean; now: () => number }): void {
+export function registerRulesBriefSection(env: { enabled: (orgId: string) => boolean; certainty: (orgId: string) => boolean; now: () => number }): void {
   if (briefSectionIds().includes(RULES_BRIEF_SECTION)) unregisterBriefSection(RULES_BRIEF_SECTION)
-  registerBriefSection(RULES_BRIEF_SECTION, async (tx, item, viewerId) => (env.enabled(tx.orgId) ? rulesBriefSection(tx, item, viewerId, new Date(env.now())) : null))
+  registerBriefSection(RULES_BRIEF_SECTION, async (tx, item, viewerId) => (env.enabled(tx.orgId) ? rulesBriefSection(tx, item, viewerId, new Date(env.now()), { certainty: env.certainty(tx.orgId) }) : null))
 }

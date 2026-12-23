@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import type { FakeLibrary } from '../../../test/fakes/fake-graph.ts'
 import { removeConnection, updateConnection } from '../connections/service.ts'
 import { listNotCopied } from '../sources.ts'
+import { mapConnectionWords } from '../states/store.ts'
 import { APP, at, chosen, closeGraphWorld, connect, connection, connections, connectionId, freshGraph, graph, graphDeps, library, librarySource, listed, openGraphWorld, placesIn, SECRET, served, server, sharepoint, site } from './graph-world.ts'
 import { A, B, clearSources, connected, converted, drain, files, log, MANY, nextJob, P, runJob, start, sync, w } from './sync-world.ts'
 
@@ -187,6 +188,47 @@ describe('published versions', () => {
     server.fail({ path: '/versions', times: Number.POSITIVE_INFINITY }, { kind: 'status', status: 200, body: { value: [{ id: '1.1', lastModifiedDateTime: '2026-01-01T00:00:00Z' }] } })
     expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 0, left_out: 1 })
     expect(await notCopied(id)).toEqual(['Old.md: not_published'])
+  })
+
+  const states = async (sourceId: string) => Object.fromEntries(((await w.t.admin`select name, document_state as state, state_word as word from knowledge_files where source_id = ${sourceId} and status <> 'deleted' order by name`) as Array<{ name: string; state: string; word: string | null }>).map((f) => [f.name, `${f.state} ${f.word ?? '-'}`]))
+
+  test('the approval state: a file that is pending is a draft here, and an approval changes that without its bytes being read (REG-3)', async () => {
+    for (const [name, state] of [['Pending.md', 2], ['Rejected.md', 1], ['Approved.md', 0], ['None.md', null]] as const) {
+      library.addFile(name, name)
+      library.approval(name, state)
+    }
+    // of a file with a newer draft we hold what was published
+    drafts.addFile('Rules.md', 'published')
+    drafts.change('Rules.md', 'a draft')
+    drafts.approval('Rules.md', 3)
+    const id = await librarySource()
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 4 })
+    expect(await states(id)).toEqual({ 'Approved.md': 'unknown -', 'None.md': 'unknown -', 'Pending.md': 'draft Pending', 'Rejected.md': 'draft Rejected' })
+    const other = await librarySource(drafts)
+    await sync(other, o())
+    expect(await states(other)).toEqual({ 'Rules.md': 'unknown -' })
+
+    library.approval('Pending.md', 0)
+    expect(await again(id)).toMatchObject({ kind: 'changes', listed: 1, changed: 0 })
+    // approved, or in a library that asks for no approval: SharePoint has one word for both, so an Admin says what it means
+    expect((await states(id))['Pending.md']).toBe('unknown -')
+    expect((await stored(id, 'Pending.md')).version).toBe(1)
+    await w.t.db.withOrg(A, (tx) => mapConnectionWords(tx, connectionId, { words: [{ word: 'Approved, or needs no approval', meaning: 'valid' }] }))
+    expect(await states(id)).toMatchObject({ 'Approved.md': 'valid Approved, or needs no approval', 'None.md': 'unknown -', 'Pending.md': 'valid Approved, or needs no approval', 'Rejected.md': 'draft Rejected' })
+    expect(await states(other)).toEqual({ 'Rules.md': 'valid Approved, or needs no approval' })
+    // the next run asks for the same, and no news is no news
+    expect(await again(id)).toMatchObject({ listed: 0 })
+  })
+
+  test('a Microsoft that does not answer with approval states is asked without them, once, and the files have no state', async () => {
+    graph.answersListItems = false
+    for (const name of ['One.md', 'Two.md', 'Three.md']) library.addFile(name, name)
+    const id = await librarySource()
+    server.forget()
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 3, failed: 0 })
+    expect(await states(id)).toEqual({ 'One.md': 'unknown -', 'Three.md': 'unknown -', 'Two.md': 'unknown -' })
+    const refused = server.seen.filter((s) => s.path.includes('listItem')).length
+    expect(refused).toBe(1)
   })
 
   test('every version of a file is listed, for the history of a document (JSY-5)', async () => {

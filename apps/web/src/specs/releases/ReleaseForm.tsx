@@ -16,6 +16,7 @@ import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, type CreateReleaseBod
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { hostedRepositories } from '../database/model'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
@@ -193,7 +194,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
       () => open.current && setFeatures([]),
     )
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => open.current && setRepositories(page.items),
+      (page) => open.current && setRepositories(hostedRepositories(page.items)),
       () => open.current && setRepositories([]),
     )
     return () => {

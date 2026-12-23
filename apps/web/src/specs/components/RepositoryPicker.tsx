@@ -4,7 +4,10 @@
  * organisation's Git connections (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
- * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
+ * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5) and
+ * those that are indexed first in a large one (`CodeAreas.tsx`, RPO-6).
+ * An imported database (DBR-1.2) is a repository of the project too, but it is not in this list: it has its own section,
+ * `database/DatabaseImports.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
  * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
@@ -17,11 +20,14 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { DatabaseImports } from '../database/DatabaseImports'
+import { hostedRepositories } from '../database/model'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
+import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
@@ -132,6 +138,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     },
   ]
 
+  const hosted = useMemo(() => hostedRepositories(connected.items), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
 
@@ -139,7 +146,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
-      {connected.status === 'ready' && connected.items.length === 0 && (
+      {connected.status === 'ready' && hosted.length === 0 && (
         <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
@@ -152,12 +159,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
         </ProjectEmpty>
       )}
-      {(connected.status !== 'ready' || connected.items.length > 0) && (
+      {(connected.status !== 'ready' || hosted.length > 0) && (
         <SettingsTable
           name="project-repositories"
           caption={t('specs.project.repositories.caption', { project: project.name })}
           columns={columns}
-          snapshot={connected}
+          snapshot={{ ...connected, items: hosted }}
           rowKey={r => r.id}
           rowLabel={r => r.fullName}
           emptyText={t('specs.project.repositories.emptyTitle')}
@@ -166,6 +173,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (
@@ -192,6 +200,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onConnected={({ repository }) => connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])}
         />
       )}
+      <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog
           name="disconnect-repository"
@@ -293,8 +302,8 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         {truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.truncated')}</p>}
       </div>
       <div className="grid gap-4 @lg:grid-cols-2">
-        <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
-        <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
+        <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
+        <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} hint={t('specs.project.repositories.steeringFolderHint')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
       </div>
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
       <div>
@@ -306,7 +315,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   )
 }
 
-function RootField({ id, label, value, onChange, fault, disabled }: { id: string; label: string; value: string; onChange(value: string): void; fault: string | null; disabled: boolean }) {
+function RootField({ id, label, hint, value, onChange, fault, disabled }: { id: string; label: string; hint: string; value: string; onChange(value: string): void; fault: string | null; disabled: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -319,10 +328,11 @@ function RootField({ id, label, value, onChange, fault, disabled }: { id: string
         spellCheck={false}
         maxLength={220}
         aria-invalid={fault ? true : undefined}
-        aria-describedby={fault ? `${id}-error` : undefined}
+        aria-describedby={fault ? `${id}-hint ${id}-error` : `${id}-hint`}
         onChange={event => onChange(event.target.value)}
         className={`h-9 min-w-0 rounded-md border bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${fault ? 'border-destructive' : 'border-border'}`}
       />
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
       {fault && <p id={`${id}-error`} className="text-label-sm text-destructive">{t(fault)}</p>}
     </div>
   )

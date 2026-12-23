@@ -17,11 +17,14 @@ export interface Documented {
 const LEARN = 'https://learn.microsoft.com/en-us/graph/api'
 const CLOUD_V2 = 'https://developer.atlassian.com/cloud/confluence/rest/v2'
 const CLOUD_V1 = 'https://developer.atlassian.com/cloud/confluence/rest/v1'
+const ORGANISATIONS = 'https://developer.atlassian.com/cloud/admin/organization/rest'
 /** The pages show no example answers: these follow the fields of the OpenAPI file they are made from. */
 const DATA_CENTER = 'https://developer.atlassian.com/server/confluence/rest/v10213'
 
 const DRIVE_ITEM = `${LEARN}/resources/driveitem?view=graph-rest-1.0`
 const ODATA = 'https://learn.microsoft.com/en-us/graph/paging'
+/** "Users, groups, and roles REST API reference", the only page that documents who is in a group of a site. */
+const SHAREPOINT_REST = 'https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531432(v=office.15)'
 const app = { application: { id: '89ea5c94-7736-4e25-95ad-3fa95f62b66e', displayName: 'Rules reader' } }
 const itemFields = (at: string) => Object.fromEntries(['@microsoft.graph.downloadUrl', 'createdBy', 'createdDateTime', 'eTag', 'cTag', 'lastModifiedBy', 'lastModifiedDateTime', 'parentReference', 'webUrl', 'fileSystemInfo', 'size', 'folder', 'file', 'root', 'name'].map((k) => [`${at}${k}`, DRIVE_ITEM]))
 
@@ -97,6 +100,21 @@ export const GRAPH_ANSWERS = {
     also: { 'link.scope': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.type': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.preventsDownload': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, hasPassword: `${LEARN}/resources/permission?view=graph-rest-1.0`, 'grantedToIdentities.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
     example: { id: '3', grantedToIdentities: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' } }], grantedToIdentitiesV2: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' }, siteUser: { id: '1', displayName: 'Mia Member', loginName: 'Mia Member' } }], roles: ['write'], link: { webUrl: 'https://fabrikam.sharepoint.com/:w:/t/design/a577ghg9hgh737613bmbjf839026561fmzhsr85ng9f3hjck2t5s' }, shareId: '!LKj1lkdlals90j1nlkascl' },
   },
+  permissionSiteGroup: {
+    name: 'a permission of a group that only the site knows', source: `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`,
+    also: Object.fromEntries(['id', 'roles', 'inheritedFrom', 'grantedTo'].map((k) => [k, `${LEARN}/resources/permission?view=graph-rest-1.0`])),
+    example: { grantedToV2: { siteGroup: { id: '5', displayName: 'Finance Members', loginName: 'Finance Members' } } },
+  },
+  /** SharePoint's own REST service, asked with `odata=nometadata`: the example's fields without its metadata. */
+  siteGroupUsers: {
+    name: 'the people and groups in a group of a site', source: SHAREPOINT_REST,
+    example: { value: [{ Id: 16, IsHiddenInUI: false, LoginName: 'i:0#.f|membership|mia@fabrikam.test', Title: 'Mia Member', PrincipalType: 1, Email: 'mia@fabrikam.test', IsSiteAdmin: false, UserId: { NameId: '10032006dd2d', NameIdIssuer: 'urn:federation:microsoftonline' } }] },
+  },
+  groupMembersLimited: {
+    name: 'the members of a group, for an app that may not read people', source: 'https://learn.microsoft.com/en-us/graph/permissions-overview',
+    also: { '@odata.context': ODATA, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.mail': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
+    example: { value: [{ '@odata.type': '#microsoft.graph.user', id: '11111111-2222-3333-4444-555555555555' }] },
+  },
   groupMembers: {
     name: 'the members of a group, also of groups in it', source: `${LEARN}/group-list-transitivemembers?view=graph-rest-1.0`,
     also: { '@odata.context': ODATA, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
@@ -142,6 +160,9 @@ export const CLOUD_ANSWERS = {
   spacePermissions: { name: 'who may read a space', source: `${CLOUD_V2}/api-group-space-permissions/#api-spaces-id-permissions-get`, example: { results: [{ id: '1', principal: { type: 'user', id: '712020:0000aaaa' }, operation: { key: 'read', targetType: 'space' } }], _links: lastLinks } },
   roleAssignments: { name: 'the roles on a space, anonymous access among them', source: `${CLOUD_V2}/api-group-space-roles/#api-spaces-id-role-assignments-get`, example: { results: [{ principal: { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' }, roleId: '0000aaaa' }], _links: lastLinks } },
   errorV2: { name: 'an error of version 2', source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { errors: [{ status: 404, code: 'NOT_FOUND', title: 'Not Found', detail: null }] } },
+  people: { name: 'people by their ids', source: `${CLOUD_V2}/api-group-user/#api-users-bulk-post`, example: { results: [{ displayName: 'Mia', timeZone: 'Europe/Berlin', personalSpaceId: null, isExternalCollaborator: false, accountStatus: 'active', accountId: '712020:0000aaaa', email: '', accountType: 'atlassian', publicName: 'Mia', profilePicture: { path: '/wiki/default.svg', isDefault: true } }], _links: lastLinks } },
+  organisations: { name: 'the organisation of a key', source: `${ORGANISATIONS}/api-group-orgs/#api-v1-orgs-get`, example: { data: [{ id: '0000aaaa', type: 'orgs', attributes: { name: 'Fabrikam' }, links: { self: 'https://…' } }], links: { self: 'https://…' } } },
+  directoryPeople: { name: "an organisation's people with their addresses", source: `${ORGANISATIONS}/api-group-users/#api-v2-orgs-orgid-directories-directoryid-users-search-post`, example: { data: [{ accountId: '712020:0000aaaa', accountType: 'atlassian', status: 'active', accountStatus: 'active', membershipStatus: 'active', addedToOrg: '2026-01-01T00:00:00.000Z', name: 'Mia', nickname: 'Mia', email: 'mia@fabrikam.test', emailVerified: true, claimStatus: 'managed' }], links: { next: 'abc' } } },
   currentUser: { name: "the token's account", source: `${CLOUD_V1}/api-group-users/#api-wiki-rest-api-user-current-get`, also: { '_links.self': SELF.self }, example: personV1 },
   groupMembers: { name: 'the members of a group', source: `${CLOUD_V1}/api-group-group/#api-wiki-rest-api-group-groupid-membersbygroupid-get`, also: { '_links.self': SELF.self, '_links.base': SELF.self, '_links.context': SELF.self, 'results._links.self': SELF.self }, example: { results: [personV1], start: 0, limit: 200, size: 1, _links: {} } },
   search: {
@@ -176,6 +197,15 @@ export const DATA_CENTER_ANSWERS = {
     name: 'who may read a space', source: `${DATA_CENTER}/api-group-space-permissions/`,
     also: { ...personDcAlso('subject.'), 'subject.profilePicture': `${DATA_CENTER}/api-group-user/`, 'subject._links': `${DATA_CENTER}/api-group-user/`, 'subject._expandable': `${DATA_CENTER}/api-group-user/` },
     example: [{ operation: { targetType: 'space', operationKey: 'read' }, subject: { displayName: 'Mia', type: 'known' }, spaceKey: 'RULES', spaceId: 65_568 }],
+  },
+  restriction: {
+    name: 'who may read a page', source: `${DATA_CENTER}/api-group-content-restrictions/`,
+    also: { ...personDcAlso('restrictions.user.results.'), 'restrictions.user.results': `${DATA_CENTER}/api-group-user/`, 'restrictions.group.results': `${DATA_CENTER}/api-group-group/`, _links: EXAMPLES, _expandable: EXAMPLES },
+    example: { operation: 'read', restrictions: { user: { results: [{}], start: 0, limit: 100, size: 1 }, group: { results: [{}], start: 0, limit: 100, size: 1 } } },
+  },
+  activePeople: {
+    name: 'the active people with their addresses', source: `${DATA_CENTER}/api-group-admin-users/`, also: personDcAlso('results.'),
+    example: { results: [{ ...personDc, email: 'mia@fabrikam.test' }], start: 0, limit: 100, size: 1, _links: dcLinks },
   },
   currentUser: { name: "the token's account", source: `${DATA_CENTER}/api-group-user/`, also: personDcAlso(''), example: personDc },
   groupMembers: { name: 'the members of a group', source: `${DATA_CENTER}/api-group-group/`, also: personDcAlso('results.'), example: { results: [personDc], start: 0, limit: 200, size: 1, _links: dcLinks } },

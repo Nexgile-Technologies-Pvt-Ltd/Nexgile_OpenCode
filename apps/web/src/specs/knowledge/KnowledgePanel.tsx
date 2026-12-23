@@ -48,11 +48,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useFlag } from '../../shell/flags'
 import { knowledgeNotePath } from '../paths'
 import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
@@ -65,6 +66,7 @@ import { AttachedFiles } from './AttachedFiles'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
+import { FileState, StateBadge, type FindFiles } from './FileState'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
@@ -73,9 +75,10 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
 import { CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
+import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -144,6 +147,9 @@ export interface FileRowProps {
   onCancelMove?(): void
   /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
   onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
+  /** REG-3: says what the file is; absent while that is switched off. */
+  onState?(body: KnowledgeStateBody): Promise<string | null>
+  findFiles?: FindFiles
   /** DSI-6: opens the decision about the personal data in the file. */
   onDecide?(): void
   /** DRD-13: reads a locked file with its password; answers why it was not taken, or null. */
@@ -268,6 +274,7 @@ export function FileRow(p: FileRowProps) {
       </p>
       <FileSource name={p.file.name} source={p.file.source} canManage={p.canManage} locale={p.locale} />
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
+      <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
       <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
       {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
       {reason && (
@@ -340,7 +347,7 @@ export function FileRow(p: FileRowProps) {
             {t('specs.knowledge.folders.move')}
           </SecondaryButton>
         )}
-        {p.canManage && p.file.status === 'failed' && !isLocked(p.file) && (
+        {p.canManage && canRetry(p.file) && (
           <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
           </SecondaryButton>
@@ -445,6 +452,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
             <span className="break-all font-medium">{h.name}</span>
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
+            {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
             {h.match === 'meaning' && <span className="text-label-xs text-foreground/60" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
           {h.folderPath.length > 0 && (
@@ -663,6 +671,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const working = stillWorking(files)
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId)
+  const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
   const filesKey = files.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const filesRead = useRef<string | null>(null)
   useEffect(() => {
@@ -882,6 +891,42 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       setBusyFile(null)
     }
   }
+
+  /** REG-3: what a person says the file is. */
+  async function sayState(file: KnowledgeFile, body: KnowledgeStateBody): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.state.set', { params: { orgId, fileId: file.id }, body })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      // the groups of near-copies say which file counts, too
+      if (answer.file.replacedBy?.id !== file.replacedBy?.id) void reloadCopies()
+      setAnnouncement(t(DONE_KEYS[body.state ?? 'undone'], { name: file.name }))
+      return null
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+  /** The files of this page's list by a part of their name: a project's file is replaced by one of the project or of the organisation. */
+  const findFiles = useCallback<FindFiles>(
+    async (query) => {
+      const page = { query, limit: 8 }
+      const lists = await Promise.all([
+        client.call('specs.knowledge.org.list', { params: { orgId }, query: page }),
+        ...(projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: page })]),
+      ])
+      return lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name })))
+    },
+    [client, orgId, projectId],
+  )
 
   /** DRD-13: the file is read with its password; the list is read again until it is known what became of it. */
   async function unlock(file: KnowledgeFile, password: string): Promise<string | null> {
@@ -1434,6 +1479,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
+                    {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
                     onPassword={(password) => unlock(file, password)}
                     onDecide={() => setDeciding(file)}
                     {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}

@@ -71,7 +71,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
       cross join lateral (
         select count(*)::int as sources,
           coalesce(sum((select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')), 0)::int as files
-        from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id
+        from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id and s.state <> 'preview'
       ) n
       -- JSY-1: the projects of a tracker and their tickets
       cross join lateral (
@@ -155,10 +155,10 @@ export function mergePlaces(chosen: readonly StoredPlace[], found: readonly Stor
   return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
 }
 
-/** The sources of a connection, locked. */
+/** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */
 export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; state: string; files: number }>> {
   const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; state: string }>`
-    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id for update`
+    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
   if (rows.length === 0) return []
   const counts = await tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files

@@ -37,15 +37,16 @@
  * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
  * SCP-5 added the read tool `list_quality_questions` (which numbers a system needs), for every client, and the turn's
  * `suggest_quality_targets` (chat-only); neither is listed while `specs.quality_targets` is off.
- * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client.
+ * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client, and
+ * the turn's `read_parity_folder` and `propose_parity` (chat-only); neither of these is listed while `specs.parity` is off.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
  * listed while `specs.agent_tracker_items` is off.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
  * client, not listed while `specs.repository_templates` is off.
- * SCP-1 added the turn's `read_demand_section` and `propose_demands` (chat-only); neither is listed while `specs.demands`
- * is off.
- * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client; it is not listed
- * while `specs.open_points` is off.
+ * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
+ * none is listed while `specs.demands` is off.
+ * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client, and the turn's
+ * `propose_open_point` (chat-only); neither is listed while `specs.open_points` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -76,6 +77,7 @@ import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listParityTool } from './list-parity.ts'
+import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
@@ -83,13 +85,14 @@ import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
 import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
-import { DEMANDS_OFF, demandToolsOn, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
+import { DEMANDS_OFF, demandToolsOn, isDemandTool, listDemandsTool, proposeDemandLinksTool, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
 import { proposeTermsTool } from './propose-terms.ts'
+import { proposeOpenPointTool } from './propose-open-point.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
@@ -143,9 +146,11 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listQualityQuestionsTool,
   listParityTool,
   listTrackerItemsTool,
+  readParityFolderTool,
   listRepositoryTemplatesTool,
   readDemandSectionTool,
   listOpenPointsTool,
+  listDemandsTool,
   readSkillTool,
   readSharedChatsTool,
   searchWebTool,
@@ -175,9 +180,12 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeWorkItemChangesTool,
   proposeWireframeTool,
   proposeContractTool,
+  proposeOpenPointTool,
   proposeTermsTool,
+  proposeParityTool,
   suggestQualityTargetsTool,
   proposeDemandsTool,
+  proposeDemandLinksTool,
   proposeTestCasesTool,
   askQuestionsTool,
   reportSecurityFindingTool,
@@ -240,10 +248,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // JSY-1: the tickets copied from Jira only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
-  const demandsOff = (name: string) => (name === 'read_demand_section' || name === 'propose_demands') && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
-  const pointsOff = (name: string) => name === 'list_open_points' && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name)
+  const pointsOff = (name: string) => (name === 'list_open_points' || name === 'propose_open_point') && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-1: what the agent proposes for a parity plan only while its kill switch is on (list_parity goes on reading)
+  const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !parityOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -280,6 +290,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? OPEN_POINTS_OFF
                                 : trackerItemsOff(name)
                                 ? TRACKER_ITEMS_OFF
+                                : parityOff(name)
+                                ? PARITY_OFF
                                 : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

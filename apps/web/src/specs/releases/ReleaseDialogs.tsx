@@ -2,44 +2,18 @@
  * The dialogs about a release that is there (SCP-4): **Freeze** a planned one (with what is open in it now), **Delete**
  * with a reason (Owners), and **What stops a freeze**, the project's own rule for each warning.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, RELEASE_LIMITS, RELEASE_WARNINGS, type Release, type ReleaseAnswer, type ReleaseCheck, type ReleasePolicy } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { POLICY_KEYS, releaseProblem, type ReleaseProblem } from './model'
 import { CheckResult } from './ReleaseForm'
 
-/** One request at a time, its problem kept for the dialog; nothing is set once the dialog is closed. */
-function useAction() {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<ReleaseProblem | null>(null)
-  const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  async function run(action: () => Promise<void>) {
-    if (running.current) return
-    running.current = true
-    setBusy(true)
-    setProblem(null)
-    try {
-      await action()
-    } catch (error) {
-      if (open.current) setProblem(releaseProblem(error))
-    } finally {
-      running.current = false
-      if (open.current) setBusy(false)
-    }
-  }
-  return { busy, problem, run }
-}
+const useAction = () => useOneAction(releaseProblem)
 
 export function FreezeDialog({ orgId, projectId, client, release, onClose, onFrozen }: { orgId: string; projectId: string; client: SpecsClient; release: Release; onClose(): void; onFrozen(answer: ReleaseAnswer): void }) {
   const { t } = useTranslation()

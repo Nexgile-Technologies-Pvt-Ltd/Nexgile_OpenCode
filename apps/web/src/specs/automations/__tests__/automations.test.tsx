@@ -153,6 +153,7 @@ describe('a trigger and an action in words', () => {
     expect(words(triggerWords({ type: 'work_item_status', from: ['ready'], to: ['in_progress'] }, 'en', tr))).toBe(`A work item moves from ${en(WORK_ITEM_STATUS_KEYS.ready)} to ${en(WORK_ITEM_STATUS_KEYS.in_progress)}`)
     expect(words(triggerWords({ type: 'work_item_created', labels: ['bug', 'p1'] }, 'en', tr))).toBe('A work item is created with a label: bug, p1')
     expect(words(triggerWords({ type: 'knowledge_file_added' }, 'en', tr))).toBe('A knowledge file is added')
+    expect(words(triggerWords({ type: 'knowledge_file_changed' }, 'en', tr))).toBe('A knowledge file has a new version')
     expect(words(triggerWords({ type: 'feedback_created' }, 'en', tr))).toBe('Feedback arrives')
     // TST-6: a project's Tests
     expect(words(triggerWords({ type: 'test_case_created' }, 'en', tr))).toBe('A test case is created')
@@ -589,7 +590,7 @@ describe('the editor form', () => {
   }
   const ids = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!)
 
-  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const)(
+  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const)(
     'every control of a %s trigger has a label',
     (triggerType) => {
       for (const actionType of ['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const) {
@@ -750,7 +751,7 @@ describe('the project tab', () => {
       </ProjectFrame>,
     )
     const tabs = [...html.matchAll(/data-project-tab="([^"]+)"/g)].map((m) => m[1])
-    expect(tabs.slice(tabs.indexOf('ask'), tabs.indexOf('history') + 1)).toEqual(['ask', 'automations', 'openPoints', 'releases', 'history'])
+    expect(tabs.slice(tabs.indexOf('ask'), tabs.indexOf('history') + 1)).toEqual(['ask', 'automations', 'openPoints', 'demands', 'releases', 'history'])
     expect(html).toMatch(/aria-current="page" data-project-tab="automations"/)
     expect(html).toContain('href="/o/acme-dev/specs/NEX/automations"')
   })

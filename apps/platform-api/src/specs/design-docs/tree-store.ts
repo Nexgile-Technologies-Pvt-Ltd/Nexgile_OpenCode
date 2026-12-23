@@ -2,6 +2,8 @@
  * RPO-2.1: the file lists of repositories whose host gives them page by page (`GitHostClient.readTreePage`: GitLab, 100
  * entries a call, so 300 calls for 30,000 files), kept in `repository_trees` so that the list of a commit is read once
  * and survives a restart. GitHub gives a whole tree in one call: its lists stay in the instance's memory (tree-cache.ts).
+ * RPO-6: but it stops at 100,000 entries, and a tree that is larger is read folder by folder (`readTreePart`) and kept
+ * here like GitLab's; `keepsTrees` says that a repository's lists are.
  *
  * How the list of the default branch's head comes about (`readyCommit`):
  *
@@ -10,6 +12,8 @@
  *    files came and went, and the new list is the old one with those changes. The blob of a changed file is not in a
  *    comparison, so it is unknown until someone needs it (`knownBlob`). A comparison the host cut, or one it does not
  *    give, is never used: the whole tree is read then.
+ *    GitHub's comparison ends at 300 files, so there every folder that changed is read again, and one whose tree is the
+ *    same is copied from the earlier list (`knownTree`): a push costs a few calls, and all of it is known.
  * 3. The whole tree is read, up to `inlinePages` pages at once and the rest by the job `specs.trees.read`, which saves
  *    what it read and the place it stopped at every few seconds. A rate limit, a stopped worker or a new release costs at
  *    most the pages since the last save. While it is read the caller gets `TreeReadingError`, or with `stale` the last
@@ -20,7 +24,7 @@
  * head and finds the list just read to start from. `busy_until` lets one reader at a time work on a list, and keeps
  * everyone away until the host's rate limit is over.
  *
- * At most `entries` files and folders are read; a longer list is `truncated`, as GitHub's is after 100,000. The two
+ * At most `entries` files and folders are read; a longer list is `truncated`. The two
  * newest lists of a repository are kept, and `forgetTrees` drops those of repositories no project is connected to.
  *
  * Paths are the organisation's data: they are never logged. Logs: `specs.trees.read` (a list is complete: the
@@ -30,7 +34,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { RetryJobAt, type JobPlaces, type JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { ChangedTreeFile, GitHostClient, GitTreeEntry, RepoRef } from '../repo-sync/git-host.ts'
+import type { ChangedTreeFile, GitHostClient, GitTreeEntry, KnownTree, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { RepositoryTree, TreeFile } from './tree-cache.ts'
@@ -41,7 +45,7 @@ export const TREE_READ_MAX_ATTEMPTS = 20
 
 export const TREE_STORE_LIMITS = {
   /** Files and folders of one list. */
-  entries: 100_000,
+  entries: 300_000,
   /** Pages (100 entries each) and time a request or a link check reads itself before the job goes on. */
   inlinePages: 20,
   inlineMs: 8_000,
@@ -93,9 +97,9 @@ const limitsOf = (env: TreeStoreEnv): Record<keyof typeof TREE_STORE_LIMITS, num
 /** A blob a comparison did not name. */
 const UNKNOWN_SHA = '-'
 
-/** The entries as they are stored: `<mode> <blob> <path>`, each with a NUL after it, as one gzip member. */
+/** The entries as they are stored: `<mode> <blob>[:<size>] <path>`, each with a NUL after it, as one gzip member. */
 export function packEntries(entries: readonly GitTreeEntry[]): Buffer {
-  return gzipSync(entries.map((e) => `${e.mode} ${e.sha || UNKNOWN_SHA} ${e.path}\0`).join(''))
+  return gzipSync(entries.map((e) => `${e.mode} ${e.sha || UNKNOWN_SHA}${typeof e.size === 'number' ? `:${e.size}` : ''} ${e.path}\0`).join(''))
 }
 
 const typeOfMode = (mode: string): GitTreeEntry['type'] => (mode === '040000' ? 'tree' : mode === '160000' ? 'commit' : 'blob')
@@ -109,10 +113,32 @@ export function unpackEntries(data: Uint8Array): GitTreeEntry[] {
     const b = line.indexOf(' ', a + 1)
     if (a < 0 || b < 0) continue
     const mode = line.slice(0, a)
-    const sha = line.slice(a + 1, b)
-    out.push({ mode, type: typeOfMode(mode), sha: sha === UNKNOWN_SHA ? '' : sha, path: line.slice(b + 1) })
+    const [sha, size] = line.slice(a + 1, b).split(':') as [string, string | undefined]
+    out.push({ mode, type: typeOfMode(mode), sha: sha === UNKNOWN_SHA ? '' : sha, ...(size === undefined ? {} : { size: Number(size) }), path: line.slice(b + 1) })
   }
   return out
+}
+
+/** A list as a host that reads folder by folder asks it (`readTreePart`). */
+export function knownTree(entries: readonly GitTreeEntry[]): KnownTree {
+  const sorted = [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const folders = new Map(sorted.filter((e) => e.type === 'tree' && e.sha).map((e) => [e.path, e.sha]))
+  /** The place of the first path that is not before `path`. */
+  const from = (path: string): number => {
+    let low = 0
+    let high = sorted.length
+    while (low < high) {
+      const mid = (low + high) >> 1
+      if (sorted[mid]!.path < path) low = mid + 1
+      else high = mid
+    }
+    return low
+  }
+  return {
+    folder: (path) => folders.get(path),
+    // `0` is the character after `/`: whatever is between `<path>/` and `<path>0` is below the folder
+    below: (path) => sorted.slice(from(`${path}/`), from(`${path}0`)),
+  }
 }
 
 /** The entries of an earlier commit with what a comparison says of the later one. */
@@ -178,6 +204,12 @@ export async function loadTree(db: Db, k: TreeKey): Promise<{ entries: GitTreeEn
   return rows[0] ? { entries: unpackEntries(rows[0].data), truncated: rows[0].truncated } : null
 }
 
+/** Whether the lists of a repository are kept here: its host gives them in parts, or it was too large for one call. */
+export async function keepsTrees(db: Db, orgId: string, gitRepositoryId: string): Promise<boolean> {
+  const rows = await db.withOrg(orgId, (tx) => tx.named('specs.trees.kept')`select 1 from repository_trees where org_id = ${tx.orgId} and repository_id = ${gitRepositoryId} limit 1`, { name: 'specs.trees.kept' })
+  return rows.length > 0
+}
+
 /** Drops the lists of a repository but the newest `keep` complete ones and those begun after them. */
 async function prune(tx: OrgTx, gitRepositoryId: string, keep: number): Promise<void> {
   await tx.named('specs.trees.prune')`
@@ -197,17 +229,24 @@ export async function forgetTrees(tx: OrgTx): Promise<void> {
     where t.org_id = ${tx.orgId} and not exists (select 1 from spec_project_repositories c where c.org_id = t.org_id and c.git_repository_id = t.repository_id)`
 }
 
+/** Where the reading of a list goes on: `truncated` when the host did not give all of an earlier page. */
+interface ReadFrom {
+  entries: number
+  nextPage: string | null
+  truncated: boolean
+}
+
 /**
  * Takes the list for one reader until `until`; null when it is complete or somebody else has it. A list that is new, or
  * that failed, starts from the beginning.
  */
-async function claim(tx: OrgTx, k: TreeKey, at: Date, until: Date): Promise<{ entries: number; nextPage: string | null } | null> {
-  const rows = await tx.named('specs.trees.claim')<{ entries: number; nextPage: string | null }>`
+async function claim(tx: OrgTx, k: TreeKey, at: Date, until: Date): Promise<ReadFrom | null> {
+  const rows = await tx.named('specs.trees.claim')<ReadFrom>`
     insert into repository_trees as t (org_id, repository_id, commit_sha, state, busy_until, created_at, updated_at)
     values (${tx.orgId}, ${k.gitRepositoryId}, ${k.commitSha}, 'reading', ${until}, ${at}, ${at})
     on conflict (org_id, repository_id, commit_sha) do update set state = 'reading', busy_until = excluded.busy_until, error = null, updated_at = excluded.updated_at
     where t.state <> 'ready' and (t.busy_until is null or t.busy_until <= ${at})
-    returning entries, next_page as "nextPage"`
+    returning entries, next_page as "nextPage", truncated`
   return rows[0] ?? null
 }
 
@@ -243,25 +282,26 @@ async function readSlice(
   host: GitHostClient,
   ref: RepoRef,
   k: TreeKey,
-  from: { entries: number; nextPage: string | null },
+  from: ReadFrom,
   budget: { pages: number; ms: number },
 ): Promise<'ready' | 'more' | 'dropped'> {
   const limits = limitsOf(env)
   const started = env.now()
   let cursor = from.nextPage
   let total = from.entries
+  let truncated = from.truncated
   let buffer: GitTreeEntry[] = []
   let pages = 0
   let saved = { pages: 0, at: started }
   /** Saves what was read since the last time; false when the row is not there any more. */
-  const save = async (o: { state?: 'ready'; truncated?: boolean; busyUntil: number | null }): Promise<boolean> => {
+  const save = async (o: { state?: 'ready'; busyUntil: number | null }): Promise<boolean> => {
     const at = new Date(env.now())
     const data = buffer.length > 0 ? packEntries(buffer) : Buffer.alloc(0)
     const kept = await env.db.withOrg(
       k.orgId,
       async (tx) => {
         const rows = await tx.named('specs.trees.save')`
-          update repository_trees set state = ${o.state ?? 'reading'}, entries = ${total}, truncated = ${o.truncated ?? false}, next_page = ${o.state ? null : cursor},
+          update repository_trees set state = ${o.state ?? 'reading'}, entries = ${total}, truncated = ${truncated}, next_page = ${o.state ? null : cursor},
             data = data || ${data}, busy_until = ${o.busyUntil === null ? null : new Date(o.busyUntil)}, updated_at = ${at}
           where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading' returning 1`
         if (o.state) await prune(tx, k.gitRepositoryId, limits.kept)
@@ -273,9 +313,18 @@ async function readSlice(
     saved = { pages, at: env.now() }
     return kept
   }
+  let known: Promise<KnownTree | null> | undefined
+  /** The last complete list, for a host that asks which folders are still the same. */
+  const lastList = () =>
+    (known ??= (async () => {
+      const last = await env.db.withOrg(k.orgId, (tx) => lastReady(tx, k.gitRepositoryId), { name: 'specs.trees.last' })
+      const list = last && (await loadTree(env.db, { ...k, commitSha: last.commitSha }))
+      return list ? knownTree(list.entries) : null
+    })())
+  const read = (at: string | null) => (host.readTreePage ? host.readTreePage(ref, k.commitSha, at) : host.readTreePart!(ref, k.commitSha, at, lastList))
   try {
     for (;;) {
-      const page = await host.readTreePage!(ref, k.commitSha, cursor)
+      const page = await read(cursor)
       if (!page) {
         // no tree: the commit has no files at all, or it is not there any more
         if (cursor !== null || !(await host.getCommit(ref, k.commitSha))) throw new TreeGoneError('The commit is not in the repository.')
@@ -285,10 +334,11 @@ async function readSlice(
       const room = limits.entries - total
       buffer.push(...page.entries.slice(0, room))
       total += Math.min(room, page.entries.length)
-      const truncated = page.entries.length > room || (page.next !== null && total >= limits.entries)
+      const full = page.entries.length > room || (page.next !== null && total >= limits.entries)
+      truncated ||= full || page.truncated === true
       cursor = page.next
-      if (truncated || cursor === null) {
-        return (await save({ state: 'ready', truncated, busyUntil: null })) ? 'ready' : 'dropped'
+      if (full || cursor === null) {
+        return (await save({ state: 'ready', busyUntil: null })) ? 'ready' : 'dropped'
       }
       const now = env.now()
       if (pages >= budget.pages || now - started >= budget.ms) {
@@ -302,7 +352,7 @@ async function readSlice(
       await env.db.withOrg(
         k.orgId,
         (tx) => tx.named('specs.trees.restart')`
-          update repository_trees set entries = 0, next_page = null, data = ''::bytea, busy_until = null
+          update repository_trees set entries = 0, next_page = null, truncated = false, data = ''::bytea, busy_until = null
           where org_id = ${tx.orgId} and repository_id = ${k.gitRepositoryId} and commit_sha = ${k.commitSha} and state = 'reading'`,
         { name: 'specs.trees.restart' },
       )

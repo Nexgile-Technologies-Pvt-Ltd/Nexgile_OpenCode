@@ -25,6 +25,7 @@ import { knowledgeFileText } from '../text.ts'
 import { agreementOf, FINGERPRINT_VERSION } from './fingerprint.ts'
 import { groupsOf, isNearCopy, type SimilarPair } from './groups.ts'
 import { copiesOn } from './switch.ts'
+import { sourcesDue } from '../version-texts.ts'
 
 /** The closest pairs of a place that its groups are made of. */
 export const PAIRS_READ = 5_000
@@ -220,11 +221,12 @@ async function chooseFile(tx: OrgTx, userId: string, fileId: string, others: rea
   if (chosen.projectId !== null && replaced.some((f) => f.projectId !== chosen.projectId)) {
     throw new ApiError('conflict', "A project's file cannot replace one from another place.", { details: { reason: 'other_place' } })
   }
-  const changed = await tx.named('knowledge.copies.choose')`
+  const changed = await tx.named('knowledge.copies.choose')<{ id: string }>`
     update knowledge_files set superseded_before = superseded_by, superseded_at = now(), superseded_by = case when id = ${fileId} then null else ${fileId}::uuid end
     where org_id = ${tx.orgId} and (
       (id = ${fileId} and superseded_by is not null) or (id = any(${textArray(others)}::uuid[]) and superseded_by is distinct from ${fileId}::uuid))
-    returning 1`
+    returning id`
+  await sourcesDue(tx, changed.map((f) => f.id))
   return changed.length
 }
 
@@ -252,6 +254,7 @@ async function undoChoice(tx: OrgTx, userId: string, fileId: string): Promise<nu
       where f.superseded_by is not null and c.at <> c.start and c.steps < 100
     )
     update knowledge_files set superseded_by = null where org_id = ${tx.orgId} and id in (select start from chain where at = start)`
+  await sourcesDue(tx, [...files.keys()])
   return files.size
 }
 
@@ -262,6 +265,7 @@ async function countAgain(tx: OrgTx, userId: string, fileId: string): Promise<nu
   if (files.get(fileId)!.supersededBy === null) return 0
   await tx.named('knowledge.copies.counts')`
     update knowledge_files set superseded_by = null, superseded_at = null, superseded_before = null where id = ${fileId} and org_id = ${tx.orgId}`
+  await sourcesDue(tx, [fileId])
   return 1
 }
 

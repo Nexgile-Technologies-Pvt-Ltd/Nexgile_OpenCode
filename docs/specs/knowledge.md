@@ -113,8 +113,8 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
-described; none can in this release. For these files:
+the organisation's files, asks for it (at most every 5 minutes). Confluence can be connected, where Nexgile has turned it
+on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -167,12 +167,63 @@ the sign-in ends (with a warning 30 days before), and how many files came throug
 is for the name and the places, and **Replace sign-in** takes a new secret, certificate or token, which must read what the
 old one read. **Pause** stops everything until **Resume**.
 
-**Remove** forgets the sign-in at once and asks what happens to the copies, with their number. **Keep the copies**: they
+**Remove** on this card forgets the sign-in at once, stops every source of the connection, and asks what happens to the
+copies, with their number. **Keep the copies**: they
 stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
 versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
 Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
+### Connect a place
+
+A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
+**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2). This is there for Confluence, and only where
+Nexgile has turned it on for your organisation.
+
+1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
+   paste its address. The list has every space the connection's account can read. An archived space and a person's own
+   space cannot be chosen, and the line under the field says why.
+2. Choose what is copied from it:
+   - **The whole space**, with the pages that are added later.
+   - **One page and everything below it.** Find it by words of its title, or paste its address, also a short one from
+     **Share**. In a space with very many pages, **Search on** looks further.
+   - **The pages with a label**, also those that get it later.
+3. **Count the files** counts first and copies nothing. You see how many pages and attached files would be copied and how
+   large the attached files are, and what is left out with the reason: too large, empty, or of a type that Nexgile cannot
+   read. You also see who will be able to read the copies. Large spaces take a few minutes; you can close the window, and the
+   count stands under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to
+   start it: after a day it is deleted.
+4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
+   like every other one.
+
+A source that is over a limit, for the number of files, their bytes or the storage of the organisation, cannot be started.
+Choose one page or a label instead. The same choice can be made once in a place.
+
+**Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
+all their versions. The connection and its other sources go on. For a source whose connection is gone it takes the entry
+out of the list.
+
+What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
+because Confluence does not show them to the account.
+
+#### What the words of SharePoint and Confluence mean
+
+**States** on a connection's card (Owners and Admins) lists the words its files carry, how many files each is on, and what it
+means here: a draft, valid, replaced, or nothing.
+
+| System | Which words | Known by themselves |
+| --- | --- | --- |
+| SharePoint, in a library with content approval | Pending, Rejected, Draft, Scheduled, and "Approved, or needs no approval" | The first four mean a draft. The last means nothing until you say so: SharePoint gives the same value to a file that was approved and to one in a library that asks for no approval. |
+| Confluence Cloud | The page statuses of your spaces, such as "Rough draft", "In progress", "Ready for review", "Verified" | Those four, and common words such as "Obsolete" or "Entwurf". Your own statuses mean nothing until you say so. |
+| Confluence Data Center | The labels of a page, because it has no page statuses | The same common words, as labels. |
+
+- You can add a word that no file has yet. A change counts at once for the files that are here.
+- A file or a page with two words gets the state that warns more: replaced, then draft, then valid.
+- In a SharePoint library with drafts, only published versions are copied. **A file that was never published is left out**, so
+  it does not appear as a draft either.
+- Confluence Cloud answers the status of a page only to a token with one more right, which only reads
+  ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it everything else works.
 
 ## Folders
 
@@ -270,6 +321,8 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
   name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
   passages in a chat's or a draft's prompt say it inside their data tag.
+- **Drafts and replaced files** are named as such to the agent, also when a file only looks like one
+  ([below](#draft-valid-or-replaced)).
 - **Copies.** Of files that say nearly the same, agents get the one that counts, once a person has said which one that is
   ([below](#copies-that-say-nearly-the-same)).
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
@@ -539,7 +592,8 @@ servers; no page leaves them.
 - English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
   lines of text.
 - At most 300 scanned pages of a file are read; the file says which ones are missing, and you can type their text.
-- What is read is checked like any text: a secret on a page refuses the file and names the page, and personal data on it is
+- What is read is checked like any text: a line that looks like a secret is hidden
+  ([Lines that look like a secret](#lines-that-look-like-a-secret)), and personal data on a page is
   treated by your organisation's rules ([personal-data.md](personal-data.md)).
 
 ### Check and correct what was read
@@ -577,6 +631,34 @@ or plain text in parts, which begin at its headings.
 - A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
   interrupted, since nothing of it is stored before it is done.
 
+## Lines that look like a secret
+
+A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
+
+- **What is hidden**: a line with something shaped like a key, a token, or a password in an address, and a private key from its
+  first line to its last. The text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding
+  agents get the text without the line; so do the audit log and our own logs.
+- **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
+  names each place and what it looks like, such as `line 88: an AWS access key`, or `page 4, line 3` for a PDF. It never says
+  the secret.
+- **What is not hidden**: the file itself. Its preview and its download still show the line to everyone who can see the file. So
+  remove the secret where the file comes from, change it if it is still in use, and upload the file again. The new version
+  has no note, and you can delete the file to remove the versions before it.
+- **Too many**: a file with more than 20 such places, or with more than 5 % of its lines hidden, is a list of secrets and is
+  refused. Empty lines do not count. In a PDF with scanned pages the lines are counted when the last page was read.
+- **Always refused**: an image, because the agent looks at the image itself; and what you type yourself, such as a note, a
+  description or the corrected text of a page, because you can take the secret out.
+- Files that a [connected source](#files-a-source-keeps) copies are read in the same way.
+
+**Refuse files with secrets**, on the organisation's **Knowledge** settings page under **Secrets in files**, refuses a file as soon as
+one line looks like a secret. It is off at first; Owners and Admins can turn it on. It counts for the files that are read from then on:
+files that are here stay. After it was turned off, **Retry** on a refused file reads the file again. A change is in the audit log
+(`org.refuse_secret_files_changed`), and so is each file with hidden lines (`specs.knowledge.lines_hidden`: the kind of secret and the
+line, never the value).
+
+The check looks for known shapes. It does not find a password that stands in a sentence like any other word, nor the middle page of
+a private key that covers three scanned pages, and it can hide a made-up example.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -587,6 +669,7 @@ to a chat with the agent, show the same words.
 | What you see | Why | What to do |
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | If text is still being read, wait some minutes ([Scanned pages](#scanned-pages)). Otherwise upload a version with real text, for example one that a scanner has made searchable. |
+| Places in this file that look like a secret are hidden (1). | That many lines, or private keys, look like a secret; the note names each and what it looks like. | Remove the secret where the file comes from and upload the file again ([above](#lines-that-look-like-a-secret)). |
 | Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
 | Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
@@ -706,11 +789,43 @@ differ. Empty files, scans without text, images and texts of a few lines are nev
 - You see only files you may read. When a group holds others, nothing says that they exist.
 - When the file that counts is deleted or refused, the files it replaced count again.
 
+## Draft, valid or replaced
+
+A rule from a draft, or from a policy that was replaced last year, does harm in a requirement. So a file says what it is, for
+people and for agents (REG-3).
+
+- **Looks like a draft.** When a file is read, its page headers, footers and watermarks, its first page, the status in its
+  properties (Office files) and its name are searched for words such as "DRAFT", "Status: in review", "Entwurf" or "Superseded by
+  policy 12". The row shows the badge with the words it rests on: *Its page header, footer or watermark says “DRAFT”.* A word
+  in the middle of a sentence proposes nothing, and neither does "This is not a draft".
+- **It is a draft** confirms it, **Not a draft** takes the badge away (people who may change files). Until then it is a
+  proposal, and it is shown as one everywhere. When a later version says something else, the question comes back.
+- **Change state** says it by hand: a draft, valid, replaced (and by which file, found by a part of its name) or neither.
+  The row then says who said it and for which version. **A new version does not change it.** **Undo** takes it back.
+- **From SharePoint and Confluence** no click is needed: the approval state of a file, the status of a page or, on
+  Confluence Data Center, a page's label say it ([Connections](#what-the-words-of-sharepoint-and-confluence-mean)). What a person
+  says of a file goes before what its source says, and both go before the words found in it.
+- **Replaced by** another file is the same mark as in [Copies that say nearly the same](#copies-that-say-nearly-the-same): such a
+  file comes last in the search, and agents do not get its passages. A file that is replaced without a word of by what, a draft,
+  and a file that only looks like one are still searched and quoted, with their state beside them.
+
+Where the state shows:
+
+- in the list of files, on a search result, in what [the tools of agents](mcp.md) answer, and in the prompt of a draft. The agent is
+  told not to write a requirement from such a file without naming its state;
+- in the note of the agent's suggestion: "Rests on a draft: pricing.docx." The service writes this sentence, not the agent. When the
+  agent named no source at all, every suggestion of the job says which drafts were at hand;
+- at a requirement's [mark of sources](sources.md#on-the-page), and in the **Approve** dialog: "1 requirement rests on a
+  draft". That keeps nobody from approving.
+
+What is not seen: a stamp that is a picture (unless its text was read from the scan), and a watermark in a PDF that is drawn
+and not written. Files from before December 2026 are read for their state one after the other after the update.
+
 ## Refused and failed files
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Refused: line N looks like a secret (rule) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
@@ -725,7 +840,7 @@ differ. Empty files, scans without text, images and texts of a few lines are nev
 | A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
-| Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
+| Refused: line N looks like a secret (an image) | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |
 | This folder still holds files or folders | Only an empty folder is deleted. | Move or delete what is in it first. |

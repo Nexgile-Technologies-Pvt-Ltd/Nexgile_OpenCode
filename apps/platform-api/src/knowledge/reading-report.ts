@@ -19,8 +19,8 @@ import {
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { PICTURE_KEY, PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). 14: a Confluence page's links to other pages, and the names of its drawings (SRC-4). 15: the numbers Word works out for headings and lists (SCP-1). 16: long PDF, Word and text files part by part, and a note about pages that cannot be read (DRD-12). */
-export const KNOWLEDGE_CONVERTER_VERSION = 16
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). 14: a Confluence page's links to other pages, and the names of its drawings (SRC-4). 15: the numbers Word works out for headings and lists (SCP-1). 16: long PDF, Word and text files part by part, and a note about pages that cannot be read (DRD-12). 17: the status in the properties of Word, PowerPoint and Excel files (REG-3). */
+export const KNOWLEDGE_CONVERTER_VERSION = 17
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -29,8 +29,8 @@ const DRAWIO = 'application/vnd.jgraph.mxfile'
 
 /** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text, whatever their sheets are called. */
 const OWN_HEADINGS: Readonly<Record<string, RegExp>> = {
-  [PPTX]: /^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm,
-  [XLSX]: /^(## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
+  [PPTX]: /^Document status: .*$|^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm,
+  [XLSX]: /^(Document status: .*|## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
   [VSDX]: /^## .*$/gm,
   [DRAWIO]: /^## .*$/gm,
   // the lines above an email's text; its subject is the writer's own
@@ -106,6 +106,7 @@ export function parseConverterVersion(value: unknown): number | null {
 
 /** What each note says to an agent, in plain words: what it must not assume about the file. */
 const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
+  hidden_lines: 'Lines of this file that look like a password or a key are hidden, each as [line hidden: looks like a secret]. Do not guess what they say and do not ask for it: say that the line is hidden, and that the secret belongs in a password manager.',
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
   pages_left_out: 'These pages or parts of the file are missing here: they could not be read, or the file is longer than what is kept of one. Do not say that something is not in the file, and do not guess what they say: name them.',
   struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',

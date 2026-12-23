@@ -795,8 +795,13 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
 - **How hard.** A helper process per build, one at a time, `nice` 10, with what the cgroup has free less 384 MB. A build
   waits up to 10 minutes for that memory, ends itself above it, and is stopped when less than 160 MB are left; the kernel
   is told to end it before anything else (`oom_score_adj`). The reading process ends after 2 minutes without a question.
+- **For people.** platform-api's `code-index` service asks `codeGraph:uses` what uses a name (DBR-4, the project's Uses
+  page): names, files and lines, never source. It answers at once: from the last finished graph, or that one is being
+  built (`building`), cannot be (`failed` with the code) or did not answer (`error`). `symbol` is 1 to 300 characters,
+  `steps` 1 to 5, `limit` 1 to 200; anything else, or a repository that is not connected, is refused before the graph is
+  asked. A question counts as one of the last 7 days.
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered and the graphs are deleted.
+  offered, `codeGraph:uses` answers `failed` with `off`, and the graphs are deleted.
 
 ## Repository trust (RUN-05)
 

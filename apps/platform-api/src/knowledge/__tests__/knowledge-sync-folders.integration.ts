@@ -7,12 +7,13 @@
  *   listing, which reads no unchanged file; a folder outside the chosen one does not.
  * - A chosen folder: only what is below it, what moves in and out, and `place_gone` when it is gone, which withdraws nothing.
  * - Filters: each reason is counted; a copy that falls under one goes; trying again does not try what cannot change.
+ * - A source that is only counted (SRC-4.2) waits for a person once every original has its place, not before.
  * - Stops before and after every transaction, more originals than one batch, and a full listing that failed.
  * - Who changed an original is kept with the version it made.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { askSync, SYNC_FULL_EVERY_MS } from '../sync.ts'
+import { askSync, startCounted, SYNC_FULL_EVERY_MS } from '../sync.ts'
 import { PLACE_BATCH } from '../sync-tree.ts'
 import { ConnectorError } from '../connectors/connector.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
@@ -331,6 +332,26 @@ describe('the step that places originals', () => {
     expect(await items(id)).toEqual([])
     expect(log.entries().filter((r) => r.event === 'knowledge.sync_placed' && r.source_id === id).map((r) => [r.originals, r.more])).toEqual([[PLACE_BATCH, true], [PLACE_BATCH, true], [501, false]])
   })
+})
+
+test('a source that is only counted waits once every original has its place; started, it copies what was counted', async () => {
+  const m = library()
+  const id = await connected({ topFolder: 'hr', filters: { types: ['text/markdown'] } })
+  await w.t.admin`update knowledge_sources set state = 'preview' where id = ${id}`
+  // one batch a job, so the places take a job of their own
+  const o = { deps: depsWith([m]), options: { ...MANY, turnMs: 0 } }
+  const { outcomes, run } = await sync(id, o)
+  expect(outcomes.length).toBeGreaterThan(2)
+  expect(run).toMatchObject({ kind: 'full', state: 'counted' })
+  expect(await nextJob(id)).toBeNull()
+  expect([await places(id), m.reads]).toEqual([[], []])
+  expect((await items(id)).map((i) => `${i.external_id} ${i.state}`)).toEqual(['bands pending', 'bonus pending', 'holiday pending'])
+
+  const [person] = (await w.t.admin`select id from users limit 1`) as Array<{ id: string }>
+  expect(await w.t.db.withOrg(A, (tx) => startCounted(tx, id, person!.id, now()))).toBe(true)
+  await drain(id, { deps: o.deps, options: MANY })
+  expect(await lastRun(id)).toMatchObject({ kind: 'full', state: 'done', added: 3 })
+  expect(await places(id)).toEqual(['Leave/Holiday.md', 'Pay/Bands.md', 'Pay/Bonus.md'])
 })
 
 test('who changed an original is kept with the version, follows it, and is not touched by a source that does not say', async () => {

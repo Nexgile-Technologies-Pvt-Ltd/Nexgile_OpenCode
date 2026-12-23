@@ -199,7 +199,8 @@ describe('an Oracle repository', () => {
 
     const file = join(cacheDir, indexCacheFileName(root))
     expect(existsSync(file)).toBe(true)
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), version: 2 }))
+    const [header, ...files] = readFileSync(file, 'utf8').split('\n')
+    writeFileSync(file, [JSON.stringify({ ...JSON.parse(header!), version: 2 }), ...files].join('\n'))
     const third = open({ cacheDir })
     expect(await third.search('settle_overtime')).toEqual(one)
     expect(third.filesRead).toBe(4)

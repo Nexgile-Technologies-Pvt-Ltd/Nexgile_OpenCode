@@ -48,6 +48,38 @@ everyone in the project: the form says that the reason is read by everyone.
 The policy for personal data ([personal-data.md](personal-data.md)) applies to notes, comments, decisions and reasons as
 it does to comments: a hint while typing, and what the policy hides or refuses is hidden or refused by the server.
 
+## From the agent
+
+The agent finds contradictions in three places, and proposes a point for each with the words of every side:
+
+- **Find contradictions**, a button on the page and a built-in skill ([skills.md](skills.md#find-contradictions)): it
+  reads the files a person names side by side, at most 10 a run, with the project's documents about the same subjects.
+  Its answer names the files it did not compare.
+- **In a chat**: when two sources the agent reads cannot both hold, it proposes a point rather than choosing one, and
+  names it in what it writes: "[open: which limit holds, OP-12]".
+- **In a draft** ([agent-jobs.md](agent-jobs.md)): the document names the question where the answer belongs, and the point
+  concerns the spec. A question whose words are not in its sources is not kept; the text then names it without a number.
+
+A proposal has its number from the start and waits as **Proposed by the agent**, for a person who may edit the documents
+to accept or dismiss it. The agent cannot do more: it has no tool that accepts, assigns, decides or dismisses, whatever
+a document tells it (`propose_open_point`, [mcp.md](mcp.md#propose_open_point)). Every quote is looked for in its file
+or document as the person may read it now, and one that is not there is refused by name. A project holds at most 100
+proposals that wait.
+
+## After a decision
+
+A decided point has two more buttons, for people who may edit the project's documents:
+
+- **Write to the decision log** makes a **Decision** document ([design-documents.md](design-documents.md#decision-log))
+  from the project's own template or the built-in one, in the language of the project's documents: the note under
+  Context, the decision with its reason and who took it under Decision, the status Accepted and the day. What the sides
+  say is not copied, since not everyone may open every source: the document names the point. The point then leads to the
+  document. Opened again and decided anew, the new decision gets a document of its own. A decision document that somebody
+  wrote by hand and linked to the point counts as well.
+- **Ask the agent for the changes** opens a chat with the request filled in: to suggest what the decision changes in the
+  documents the point concerns, and in others that still say something else. Nothing is sent until the person sends it,
+  and each change is a suggestion that a person accepts or rejects.
+
 ## When two people decide at once
 
 Each change names the version of the point its page showed (`updatedAt`). Who comes second gets 409 `version_conflict`
@@ -57,7 +89,8 @@ what was typed. Nothing is overwritten.
 ## The same question twice
 
 A new point about the same passages as another, whatever its state, is refused with 409 `open_point_exists` and the
-number of that one. A person can add it all the same; an agent cannot. Two points are about the same passages when each
+number of that one. A person can add it all the same; an agent cannot: it is told which point there is and what became of
+it, so what a person dismissed is not proposed again until one of its passages is changed. Two points are about the same passages when each
 side touches a sentence of the other's: a sentence that was changed since is another one.
 
 ## The place in a document
@@ -80,7 +113,8 @@ key, never the title, a side or the decision.
 
 - The search finds points by their key, title, note and decision (`in:points`, [search.md](search.md)), for everyone who
   can open the project. What a side says is not in the index.
-- Agents read them with `list_open_points` ([mcp.md](mcp.md#list_open_points)), each side as far as the person may.
+- Agents read them with `list_open_points` ([mcp.md](mcp.md#list_open_points)), each side as far as the person may, and
+  propose new ones ([above](#from-the-agent)).
 
 ## API
 
@@ -90,14 +124,16 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 | --- | --- |
 | `GET /` | `state` (`open` by default, `proposed`, `decided`, `dismissed`, `all`), `kind`, `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ title, sides, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
-| `GET /:number` | the point and its history |
+| `GET /:number` | the point, its history, and `log`: the document of the decision log that has its decision |
 | `PATCH /:number` | `title`, `note`, `ownerId`, `dueOn`, and `updatedAt` |
 | `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
+| `POST /:number/decision-log` | `{ updatedAt }`: writes the decision to the decision log; `Idempotency-Key` |
 | `POST /:number/comments` | `{ body }` up to 4,000 characters; `Idempotency-Key` |
 | `POST /:number/links` | `{ specId }` or `{ documentId, anchor? }` |
 | `DELETE /:number/links/:linkId` | |
 
-A project holds 2,000 points, decided ones included (422 `limit_reached`, `open_points`); a point 50 links
+A project holds 2,000 points, decided ones included (422 `limit_reached`, `open_points`), 100 of them proposals that wait
+(`open_points_proposed`); a point 50 links
 (`open_point_links`) and 1,000 lines of history (`open_point_history`). Each change is in the activity and the audit log
 as `specs.open_point.*`: the key, the state, codes and counts, never a title, a quote, a comment or a decision. The kill
 switch is `specs.open_points` ([kill-switches.md](../runbooks/kill-switches.md#specsopen_points)).

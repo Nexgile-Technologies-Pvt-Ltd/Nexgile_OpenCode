@@ -92,14 +92,16 @@ export {
   SOURCE_QUOTE_MIN_SIGNS,
   findQuote,
   quoteIndex,
+  quoteKey,
   quoteProblem,
+  textKey,
   type FoundQuote,
   type QuoteIndex,
   type QuotePassage,
   type QuoteProblem,
 } from './quote-find.ts';
 export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
-export { quotePieces, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
+export { quotePieces, sentencePieces, textBlocks, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
   BUGFIX_SECTIONS,
@@ -169,6 +171,7 @@ export {
   selectRunnableTasks,
   taskNodeId,
   taskLabel,
+  plainTaskMetaLines,
   type SpecTaskStatus,
   type SpecTask,
   type ParsedTasksMd,
@@ -215,6 +218,8 @@ export {
   SPEC_AGENT_GUESS_TEXT_MAX_CHARS,
   SPEC_AGENT_GUESSES_LANGUAGE,
   parseSpecAgentNamedSources,
+  parseSpecAgentOpenPoints,
+  withOpenPointKeys,
   SPEC_AGENT_NAMED_SOURCES_LANGUAGE,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   explainSpecAgentDocumentReply,
@@ -224,6 +229,7 @@ export {
   escapeUntrustedData,
   escapeSkillTagText,
   knowledgeOriginLine,
+  knowledgeStateLine,
   untrustedAttr,
   specAgentRuleActionOf,
   SPEC_AGENT_WRITING_RULES_MAX_CHARS,
@@ -238,6 +244,7 @@ export {
   type SpecAgentSteeringTarget,
   type SpecAgentTarget,
   type SpecAgentDocument,
+  type SpecAgentFileState,
   type SpecAgentKnowledgeOrigin,
   type SpecAgentKnowledgeSnippet,
   type SpecAgentCodeSnippet,

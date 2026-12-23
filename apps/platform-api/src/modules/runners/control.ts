@@ -40,6 +40,7 @@ import {
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
 import { codeFoldersOfWorkspace } from '../../specs/design-docs/code-rules.ts'
 import { activityRunnerEventSink, ACTIVITY_RUNNER_EVENT_TYPES } from '../../audit/activity.ts'
 import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink } from '../../audit/runner-event-sink.ts'
@@ -50,6 +51,7 @@ import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
+import { importCloneUrl } from '../../specs/code-imports/token.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
 import {
@@ -142,11 +144,13 @@ export interface RunnerControlOptions {
   auditSink: AuditSink
   /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
   provider: () => RunnerProvider | null
-  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
   /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
   /** PLT-06's GitLab and generic connections, for `git-credentials`. */
   gitTokens?: () => GitTokenDeps | null
+  /** DBR-1.2: whether runners may read the organisation's imported databases (`specs.code_imports`; default yes). */
+  importsEnabled?: (orgId: string) => boolean
   /** The event sinks of this service (default: PLT-10's audit and activity sinks, WEB-17's AI connection errors, and PLT-12's), before the registered ones. */
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
@@ -194,18 +198,22 @@ export function repositoriesVersion(repositories: WorkspaceInfo['repositories'])
 }
 
 /** The workspace as its runner sees it, or null when there is none. */
-export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null): Promise<WorkspaceRecord | null> {
+export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>, now: Date): Promise<WorkspaceRecord | null> {
   const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: string; idle_stop_minutes: number }>`
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
-  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string }>`
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean }>`
     select r.id, r.provider, r.full_name, r.default_branch, r.clone_url
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
   const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
+  const codeAreas = await codeAreasOfWorkspace(tx, workspaceId, now)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
+  // DBR-1.2: an imported database is read from this service, at the address where runners reach it; to a runner it is a
+  // generic server's repository
+  for (const r of repos) if (r.provider === 'import') Object.assign(r, { provider: 'generic', clone_url: importCloneUrl(config, r.full_name), copy: true })
   const kept = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name)).slice(0, 100)
   const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, cloneUrl: r.clone_url })))
   const repositories = kept
@@ -218,8 +226,12 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       // An empty repository has no default branch yet; RUN-03 creates `main` there.
       defaultBranch: r.default_branch ?? 'main',
       mountPath: mountPaths[i]!,
+      ...(r.copy ? { readOnlyCopy: true } : {}),
       // CIX-5: absent without a choice, so that the version of the others stays as it was
       ...(codeFolders.has(r.id) ? { codeFolders: codeFolders.get(r.id)! } : {}),
+      // RPO-6: the same
+      ...(codeAreas.get(r.id)?.first.length ? { codeAreas: codeAreas.get(r.id)!.first } : {}),
+      ...(codeAreas.get(r.id)?.open.length ? { openAreas: codeAreas.get(r.id)!.open } : {}),
     }))
   return {
     info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },
@@ -230,7 +242,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
 export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
-  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
+  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, ...(o.importsEnabled ? { importsEnabled: o.importsEnabled } : {}), provider: o.provider, now: o.now })
   const sinks =
     o.sinks ??
     new RunnerEventSinks()
@@ -295,7 +307,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const row = await lockCredential(tx, p.credentialId)
         const problem = credentialProblem(row, 'bootstrap', at)
         if (problem || !row) return { refused: problem ?? 'token_invalid', row }
-        const ws = await workspaceRecord(tx, row.workspaceId, provider)
+        const ws = await workspaceRecord(tx, row.workspaceId, provider, o.config, at)
         if (!ws) return { refused: 'instance_stopped', row }
         await markCredentialUsed(tx, row.id, at)
         const sessionToken = newRunnerToken('session')
@@ -382,7 +394,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   }
 
   async function workspace(p: RunnerPrincipal): Promise<WorkspaceInfo> {
-    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider()), { name: 'runners.control_workspace' })
+    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider(), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
     if (!ws) throw new ApiError('not_found')
     return ws.info
   }
@@ -397,7 +409,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const ws = await heartbeatWorkspace(tx, p.workspaceId)
         if (!ws) return null
         const { diskWarning } = await storeHeartbeat(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, workspace: ws, at })
-        const record = await workspaceRecord(tx, p.workspaceId, provider)
+        const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)

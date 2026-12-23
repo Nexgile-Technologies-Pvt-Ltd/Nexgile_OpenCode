@@ -12,11 +12,12 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { parityCsv } from './csv.ts'
 import { allItems, itemDetail, itemsJson, listItems, planJson, viewerOf } from './reads.ts'
-import { answerDrops, createPlan, decideItems, deletePlan, pairItem, PARITY_FLAG, proveItem, recordParity, updatePlan } from './service.ts'
+import { answerDrops, answerProposals, createPlan, decideItems, deletePlan, pairItem, PARITY_FLAG, proveItem, recordParity, undoBatch, updatePlan } from './service.ts'
 import { readPlans, syncPlan } from './sync.ts'
 
 /** An export reads the whole plan: 10 a minute a person. */
@@ -27,6 +28,7 @@ type R = typeof SPECS_PARITY_ROUTES
 export function parityHandlers(deps: AppDeps): Handlers<R> {
   const enabled = (orgId: string, userId: string) => deps.flags.isEnabled(PARITY_FLAG, { orgId, userId })
   const at = () => new Date(deps.now())
+  const notifier = createSpecsNotifier(deps.notifier)
   const read = { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource } as const
   const edit = { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource } as const
 
@@ -130,7 +132,7 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
       authz: edit,
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      handle: (ctx, { params, body }) => decideItems(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.planId, body),
+      handle: (ctx, { params, body }) => decideItems(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.planId, body, notifier),
     },
     // the person named to agree may be a viewer of the project: the service checks who answers
     'specs.parity.second': {
@@ -138,6 +140,18 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       handle: (ctx, { params, body }) => answerDrops(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.planId, body),
+    },
+    'specs.parity.proposals': {
+      authz: edit,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: (ctx, { params, body }) => answerProposals(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.planId, body),
+    },
+    'specs.parity.undo': {
+      authz: edit,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: (ctx, { params, body }) => undoBatch(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.planId, body),
     },
     'specs.parity.export': {
       // a file answer: the decision has its own transaction, and the export reads and records in one of its own

@@ -11,6 +11,8 @@ import { i18n } from '@nexgile/shared/i18n'
 import { createWebNotifications, NOTIFICATIONS_KEY, type NotificationsPage } from '../host/methods/notifications'
 import { readStored } from '../host/methods/stored-preference'
 import type { NotificationApi, WebHostMethodContext } from '../host/methods/types'
+import { guestOrgs } from '../guest/orgs'
+import { guestNotificationLink } from '../guest/notification-link'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
@@ -108,14 +110,24 @@ export function inboxStore(scope: InboxScope): InboxStore {
   return inboxStores.get(scope)
 }
 
-/** The organisation (slug) of an item, if the person is still a member. */
+/** The organisation (slug) of an item, if the person is still a member of it, or a guest of it (SGN-2.2). */
 export function orgOfItem(item: Pick<InboxItem, 'orgId'>): { slug: string; name: string } | null {
   const membership = sessionStore.snapshot().session?.memberships.find(m => m.orgId === item.orgId)
-  return membership ? { slug: membership.slug, name: membership.name } : null
+  if (membership) return { slug: membership.slug, name: membership.name }
+  const guest = guestOrgs.byId(item.orgId)
+  return guest ? { slug: guest.slug, name: guest.name } : null
+}
+
+/** An item of an organisation the person is not a member of: it is a guest's (or of one they left). */
+function isGuestItem(item: Pick<InboxItem, 'orgId'>): boolean {
+  return !sessionStore.snapshot().session?.memberships.some(m => m.orgId === item.orgId)
 }
 
 /** The page of an item (null when it has none yet). */
 export function itemLink(item: InboxItem): string | null {
+  // the pages of an organisation are its members': a guest's item leads to the document on their own page
+  const guest = isGuestItem(item) ? guestOrgs.byId(item.orgId) : undefined
+  if (guest) return guestNotificationLink(item, guest)
   return linkFor(item, orgOfItem(item))
 }
 
@@ -139,6 +151,8 @@ export function openItem(item: InboxItem, store?: InboxStore): void {
 }
 
 export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
+  // whose organisation it is, for the link of the alert's click
+  if (isGuestItem(item)) void guestOrgs.load()
   // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
   return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(sessionStore.snapshot().session?.memberships, item.orgId)), subject: subjectOf(item.payload), link: itemLink(item) }
 }

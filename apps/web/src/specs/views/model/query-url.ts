@@ -23,6 +23,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemViewQuery as ViewQuery,
 } from '@nexgile/platform-client'
+import { workItemsPath } from '../../paths'
 
 /** The filters the address may hold, in the order it writes them (`id` is the live updates' own, never in a link). */
 export const URL_FILTER_KEYS = [
@@ -189,6 +190,11 @@ export function viewSearch(state: ViewState): string {
   if (state.zoom) p.set('zoom', state.zoom)
   const text = p.toString().replace(/%2C/gi, ',')
   return text ? `?${text}` : ''
+}
+
+/** The project's list with one spec's items only (the way on from a spec whose documents are all approved). */
+export function specWorkItemsPath(orgSlug: string, projectKey: string, specId: string): string {
+  return `${workItemsPath(orgSlug, projectKey)}${viewSearch({ ...EMPTY_VIEW_STATE, filters: { specId: [specId] } })}`
 }
 
 /** The query a saved view stores for this state (its filters and sort; the columns are in its layout). */

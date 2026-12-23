@@ -40,6 +40,8 @@ import { knownBlob } from './tree-store.ts'
 /** A connected repository with what the project says of its code. */
 export interface ProjectRepository extends ConnectedRepository {
   codeFolders: FolderChoice[]
+  /** RPO-6: the folders that are indexed first (code-areas.ts). */
+  codeAreas: string[]
   /** The project had it before the rules held, and nobody put the note about its changed figure away. */
   codeRulesNote: boolean
 }
@@ -92,10 +94,13 @@ async function readContent(tx: OrgTx, workspaceId: string, gitRepositoryId: stri
 
 /** Keeps a runner's report; false when the workspace does not check the repository out. */
 export async function keepContentReport(tx: OrgTx, workspaceId: string, report: CodeIndexContentReport, at: Date): Promise<boolean> {
+  // RPO-6: a runner counts the changes of the folders once a day: a report without them leaves the ones there are
+  const changes = report.changes ? JSON.stringify(report.changes) : null
   const content: StoredContent = { generated: report.generated, binary: report.binary, tooLarge: report.tooLarge, unknownType: report.unknownType ?? [] }
   const rows = await tx.named('specs.code_rules.keep_content')`
     update workspace_repositories
-    set index_content = ${content as unknown as Record<string, unknown>}::jsonb, index_content_commit = ${report.commit}, index_content_at = ${at}
+    set index_content = ${content as unknown as Record<string, unknown>}::jsonb, index_content_commit = ${report.commit}, index_content_at = ${at},
+      index_changes = coalesce(${changes}::text::jsonb, index_changes)
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and repository_id = ${report.repositoryId}
     returning 1`
   return rows.length > 0

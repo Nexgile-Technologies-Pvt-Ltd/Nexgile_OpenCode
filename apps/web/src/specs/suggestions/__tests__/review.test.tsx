@@ -243,6 +243,8 @@ function props(overrides: Partial<ReviewBarViewProps> = {}): ReviewBarViewProps 
     announcement: '',
     next: { status: 'some', name: 'Sign-in › Design', total: 2 },
     nextBusy: false,
+    approveFile: null,
+    onApprove: () => undefined,
     onStep: () => undefined,
     onDecide: () => undefined,
     onConfirmed: () => undefined,
@@ -269,6 +271,16 @@ describe('the bar', () => {
     expect(markup).toContain('id="spec-review-author"')
     expect(markup).toContain('id="spec-review-source"')
     expect(markup).toContain('role="status"')
+  })
+
+  test('Approve shows once nothing is left to review, to who may approve, and not under a filter', () => {
+    const done = { index: -1, total: 0, next: { status: 'none' as const, name: null, total: 0 } }
+    expect(render(<ReviewBarView {...props({ ...done, approveFile: 'requirements.md' })} />)).toMatch(/data-review-approve="">Approve requirements\.md</)
+    expect(render(<ReviewBarView {...props(done)} />)).not.toContain('data-review-approve')
+    // suggestions left, here or behind a filter
+    expect(render(<ReviewBarView {...props({ approveFile: 'requirements.md' })} />)).not.toContain('data-review-approve')
+    expect(render(<ReviewBarView {...props({ ...done, hidden: 2, approveFile: 'requirements.md' })} />)).not.toContain('data-review-approve')
+    expect(render(<ReviewBarView {...props({ ...done, approveFile: 'requirements.md', filters: { ...NO_REVIEW_FILTERS, source: 'agent' } })} />)).not.toContain('data-review-approve')
   })
 
   test('before anything is shown Previous shows the first; then it is off at the first and Next at the last (off, not disabled: the focus stays)', () => {

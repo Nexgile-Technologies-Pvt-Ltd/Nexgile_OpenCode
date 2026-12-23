@@ -70,6 +70,16 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
   'specs.codeFolders.note.whoCan': 'team',
+  // SGN-2: a personal space has no guests; a guest's own pages name the organisation that shared something with them
+  'specs.guests.blocked.off': 'team',
+  'specs.guests.blocked.sso': 'team',
+  'web.guest.home.description': 'otherSpace',
+  'web.guest.home.empty': 'otherSpace',
+  'web.guest.home.link': 'otherSpace',
+  'web.guest.invite.by': 'otherSpace',
+  'web.guest.invite.bySomeone': 'otherSpace',
+  'web.guest.invite.notAllowed': 'otherSpace',
+  'specs.codeAreas.whoCan': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.invite': 'team',
   'specs.members.noMatch': 'team',
@@ -207,6 +217,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // new organisations
   'specs.agent.chat.proposal.testCasesNotAllowed': 'team',
   'specs.connectAgent.skill.library': 'organisations',
+  'specs.knowledge.secretFiles.offReadOnly': 'team',
+  'specs.knowledge.secretFiles.onReadOnly': 'team',
   'specs.personalData.policy.readOnly': 'team',
   'specs.project.templates.readOnly': 'team',
   'specs.project.templates.readOnlyOrg': 'team',
@@ -273,6 +285,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
   'specs.guests.errors.notAllowed': 'team',
+  // RPL-1.2: nobody has to agree to a drop in a personal space
+  'specs.parity.decide.anyAdmin': 'team',
+  'specs.parity.decide.secondHint': 'team',
+  'specs.parity.detail.waitsFor': 'team',
+  'specs.parity.detail.waitsForAdmin': 'team',
   'web.notifications.types.guest.document_added.description': 'team',
   'web.notifications.types.guest.invitation_received.description': 'team',
   'web.notifications.email.guest.document_added.body_approver': 'otherSpace',

@@ -74,7 +74,8 @@ export interface CodeCheckEnv {
   budgetMs?: number
 }
 
-const PROBLEMS: Readonly<Record<CodeCheckProblem, RequirementSourceProblem>> = {
+/** Each problem of a comparison (`checkCode`) as a source is refused for it. */
+export const CODE_PROBLEMS: Readonly<Record<CodeCheckProblem, RequirementSourceProblem>> = {
   lines_outside: 'lines_outside',
   too_many_lines: 'too_many_lines',
   too_long: 'lines_too_long',
@@ -110,13 +111,13 @@ export interface CodeRepository extends ConnectedRepository {
   silent: boolean
 }
 
-/** The project's connected repositories, first connected first (the first is the one meant when none is named). */
+/** The project's connected repositories, first connected first and imported databases last (the first is the one meant when none is named). */
 export async function codeRepositories(tx: OrgTx, projectId: string): Promise<CodeRepository[]> {
   const rows = await tx.named('specs.rule_evidence.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName",
            r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id limit ${REPOSITORIES_MAX}`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by (r.provider = 'import'), c.created_at, c.id limit ${REPOSITORIES_MAX}`
   return rows.map((r) => {
     const [owner, name] = r.fullName.split('/')
     return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || r.provider === 'generic' }
@@ -234,7 +235,7 @@ class CodeFiles {
 const isHead = (head: string | TryLater | null): head is string => typeof head === 'string' && head !== 'no' && head !== 'backoff'
 
 /** What can be refused without the file. */
-function refusedAtOnce(range: CodeRange, quote: string | null): CodeRefusal | null {
+export function refusedAtOnce(range: CodeRange, quote: string | null): CodeRefusal | null {
   if (range.to - range.from + 1 > REQUIREMENT_SOURCE_LIMITS.codeLines) return { problem: 'too_many_lines' }
   if (quote === null) return null
   // a short whole line (`}`) can only be told with the file: `checkCode`
@@ -288,7 +289,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     if ('refused' in file) return file
     const found = checkCode(file.lines, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
-    if (!found.ok && text === null) return { refused: { problem: PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
+    if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
     return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit } }
   }
 

@@ -24,6 +24,7 @@ import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { followDeletedDocuments } from './demands/link-rows.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
@@ -68,9 +69,14 @@ export type SpecsLimitName =
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
+  // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
+  | 'transition_steps'
+  | 'transition_records'
+  | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
   | 'demand_lists_per_project'
   | 'demands_per_list'
+  | 'requirements_per_demand'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SGN-2: guests and open invitations of one document or spec (`GUEST_LIMITS.perTarget`)
@@ -80,6 +86,9 @@ export type SpecsLimitName =
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
+  // DBR-1.2: a project's database exports, and the versions of one (`CODE_IMPORT_LIMITS`)
+  | 'code_imports_per_project'
+  | 'code_import_versions'
   // DSI-1: a spec's API contracts (`MAX_CONTRACTS_PER_SPEC`)
   | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
@@ -418,7 +427,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   await requireProject(tx, projectId, { forUpdate: true })
   const slug = unscripted ? await slugOfUnscriptedName(tx, projectId, input.name, title) : latin
   if (input.repositoryId) {
-    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories where id = ${input.repositoryId} and project_id = ${projectId} and org_id = ${tx.orgId}`
+    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider <> 'import'
+      where c.id = ${input.repositoryId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
     if (repo.length === 0) throw new ApiError('not_found', 'The repository is not connected to this project.')
   }
   const kinds = SPEC_DOC_KINDS_BY_TYPE[input.type]
@@ -535,6 +545,8 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const spec = await requireLiveSpec(tx, specId)
   const at = new Date(ctx.now())
   await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
+  // SCP-1: the demands its requirements answer are open again
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, true)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.deleted',
@@ -574,6 +586,7 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const at = new Date(nowMs)
   const rows = await tx.named('specs.spec.restore')<SpecRow>`
     update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, false)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.restored',
@@ -722,6 +735,8 @@ export interface ConnectRepositoryInput {
   gitRepositoryId: string
   specsRoot?: string
   steeringRoot?: string
+  /** DBR-1.2: the import that connects its own repository (code-imports/service.ts); a person cannot connect one to another project. */
+  imported?: boolean
 }
 
 /**
@@ -731,7 +746,7 @@ export interface ConnectRepositoryInput {
 export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: ConnectRepositoryInput): Promise<SpecProjectRepositoryRow> {
   await requireProject(tx, projectId)
   const repo = await tx.named('specs.repository.find')`
-    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null`
+    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null and (provider = 'import') = ${input.imported ?? false}`
   if (repo.length === 0) throw new ApiError('not_found', 'The organisation has no such repository.')
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
@@ -758,6 +773,10 @@ export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: Spe
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
 export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
   await requireProject(tx, projectId)
+  const imported = await tx.named('specs.repository.imported')`
+    select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
+    where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
+  if (imported.length > 0) throw new ApiError('conflict', 'This repository is an imported database: delete the import instead.', { details: { reason: 'imported' } })
   const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
     delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
     returning git_repository_id as "gitRepositoryId"`

@@ -12,6 +12,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { contractProblem, nameFault, nameOfFile, pathFault, readPickedFile, type ContractRequestProblem } from './model'
@@ -42,7 +43,7 @@ function useRepositories(client: SpecsClient, orgId: string, projectId: string):
   useEffect(() => {
     let live = true
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(page.items.filter((r) => !r.removed)),
+      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed)),
       () => live && setRepositories([]),
     )
     return () => {

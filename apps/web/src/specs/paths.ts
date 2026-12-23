@@ -34,6 +34,9 @@
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
+ *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
+ *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
+ *                                        an address that ends in `.sql` is answered with a file of the web app's build
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -59,10 +62,12 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
@@ -77,7 +82,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
+export const SETTINGS_TABS = ['general', 'members', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -121,6 +126,8 @@ export type SpecsRoute =
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
+  /** DBR-1.2: an imported database, by its id (a UUID). */
+  | { page: 'databaseImport'; key: string; importId: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -158,10 +165,14 @@ export type SpecsRoute =
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** SCP-1: the project's lists of demands. */
+  | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** RPL-1.2: the parity plans of the project. */
+  | { page: 'parity'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -277,6 +288,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'designDoc', key, name: third }
   }
+  if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -316,6 +328,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
+  if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
     if (!UUID.test(third)) return NOT_FOUND
@@ -425,9 +439,25 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
   return `${projectPath(orgSlug, key)}/settings/${tab}`
 }
 
+/** DBR-1.2: an imported database, at one of its versions when given. */
+export function databaseImportPath(orgSlug: string, key: string, importId: string, version?: number): string {
+  return `${projectPath(orgSlug, key)}/database/${enc(importId)}${version ? `?version=${version}` : ''}`
+}
+
+/** DBR-1.2: a file of an imported database, as the platform's links have it: at a commit (the newest version without one), with lines marked, or as what changed since `before`. */
+export function databaseFilePath(orgSlug: string, key: string, importId: string, path: string, at: { commit?: string | null; before?: string | null; lines?: { from: number; to: number } | null } = {}): string {
+  const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
+  const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
+  return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
+}
+
 /** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */
 export const CODE_FOLDERS_ANCHOR = 'code-folders'
 export const codeFoldersPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_FOLDERS_ANCHOR}`
+
+/** The folders of a repository that are indexed first, on the same tab (RPO-6). */
+export const CODE_AREAS_ANCHOR = 'code-areas'
+export const codeAreasPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_AREAS_ANCHOR}`
 
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
@@ -554,6 +584,22 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`
+}
+
+/** The project's parity plans (RPL-1.2). */
+export function parityPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/parity`
+}
+
+/** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
+export function parityWaitingPath(orgSlug: string, key: string, planId: string | null, level: 'feature' | 'rule'): string {
+  const plan = planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}${level === 'rule' ? '&level=rule' : ''}&show=waiting` : ''
+  return `${parityPath(orgSlug, key)}${plan}`
+}
+
+/** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */
+export function demandsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/demands${search}`
 }
 
 /** The project's releases and baselines (SCP-4). */

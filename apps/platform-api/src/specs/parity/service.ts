@@ -9,21 +9,42 @@
  * - `kept` and `changed` need a pair that is still there (409 `parity_no_pair`); a feature is not kept while one of
  *   its rules was changed or dropped (409 `parity_rules_differ`); a drop takes the item's pairs apart.
  * - A drop counts once a second person agreed: an owner or admin of the project, or the person named for it, and never
- *   the one who asked. A personal space has nobody else, so the word of its person is enough there.
- * - Audit entries and events hold ids, codes and counts, never a name, a reason or a rule's words.
+ *   the one who asked. A personal space has nobody else, so the word of its person is enough there. The person named is
+ *   told (`specs.parity.asked`), with the plan and never with what is dropped or why.
+ * - Each request's changes are one batch of history entries; the first entry of an item keeps what was there before, so
+ *   that a person can take the batch back while nobody changed its items since (`undoBatch`).
+ * - What the agent proposed is answered here too (`answerProposals`): accepted, it becomes pairs, and with `decide` the
+ *   decisions its comparison suggests. A person who pairs a feature by hand, or drops it, has answered as well.
+ * - Audit entries and activity hold ids, codes and counts, never a name, a reason or a rule's words.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PARITY_LIMITS, type CreateParityPlanBody, type DecideParityBody, type PairParityItemBody, type ParityChanged, type ProveParityItemBody, type SecondParityBody, type UpdateParityPlanBody } from '@nexgile/platform-client'
+import {
+  PARITY_LIMITS,
+  type AnswerParityProposalsBody,
+  type CreateParityPlanBody,
+  type DecideParityBody,
+  type PairParityItemBody,
+  type ParityChanged,
+  type ParityDecision,
+  type ParityLevel,
+  type ProveParityItemBody,
+  type SecondParityBody,
+  type UndoParityBody,
+  type UpdateParityPlanBody,
+} from '@nexgile/platform-client'
+import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
 import { ApiError } from '../../http/errors.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { itemsJson, itemsOf, isWaiting, mayAnswer, planJson, targetsOf, viewerOf, type EventData, type FullItem, type Viewer } from './reads.ts'
+import { deleteProposals, readProposals, setProposals, type ProposalRow } from './proposals.ts'
+import { itemsJson, itemsOf, isWaiting, mayAnswer, planJson, targetsOf, viewerOf, type Before, type EventData, type FullItem, type Viewer } from './reads.ts'
 import { isOld, type Judged, type TargetRow } from './reconcile.ts'
-import { digestOf, folderOf, insertEvents, insertTargets, readPlans, syncPlan, type PlanRow } from './sync.ts'
+import { digestOf, folderOf, insertEvents, insertTargets, readPlans, syncPlan, TARGET, type PlanRow } from './sync.ts'
 
 export const PARITY_FLAG = 'specs.parity'
 
@@ -79,7 +100,7 @@ export async function createPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   return plan
 }
 
-async function record<V extends 'specs.parity_plan.created' | 'specs.parity_plan.updated' | 'specs.parity_plan.deleted' | 'specs.parity.paired' | 'specs.parity.decided' | 'specs.parity.answered' | 'specs.parity.proved' | 'specs.parity.exported'>(
+async function record<V extends 'specs.transition.changed' | 'specs.parity_plan.created' | 'specs.parity_plan.updated' | 'specs.parity_plan.deleted' | 'specs.parity.paired' | 'specs.parity.decided' | 'specs.parity.answered' | 'specs.parity.proved' | 'specs.parity.exported' | 'specs.parity.proposed' | 'specs.parity.proposals_answered' | 'specs.parity.undone'>(
   tx: OrgTx,
   ctx: SpecsContext,
   actor: SpecsChangeActor,
@@ -92,7 +113,7 @@ async function record<V extends 'specs.parity_plan.created' | 'specs.parity_plan
 export { record as recordParity }
 
 /** The plan, locked for a change and with its items up to date, and what the person may do in it. */
-async function open(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string): Promise<{ plan: PlanRow; viewer: Viewer; at: Date }> {
+export async function openPlan(tx: OrgTx, ctx: Pick<SpecsContext, 'now'>, actor: Pick<SpecsChangeActor, 'userId'>, projectId: string, planId: string): Promise<{ plan: PlanRow; viewer: Viewer; at: Date }> {
   const at = new Date(ctx.now())
   const plan = await syncPlan(tx, projectId, planId, at, { lock: true })
   if (!plan) throw new ApiError('not_found')
@@ -102,7 +123,7 @@ async function open(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, proje
 const hidden = () => new ApiError('forbidden', "You cannot read the documents of the old project, so you cannot decide on them.", { details: { reason: 'old_side_hidden' } })
 
 export async function updatePlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: UpdateParityPlanBody): Promise<PlanRow> {
-  const { plan, viewer, at } = await open(tx, ctx, actor, projectId, planId)
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   if (plan.version !== body.version) throw new ApiError('version_conflict', undefined, { details: { version: plan.version } })
   const scope = body.oldFolderId !== undefined || body.newFolderId !== undefined
   let next = { oldId: plan.oldFeatureId, oldTitle: plan.oldFeatureTitle, newId: plan.newFeatureId, newTitle: plan.newFeatureTitle }
@@ -149,14 +170,14 @@ async function wanted(tx: OrgTx, plan: PlanRow, refs: Refs): Promise<FullItem[]>
   return rows
 }
 
-const mayDecide = (v: Viewer) => {
+export const mayDecide = (v: Viewer): void => {
   if (!v.edit) throw new ApiError('forbidden')
   if (!v.old) throw hidden()
 }
 
-async function answer(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, plan: PlanRow, viewer: Viewer, ids: readonly string[]): Promise<ParityChanged> {
+async function answer(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, plan: PlanRow, viewer: Viewer, ids: readonly string[], batchId: string | null): Promise<ParityChanged> {
   const synced = (await syncPlan(tx, plan.projectId, plan.id, new Date(ctx.now()), { lock: true, force: true }))!
-  return { plan: await planJson(tx, synced, viewer), items: await itemsJson(tx, synced, viewer, await itemsOf(tx, synced, ids)) }
+  return { plan: await planJson(tx, synced, viewer), items: await itemsJson(tx, synced, viewer, await itemsOf(tx, synced, ids)), batchId }
 }
 
 const cutTitle = (title: string) => (title.length > 300 ? title.slice(0, 300) : title)
@@ -185,27 +206,53 @@ async function newOnes(tx: OrgTx, plan: PlanRow, item: FullItem, ids: readonly s
   })
 }
 
-/** Takes pairs away, and those of a feature's rules that point into a feature it is no longer paired with. */
-async function unpair(tx: OrgTx, items: ReadonlyArray<{ item: FullItem; gone: readonly TargetRow[] }>): Promise<void> {
+/** Takes pairs away, and those of a feature's rules that point into a feature it is no longer paired with. Answers the rows it took, by item. */
+async function unpair(tx: OrgTx, items: ReadonlyArray<{ item: FullItem; gone: readonly TargetRow[] }>): Promise<Map<string, TargetRow[]>> {
+  const removed = new Map(items.map(({ item, gone }) => [item.id, [...gone]]))
   const ids = items.flatMap((x) => x.gone.map((t) => t.id))
   if (ids.length > 0) await tx.named('specs.parity.unpair')`delete from parity_targets where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
   for (const { item, gone } of items) {
     const features = gone.map((t) => t.featureId).filter((id): id is string => id !== null)
     if (item.level !== 'feature' || features.length === 0) continue
-    await tx.named('specs.parity.unpair_rules')`
+    const rows = await tx.named('specs.parity.unpair_rules')<TargetRow>`
       delete from parity_targets t using parity_items i
-      where t.org_id = ${tx.orgId} and t.feature_id = any(${uuidArray(features)}::uuid[]) and i.org_id = t.org_id and i.id = t.item_id and i.parent_id = ${item.id} and i.old_name is not null`
+      where t.org_id = ${tx.orgId} and t.feature_id = any(${uuidArray(features)}::uuid[]) and i.org_id = t.org_id and i.id = t.item_id and i.parent_id = ${item.id} and i.old_name is not null
+      returning ${TARGET(tx)}`
+    removed.get(item.id)!.push(...rows)
   }
+  return removed
 }
 
-const bump = async (tx: OrgTx, ids: readonly string[], at: Date) => {
+/** The decision of an item as it stands, for the history of what replaces it. */
+const wasOf = (i: FullItem): Before['was'] =>
+  i.decision === null
+    ? null
+    : {
+        decision: i.decision,
+        reason: i.reason,
+        decidedBy: i.decidedBy,
+        decidedAt: i.decidedAt!.toISOString(),
+        secondId: i.secondId,
+        agreedBy: i.agreedBy,
+        agreedAt: i.agreedAt?.toISOString() ?? null,
+        judged: i.judged!,
+      }
+
+/** A person who pairs or decides by hand has answered what the agent proposed for these features; what it was, by item. */
+async function answeredByHand(tx: OrgTx, plan: PlanRow, actor: SpecsChangeActor, at: Date, ids: readonly string[], as: (p: ProposalRow) => 'accepted' | 'rejected'): Promise<Map<string, 'waiting'>> {
+  const waiting = [...(await readProposals(tx, plan.id, ids)).values()].filter((p) => p.state === 'waiting')
+  await setProposals(tx, waiting.map((p) => ({ itemId: p.itemId, state: as(p) })), actor.userId, at)
+  return new Map(waiting.map((p) => [p.itemId, 'waiting']))
+}
+
+export const bump = async (tx: OrgTx, ids: readonly string[], at: Date) => {
   if (ids.length > 0) await tx.named('specs.parity.bump')`update parity_items set version = version + 1, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
 }
 
 const nameOf = (t: Pick<TargetRow, 'name' | 'ref'>) => cutTitle(t.ref ? `${t.name}: ${t.ref}` : t.name)
 
 export async function pairItem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, itemId: string, body: PairParityItemBody): Promise<ParityChanged> {
-  const { plan, viewer, at } = await open(tx, ctx, actor, projectId, planId)
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   mayDecide(viewer)
   const [item] = await wanted(tx, plan, [{ id: itemId, version: body.version }])
   if (!isOld(item!)) throw refused('parity_added', 'It is on the new side only. Pair a feature or rule of the old side with it.')
@@ -214,15 +261,19 @@ export async function pairItem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   const ids = body.with.map((id) => id.toLowerCase())
   const gone = now.filter((t) => !ids.includes(keyOf(t) ?? ''))
   const added = await newOnes(tx, plan, item!, ids.filter((id) => !now.some((t) => keyOf(t) === id)))
+  let batch: string | null = null
   if (gone.length > 0 || added.length > 0) {
-    await unpair(tx, [{ item: item!, gone }])
+    batch = Bun.randomUUIDv7()
+    const removed = await unpair(tx, [{ item: item!, gone }])
     if (added.length > 0) await insertTargets(tx, plan, added, actor.userId, at)
-    const data: EventData = { names: [...now.filter((t) => !gone.includes(t)), ...added].map(nameOf) }
-    await insertEvents(tx, plan, [{ itemId: item!.id, kind: 'paired', data: { ...data } }], { batch: Bun.randomUUIDv7(), userId: actor.userId, at })
+    const same = (p: ProposalRow) => p.features.length === ids.length && p.features.every((f) => ids.includes(f.id))
+    const proposal = item!.level === 'feature' ? (await answeredByHand(tx, plan, actor, at, [item!.id], (p) => (same(p) ? 'accepted' : 'rejected'))).get(item!.id) : undefined
+    const data: EventData = { names: [...now.filter((t) => !gone.includes(t)), ...added].map(nameOf), before: { removed: removed.get(item!.id)!, added: added.map((t) => t.id), ...(proposal ? { proposal } : {}) } }
+    await insertEvents(tx, plan, [{ itemId: item!.id, kind: 'paired', data: { ...data } }], { batch, userId: actor.userId, at })
     await bump(tx, [item!.id], at)
     await record(tx, ctx, actor, plan, 'specs.parity.paired', { project_id: projectId, level: item!.level, pairs: ids.length })
   }
-  return answer(tx, ctx, actor, plan, viewer, [item!.id])
+  return answer(tx, ctx, actor, plan, viewer, [item!.id], batch)
 }
 
 /** What a decision is made on: both sides as they are now. */
@@ -246,8 +297,8 @@ async function isPersonal(tx: OrgTx): Promise<boolean> {
   return org?.personal ?? false
 }
 
-export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: DecideParityBody): Promise<ParityChanged> {
-  const { plan, viewer, at } = await open(tx, ctx, actor, projectId, planId)
+export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: DecideParityBody, notifier: SpecsNotifier): Promise<ParityChanged> {
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   mayDecide(viewer)
   const items = await wanted(tx, plan, body.items)
   const ids = items.map((i) => i.id)
@@ -258,16 +309,19 @@ export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const reason = body.reason ?? null
   if (state === 'open') {
     const decided = items.filter((i) => i.decision !== null)
-    await reopen(tx, plan, decided, 'reopened', { reason }, actor, at)
+    const batch = await reopen(tx, plan, decided, 'reopened', { reason }, actor, at)
     if (decided.length > 0) await record(tx, ctx, actor, plan, 'specs.parity.decided', { project_id: projectId, decision: 'open', items: decided.length, waiting: 0 })
-    return answer(tx, ctx, actor, plan, viewer, ids)
+    return answer(tx, ctx, actor, plan, viewer, ids, batch)
   }
   let agreed = false
   let secondId: string | null = null
+  const before = new Map<string, Before>(items.map((i) => [i.id, {}]))
   if (state === 'dropped') {
     secondId = body.secondId ? await secondPerson(tx, plan, actor, body.secondId) : null
     agreed = await isPersonal(tx)
-    await unpair(tx, items.map((item) => ({ item, gone: targets.get(item.id) ?? [] })))
+    for (const [id, rows] of await unpair(tx, items.map((item) => ({ item, gone: targets.get(item.id) ?? [] })))) if (rows.length > 0) before.get(id)!.removed = rows
+    // the agent found no partner, and now a person says so too; or it found one that the person does not want
+    for (const [id, proposal] of await answeredByHand(tx, plan, actor, at, ids, (p) => (p.features.length === 0 ? 'accepted' : 'rejected'))) before.get(id)!.proposal = proposal
     targets.clear()
   } else {
     const alone = items.filter((i) => !(targets.get(i.id) ?? []).some((t) => t.gone === null))
@@ -279,17 +333,63 @@ export async function decideItems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
       if (otherwise.length > 0) throw refused('parity_rules_differ', 'One of its rules was changed or dropped, so the feature is not kept as it was.', { items: otherwise.map((o) => o.id) })
     }
   }
-  const digests = await digestsOf(tx, ids)
   const batch = Bun.randomUUIDv7()
-  const rows = items.map((i) => ({ id: i.id, judged: judgedOf(i, { old: digests.items.get(i.id) ?? null, of: digests.targets }, targets.get(i.id) ?? []) }))
-  await tx.named('specs.parity.decide')`
-    update parity_items i set decision = ${state}, reason = ${reason}, decided_by = ${actor.userId}, decided_at = ${at}, second_id = ${secondId}, agreed_by = ${agreed ? actor.userId : null}, agreed_at = ${agreed ? at : null},
-      judged = w.judged, look_again = '{}', look_again_at = null, state = 'open', version = i.version + 1, updated_at = ${at}
-    from jsonb_to_recordset(${rows}::jsonb) as w(id uuid, judged jsonb) where i.org_id = ${tx.orgId} and i.id = w.id`
   const kind = state === 'dropped' && !agreed ? 'drop_asked' : 'decided'
-  await insertEvents(tx, plan, rows.map((r) => ({ itemId: r.id, kind, data: { state, reason, secondId, judged: r.judged } satisfies EventData })), { batch, userId: actor.userId, at })
+  await decideRows(tx, plan, actor, at, batch, items.map((item) => ({ item, state, reason })), { kind, secondId, agreed, before, targets })
   await record(tx, ctx, actor, plan, 'specs.parity.decided', { project_id: projectId, decision: state, items: items.length, waiting: kind === 'drop_asked' ? items.length : 0 })
-  return answer(tx, ctx, actor, plan, viewer, ids)
+  if (kind === 'drop_asked' && secondId) await tellSecond(tx, notifier, actor, plan, secondId, items[0]!.level, batch)
+  return answer(tx, ctx, actor, plan, viewer, ids, batch)
+}
+
+/** Tells the person who is named to agree to a drop, once for each request. */
+async function tellSecond(tx: OrgTx, notifier: SpecsNotifier, actor: SpecsChangeActor, plan: PlanRow, secondId: string, level: ParityLevel, batch: string): Promise<void> {
+  const [row] = await tx.named('specs.parity.asked')<{ key: string; actorName: string | null }>`
+    select p.key, (select u.display_name from users u where u.id = ${actor.userId}::uuid) as "actorName" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${plan.projectId}`
+  if (!row) return
+  await notifier.notify(tx, {
+    type: 'specs.parity.asked',
+    orgId: tx.orgId,
+    recipients: [secondId],
+    payload: { projectId: plan.projectId, projectKey: row.key, planId: plan.id, level, actorName: row.actorName?.slice(0, 200) ?? null },
+    actorId: actor.userId,
+    dedupeKey: `parity:${plan.id}:asked:${batch}`,
+  })
+}
+
+interface Choice {
+  item: FullItem
+  state: ParityDecision
+  reason: string | null
+}
+
+/** Writes the decisions and their history. Every item stays `open` here: the comparison that follows says where it stands. */
+async function decideRows(
+  tx: OrgTx,
+  plan: PlanRow,
+  actor: SpecsChangeActor,
+  at: Date,
+  batch: string,
+  choices: readonly Choice[],
+  how: { kind: 'decided' | 'drop_asked'; secondId?: string | null; agreed?: boolean; before: ReadonlyMap<string, Before>; targets: ReadonlyMap<string, TargetRow[]>; fromAgent?: boolean },
+): Promise<void> {
+  if (choices.length === 0) return
+  const digests = await digestsOf(tx, choices.map((c) => c.item.id))
+  const rows = choices.map(({ item, state, reason }) => ({ id: item.id, state, reason, judged: judgedOf(item, { old: digests.items.get(item.id) ?? null, of: digests.targets }, how.targets.get(item.id) ?? []) }))
+  const secondId = how.secondId ?? null
+  await tx.named('specs.parity.decide')`
+    update parity_items i set decision = w.state, reason = w.reason, decided_by = ${actor.userId}, decided_at = ${at}, second_id = ${secondId}, agreed_by = ${how.agreed ? actor.userId : null}, agreed_at = ${how.agreed ? at : null},
+      judged = w.judged, look_again = '{}', look_again_at = null, state = 'open', version = i.version + 1, updated_at = ${at}
+    from jsonb_to_recordset(${rows}::jsonb) as w(id uuid, state text, reason text, judged jsonb) where i.org_id = ${tx.orgId} and i.id = w.id`
+  await insertEvents(
+    tx,
+    plan,
+    choices.map(({ item, state, reason }, n) => ({
+      itemId: item.id,
+      kind: how.kind,
+      data: { state, reason, secondId, judged: rows[n]!.judged, ...(how.fromAgent ? { fromAgent: true } : {}), before: { ...how.before.get(item.id), was: wasOf(item) } } satisfies EventData,
+    })),
+    { batch, userId: actor.userId, at },
+  )
 }
 
 /** The hashes of what the items and their pairs say now. */
@@ -299,18 +399,21 @@ async function digestsOf(tx: OrgTx, ids: readonly string[]): Promise<{ items: Ma
   return { items: new Map(items.map((i) => [i.id, i.digest])), targets: new Map(targets.map((t) => [t.id, t.digest])) }
 }
 
-async function reopen(tx: OrgTx, plan: PlanRow, items: readonly FullItem[], kind: 'reopened' | 'drop_refused', data: EventData, actor: SpecsChangeActor, at: Date): Promise<void> {
-  if (items.length === 0) return
+/** Takes decisions back; answers the batch, or null when there was none. */
+async function reopen(tx: OrgTx, plan: PlanRow, items: readonly FullItem[], kind: 'reopened' | 'drop_refused', data: EventData, actor: SpecsChangeActor, at: Date): Promise<string | null> {
+  if (items.length === 0) return null
   await tx.named('specs.parity.reopen')`
     update parity_items set decision = null, reason = null, decided_by = null, decided_at = null, second_id = null, agreed_by = null, agreed_at = null, judged = null, look_again = '{}', look_again_at = null,
       state = 'open', version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and id = any(${uuidArray(items.map((i) => i.id))}::uuid[])`
+  const batch = Bun.randomUUIDv7()
   // the decision that is taken back stays in the history with its own entry
-  await insertEvents(tx, plan, items.map((i) => ({ itemId: i.id, kind, data: { ...data, state: i.decision ?? undefined } })), { batch: Bun.randomUUIDv7(), userId: actor.userId, at })
+  await insertEvents(tx, plan, items.map((i) => ({ itemId: i.id, kind, data: { ...data, state: i.decision ?? undefined, before: { was: wasOf(i) } } })), { batch, userId: actor.userId, at })
+  return batch
 }
 
 export async function answerDrops(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: SecondParityBody): Promise<ParityChanged> {
-  const { plan, viewer, at } = await open(tx, ctx, actor, projectId, planId)
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   if (!viewer.old) throw hidden()
   const items = await wanted(tx, plan, body.items)
   const not = items.filter((i) => !isWaiting(i))
@@ -325,12 +428,12 @@ export async function answerDrops(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     await reopen(tx, plan, items, 'drop_refused', { reason: body.reason ?? null }, actor, at)
   }
   await record(tx, ctx, actor, plan, 'specs.parity.answered', { project_id: projectId, agreed: body.agree, items: items.length })
-  return answer(tx, ctx, actor, plan, viewer, items.map((i) => i.id))
+  return answer(tx, ctx, actor, plan, viewer, items.map((i) => i.id), null)
 }
 
 /** Names the test case of an item and the executions in which it passed, one on each system. */
 export async function proveItem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, itemId: string, body: ProveParityItemBody): Promise<ParityChanged> {
-  const { plan, viewer, at } = await open(tx, ctx, actor, projectId, planId)
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   mayDecide(viewer)
   const [item] = await wanted(tx, plan, [{ id: itemId, version: body.version }])
   if (!isOld(item!)) throw refused('parity_added', 'What is on the new side only has nothing old to compare with.')
@@ -357,5 +460,184 @@ export async function proveItem(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     await insertEvents(tx, plan, [{ itemId: item!.id, kind: 'proof', data: {} }], { batch: Bun.randomUUIDv7(), userId: actor.userId, at })
     await record(tx, ctx, actor, plan, 'specs.parity.proved', { project_id: projectId, old: executions.old !== null, new: executions.new !== null })
   }
-  return answer(tx, ctx, actor, plan, viewer, [item!.id])
+  return answer(tx, ctx, actor, plan, viewer, [item!.id], null)
+}
+
+// ---- what the agent proposed ----
+
+/** A person's answer to the agent's proposals of these features (docs/specs/parity.md, "What the agent proposes"). */
+export async function answerProposals(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: AnswerParityProposalsBody): Promise<ParityChanged> {
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
+  mayDecide(viewer)
+  const items = await wanted(tx, plan, body.items)
+  const ids = items.map((i) => i.id)
+  const proposals = await readProposals(tx, plan.id, ids)
+  const decide = body.decide === true
+  const answers = (p: ProposalRow | undefined) => p && (body.answer === 'accept' ? p.features.length > 0 && (p.state === 'waiting' || (decide && p.state === 'accepted')) : body.answer === 'reject' ? p.state === 'waiting' : p.state !== 'accepted')
+  const without = items.filter((i) => !answers(proposals.get(i.id)))
+  if (without.length > 0) throw refused('parity_no_proposal', 'The agent proposed nothing for it that waits for an answer.', { items: without.map((i) => i.id) })
+  const done = (accepted: number, decided: number) => record(tx, ctx, actor, plan, 'specs.parity.proposals_answered', { project_id: projectId, answer: body.answer, items: items.length, accepted, decided })
+  if (body.answer !== 'accept') {
+    if (body.answer === 'reject') await setProposals(tx, ids.map((itemId) => ({ itemId, state: 'rejected' as const })), actor.userId, at)
+    else await deleteProposals(tx, ids)
+    await bump(tx, ids, at)
+    await done(0, 0)
+    return answer(tx, ctx, actor, plan, viewer, ids, null)
+  }
+
+  const batch = Bun.randomUUIDv7()
+  const accepted = items.filter((i) => proposals.get(i.id)!.state === 'waiting')
+  await acceptPairs(tx, plan, actor, at, batch, accepted, proposals)
+  const decided = decide ? await decideCompared(tx, plan, actor, at, batch, ids, proposals) : 0
+  await done(accepted.length, decided)
+  return answer(tx, ctx, actor, plan, viewer, ids, accepted.length > 0 || decided > 0 ? batch : null)
+}
+
+/** Pairs the features with those the agent named, and their rules with the ones it compared them with, as far as they are still there. */
+async function acceptPairs(tx: OrgTx, plan: PlanRow, actor: SpecsChangeActor, at: Date, batch: string, items: readonly FullItem[], proposals: ReadonlyMap<string, ProposalRow>): Promise<void> {
+  if (items.length === 0) return
+  const inside = new Map((folderOf(await featuresOf(tx, plan.projectId), plan.newFeatureTitle !== null && plan.newFeatureId === null ? '' : plan.newFeatureId) ?? []).map((f) => [f.id, f]))
+  const nowhere = items.filter((i) => !proposals.get(i.id)!.features.some((f) => inside.has(f.id)))
+  if (nowhere.length > 0) throw refused('parity_proposal_gone', 'What the agent proposed is no longer on the new side.', { items: nowhere.map((i) => i.id) })
+  const compared = items.flatMap((i) => proposals.get(i.id)!.rules)
+  const live = compared.length === 0 ? [] : await tx.named('specs.parity.compared_rules')<{ id: string; documentId: string; ref: string | null; text: string }>`
+    select id, document_id as "documentId", ref, text from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(compared.flatMap((r) => r.new.map((n) => n.id)))])}::uuid[]) and gone_at is null`
+  const rules = new Map(live.filter((r) => inside.has(r.documentId)).map((r) => [r.id, r]))
+  const mine = await tx.named('specs.parity.rules_of')<{ id: string }>`
+    select id from parity_items where org_id = ${tx.orgId} and plan_id = ${plan.id} and parent_id = any(${uuidArray(items.map((i) => i.id))}::uuid[]) and old_name is not null`
+  const there = new Set(mine.map((r) => r.id))
+  const targets = await targetsOf(tx, [...items.map((i) => i.id), ...there])
+  const row = (itemId: string) => ({ id: Bun.randomUUIDv7(), itemId, gone: null, goneAt: null })
+  const added: TargetRow[] = []
+  const events: Array<{ itemId: string; kind: string; data: Record<string, unknown> }> = []
+  const pair = (itemId: string, fresh: TargetRow[], proposal?: 'waiting') => {
+    const had = targets.get(itemId) ?? []
+    const next = fresh.slice(0, Math.max(0, PARITY_LIMITS.pairsPerItem - had.length))
+    added.push(...next)
+    const data: EventData = { names: [...had, ...next].map(nameOf), fromAgent: true, before: { added: next.map((t) => t.id), ...(proposal ? { proposal } : {}) } }
+    if (next.length > 0 || proposal) events.push({ itemId, kind: 'paired', data: { ...data } })
+  }
+  for (const i of items) {
+    const p = proposals.get(i.id)!
+    const paired = new Set((targets.get(i.id) ?? []).map((t) => t.featureId))
+    const fresh = p.features.flatMap(({ id }) => (inside.has(id) && !paired.has(id) ? [{ ...row(i.id), featureId: id, ruleId: null, name: cutTitle(inside.get(id)!.title), ref: null, text: null, digest: null }] : []))
+    pair(i.id, fresh, 'waiting')
+    for (const c of p.rules) {
+      if (!there.has(c.item)) continue
+      const had = new Set((targets.get(c.item) ?? []).map((t) => t.ruleId))
+      pair(
+        c.item,
+        c.new.flatMap(({ id }) => {
+          const r = rules.get(id)
+          return r && !had.has(id) ? [{ ...row(c.item), featureId: r.documentId, ruleId: id, name: cutTitle(inside.get(r.documentId)!.title), ref: r.ref, text: r.text, digest: digestOf(r.text) }] : []
+        }),
+      )
+    }
+  }
+  if (added.length > 0) await insertTargets(tx, plan, added, actor.userId, at)
+  await insertEvents(tx, plan, events, { batch, userId: actor.userId, at })
+  await bump(tx, events.map((e) => e.itemId), at)
+  await setProposals(tx, items.map((i) => ({ itemId: i.id, state: 'accepted' as const })), actor.userId, at)
+}
+
+/**
+ * The decisions the agent's comparison suggests, on what nobody decided on: a rule that is the same is kept, one that
+ * differs is changed with the agent's sentence as the reason. A rule whose words changed since the comparison, or that a
+ * person paired otherwise, is left to them; so is the feature while one of its rules is open, or when it has none.
+ */
+async function decideCompared(tx: OrgTx, plan: PlanRow, actor: SpecsChangeActor, at: Date, batch: string, ids: readonly string[], proposals: ReadonlyMap<string, ProposalRow>): Promise<number> {
+  // with the pairs of `acceptPairs`, whose words are read with this comparison
+  const synced = (await syncPlan(tx, plan.projectId, plan.id, at, { lock: true, force: true }))!
+  const found = await tx.named('specs.parity.rules_to_decide')<{ id: string }>`
+    select id from parity_items where org_id = ${tx.orgId} and plan_id = ${plan.id} and parent_id = any(${uuidArray(ids)}::uuid[]) and old_name is not null order by position`
+  const rules = await itemsOf(tx, synced, found.map((r) => r.id))
+  const targets = await targetsOf(tx, rules.map((r) => r.id))
+  const digests = await digestsOf(tx, rules.map((r) => r.id))
+  const compared = new Map([...proposals.values()].flatMap((p) => p.rules.map((r) => [r.item, r] as const)))
+  const choices = new Map<string, Choice>()
+  for (const item of rules) {
+    const c = compared.get(item.id)
+    const now = targets.get(item.id) ?? []
+    if (!c || item.decision !== null || item.oldGone !== null || digests.items.get(item.id) !== c.digest) continue
+    const as = new Map(c.new.map((n) => [n.id, n.digest]))
+    if (now.length !== as.size || now.some((t) => t.gone !== null || t.ruleId === null || as.get(t.ruleId) !== digests.targets.get(t.id))) continue
+    choices.set(item.id, c.result === 'same' ? { item, state: 'kept', reason: null } : { item, state: 'changed', reason: c.note ?? differenceOf(item, now) })
+  }
+  const features: Choice[] = []
+  for (const item of await itemsOf(tx, synced, ids)) {
+    const mine = rules.filter((r) => r.parentId === item.id && r.oldGone === null)
+    if (item.decision !== null || mine.length === 0) continue
+    const states = mine.map((r) => ({ rule: r, state: choices.get(r.id)?.state ?? (r.state === 'open' ? null : r.state), reason: choices.get(r.id)?.reason ?? r.reason }))
+    if (states.some((x) => x.state === null)) continue
+    const otherwise = states.filter((x) => x.state !== 'kept')
+    const lines = otherwise.map((x) => `${x.rule.oldRef ? `${x.rule.oldRef}: ` : ''}${x.reason ?? ''}`.trim()).filter((l) => l !== '')
+    features.push(otherwise.length === 0 ? { item, state: 'kept', reason: null } : { item, state: 'changed', reason: cutReason(lines.join('\n') || '–') })
+  }
+  await decideRows(tx, synced, actor, at, batch, [...choices.values()], { kind: 'decided', before: new Map(), targets, fromAgent: true })
+  if (features.length > 0) await decideRows(tx, synced, actor, at, batch, features, { kind: 'decided', before: new Map(), targets: await targetsOf(tx, features.map((f) => f.item.id)), fromAgent: true })
+  return choices.size + features.length
+}
+
+const cutReason = (text: string) => ([...text].length > PARITY_LIMITS.reasonChars ? `${[...text].slice(0, PARITY_LIMITS.reasonChars - 1).join('')}…` : text)
+/** Without a sentence of the agent: the numbers that differ, in no language. */
+function differenceOf(item: FullItem, now: readonly TargetRow[]): string {
+  const n = numbersThatDiffer(item.oldText ?? '', now.map((t) => t.text ?? ''))
+  return n ? cutReason(`${n.old.join(', ') || '–'} → ${n.new.join(', ') || '–'}`) : '–'
+}
+
+// ---- taking it back ----
+
+/** What a person did that `undoBatch` takes back. */
+const UNDOABLE = ['paired', 'decided', 'drop_asked', 'reopened'] as const
+
+/** Takes back what one request changed: its pairs, its decisions and its answers to the agent, while nobody changed these items since. */
+export async function undoBatch(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: UndoParityBody): Promise<ParityChanged> {
+  const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
+  mayDecide(viewer)
+  const batchId = body.batchId.toLowerCase()
+  const events = await tx.named('specs.parity.batch')<{ id: string; itemId: string; kind: string; data: EventData; undone: boolean }>`
+    select e.id, e.item_id as "itemId", e.kind, e.data,
+      exists (select 1 from parity_events u where u.org_id = e.org_id and u.item_id = e.item_id and u.kind = 'undone' and u.data ->> 'batch' = ${batchId}) as undone
+    from parity_events e where e.org_id = ${tx.orgId} and e.plan_id = ${plan.id} and e.batch_id = ${batchId} order by e.id`
+  if (events.length === 0) throw new ApiError('not_found')
+  if (events.some((e) => e.undone || !(UNDOABLE as readonly string[]).includes(e.kind) || !e.data.before)) throw refused('parity_no_undo', 'This cannot be undone.')
+  const last = events.at(-1)!.id
+  const ids = [...new Set(events.map((e) => e.itemId))]
+  const newer = await tx.named('specs.parity.changed_since')<{ id: string }>`
+    select distinct e.item_id as id from parity_events e
+    where e.org_id = ${tx.orgId} and e.item_id = any(${uuidArray(ids)}::uuid[]) and e.id > ${last} and e.batch_id <> ${batchId} and e.kind not in ('look_again', 'holds_again', 'proof', 'undone')
+      and not exists (select 1 from parity_events u where u.org_id = e.org_id and u.item_id = e.item_id and u.kind = 'undone' and u.data ->> 'batch' = e.batch_id::text)`
+  if (newer.length > 0) throw refused('parity_changed_since', 'Somebody changed it since, so it cannot be undone.', { items: newer.map((r) => r.id) })
+
+  const added = events.flatMap((e) => e.data.before!.added ?? [])
+  if (added.length > 0) await tx.named('specs.parity.undo_added')`delete from parity_targets where org_id = ${tx.orgId} and plan_id = ${plan.id} and id = any(${uuidArray(added)}::uuid[])`
+  await restoreTargets(tx, plan, events.flatMap((e) => e.data.before!.removed ?? []), at)
+  const was = events.filter((e) => e.data.before!.was !== undefined).map((e) => ({ id: e.itemId, ...e.data.before!.was }))
+  if (was.length > 0) {
+    await tx.named('specs.parity.undo_decisions')`
+      update parity_items i set decision = w.decision, reason = w.reason, decided_at = w."decidedAt", agreed_at = w."agreedAt", judged = w.judged,
+        decided_by = (select u.id from users u where u.id = w."decidedBy"), second_id = (select u.id from users u where u.id = w."secondId"), agreed_by = (select u.id from users u where u.id = w."agreedBy"),
+        look_again = '{}', look_again_at = null, state = 'open'
+      from jsonb_to_recordset(${was}::jsonb) as w(id uuid, decision text, reason text, "decidedBy" uuid, "decidedAt" timestamptz, "secondId" uuid, "agreedBy" uuid, "agreedAt" timestamptz, judged jsonb)
+      where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id} and i.id = w.id`
+  }
+  await setProposals(tx, events.flatMap((e) => (e.data.before!.proposal ? [{ itemId: e.itemId, state: e.data.before!.proposal }] : [])), actor.userId, at)
+  await bump(tx, ids, at)
+  await insertEvents(tx, plan, ids.map((itemId) => ({ itemId, kind: 'undone', data: { batch: batchId } })), { batch: Bun.randomUUIDv7(), userId: actor.userId, at })
+  await record(tx, ctx, actor, plan, 'specs.parity.undone', { project_id: projectId, items: ids.length })
+  const rows = await itemsOf(tx, plan, ids)
+  const features = rows.filter((r) => r.level === 'feature')
+  return answer(tx, ctx, actor, plan, viewer, (features.length > 0 ? features : rows).slice(0, PARITY_LIMITS.itemsPerDecision).map((r) => r.id), null)
+}
+
+/** Pairs that were taken apart, as they were. What they point to may be purged since: the pair is then one that is gone. */
+async function restoreTargets(tx: OrgTx, plan: PlanRow, rows: readonly TargetRow[], at: Date): Promise<void> {
+  if (rows.length === 0) return
+  const documents = await tx.named('specs.parity.undo_features')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(rows.flatMap((r) => (r.featureId ? [r.featureId] : [])))}::uuid[])`
+  const rules = await tx.named('specs.parity.undo_rules')<{ id: string }>`
+    select id from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))}::uuid[])`
+  const there = new Set([...documents, ...rules].map((r) => r.id))
+  const live = (id: string | null) => (id !== null && there.has(id) ? id : null)
+  await insertTargets(tx, plan, rows.map((r) => ({ ...r, featureId: live(r.featureId), ruleId: live(r.ruleId) })), null, at)
 }

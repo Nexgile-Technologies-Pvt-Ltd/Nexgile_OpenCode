@@ -60,7 +60,8 @@ A file ends in one of these states; only the first two are outages:
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
 - `failed` / `needs_password`, `wrong_password` or `rights_protected`: the file is locked
   ([below](#files-with-a-password)). Not an outage, and not counted by `SpecsKnowledgeIngestFailing`.
-- `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
+- `refused`: the text holds more secrets than are hidden, or the organisation refuses every file with one
+  ([Hidden lines](#hidden-lines); `refused_reason` is the rule and the line, never the value), or it holds
   personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
 - `held`: the file holds personal data and waits for a person's decision ([Personal data](#personal-data)). Not an
@@ -183,8 +184,8 @@ seconds and at the end. An image is read in the same way. The version stays the 
 - **Pages wait and nothing reads them**: `knowledge.recognise_due` looks every 10 minutes for files whose pages wait and that
   have no job, so an outage of the extract service or a `specs.knowledge_scans` that was off needs no action. If it goes on,
   look at [the extract service](#the-extract-service).
-- **A secret or personal data on a scanned page** is treated as in any text: the file is `refused` (`refused_reason` is
-  `rule:line@page`), or `held` with one question after the last page. In a version that is older than 24 hours personal data
+- **A secret on a scanned page** is hidden before the page is stored ([Hidden lines](#hidden-lines)). Too many of them refuse the
+  file (`refused_reason` is `rule:line@page`). **Personal data** makes it `held` with one question after the last page. In a version that is older than 24 hours personal data
   is `listed` instead, so that nobody loses a file they work with. Images that were read while `specs.personal_data` was off are
   not looked at again.
 - **Files from before DRD-5** are read once `bun run admin knowledge reconvert` was run
@@ -256,6 +257,44 @@ from them) and the files that agree into `knowledge_similar_files`. Comparing on
 - **Compare everything again**, after a change to the way texts are compared: raise `FINGERPRINT_VERSION`; the job does the rest.
 - **Turn it off**: `specs.knowledge_copies` ([kill-switches.md](kill-switches.md#specsknowledge_copies)).
 
+## Drafts and replaced files
+
+REG-3. What a file says of itself is found where its text is written (`knowledge/states/find.ts`, `readState`), and again after it
+gets another name. The job `knowledge.states` does this for files from before, newest change first. What a person says is
+in `state_set` and the columns beside it, what a source says in `state_words` and `state_source`; `document_state` is what holds of
+the two. Words that were only found (`state_found`) are a proposal and never set `document_state`.
+
+- **Files from before have no badge**: how many wait? `select count(*) from knowledge_files where status = 'ready' and state_read = 0`,
+  as the organisation. It must fall from minute to minute. When it stands still, look at the job: `select status, attempts,
+  last_error, run_at from jobs where kind = 'knowledge.states' order by created_at desc limit 3`.
+- **A badge that is wrong**: `select state_found, state_found_place, state_set, state_set_version, state_source, state_word from
+  knowledge_files where id = '<id>'` says where it comes from. A person takes away what was found with **Not a draft**. When one
+  phrase is wrong for many files, change `find.ts`, add the phrase to its test, and raise `STATE_READ_VERSION`: every file is
+  read again, and what people said stays.
+- **A SharePoint file or a Confluence page has no state**: look at `state_words` of the file. Empty means that the source gave no word:
+  the library has no approval, or the token of Confluence Cloud may not read page statuses (`config ->> 'readsStates'` of
+  `knowledge_connections` is `false` then; **Check now** looks again). A word that is there and does nothing has no meaning
+  here: an Owner or Admin says it under **Settings, Connections, States**.
+- **The approval states of SharePoint are not read at all**: Microsoft Graph may refuse to answer the column `_ModerationStatus`
+  (HTTP 400). The source then goes on without it, for the rest of the run, and tries again in the next one.
+- **Turn it off**: `specs.knowledge_states` ([kill-switches.md](kill-switches.md#specsknowledge_states)).
+
+## Sources of a changed file
+
+TRC-2. Where a new text is written, the old one goes to `knowledge_version_texts` and the file gets `sources_due_at` when a requirement quotes it (`knowledge/version-texts.ts`).
+The job `knowledge.source_changed` runs every 15 seconds in the worker, for at most a minute, takes these files, longest waiting first,
+and writes what became of each passage into `requirement_source_files`. It logs `knowledge.source_changes` with the number of files and
+of sources that are the same, changed and gone, never a word of them.
+
+- **A change is not found**: does the file wait? `select status, sources_due_at from knowledge_files where id = '<id>'`, as the organisation. It
+  must be `ready` first. When many wait (`select count(*), min(sources_due_at) from knowledge_files where status = 'ready' and sources_due_at is
+  not null`), look at the job: `select status, attempts, last_error, run_at from jobs where kind = 'knowledge.source_changed' order by created_at desc limit 3`.
+- **`knowledge.source_changes_failed` in the log**: one file could not be compared; every run tries it again, and the others go on.
+- **A passage is said to have changed that says the same**: `select state, read_better, now_file_id, now_version, changed_at from requirement_source_files where
+  source_id = '<id>'`. `read_better`: only the text was read again. `now_file_id` is another file: a person said that it counts instead.
+- **Compare a file again**: `update knowledge_files set sources_due_at = now() where id = '<id>'`, as the organisation. It is safe at any time.
+- **Turn it off**: `specs.source_changes` ([kill-switches.md](kill-switches.md#specssource_changes)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
@@ -273,13 +312,29 @@ the body of `POST /v1/extract-locked`, never in an argument, a header or an envi
   DRD-13 answers 404 to `/v1/extract-locked`, and the file asks for its password again.
 - **Nobody can get a password back from us.** To look into one file, ask the person for an unlocked copy.
 
+## Hidden lines
+
+Lines that look like a secret are hidden and the rest of the file is read (DRD-9,
+[knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)). The text says `[line hidden: looks like a secret]` instead.
+
+- **Where to look**: the note `hidden_lines` in the version's `reading_report`, `knowledge_pages.hidden_lines` for a page, and the
+  audit action `specs.knowledge.lines_hidden`. They hold the rule and the line, never the value. The metric
+  `knowledge_reading_notes_total{code="hidden_lines"}` counts the files.
+- **A person says that a normal line is hidden**: the line has the shape of one of the rules in
+  `packages/shared/src/artifacts/secret-patterns.ts`, which the audit entry names. There is no way to show one line; a better rule needs a
+  release, and then `bun run admin knowledge reconvert` after `KNOWLEDGE_CONVERTER_VERSION` went up.
+- **A secret was found in a chunk, a log line or an answer all the same**: treat it as an incident. The person changes the secret first,
+  then deletes the file; the chunks go with it at once.
+- **Files that were refused before this release** stay refused until a person presses **Retry**.
+
 ## Mitigations
 
 - **One file fails**: a person with the right to manage it (an Editor of the project, an owner or admin for the
   organisation's files) presses Retry, or `POST /api/v1/orgs/<org>/knowledge/<fileId>/retry`; it converts the current
   version again. Retry answers 409 `conflict` for a file that is not failed (`not_failed`) or whose upload never
-  arrived (`not_stored`: upload the file again instead). A refused file cannot be retried: its text holds a secret,
-  so the person removes it and uploads a new version.
+  arrived (`not_stored`: upload the file again instead). A file that was refused for a secret can be retried too: it is
+  read when the organisation turned **Refuse files with secrets** off meanwhile, and refused again otherwise. One that was refused for its
+  personal data cannot: its bytes are gone.
 - **A converter bug for one format**: roll back the deploy that brought it, then Retry the files (they keep their
   bytes). Until then the people affected can upload the text as a note.
 - **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`,
@@ -418,6 +473,11 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   Nothing was called. A Confluence that only the customer's network reaches needs the relay (SRC-10).
 - **Many tries of one organisation** end by themselves at 20 an hour
   ([limits.md](../cloud/limits.md)).
+- **"Count failed" or "Not started"** at a source (`state = 'preview'` in `knowledge_sources`, SRC-4.2): somebody chose a
+  place, and its files are only counted. `select state, error_code, listed, next_step_at, waiting_until from
+  knowledge_sync_runs where source_id = '<id>'` says how far it is. A count gives up after 3 tries, and with
+  `too_many_files` once it found twice what one source may have. The Admin counts again or discards it; after 24 hours the
+  job `knowledge.sync_due` deletes it (`knowledge.preview_expired`). No file is copied before somebody starts it.
 - **A removed connection leaves files behind** although the person chose to delete them: the job
   `knowledge.source_remove` deletes them, 50 in a transaction. `select id, state from knowledge_sources where state =
   'removing'` lists the sources that are not done; a dead job is run again as below. For a Jira it is `trackers.remove` and

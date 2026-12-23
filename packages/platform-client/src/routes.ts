@@ -41,6 +41,7 @@ import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
+import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
@@ -64,12 +65,15 @@ import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
+import { SPECS_CODE_IMPORT_ROUTES } from './schemas/specs-code-imports.ts'
+import { SPECS_CODE_USES_ROUTES } from './schemas/specs-code-uses.ts'
 import { SPECS_DOCUMENT_FILE_ROUTES } from './schemas/specs-document-files.ts'
 import { SPECS_RETURNED_FILE_ROUTES } from './schemas/specs-returned-files.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
+import { SPECS_TRACKER_SENDING_ROUTES } from './schemas/specs-tracker-sending.ts'
 import { SPECS_TRACKER_SYNC_ROUTES } from './schemas/specs-tracker-sync.ts'
 import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
@@ -135,6 +139,7 @@ export const ROUTES = {
   ...SPECS_TEMPLATE_ROUTES,
   ...SPECS_REPOSITORY_TEMPLATE_ROUTES,
   ...SPECS_PARITY_ROUTES,
+  ...SPECS_TRANSITION_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
@@ -157,6 +162,8 @@ export const ROUTES = {
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,
+  ...SPECS_CODE_IMPORT_ROUTES,
+  ...SPECS_CODE_USES_ROUTES,
   ...SPECS_DOCUMENT_FILE_ROUTES,
   ...SPECS_RETURNED_FILE_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,
@@ -165,6 +172,7 @@ export const ROUTES = {
   ...SPECS_PAST_VERSION_ROUTES,
   ...SPECS_TRACKER_ROUTES,
   ...SPECS_TRACKER_SYNC_ROUTES,
+  ...SPECS_TRACKER_SENDING_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

@@ -12,7 +12,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentType, type La
 import { useTranslation } from 'react-i18next'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, GitBranch,
-  Globe, KeyRound, LockKeyhole, Settings2, ShieldCheck, Sparkles, Users, Zap, type LucideIcon,
+  Globe, KeyRound, LockKeyhole, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -31,7 +31,7 @@ import { pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } fro
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
-  general: Settings2, data: Database, members: Users, workspaces: Boxes,
+  general: Settings2, data: Database, members: Users, guests: UserRoundPlus, workspaces: Boxes,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, automations: Zap,

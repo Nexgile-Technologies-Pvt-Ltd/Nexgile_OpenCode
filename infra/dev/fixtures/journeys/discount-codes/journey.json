@@ -1,0 +1,24 @@
+{
+  "title": "Discount codes",
+  "project": { "name": "Corner shop", "key": "SHOP", "description": "The small shop's checkout." },
+  "spec": "Discount codes",
+  "repository": "hello-world",
+  "facts": [
+    { "id": "F1", "text": "A code takes off either a percentage of the subtotal or a fixed amount." },
+    { "id": "F2", "text": "A percentage discount that is not whole cents is rounded down." },
+    { "id": "F3", "text": "The total never goes below zero." },
+    { "id": "F4", "text": "Capital letters and spaces around a typed code do not matter." },
+    { "id": "F5", "text": "A code with an end date works up to and including that moment and is refused after it." },
+    { "id": "F6", "text": "A code can need a minimum subtotal, and a cart exactly at the minimum qualifies." },
+    { "id": "F7", "text": "A refused code leaves the price unchanged and says why: unknown, expired, or below the minimum." }
+  ],
+  "open": [
+    "Which reason a code that is both expired and below its minimum is refused with.",
+    "What an empty code, or no code at all, does.",
+    "Whether a shopper can use more than one code."
+  ],
+  "interface": ["quote", "src/index.ts", "src/types.ts", "data/codes.json"],
+  "unchanged": ["src/types.ts", "data/codes.json"],
+  "maxItems": 12,
+  "budgetUsd": 3
+}

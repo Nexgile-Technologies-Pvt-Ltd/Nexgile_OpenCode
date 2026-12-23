@@ -98,6 +98,10 @@ export type SpecsWebSearchSettings = z.infer<typeof SpecsWebSearchSettings>
 export const DescribePicturesSettings = z.strictObject({ enabled: z.boolean() })
 export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
 
+/** DRD-9: whether a knowledge file with a line that looks like a secret is refused, instead of read without that line (off in a new organisation). */
+export const RefuseSecretFilesSettings = z.strictObject({ enabled: z.boolean() })
+export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings>
+
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
@@ -216,6 +220,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: DescribePicturesSettings,
     response: DescribePicturesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.refuseSecretFiles.get': defineRoute({
+    id: 'orgs.refuseSecretFiles.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/refuse-secret-files',
+    params: OrgParams,
+    response: RefuseSecretFilesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.refuseSecretFiles.set': defineRoute({
+    id: 'orgs.refuseSecretFiles.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/refuse-secret-files',
+    params: OrgParams,
+    body: RefuseSecretFilesSettings,
+    response: RefuseSecretFilesSettings,
     auth: 'session',
     scope: 'org',
   }),

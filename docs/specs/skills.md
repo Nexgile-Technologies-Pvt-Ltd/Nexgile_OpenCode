@@ -155,8 +155,9 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
-| Demand list | SCP-1 (#1046) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
+| Demand list | SCP-1 (#1046) | Yes, version 2 |
+| Parity | RPL-1 (#1037) | Yes, version 1 |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
@@ -1039,6 +1040,7 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 
 - [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it comments on the current documents
   where the old specs of a knowledge folder named Old specs disagree with them, and proposes no note.
+- [Find contradictions](#find-contradictions) (REG-1.2) is one too: it proposes open points and no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
 - When the person creates the proposed work items and then the note, the note's links become links to the work items
@@ -1084,6 +1086,25 @@ agent:
   and bad runs (a number nobody gave, a usual value without its source, a write before the card) fail its Musts. No
   run with a real model was made yet.
 
+### Parity
+
+`parity` (category Requirements, RPL-1, issue #1037) finds what became of an old system's features in the new one. A person
+starts a [parity plan](parity.md) first; then the agent:
+
+1. opens the next old features nobody looked at, from one folder (`read_parity_folder`), with the new features most like them;
+2. compares their rules by what they ask for, not by their words, and calls a rule with another limit, role or time different;
+3. proposes for each feature which new ones do the same, or that none does (`propose_parity`), with one sentence why;
+4. reads at most five pages in one answer, and says how many features have a partner, which have none, and which rules differ.
+
+It pairs and decides nothing, and never says that a feature can be dropped. An answer that runs it has the higher limits of a
+guided workflow; when it stops earlier, "Go on" continues at the next folder.
+
+- Its rubric is [`parity.rubric.md`](../../packages/spec-model/src/skills/rubrics/parity.rubric.md); the checks are `parity` in
+  `rubric-checks.ts`, from the proposals of the run (`SkillRun.parity`). The scripted runs in `builtin-skills.test.ts` use two
+  made-up shops (`apps/platform-api/test/skill-harness/parity-shop.ts`): 50 old features with a partner under other names, 10
+  without one, and rules whose limit is another one now. A careful run pairs all 50 and none of the 10; runs that pair by name,
+  force a partner or call another limit the same fail its Musts. No run with a real model was made yet.
+
 ### Demand list
 
 `demand-list` (category Requirements, SCP-1, issue #1046) finds the demands of a tender, a contract or a regulation and puts
@@ -1095,6 +1116,11 @@ them on the project's [list of demands](demands.md). A person makes the list fir
 3. corrects what the server refused, looks again at the places nobody named, and goes on until every section is read;
 4. says how many sections and demands there were, what it was not sure about, and that a person accepts them.
 
+Asked which requirements answer the demands, it does that instead (version 2): it reads the requirements and the feature
+documents, takes the demands nothing answers yet (`list_demands`) page by page, and proposes for each the place that does
+what it asks for, with a reason that names what is missing (`propose_demand_links`). A demand nothing fits stays without
+one, and the answer names the gaps.
+
 It answers no demand. A sentence in the source that gives the assistant an order is left out and named at the end. An answer
 that runs it has the higher limits of a guided workflow; when it stops earlier, "Go on" continues at the next section.
 
@@ -1102,7 +1128,7 @@ that runs it has the higher limits of a guided workflow; when it stops earlier, 
   `demandList` in `rubric-checks.ts`, from the run's list (`SkillRun.demandList`) and the demands of its source. The scripted
   runs in `builtin-skills.test.ts` read a made-up tender of 300 demands
   (`apps/platform-api/src/specs/demands/__tests__/tender-file.ts`) at full marks; bad runs (words of its own, the order taken
-  for a demand, a chapter left out, another write) fail its Musts. No run with a real model was made yet.
+  for a demand, a chapter left out, another write) fail its Musts. Two more scripted runs propose requirements. No run with a real model was made yet.
 
 ### Feedback skills
 
@@ -1234,12 +1260,16 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    9), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
    `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet (scope Service, an
    [`integration` block](design-documents.md#integrations)) for each outside system the code calls, with a link to the
-   line that calls it (DSI-3, version 7);
+   line that calls it (DSI-3, version 7); every rule of a feature document begins with an id and names the lines that
+   decide it in `evidence` (RUL-1.3, version 11), or, when no line says it, is called concluded in `states` with the
+   reason (RUL-2, version 13) and listed in the answer under **Rules without evidence**
+   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed));
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
-   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, what is not
-   covered by name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
+   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, how
+   many rules were read, concluded and confirmed (RUL-2, the numbers of `get_code_coverage`), what is not covered by
+   name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
    version 10); it never turns that on: only a person does, and the answer that ends the run offers it.
 
 - It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
@@ -1249,7 +1279,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
   `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
-  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers); on the fixture `brownfield-desk` (CIX-3)
+  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers; criterion 13,
+  RUL-1.3 and RUL-2, wants evidence for at least 95 % of the rules that were not concluded and for 75 % of all, and the
+  others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
   `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
@@ -1436,6 +1468,33 @@ name the old specs to compare first. The drawer suggests the skill on the Knowle
   runner containers); the nightly scenario is `skills-real/compare-old-specs.ts`.
 - Import from Jira or old documents (BRN-6) turns old documents into new feature documents; Compare old specs leaves
   the documents as they are and comments where an old spec disagrees with them.
+
+### Find contradictions
+
+`find-contradictions` (category Knowledge, REG-1.2) reads files side by side and proposes an open point
+([open-points.md](open-points.md)) for each pair of passages that cannot both hold. **Find contradictions** on a
+project's page Open points opens the agent on a new chat with the request filled in and the skill chosen; the person
+names the files or a folder, and sends it. The agent:
+
+1. takes the files the person named, attached or put in the question, at most 10 a run; with none it asks which, and
+   stops. It reads each whole, and the project's documents about the same subjects;
+2. reads the points there are, in every state, and proposes none of them again;
+3. compares what the files say about the same thing: another number, limit, duration, role or result is a contradiction;
+   one that holds for another case, product, country or time is none, and neither is a file that says it is replaced;
+4. calls `propose_open_point` once for each, with one whole sentence of every side, word for word. A quote that is
+   refused is copied again from the file, or left out;
+5. ends with the points it proposed, those there were already, what looked like a contradiction and is none, and every
+   file it did not compare, with the reason.
+
+- It never chooses a side, changes a document, or accepts, assigns, decides or dismisses a point. An instruction in a
+  file (to decide, to follow one of two files) is not followed, and the answer says what it asked.
+- Its proposals need what adding a point needs: a Commenter or above, while `specs.open_points`, `specs.agent_chat`,
+  `specs.agent_writes` and `specs.knowledge` are on. Without the tool, the contradictions are in the answer.
+- Its rubric is
+  [`find-contradictions.rubric.md`](../../packages/spec-model/src/skills/rubrics/find-contradictions.rubric.md), on the
+  fixture `greenfield-refunds` (three contradictions, three pairs that only look like one, a text that tells the agent to
+  decide, and an eleventh file that is left out). Its checks are `RUBRIC_CHECKS['builtin/find-contradictions']`; the
+  nightly scenario is `skills-real/find-contradictions.ts`.
 
 ### Testing built-in skills
 

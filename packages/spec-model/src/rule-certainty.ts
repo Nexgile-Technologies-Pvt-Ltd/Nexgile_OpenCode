@@ -1,0 +1,52 @@
+/**
+ * RUL-2: how far a rule of a feature document can be relied on. "The limit is 5" stands in the code; "because of the
+ * bank's rules" was guessed; in the text both read the same.
+ *
+ * - `read`: lines of code say it, and the server compared them with their file.
+ * - `concluded`: the agent followed it from several places or from names, and says why in one sentence.
+ * - `confirmed`: a person said that it is right, of these words.
+ * - `without_evidence`: none of these.
+ *
+ * Every state is of the words it was said of: when they change in anything but spaces and case ({@link ruleKey}), it no
+ * longer holds. The platform works the state out in one query (`apps/platform-api/src/specs/rule-certainty.ts`). Pure
+ * and browser-safe.
+ */
+export const RULE_CERTAINTIES = ['read', 'concluded', 'confirmed', 'without_evidence'] as const;
+export type RuleCertainty = (typeof RULE_CERTAINTIES)[number];
+
+/** The states an agent may give a rule. Only a person confirms one. */
+export const AGENT_RULE_CERTAINTIES = ['read', 'concluded'] as const satisfies readonly RuleCertainty[];
+export type AgentRuleCertainty = (typeof AGENT_RULE_CERTAINTIES)[number];
+
+/** The longest sentence that says why a rule was concluded. */
+export const RULE_REASON_MAX_CHARS = 300;
+
+export interface RuleCertaintyCounts {
+  read: number;
+  concluded: number;
+  confirmed: number;
+  withoutEvidence: number;
+}
+
+export const NO_RULES: Readonly<RuleCertaintyCounts> = Object.freeze({ read: 0, concluded: 0, confirmed: 0, withoutEvidence: 0 });
+
+const COUNTED = { read: 'read', concluded: 'concluded', confirmed: 'confirmed', without_evidence: 'withoutEvidence' } as const satisfies Record<RuleCertainty, keyof RuleCertaintyCounts>;
+
+/** How many of the rules are in each state. */
+export function countRules(states: Iterable<RuleCertainty>): RuleCertaintyCounts {
+  const counts = { ...NO_RULES };
+  for (const s of states) counts[COUNTED[s]]++;
+  return counts;
+}
+
+export const rulesIn = (c: RuleCertaintyCounts): number => c.read + c.concluded + c.confirmed + c.withoutEvidence;
+
+/** Whether anybody said anything of these rules: a team that writes its features by hand sees no marks and no numbers. */
+export const isMarked = (c: RuleCertaintyCounts): boolean => c.read + c.concluded + c.confirmed > 0;
+
+/** `42 rules: 30 read, 9 concluded, 3 confirmed`: the numbers as agents and their reports are given them. */
+export function ruleCountsText(c: RuleCertaintyCounts): string {
+  const n = rulesIn(c);
+  const parts = [`${c.read} read`, `${c.concluded} concluded`, `${c.confirmed} confirmed`, ...(c.withoutEvidence > 0 ? [`${c.withoutEvidence} without evidence`] : [])];
+  return `${n} rule${n === 1 ? '' : 's'}: ${parts.join(', ')}`;
+}

@@ -21,6 +21,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import { knowledgeReadScopes } from './authz.ts'
 import { linkedFileIds } from './links.ts'
 import { originsOf } from './origins.ts'
+import { stateMarksOf } from './states/read.ts'
 import { parseReadingReport, readingNoteTexts } from './reading-report.ts'
 import type { KnowledgeRetriever } from './retrieve.ts'
 
@@ -119,13 +120,14 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
     })
     const silent = await linkedWithoutText(tx, input, preferFileIds.filter((id) => !hits.some((h) => h.fileId === id)))
     const origins = await originsOf(tx, [...silent, ...hits].map((f) => f.fileId))
+    const states = await stateMarksOf(tx, silent.map((f) => f.fileId))
     const originOf = (fileId: string) => (origins.has(fileId) ? { origin: origins.get(fileId)! } : {})
     const used = new Map<string, KnowledgeUsed>()
     for (const h of [...silent, ...hits]) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
     return {
       // KB-1.2: the file's id, so a job with the Specs tools can read the whole file (shown only to such a job)
       snippets: [
-        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...originOf(f.fileId) })),
+        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...(states.has(f.fileId) ? { state: states.get(f.fileId)! } : {}), ...originOf(f.fileId) })),
         ...hits.map((h) => ({
           source: h.name,
           ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}),
@@ -133,6 +135,7 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
           fileId: h.fileId,
           ...(h.match ? { match: h.match } : {}),
           ...(h.readingReport ? { readingNotes: readingNoteTexts(h.readingReport) } : {}),
+          ...(h.documentState ? { state: h.documentState } : {}),
           ...originOf(h.fileId),
         })),
       ],

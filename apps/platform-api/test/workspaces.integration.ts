@@ -1099,7 +1099,7 @@ describe('project agent workspaces (SAG-01)', () => {
     await settle(ws.id)
     const listed = async () => ((await w.t.admin`select repository_id::text as id, position from workspace_repositories where workspace_id = ${ws.id} order by position`) as Array<{ id: string; position: number }>).map((r) => [r.id, r.position])
     // what the runner reads (PLT-15's `workspace` answer, whose version the heartbeat answer carries)
-    const seen = async () => (await w.t.db.withOrg(A(), (tx) => workspaceRecord(tx, ws.id, null)))!.info
+    const seen = async () => (await w.t.db.withOrg(A(), (tx) => workspaceRecord(tx, ws.id, null, w.deps.config, new Date(w.clock.now))))!.info
     const before = await seen()
     expect(before.repositories.map((r) => r.fullName)).toEqual([repos.names[0]])
     await w.t.admin`update workspace_repositories set index_pending_pushes = 2 where workspace_id = ${ws.id}`

@@ -26,7 +26,8 @@
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
  * - the history a document had before Nexgile (`SPECS_PAST_VERSION_ROUTES`, `PAST_VERSION_LIMITS`, JSY-5);
  * - tickets read from the organisation's Jira (`SPECS_TRACKER_ROUTES`, `TRACKER_LIMITS`, JSY-1), and work items kept in step
- *   with them (`SPECS_TRACKER_SYNC_ROUTES`, `TRACKER_SYNC_LIMITS`, JSY-2);
+ *   with them (`SPECS_TRACKER_SYNC_ROUTES`, `TRACKER_SYNC_LIMITS`, `SPECS_TRACKER_SENDING_ROUTES`,
+ *   `TRACKER_SENDING_LIMITS`, JSY-2);
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
@@ -43,6 +44,7 @@
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
+ * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -72,6 +74,7 @@ export * from './schemas/flags.ts'
 export * from './schemas/git.ts'
 export * from './schemas/git-connections.ts'
 export * from './schemas/knowledge-connections.ts'
+export * from './schemas/knowledge-states.ts'
 export * from './schemas/git-identities.ts'
 export * from './schemas/handoff.ts'
 export * from './schemas/guests.ts'
@@ -106,6 +109,7 @@ export * from './schemas/specs-templates.ts'
 export * from './repository-name-rule.ts'
 export * from './schemas/specs-repository-templates.ts'
 export * from './schemas/specs-parity.ts'
+export * from './schemas/specs-transition.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-quality.ts'
 export * from './schemas/specs-demands.ts'
@@ -129,12 +133,15 @@ export * from './schemas/specs-automations.ts'
 export * from './schemas/specs-checks.ts'
 export * from './schemas/specs-comments.ts'
 export * from './schemas/specs-approval-templates.ts'
+export * from './schemas/specs-code-imports.ts'
+export * from './schemas/specs-code-uses.ts'
 export * from './schemas/specs-document-files.ts'
 export * from './schemas/specs-returned-files.ts'
 export * from './schemas/specs-approvals.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
 export * from './schemas/specs-past-versions.ts'
+export * from './schemas/specs-tracker-sending.ts'
 export * from './schemas/specs-tracker-sync.ts'
 export * from './schemas/specs-trackers.ts'
 export * from './schemas/specs-repo.ts'

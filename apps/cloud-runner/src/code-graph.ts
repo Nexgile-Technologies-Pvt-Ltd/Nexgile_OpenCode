@@ -8,6 +8,7 @@
  *   root, above the repositories, and says which one it means when there are several.
  * - **When.** Each time the code index brought the worktree to a commit: the first graph at once, later ones only while
  *   somebody asks (`CodeGraphs.follow`).
+ * - **For people.** `codeGraph:uses` answers from the same graphs as data (DBR-4), for platform-api's Uses page.
  * - **Where.** `${NEXGILE_WORKSPACE_ROOT}/.code-graph` on the workspace's volume, so a runner that wakes answers at once.
  * - **Limits.** One build at a time, at low priority, with the memory the machine has free less a reserve for the
  *   agent. It waits up to 10 minutes for that memory, and is stopped when the agent needs it.
@@ -17,6 +18,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
+  answerCodeUses,
   CODE_GRAPH_ENGINE,
   CodeGraphs,
   graphFolderOf,
@@ -27,10 +29,12 @@ import {
   type CodeGraphAccess,
   type CodeGraphRuntimeResult,
   type CodeGraphsOptions,
+  type CodeUsesQuestion,
 } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
+import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -56,6 +60,8 @@ export interface RunnerCodeGraphs {
   indexed(root: CodeIndexRoot, commit: string): void
   /** After each sync: graphs of repositories no longer connected are deleted. */
   synced(): void
+  /** What uses a table, a routine or a program, for people (DBR-4, `codeGraph:uses`). */
+  uses(request: CodeUsesQuestion['request'], workspaceRootPath: string): Promise<CodeUsesAnswer>
   dispose(): Promise<void>
 }
 
@@ -129,6 +135,10 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     graphs,
     indexed,
     synced: () => graphs.retain(opts.roots().map(root => root.path)),
+    async uses(request, workspaceRootPath) {
+      if (!isOn()) return { state: 'failed', code: 'off' }
+      return await answerCodeUses({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
     async dispose() {
       stopListening()
       setCodeGraphHost(null)

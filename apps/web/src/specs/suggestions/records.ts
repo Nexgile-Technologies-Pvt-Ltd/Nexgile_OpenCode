@@ -27,6 +27,9 @@ export interface SuggestionRecords {
   version(): number
 }
 
+/** No records, and nothing asked for: for someone who may not read the list (SGN-2.2, a guest). */
+export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0 }
+
 export interface SuggestionRecordsOptions {
   list: () => Promise<readonly Suggestion[]>
   now?: () => number

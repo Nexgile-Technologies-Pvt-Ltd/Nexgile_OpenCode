@@ -3,6 +3,7 @@
  * shape its documentation gives it (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
 import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
@@ -25,6 +26,7 @@ describe('Microsoft', () => {
   const library = site.library('Documents')
   const mia = graph.person('Mia Member', 'mia@fabrikam.test')
   const rules = graph.group('Rules team', [mia])
+  const own = madeUpCertificate()
   let server: SourceServer
   let headers: Record<string, string>
 
@@ -35,8 +37,11 @@ describe('Microsoft', () => {
 
   beforeAll(async () => {
     server = await serveSources([graph])
-    graph.app({ clientId: 'app-1', secret: 'made-up-secret', permissions: ['Sites.Selected', 'GroupMember.Read.All'] })
-    site.grant('app-1', 'fullcontrol')
+    graph.app({ clientId: 'app-1', secret: 'made-up-secret', permissions: ['Sites.Selected', 'GroupMember.Read.All', 'User.ReadBasic.All'] })
+    graph.app({ clientId: 'app-2', secret: 'made-up-secret', permissions: ['GroupMember.Read.All'] })
+    graph.app({ clientId: 'app-3', certificate: own.certificate, permissions: ['Sites.Selected'], sharePointPermissions: ['Sites.Selected'] })
+    for (const app of ['app-1', 'app-3']) site.grant(app, 'fullcontrol')
+    site.siteGroup('Finance Members', [mia])
     library.addFile('Rules/Refunds.docx', 'one', { by: mia })
     library.addFile('Rules/Rates.xlsx', 'two', { by: mia })
     library.permissions('Rules', [{ person: mia, role: 'write' }])
@@ -79,6 +84,13 @@ describe('Microsoft', () => {
     show('permissionPerson', inherited.value[0])
     show('permissionLink', (await get(`/drives/${library.id}/items/${library.idOf('Rules/Rates.xlsx')}/permissions`)).value[0])
     show('groupMembers', await get(`/groups/${rules.id}/transitiveMembers`))
+    const limited = ((await (await login({ client_id: 'app-2' })).json()) as { access_token: string }).access_token
+    show('groupMembersLimited', await (await server.ask(`${GRAPH}/groups/${rules.id}/transitiveMembers`, { headers: { authorization: `Bearer ${limited}` } })).json())
+    // the library itself inherits from its site, whose groups Microsoft names and whose people SharePoint knows
+    const members = (await get(`/drives/${library.id}/root/permissions`)).value.find((p: any) => p.grantedToV2.siteGroup.displayName === 'Finance Members')
+    show('permissionSiteGroup', members)
+    const signed = ((await (await login({ client_id: 'app-3', scope: `https://${graph.host}/.default`, ...signedInWith(own, 'app-3', graph.tenantId, Date.now()) })).json()) as { access_token: string }).access_token
+    show('siteGroupUsers', await (await server.ask(`${site.address}/_api/web/sitegroups/getbyid(${members.grantedToV2.siteGroup.id})/users`, { headers: { authorization: `Bearer ${signed}`, accept: 'application/json;odata=nometadata' } })).json())
   })
 
   test('errors', async () => {
@@ -134,6 +146,12 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('roleAssignments', await get(`/api/v2/spaces/${space.id}/role-assignments`))
         show('currentUser', await get('/rest/api/user/current'))
         show('groupMembers', await get(`/rest/api/group/${team.id}/membersByGroupId`))
+        const post = async (address: string, token: string, body: object): Promise<any> => (await server.ask(address, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+        show('people', await post(`${root}/api/v2/users-bulk`, 'made-up-token', { accountIds: [mia.accountId] }))
+        wiki.organisationKey('made-up-key', { scopes: ['read:directories:admin'] })
+        const admin = 'https://api.atlassian.com/admin'
+        show('organisations', await (await server.ask(`${admin}/v1/orgs`, { headers: { authorization: 'Bearer made-up-key' } })).json())
+        show('directoryPeople', await post(`${admin}/v2/orgs/${wiki.organisationId}/directories/-/users/search`, 'made-up-key', { limit: 1 }))
       })
 
       test('errors', async () => show('errorV2', await get('/api/v2/pages/1')))
@@ -152,6 +170,9 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('spacePermissions', await get('/rest/api/space/RULES/permissions'))
         show('currentUser', await get('/rest/api/user/current'))
         show('groupMembers', await get(`/rest/api/group/${encodeURIComponent('Rules team')}/member`))
+        wiki.restrict(page, [{ person: mia }, { group: team }])
+        show('restriction', await get(`/rest/api/content/${page}/restriction/byOperation/read?expand=restrictions.user,restrictions.group`))
+        show('activePeople', await get('/rest/api/admin/users/list/active'))
       })
 
       test('errors', async () => show('error', await get('/rest/api/content/1')))

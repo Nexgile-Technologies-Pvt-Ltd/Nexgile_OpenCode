@@ -921,7 +921,57 @@ The base tables:
   become (their types, statuses and resolutions, by id and name), or, with a `name` in place of `tracker_id`, a set that
   every project of the organisation can start from. The row goes with the copied project, a set with the organisation; who
   saved it is set to null. Expand only.
-- `0214_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
+- `0214_parity_proposals.sql` (RPL-1.2, [../specs/parity.md](../specs/parity.md#what-the-agent-proposes)) adds
+  `parity_proposals` on the tenant convention: one row for each old feature of a parity plan the agent looked at, with the new
+  features it found, the rules it compared and a person's answer. A run of the agent goes on with the features that have none,
+  so nothing else keeps its place. The row goes with its item. `parity_events` may have the kind `undone`: its check is
+  replaced by a wider one. Expand only.
+- `0215_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+  keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
+  `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
+  `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),
+  `code_import_versions` (one for each upload: its state, what was in it, which files changed, the places where a secret was
+  hidden), `code_import_objects` (the Git objects, compressed as Git compresses them; a later version adds only what is
+  new), `code_import_comparisons` (what differs from the project's other repositories) and `code_import_files` (the
+  routines a file of such a repository defines: names, lines and signs, never a text). Everything goes with the import,
+  its project and its organisation; the people are set to null once they are deleted. Expand only.
+- `0216_demand_requirements.sql` (SCP-1) adds `demand_requirements` on the tenant convention: the place of a document that
+  answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
+  `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
+  `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
+- `0217_knowledge_states.sql` and `0218_knowledge_states_indexes.sql` (REG-3,
+  [../specs/knowledge.md](../specs/knowledge.md#draft-valid-or-replaced)) add columns, no table. `knowledge_files.document_state` is what holds:
+  `unknown`, `draft`, `valid` or `replaced`. `state_set`, its version, person and day are what a person said; `state_words`, `state_word` and
+  `state_source` what the source says; `state_found`, its words and place what the text says of itself, which is a proposal only.
+  `state_read` says which way of reading it was read with. `knowledge_connections.state_map` holds what a source's words mean here, and
+  `knowledge_source_nodes.state_words` the words a listing gave before the file was read. The indexes find the files that wait
+  for the job `knowledge.states`. Expand only.
+- `0219_code_areas.sql` (RPO-6, [code-index.md](code-index.md#large-repositories)) adds
+  `spec_project_repositories.code_areas`, the folders a project put first in the code index (a list of at most 50 paths,
+  empty by default; the check is added `not valid` and then validated), and `workspace_repositories.index_changes`, how
+  often the files of each folder changed in the last year (nullable). `index_status` may be 256 KB instead of 4 KB: it
+  names those folders with their numbers. Expand only.
+- `0220_knowledge_hidden_lines.sql` (DRD-9, [../specs/knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)) adds
+  `hidden_lines` to `knowledge_pages`: which lines of a page's text were hidden because they look like a secret, as rules and line
+  numbers, so that the file's note can be made again whenever its text is put together from its pages. Never a value. Expand only.
+- `0221_parity_transition.sql` (RPL-3, [../specs/transition.md](../specs/transition.md)) adds two tables on the tenant
+  convention for the time in which an old and a new system run side by side. `parity_steps`: the steps of a parity plan with
+  their days, conditions and way back, and as JSON only what changes with each: where people use a feature, and which system
+  owns a kind of record. `parity_records`: the kinds of record, with the features that change them. Both go with the plan.
+- `0222_source_changes.sql` and `0223_source_changes_index.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#when-a-source-file-changes)) add
+  two tables on the tenant convention. `knowledge_version_texts` holds the text of a version that a later one replaced, as its passages
+  were (`passages`: `h` the headings, `t` the text), and goes with the row of its version. `requirement_source_files` has a row for each
+  source that quotes a knowledge file: the passage and its digest, `state` (`same`, `changed`, `gone`), the passage before (`was`), what stands there now
+  (`now_*`) in which file and version, and since when (`changed_at`). `knowledge_files.sources_due_at` says since when the job
+  `knowledge.source_changed` has to look at a file; the migration sets it for the files that requirements quote already.
+  `knowledge_versions.change_untold` holds what added a new version until automations were told of it, and
+  `automations_trigger_check` accepts `knowledge_file_changed`. Expand only.
+- `0224_rule_certainty.sql` (RUL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed)) adds
+  to `feature_rules` the key of a rule's words (`text_key`) and its last confirmation (`confirmed_at`, `confirmed_by`,
+  `confirmed_text`, `confirmed_key`, `unconfirmed_at`), and to `requirement_sources` the words a source was named for
+  (`wording_key`) and the kind `conclusion`. The state of a rule is stored nowhere: `specs/rule-certainty.ts` works it out.
+  `0225_rule_certainty_index.sql` indexes `confirmed_by` for the deletion of an account. Expand only.
+- `0226_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
   `tracker_sync`: for each copied project whether it is on, which side sets each field, what Jira's priorities mean, and its
   webhook (the secret encrypted with the organisation's key; the index `tracker_sync_hook` finds the project of a message).
   `tracker_links`: a work item and its ticket, one to one, with what was applied last. `tracker_people`: which member an

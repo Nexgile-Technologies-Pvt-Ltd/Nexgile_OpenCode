@@ -21,7 +21,7 @@ const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'edit' | 'credential' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'edit' | 'states' | 'credential' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -31,6 +31,8 @@ export interface ConnectionCardProps {
   running: CardAction | null
   /** False while the kill switch is off: nothing that calls the document system works. */
   enabled: boolean
+  /** REG-3: what the system's own words for a document's state mean can be said; false while that is switched off, and for a tracker. */
+  states: boolean
   onAction(action: CardAction): void
 }
 
@@ -41,7 +43,7 @@ const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -72,6 +74,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, o
               ? button('resume', t('web.settings.connections.resume'), t('web.settings.connections.resuming'), !enabled)
               : button('check', t('web.settings.connections.check'), t('web.settings.connections.checking'), !enabled)}
             {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
+            {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
             {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
@@ -317,7 +320,7 @@ function TextArea({ id, field, label, hint, rows, mono = true, form, problems, b
 }
 
 /** A question with its answers as radio buttons. */
-function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string }>; busy: boolean; onPick(value: T): void }) {
+export function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string }>; busy: boolean; onPick(value: T): void }) {
   const id = useId()
   return (
     <fieldset className="flex flex-col gap-2" disabled={busy}>

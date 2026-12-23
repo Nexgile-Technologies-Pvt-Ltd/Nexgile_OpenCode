@@ -31,6 +31,8 @@ export type FileTarget =
   | { of: 'spec'; specId: string; projectId: string }
   /** A page's documents, as "Download as one file" joins them; with more than one module, the person picks. */
   | { of: 'page'; projectId: string; modules: readonly [CombinedDownloadModule, ...CombinedDownloadModule[]]; specIds?: readonly string[] | undefined }
+  /** The list of a parity plan (RPL-1). */
+  | { of: 'parity'; projectId: string; planId: string }
 
 export interface FileDialogRequest {
   orgId: string
@@ -41,8 +43,10 @@ export interface FileDialogRequest {
 const SPEC_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
 const REQUIREMENT_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix'])
 
-/** What can be ticked: approvals are of specs, for the people of the project, and sources are of requirements. */
+/** What can be ticked; nothing for a parity plan. Approvals are of specs, for the people of the project, and sources are of requirements. */
 export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
+  // it is a list, and all of it
+  if (target.of === 'parity') return []
   const holds = (page: ReadonlySet<CombinedDownloadModule>, kinds: ReadonlySet<SpecDocumentKind>) =>
     target.of === 'spec' || (target.of === 'document' ? kinds.has(target.kind) : target.modules.some((m) => page.has(m)))
   const ofSpecs: ReadonlySet<CombinedDownloadModule> = new Set(['requirements', 'specs'])
@@ -59,7 +63,7 @@ export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
 export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, target: FileTarget, choice: { format: DocumentFileFormat; include: readonly DocumentFilePart[]; module?: CombinedDownloadModule }, idempotencyKey: string): Promise<SpecDocumentFile> {
   const options = { format: choice.format, include: [...choice.include], timeZone: browserTimeZone() ?? 'UTC' }
   if (target.of === 'document') return client.call('specs.documentFiles.createForDocument', { params: { orgId, documentId: target.documentId }, body: options }, { idempotencyKey })
-  const of = target.of === 'spec' ? { specId: target.specId } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}) }
+  const of = target.of === 'spec' ? { specId: target.specId } : target.of === 'parity' ? { parityPlanId: target.planId } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}) }
   return client.call('specs.documentFiles.create', { params: { orgId, projectId: target.projectId }, body: { ...options, of } }, { idempotencyKey })
 }
 

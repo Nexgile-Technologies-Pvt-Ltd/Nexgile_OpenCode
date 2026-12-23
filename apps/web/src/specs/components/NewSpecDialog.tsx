@@ -1,7 +1,7 @@
 /**
  * New spec (SPC-16 step 2), the web version of the desktop dialog: name, type (`SpecTypeToggle`), flow and design level
  * (`SpecFlowPicker`, for a feature; a bug spec always gets the Bugfix flow), description, and the connected repository
- * the spec belongs to, and the features it changes (DOC-1, when the project has any: `FeaturePicker`; one deleted
+ * the spec belongs to (the project's only one is chosen when the dialog opens), and the features it changes (DOC-1, when the project has any: `FeaturePicker`; one deleted
  * meanwhile is no longer chosen, and the dialog says so), and the templates a feature spec starts from (RPL-2: the usual ones,
  * or Data migration while `specs.data_migration` is on). Both pickers are the desktop's own components
  * (`packages/app-ui`), which do not use the desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
+import { hostedRepositories } from '../database/model'
 import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
@@ -18,7 +19,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
+import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { SpecsProblemNotice } from './parts'
@@ -158,7 +159,12 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
   useEffect(() => {
     open.current = true
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      page => { if (open.current) setRepositories(page.items) },
+      (page) => {
+        if (!open.current) return
+        const hosted = hostedRepositories(page.items)
+        setRepositories(hosted)
+        setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
+      },
       () => { if (open.current) setRepositories([]) },
     )
     // DOC-1: the project's features, for the Features choice (none, or a failed read: the choice is not shown)

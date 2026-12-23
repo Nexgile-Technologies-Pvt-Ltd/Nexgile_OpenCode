@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-931 channels.
+932 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 728 | 0 |
+| Served by runner | 729 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1327,6 +1327,16 @@ Works in the cloud:
 | `codebaseIndex:status` | Served by runner | platform services only | SAG-07: each connected repository's code index (state, files, commit), from platform-api's code-index service (runner only). |
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
+
+### codeGraph
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeGraph:uses` | Served by runner | platform services only | DBR-4: what uses a table, a routine or a program, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 
 ### workbench
 

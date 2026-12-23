@@ -1,0 +1,130 @@
+/**
+ * The guests of a document or a project, one entry each (SGN-2.2): who, from which mail domain, since when and who
+ * invited them, and under it each access with its role, its last day and **End**. An invitation nobody accepted yet is
+ * sent again or withdrawn.
+ */
+import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { GUEST_ROLES, type GuestEntry, type GuestGrant, type GuestRole } from '@nexgile/platform-client'
+import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
+import { SecondaryButton } from '../../pages/page-parts'
+import { nameProps } from '../../shell/display'
+import { formatDate } from '../../format'
+import { endDays, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation } from './model'
+
+export interface GuestActions {
+  onRole(entry: GuestEntry, grant: GuestGrant, role: GuestRole): void
+  onEndsOn(entry: GuestEntry, grant: GuestGrant, endsOn: string): void
+  onEndGrant(entry: GuestEntry, grant: GuestGrant): void
+  onResend(entry: GuestEntry): void
+  onRevoke(entry: GuestEntry): void
+}
+
+export interface GuestListProps extends GuestActions {
+  items: readonly GuestEntry[]
+  label: string
+  busy: boolean
+}
+
+const CONTROL = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+export function GuestList({ items, label, busy, ...actions }: GuestListProps) {
+  return (
+    <ul aria-label={label} className="flex flex-col divide-y divide-border rounded-md border border-border" data-guests-list={items.length}>
+      {items.map(entry => <GuestRow key={entry.id} entry={entry} busy={busy} {...actions} />)}
+    </ul>
+  )
+}
+
+/** Who a guest is, in two lines; used by the organisation's page too. */
+export function GuestIdentity({ entry }: { entry: GuestEntry }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const name = guestName(entry)
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm">
+        <span className="min-w-0 break-words font-medium" {...nameProps(name, 80)} />
+        {entry.email && entry.email !== name && <span className="break-all text-foreground/70">{entry.email}</span>}
+        <span className="rounded bg-foreground/[0.06] px-1.5 text-foreground/80" data-guest-state={entry.state}>{t(GUEST_STATE_KEYS[entry.state])}</span>
+      </p>
+      <p className="break-words text-label-sm text-foreground/70">
+        {t('specs.guests.from', { domain: entry.domain })}
+        {' · '}
+        {entry.invitedBy?.name ? t('specs.guests.invitedBy', { name: entry.invitedBy.name, date: formatDate(entry.since, { locale }) }) : t('specs.guests.invitedOn', { date: formatDate(entry.since, { locale }) })}
+        {entry.state === 'invited' && entry.invitationExpiresAt && ` · ${t('specs.guests.linkUntil', { date: formatDate(entry.invitationExpiresAt, { locale }) })}`}
+        {entry.state === 'active' && ` · ${entry.lastSeenAt ? t('specs.guests.lastSeen', { date: formatDate(entry.lastSeenAt, { locale }) }) : t('specs.guests.neverSeen')}`}
+      </p>
+    </div>
+  )
+}
+
+function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevoke }: GuestActions & { entry: GuestEntry; busy: boolean }) {
+  const { t } = useTranslation()
+  const name = guestName(entry)
+  const invitation = isInvitation(entry)
+  return (
+    <li className="flex flex-col gap-2 px-3 py-2.5" data-guest-entry={entry.id}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <GuestIdentity entry={entry} />
+        {invitation && (
+          <span className="flex flex-wrap gap-2">
+            <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('web.settings.invitations.resendOf', { email: entry.email ?? name })} onClick={() => onResend(entry)} data-guest-resend={entry.id}>{t('web.settings.invitations.resend')}</SecondaryButton>
+            <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('specs.guests.withdrawOf', { name })} onClick={() => onRevoke(entry)} data-guest-revoke={entry.id}>{t('specs.guests.withdraw')}</SecondaryButton>
+          </span>
+        )}
+      </div>
+      {entry.grants.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {entry.grants.map(grant => (
+            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended'} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onEnd={() => onEndGrant(entry, grant)} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant: GuestGrant; name: string; busy: boolean; fixed: boolean; onRole(role: GuestRole): void; onEndsOn(day: string): void; onEnd(): void }) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const title = grantTitle(t, grant)
+  const [days] = useState(() => endDays(Date.now()))
+  // the day being typed: sent when the field is left, as a date field changes with every part of it
+  const [day, setDay] = useState<string | null>(null)
+  const date = lastDay(grant.endsOn, i18n.language || 'en')
+  const changed = day !== null && day !== grant.endsOn
+  const wrong = changed && day !== '' && (day < days.min || day > days.max)
+  return (
+    <li className="flex flex-col gap-1.5 rounded-md bg-foreground/[0.03] px-3 py-2 text-label-sm" data-guest-grant={grant.id}>
+      <span className="min-w-0 break-words" {...nameProps(title, 200)} />
+      {fixed ? (
+        <span className="text-foreground/70">{t(GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
+      ) : (
+        <span className="flex flex-wrap items-center gap-2">
+          <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestRole)} className={CONTROL} data-guest-grant-role={grant.role}>
+            {GUEST_ROLES.map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
+          </select>
+          <input type="date" min={days.min} max={days.max} value={day ?? grant.endsOn} disabled={busy} aria-label={t('specs.guests.grant.endsOnOf', { name, title })} aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? `${id}-day` : undefined} onChange={event => setDay(event.target.value)} className={`${CONTROL} ${wrong ? 'border-destructive' : ''}`} data-guest-grant-ends={grant.endsOn} />
+          {changed && (
+            <SecondaryButton
+              type="button"
+              className="h-8 px-3 text-label-sm"
+              disabled={busy || wrong || day === ''}
+              onClick={() => {
+                onEndsOn(day)
+                setDay(null)
+              }}
+              data-guest-grant-save=""
+            >
+              {t('specs.guests.grant.saveDay')}
+            </SecondaryButton>
+          )}
+          <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('specs.guests.grant.endOf', { name, title })} onClick={onEnd} data-guest-grant-end={grant.id}>{t('specs.guests.grant.end')}</SecondaryButton>
+          {grant.over && <span className="text-foreground/70">{t('specs.guests.grant.over', { date })}</span>}
+          {wrong && <span id={`${id}-day`} className="basis-full text-destructive">{t('specs.guests.invite.endsOnTooLate')}</span>}
+        </span>
+      )}
+    </li>
+  )
+}

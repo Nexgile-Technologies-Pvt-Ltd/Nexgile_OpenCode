@@ -14,14 +14,15 @@
  * - The repository list (`RepositoryBrowser`): the server's `query` 300 ms after the last keystroke, 100 a page with
  *   "Load more", one installation at a time; an answer for an older search is dropped.
  * - Opened from another page (HND-02's Run in cloud dialog): `?repository=owner/name` is chosen when the page opens
- *   (when the organisation has it and it is not archived), and `?returnTo=<path>` is where Create goes, with
- *   `workspace=<the new id>` added, instead of the workspace's page.
+ *   (when the organisation has it and it is not archived), and `?returnTo=<path>` is where the person goes on, with
+ *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
 import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type Repository, type Workspace } from '@nexgile/platform-client'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
 import { safeReturnTo } from '../../shell/return-to'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
+import { withReturnTo } from './agents-model'
 import type { AgentsClient } from './workspaces-store'
 
 export const SEARCH_DEBOUNCE_MS = 300
@@ -385,7 +386,7 @@ export class RepositoryBrowser {
   }
 }
 
-/** What the address asks of the page: a repository to choose, and where to go after Create (a checked path). */
+/** What the address asks of the page: a repository to choose, and where to go on afterwards (a checked path). */
 export function newWorkspaceRequest(search: string): { repository: string | null; returnTo: string | null } {
   const params = new URLSearchParams(search)
   const repository = params.get('repository')?.trim() ?? ''
@@ -401,11 +402,14 @@ export function requestedRepository(items: readonly Repository[], fullName: stri
   return offered(items).find(r => r.fullName.toLowerCase() === wanted) ?? null
 }
 
-/** Where Create goes: `returnTo` with the new workspace's id, else the workspace's page (`fallback`). */
-export function afterCreatePath(returnTo: string | null, workspaceId: string, fallback: string): string {
-  if (!returnTo) return fallback
+/**
+ * Where Create goes: the workspace's page. With `returnTo`, that page starts the workspace, has its owner trust the
+ * repositories, and then goes to `returnTo` with the new workspace's id: nothing runs in a repository nobody trusted.
+ */
+export function afterCreatePath(returnTo: string | null, workspaceId: string, workspacePage: string): string {
+  if (!returnTo) return workspacePage
   const at = returnTo.indexOf('?')
   const params = new URLSearchParams(at === -1 ? '' : returnTo.slice(at + 1))
   params.set('workspace', workspaceId)
-  return `${at === -1 ? returnTo : returnTo.slice(0, at)}?${params.toString()}`
+  return withReturnTo(workspacePage, `${at === -1 ? returnTo : returnTo.slice(0, at)}?${params.toString()}`)
 }

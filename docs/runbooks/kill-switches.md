@@ -153,7 +153,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `runner_code_graph_errors_total{code="memory"|"disk_full"}`, `code_graph.build` lines), or the graph gives wrong answers.
 - **Command**: `bun run admin flags kill cloud.code_graph …`, or `--deny-org <slug>` for one organisation.
 - **What people see**: the agent no longer has the `nxgraph_*` tools; a call in a chat that is running answers that code
-  graphs are switched off. A build that runs is stopped and the graphs on the volume are deleted.
+  graphs are switched off. A build that runs is stopped and the graphs on the volume are deleted. The **Uses** page of a
+  project and **Uses** beside a rule are gone; their routes answer 403 `feature_disabled`.
 - **What keeps working**: everything else; the agent searches and reads files instead.
 - **Back on**: `bun run admin flags set cloud.code_graph --enabled true …`; each graph is built again (minutes).
 
@@ -523,6 +524,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
   time.
 
+### specs.code_areas
+
+- **When**: the code index of large repositories (RPO-6) uses too much memory or disk in many workspaces, or reading the
+  lists of large GitHub repositories folder by folder fills the job queue or uses up GitHub's rate limit.
+- **What people see**: each index holds 20,000 files of a repository again, those nearest its root; the project's setting
+  says that choosing folders is turned off for now, and a save answers 403 `feature_disabled`; the coverage of a GitHub
+  repository of more than 100,000 files and folders (or a list over 7 MB) counts the part GitHub lists in one call, and
+  says so. **Keeps working**: the search in what is indexed, reading every file by its path, and everything about smaller
+  repositories. The folders that were chosen are kept.
+- **Command and back on**: `kill specs.code_areas`, then `set specs.code_areas --enabled true`. A runner hears the switch
+  with its heartbeat and goes through its code index again, one repository at a time, without reading unchanged files.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -640,8 +653,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
-  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
-  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
+  `propose_open_point`, drafts are not asked where their sources contradict each other, and nobody is reminded of a due
+  date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
@@ -671,6 +685,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   import, deleting one, and the approval of the Design phase with them.
 - **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
   then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
+
+### specs.code_imports
+
+- **When**: importing database exports as code (DBR-1.2) harms the service: reading an upload takes the worker's memory or time,
+  an import holds what it should have hidden, or runners fetch what they should not.
+- **What people see**: **Import an export** and **Compare again** answer "This feature is turned off for now."; an export that
+  was waiting is shown as failed, and a workspace that starts gets no copy of the imports (it says so at the
+  repository). **Keeps working**: reading and deleting the imports that exist, their last comparison, and the copies
+  that running workspaces already have.
+- **Command and back on**: `kill specs.code_imports` (or `set specs.code_imports --deny-org <slug>` for one organisation),
+  then `set specs.code_imports --enabled true`. Docs: [database-export.md](../cloud/database-export.md).
 
 ### specs.document_files
 
@@ -879,6 +904,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
+### specs.rule_certainty
+
+- **When**: the states of a feature's rules (RUL-2: read, concluded, confirmed, no evidence) are wrong or mislead people,
+  confirming fails, or counting them makes feature documents or the project's home slow.
+- **What people see**: no marks of a state in the text, no line with the numbers above it, none on the project's home;
+  the Rules tab lists the rules without a state and without **Confirm** (`PUT` and `DELETE
+  .../documents/:id/rules/:ruleId/confirmation` answer 403 `feature_disabled`). What agents say they concluded is left
+  out, which their answer says, and drafting prompts call no rule uncertain. An import takes over no confirmation.
+  **Keeps working**: the rules, their ids, evidence and pushes; confirmations and reasons that are stored stay, and an
+  export still writes them.
+- **Command and back on**: `kill specs.rule_certainty`, then `set specs.rule_certainty --enabled true`; the states are
+  worked out from what is stored at the next look. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -911,13 +950,35 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   invitations go out in numbers.
 - **What people see**: **Invite a guest** answers 403 `feature_disabled`, an invitation link says it does not work, and a
   guest is answered like anyone who is not a member: their page and every document of it say they do not exist. A
-  document a guest has open right now stays open until its connection breaks (a deploy, a laptop that sleeps). To close
-  open documents within seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
+  document a guest has open right now closes in the web app within about a minute, when the page reads it again; its live
+  connection itself lasts until it breaks (a deploy, a laptop that sleeps). To close open documents and connections within
+  seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
   accesses there. **Keeps working**: the lists of guests, ending an access,
   withdrawing an invitation, the settings, and everything guests wrote or approved.
 - **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
   an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
   [../specs/guests.md](../specs/guests.md).
+
+### specs.knowledge_states
+
+- **When**: the states of knowledge files (REG-3) misbehave: files are shown as drafts that are none, a source's words are read
+  wrongly, or the job that reads the files from before takes the database's time.
+- **What people see**: no file is shown as a draft, valid or replaced, in the list, the search, a requirement's sources or the Approve
+  dialog, and nobody can say it; **States** is gone from the connections. The requests answer 403 `feature_disabled`. Agents
+  hear nothing of it and use drafts like any other file. **Keeps working**: the files, their search, and "Replaced by …"
+  (`specs.knowledge_copies`). What people said stays stored.
+- **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
+  once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
+
+### specs.source_changes
+
+- **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
+  changed passage that is the same, the job takes the database's time, or automations start by mistake for changed files.
+- **What people see**: nothing new is found when a file changes, and no automation starts with "A knowledge file has a new version".
+  **Keeps working**: the files, their versions, and the sources of requirements. What was found before stays.
+- **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
+  then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
+  alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
 
 ### specs.knowledge_previews
 
@@ -1011,8 +1072,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now** and **Try the failed ones again** answer 403 `feature_disabled` (`details.flag`),
-  which the page says in words, and no source is synced on its schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+- **What people see**: **Sync now**, **Try the failed ones again**, and counting and starting a new source (SRC-4.2)
+  answer 403 `feature_disabled` (`details.flag`), which the page says in words, and no source is synced on its schedule.
+  A sync or a count that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
   how often a source is synced can still be changed, and the question before many files are marked as gone can be
   answered; files that scripts push (`specs.knowledge_sources`). Its sources do not count as late meanwhile.
@@ -1025,15 +1087,33 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
-- **What people see**: making, checking and resuming a connection, choosing its places and changing its credential answer
-  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document
-  system. **Keeps working**: the list of connections; pausing and removing one, with or without its copies, so that an
-  Admin can always take a credential away; the files that were copied, search and the agents' reads.
+- **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
+  finding or counting a space or page through it (SRC-4.2) answer 403 `feature_disabled` (`details.flag`), and a sync
+  cannot open its connection. Nothing calls a customer's document system. **Keeps working**: the list of connections;
+  pausing and removing one, with or without its copies, so that an Admin can always take a credential away; removing one
+  of its sources; starting one that was counted (its files wait); the files that were copied, search and the agents' reads.
 - **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
   connections, use `specs.knowledge_sync`.
 - **Command and back on**: `kill specs.knowledge_connections` (or `set specs.knowledge_connections --deny-org <slug>` for
   one organisation), then `set specs.knowledge_connections --enabled true`. Credentials stay stored, so every connection
   goes on as it was. Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-to-a-document-system-does-not-work).
+
+### specs.knowledge_connected_sources
+
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2), off by default. While it is on for an organisation, its
+Owners and Admins choose a space or page of a connected Confluence, see how many files would be copied, and start the
+copying. The copies are for everyone who reads the project, whoever may open the page in Confluence: do not turn it on for
+customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+
+- **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
+  `set specs.knowledge_connected_sources --enabled true --percent 100`.
+- **When to take it away**: people choose places they should not, or the search for spaces and pages troubles a customer's
+  Confluence. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the button **Connect a place** is gone after a reload (at most a minute without one), and finding a
+  place, counting and starting answer 403 `feature_disabled`. **Keeps working**: every source that was started goes on,
+  and can be paused with its connection or removed. A count that nobody started is deleted after a day. To stop the
+  copying too, use `specs.knowledge_sync`.
+- **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 
 ### specs.knowledge_documents
 
@@ -1217,25 +1297,42 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.demands
 
 - **When**: lists of demands (SCP-1) misbehave: reading a source loads the database, a new version of a source drops or
-  changes the wrong demands, or somebody sees the text of a file they may not open (then also tell the security contact).
+  changes the wrong demands, filling in Excel files loads the API, or somebody sees the text of a file they may not open
+  (then also tell the security contact).
 - **What stops**: nobody makes, renames or deletes a list, starts a new version of its source, reads a section, accepts,
-  declines, adds or answers a demand (403 `feature_disabled`). The agent has neither `read_demand_section` nor
-  `propose_demands` and is not told of them.
-- **What stays**: every list, demand and answer can be read. Nothing that was found or decided is lost, and a source that was
-  read halfway goes on at the next section once the switch is back.
+  declines, adds or answers a demand, or links a requirement to one (403 `feature_disabled`). The tab Demands is not shown.
+  The agent has none of `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` and is not told of
+  them.
+- **What stays**: every list, demand and answer can be read and exported at its address. Nothing that was found or decided is
+  lost, and a source that was read halfway goes on at the next section once the switch is back. A demand still opens again
+  when the requirement it rests on is deleted, and comes back with it.
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
 ### specs.parity
 
 - **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
-  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
-- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
-  proof (403 `feature_disabled`), and the page offers none of it.
+  document was edited, the agent proposes nonsense or too much, or somebody sees words of a project they may not read (then
+  also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, answers a proposal, decides, agrees to a
+  drop, names a proof or takes a change back (403 `feature_disabled`), and the page offers none of it. The link on the
+  Features page is gone. The agent has neither `read_parity_folder` nor `propose_parity` and is not told of them.
 - **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
-  items up to date with the documents. Nothing that was decided is lost.
+  items up to date with the documents. Nothing that was proposed or decided is lost, and a run of the agent goes on where it
+  stopped once the switch is back.
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
+### specs.transition
+
+- **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it
+  should not.
+- **What stops**: nobody adds, changes or deletes a step or a kind of record, and no spec is made from a step (403
+  `feature_disabled`); the page offers none of it.
+- **What stays**: the table can be read and printed, and the agent's `list_parity` goes on naming the steps. Parity plans have
+  their own switch (`specs.parity`).
+- **Command and back on**: `kill specs.transition`, then `set specs.transition --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/transition.md](../specs/transition.md).
 
 ### specs.repository_templates
 

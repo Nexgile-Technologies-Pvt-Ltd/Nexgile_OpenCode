@@ -24,6 +24,40 @@ Both sides are read again whenever their documents change:
 - When a folder's document is deleted, its side is empty until somebody chooses another folder. An archived project
   leaves the plan as it was.
 
+## The page
+
+Open **Compare with an old system** on the **Features** page (`…/specs/<KEY>/parity`). **Start a parity plan** asks for a name,
+the project of the old system, and a folder on each side (optional when they are two projects). A project may have several
+plans, for example one for each part of a big system.
+
+The page shows the numbers first. What waits for a second person, needs another look, came up later or is gone is a link to its
+list. Below is the table of features, or of rules. It can be narrowed by state, by what the agent found and by words. The
+address holds the plan, the filters and the open entry, so a view can be sent as a link.
+
+Tick up to 100 entries to do one thing with all of them. The bar offers only what fits every ticked entry. After a change,
+**Undo** takes all of it back in one step, while nobody changed one of the same entries since. An answer to a drop, a refused
+proposal and a proof cannot be undone; decide again instead.
+
+Open an entry to see both sides beside each other, with the numbers that differ marked, what the agent found, the decision with
+the words of that day, the proof, a feature's rules, and the history.
+
+## What the agent proposes
+
+**Ask the agent to pair** opens the agent chat with the skill **Parity** ([skills.md](skills.md#parity)) and a request that you
+send. The agent goes through the old features folder by folder. For each it names the new features that do the same, with the
+rules it compared and a sentence why, or says that it found none. Stop it whenever you like: what it proposed stays, and
+**Let the agent go on** continues at the next folder, for you or for a colleague.
+
+- **A proposal pairs and decides nothing.** You accept it, refuse it, or pair the feature yourself, which answers the proposal
+  too. After **Refuse proposal** the agent leaves the feature alone, until you choose **Let the agent look again**.
+- **Accept pairs** pairs the features and the rules that were compared. **Accept and decide** also decides on the rules that
+  nobody decided on: the same ones are kept, the different ones changed, with the agent's sentence as the reason. A feature is
+  decided too once none of its rules is open: kept, or changed when one of its rules is.
+- **A rule with another number is never the same.** Nexgile compares the numbers of both wordings itself, so a limit of 5 and
+  one of 7 are shown as different even if the agent calls them the same.
+- Rules only on the old side stay open: pair, change or drop them. Rules only on the new side are listed with the feature.
+- When a rule changes after the agent compared it, the proposal says that the words changed since.
+
 ## Pairs
 
 One old feature may be paired with several new ones, and one new one may stand for several old ones; the same goes for
@@ -44,7 +78,7 @@ on words they cannot see. The agent and other programs can read plans (`list_par
 decide nothing.
 
 **Dropping needs two people.** What one person drops stays open and waits. An owner or admin of the project agrees, or the
-person named for it, who may have any role that reads both projects. The person who asked cannot agree. Refusing needs a
+person named for it, who may have any role that reads both projects and gets a notification. The person who asked cannot agree. Refusing needs a
 reason, and opens the entry again. In a personal space there is nobody else, so one person is enough. A drop takes the
 entry's pairs apart. A dropped feature takes the rules with it that nobody decided on.
 
@@ -79,10 +113,22 @@ rules are proved.
 Starting a plan therefore shows the names of the old features to everyone who can read the new project. Reasons are part
 of the plan, and everyone who sees the plan reads them.
 
+## Old and new side by side
+
+While both systems run, **Transition steps** beside the plan's list say where people use each feature and which system owns
+each kind of record, step by step: [transition.md](transition.md).
+
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they
 are, and no cell can start a formula. The words of the old rules are left out for someone who may not read them.
+
+**Download as Word or PDF** makes a [Word file or a PDF](word-and-pdf.md) for people without an account, such as the customer who agrees
+to the list. It has the two systems with the day, the numbers, what is still open, each feature with what it is paired
+with, its decision (who, when and why) and its proof, a table of its rules (the old wording, the new wording, the
+decision), and what is on the new system only. It holds the plan as it is when it is made, and the whole of it: filters of the page do not
+count. For someone without a role on the old project it names the old rules without their words. A file with the words
+is refused to its maker once they lose the old project, and any file once the plan is deleted.
 
 ## Limits
 

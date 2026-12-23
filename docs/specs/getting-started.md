@@ -162,6 +162,9 @@ activity it shows these things.
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
   | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
 
+- **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
+  agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
+  somebody or the agent said so of a rule.
 - **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
   thing whose page answers that it no longer exists leaves the list.
@@ -233,7 +236,7 @@ with each area of the product instead of one question for all of it.
 | You said | The next step | Its button | It leaves the list when |
 | --- | --- | --- | --- |
 | It stays | Write its documents from its code | **Write its documents** opens the agent panel with the Reverse engineering skill chosen and the area, its folders and its place in the feature tree named | A feature is under the area's folder, its design document (`<folder>-design`) exists, or a Reverse engineering run of that area finished |
-| It is being replaced | List what the old one does, to decide what the new one keeps, changes or drops | **List what it does** opens the agent panel with that request | You dismiss it |
+| It is being replaced | List what the old one does, to decide what the new one keeps, changes or drops | **List what it does** opens the agent panel with that request. Once the area's folder holds features, the button is **Compare old and new** and leads to the [parity plans](parity.md) | A parity plan has the area on its old side: its folder, a folder above it, or the whole old project |
 | It is new | Write its first spec | **Write its first spec** opens the agent panel with that request | A spec is linked to the area's folder or a feature under it, or has the area's name |
 | I do not know yet | None | The home names the area as not decided yet | You answer |
 

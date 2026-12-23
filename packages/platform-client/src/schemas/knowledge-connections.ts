@@ -11,16 +11,28 @@
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential       specs.knowledgeConnections.setCredential
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause            specs.knowledgeConnections.pause
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume           specs.knowledgeConnections.resume
+ * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places           specs.knowledgeConnections.places
+ * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources          specs.knowledgeConnections.createSource (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.preview
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start                    specs.knowledgeConnections.start
+ * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
  * refused stores nothing and answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `reason` a
  * word of `KNOWLEDGE_CONNECTION_PROBLEMS` (`rights` names what is missing). A credential that could do more than read is
  * stored only with `acceptExcessRights` (409 `conflict`, `reason: 'excess_rights'`).
+ *
+ * SRC-4.2 (#902): choosing what a source of a connection reads. `places` finds it, `createSource` counts what is there
+ * without copying anything (the source is a `preview` until then, and gone after a day), `preview` tells the numbers, and
+ * `start` begins the copying. The rollout flag `specs.knowledge_connected_sources` gates finding, counting and starting.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
+import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -209,11 +221,153 @@ export type KnowledgeConnectionList = z.infer<typeof KnowledgeConnectionList>
 export const KnowledgeConnectionResult = z.strictObject({ connection: KnowledgeConnection })
 export type KnowledgeConnectionResult = z.infer<typeof KnowledgeConnectionResult>
 
+/** REG-3: words of a connection's documents that one answer or one change holds. */
+export const KNOWLEDGE_STATE_WORDS_MAX = 100
+const StateWord = z.string().trim().min(1).max(KNOWLEDGE_STATE_WORD_MAX_CHARS).refine(noControls, { message: 'must not contain control characters' })
+/** What a source's word means here; `none`: it says nothing about whether a document is a draft, valid or replaced. */
+export const KNOWLEDGE_WORD_MEANINGS = ['draft', 'valid', 'replaced', 'none'] as const
+export type KnowledgeWordMeaning = (typeof KNOWLEDGE_WORD_MEANINGS)[number]
+
+/**
+ * REG-3: the words the source uses for the state of its documents (SharePoint's approval states, Confluence's page
+ * statuses and, on Data Center, its labels) and what each means here: those its files here carry, the most used first, and
+ * those somebody mapped.
+ */
+export const KnowledgeConnectionStates = z.strictObject({
+  words: z
+    .array(
+      z.strictObject({
+        word: z.string().max(KNOWLEDGE_STATE_WORD_MAX_CHARS),
+        meaning: z.enum(KNOWLEDGE_WORD_MEANINGS),
+        /** An Admin said what it means; false: it is what the word means by itself. */
+        mapped: z.boolean(),
+        /** Files here that carry it. */
+        files: z.number().int().min(0),
+      }),
+    )
+    .max(2 * KNOWLEDGE_STATE_WORDS_MAX),
+})
+export type KnowledgeConnectionStates = z.infer<typeof KnowledgeConnectionStates>
+/** The whole map; a word that is left out means what it means by itself. Capitals make no difference. */
+export const KnowledgeConnectionStatesBody = z.strictObject({ words: z.array(z.strictObject({ word: StateWord, meaning: z.enum(KNOWLEDGE_WORD_MEANINGS) })).max(KNOWLEDGE_STATE_WORDS_MAX) })
+export type KnowledgeConnectionStatesBody = z.infer<typeof KnowledgeConnectionStatesBody>
+
 /** `keep`: the copied files stay, readable, without a connection; `delete`: they go, with their versions and bytes. */
 export const KnowledgeConnectionDeleteQuery = z.strictObject({ copies: z.enum(['keep', 'delete']) })
 export type KnowledgeConnectionDeleteQuery = z.infer<typeof KnowledgeConnectionDeleteQuery>
 
+// ── SRC-4.2: choosing what a source reads ────────────────────────────────────
+
+/** The kinds of connection whose places can be chosen: a connection of another kind answers 409 `kind_not_supported`. */
+export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['confluence_cloud', 'confluence_datacenter']
+
+export const KNOWLEDGE_PLACE_LIMITS = {
+  /** What a person looks for: a name, a key, a title or an address. */
+  queryChars: 2000,
+  cursorChars: 4000,
+  /** One answer; a longer list goes on with `nextCursor`. */
+  perAnswer: 1500,
+  /** A label's name in Confluence. */
+  labelChars: 255,
+  /** A source that was counted and not started is deleted after this long. */
+  previewHours: 24,
+} as const
+
+/**
+ * Why a place cannot be chosen. `no_access`: it does not exist or the account may not read it, which the document system
+ * does not tell apart; `other_place`: the address leads out of the space that is looked in, or to another system.
+ */
+export const KNOWLEDGE_PLACE_REASONS = ['personal', 'archived', 'no_access', 'other_place'] as const
+export type KnowledgePlaceReason = (typeof KNOWLEDGE_PLACE_REASONS)[number]
+
+/**
+ * `space`: every space the account reads, without the personal ones; with `q`, the one space whose key or address it is,
+ * also when it cannot be chosen. `page`: pages of the space `in`: the ones at its top, or with `q` the page with this
+ * address or number and the ones with `q` in their title.
+ */
+export const KnowledgePlacesQuery = z
+  .strictObject({
+    kind: z.enum(['space', 'page']),
+    in: z.string().min(1).max(255).optional(),
+    q: z.string().trim().max(KNOWLEDGE_PLACE_LIMITS.queryChars).optional(),
+    cursor: z.string().min(1).max(KNOWLEDGE_PLACE_LIMITS.cursorChars).optional(),
+  })
+  .refine((q) => q.kind === 'space' || q.in !== undefined, { message: 'names the space', path: ['in'] })
+export type KnowledgePlacesQuery = z.infer<typeof KnowledgePlacesQuery>
+
+export const KnowledgePlace = z.strictObject({
+  kind: z.enum(['space', 'page']),
+  /** What `in` and a choice take: a space's key, a page's number. */
+  id: z.string().max(255),
+  name: z.string().max(1000),
+  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
+  /** Null: it can be chosen. */
+  reason: z.enum(KNOWLEDGE_PLACE_REASONS).nullable(),
+})
+export type KnowledgePlace = z.infer<typeof KnowledgePlace>
+
+/** `nextCursor` also when nothing was found so far: the list is read in parts, and a large one is not at its end. */
+export const KnowledgePlaces = z.strictObject({ places: z.array(KnowledgePlace).max(KNOWLEDGE_PLACE_LIMITS.perAnswer), nextCursor: z.string().max(KNOWLEDGE_PLACE_LIMITS.cursorChars).nullable() })
+export type KnowledgePlaces = z.infer<typeof KnowledgePlaces>
+
+/** A space, and of it all, one page with everything below it, or the pages with a label. */
+export const ConfluenceChoice = z
+  .strictObject({
+    space: z.string().trim().min(1).max(255).refine(noControls, { message: 'must not contain control characters' }),
+    page: z.string().regex(/^\d{1,30}$/).optional(),
+    label: z.string().trim().min(1).max(KNOWLEDGE_PLACE_LIMITS.labelChars).regex(/^[^\s\p{Cc}]+$/u, 'a label has no spaces').optional(),
+  })
+  .refine((c) => c.page === undefined || c.label === undefined, { message: 'a page or a label', path: ['label'] })
+export type ConfluenceChoice = z.infer<typeof ConfluenceChoice>
+
+/** `projectId`: the project whose files the copies become; null for the organisation's own. */
+export const KnowledgeSourceChoiceBody = z.strictObject({ projectId: Id.nullable(), choice: ConfluenceChoice })
+export type KnowledgeSourceChoiceBody = z.infer<typeof KnowledgeSourceChoiceBody>
+
+const PreviewCount = z.number().int().min(0)
+/**
+ * What the first sync of the source would copy. Everything that was found is in `files` or in `leftOut`. Drafts, archived
+ * pages and what the account may not read are not found at all.
+ */
+export const KnowledgeSourcePreview = z.strictObject({
+  sourceId: Id,
+  projectId: Id.nullable(),
+  connectionId: Id,
+  /** The name the source gets; `start` can change it. */
+  name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
+  choice: z.strictObject({
+    space: z.strictObject({ key: z.string().max(255), name: z.string().max(1000) }),
+    page: z.strictObject({ id: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS), name: z.string().max(1000) }).nullable(),
+    label: z.string().max(KNOWLEDGE_PLACE_LIMITS.labelChars).nullable(),
+  }),
+  state: z.enum(['counting', 'counted', 'failed']),
+  /** Why the counting failed, as a run's `errorCode`; null otherwise. */
+  errorCode: Word.nullable(),
+  /** What was found so far. */
+  found: PreviewCount,
+  /** Until when the document system asked for no further request; null when it did not. */
+  waitUntil: Timestamp.nullable(),
+  /** To be copied, by type; `attached`: files attached to a page. Empty until it is counted. `bytes`: of the ones whose size is known; a page has none. */
+  files: z.array(z.strictObject({ attached: z.boolean(), contentType: z.string().max(255), files: PreviewCount, bytes: PreviewCount })).max(500),
+  leftOut: z.array(z.strictObject({ reason: Word, files: PreviewCount })).max(100),
+  limits: z.strictObject({
+    files: PreviewCount,
+    bytes: PreviewCount,
+    /** The limit this choice is over; it cannot start. `storage`: what the organisation's plan stores. */
+    over: z.enum(['files', 'bytes', 'storage']).nullable(),
+  }),
+  /** When it is deleted if it is not started. */
+  expiresAt: Timestamp,
+})
+export type KnowledgeSourcePreview = z.infer<typeof KnowledgeSourcePreview>
+export const KnowledgeSourcePreviewResult = z.strictObject({ preview: KnowledgeSourcePreview })
+export type KnowledgeSourcePreviewResult = z.infer<typeof KnowledgeSourcePreviewResult>
+
+export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional() })
+export type KnowledgeSourceStartBody = z.infer<typeof KnowledgeSourceStartBody>
+
 const OrgParams = z.strictObject({ orgId: Id })
+const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
 const ConnectionParams = z.strictObject({ orgId: Id, connectionId: Id })
 const BASE = '/api/v1/orgs/:orgId/knowledge-connections'
 const session = { auth: 'session', scope: 'org' } as const
@@ -282,6 +436,60 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     path: `${BASE}/:connectionId/resume`,
     params: ConnectionParams,
     response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.places': defineRoute({
+    id: 'specs.knowledgeConnections.places',
+    method: 'GET',
+    path: `${BASE}/:connectionId/places`,
+    params: ConnectionParams,
+    query: KnowledgePlacesQuery,
+    response: KnowledgePlaces,
+    ...session,
+  }),
+  'specs.knowledgeConnections.createSource': defineRoute({
+    id: 'specs.knowledgeConnections.createSource',
+    method: 'POST',
+    path: `${BASE}/:connectionId/sources`,
+    params: ConnectionParams,
+    body: KnowledgeSourceChoiceBody,
+    response: KnowledgeSourcePreviewResult,
+    status: 201,
+    idempotency: 'supported',
+    ...session,
+  }),
+  'specs.knowledgeConnections.preview': defineRoute({
+    id: 'specs.knowledgeConnections.preview',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview',
+    params: SourceParams,
+    response: KnowledgeSourcePreviewResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.start': defineRoute({
+    id: 'specs.knowledgeConnections.start',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/start',
+    params: SourceParams,
+    body: KnowledgeSourceStartBody,
+    response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.get': defineRoute({
+    id: 'specs.knowledgeConnections.states.get',
+    method: 'GET',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    response: KnowledgeConnectionStates,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.set': defineRoute({
+    id: 'specs.knowledgeConnections.states.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionStatesBody,
+    response: KnowledgeConnectionStates,
     ...session,
   }),
 } as const

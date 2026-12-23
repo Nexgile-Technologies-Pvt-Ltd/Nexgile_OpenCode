@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
 import { render } from '../../__tests__/fixtures'
-import { codeFoldersPath } from '../../paths'
+import { codeAreasPath, codeFoldersPath } from '../../paths'
 import { CodeCoverageView, COVERAGE_ERROR_KEYS } from '../CodeCoveragePanel'
 
 const REPO: RepositoryCoverage = {
@@ -30,6 +30,7 @@ const REPO: RepositoryCoverage = {
   uncovered: ['src/catalog'],
   uncoveredTruncated: false,
   truncated: false,
+  partlyIndexed: null,
   error: null,
 }
 const view = (coverage: Partial<CodeCoverage>) =>
@@ -58,13 +59,34 @@ describe('the Code coverage panel', () => {
     expect(html).toContain('In all: 456 of 1,234 files covered (36%). Documents that cover them: 3.')
   })
 
+  test('RPO-6: how much of a large repository the code search has, with the folders that come first; the setting for who may change it', () => {
+    const areas = [{ folder: 'systems/claims', open: false, files: 12_000, indexed: 12_000 }]
+    const part = (partlyIndexed: RepositoryCoverage['partlyIndexed']) => ({ repositories: [{ ...REPO, partlyIndexed }] })
+    const reader = view(part({ files: 42_000, total: 90_000, areas }))
+    expect(reader).toContain('data-coverage-partly-indexed="42000/90000"')
+    expect(reader).toContain('The code search has 42,000 of 90,000 files, chosen by area:')
+    expect(reader).toContain('systems/claims</span>: 12,000 files, all indexed')
+    expect(reader).toContain('The agent reads the other files by their path.')
+    expect(reader).not.toContain('Choose the folders to index first')
+    // nobody chose: a reader learns who can, an admin gets the link
+    const root = view(part({ files: 20_000, total: 90_000, areas: [] }))
+    expect(root).toContain('The code search has 20,000 of 90,000 files: those nearest the root of the repository.')
+    expect(root).toContain('An admin of this project can choose the folders that come first.')
+    const note = { href: codeFoldersPath('acme', 'NEX'), areasHref: codeAreasPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
+    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: part({ files: 20_000, total: null, areas: [] }).repositories, totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={note} />)
+    expect(admin).toContain('The code search does not have all files. It has 20,000, those nearest the root of the repository.')
+    expect(admin).toContain('href="/o/acme/specs/NEX/settings/repositories#code-areas"')
+    expect(admin).not.toContain('An admin of this project can choose')
+    expect(view({})).not.toContain('code search')
+  })
+
   test('CIX-5: how much is no longer counted, once; the setting and Got it only for who may change it', () => {
     const newly = (folders: number, files: number) => ({ repositories: [{ ...REPO, newlyLeftOut: { folders, files } }] })
     const reader = view(newly(3, 15_000))
     expect(reader).toContain('data-coverage-newly-left-out="3/15000"')
     expect(reader).toContain('3 folders are no longer counted: copied libraries and generated files are not this repository&#x27;s own code, so its figure has changed. An admin of this project can change that in its settings.')
     expect(reader).not.toContain('data-coverage-note-dismiss')
-    const note = { href: codeFoldersPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
+    const note = { href: codeFoldersPath('acme', 'NEX'), areasHref: codeAreasPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
     const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [{ ...REPO, newlyLeftOut: { folders: 1, files: 9 } }], totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={note} />)
     expect(admin).toContain('1 folder is no longer counted')
     expect(admin).toContain('href="/o/acme/specs/NEX/settings/repositories#code-folders"')

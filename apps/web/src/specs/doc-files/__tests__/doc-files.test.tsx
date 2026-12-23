@@ -22,6 +22,7 @@ const KEY = '00000000-0000-4000-8000-000000000704'
 
 const document = (kind: Extract<FileTarget, { of: 'document' }>['kind'], shared = false): FileTarget => ({ of: 'document', documentId: DOCUMENT_ID, projectId: PROJECT_ID, kind, shared })
 const SPEC: FileTarget = { of: 'spec', specId: SPEC_ID, projectId: PROJECT_ID }
+const PARITY: FileTarget = { of: 'parity', projectId: PROJECT_ID, planId: '00000000-0000-4000-8000-000000000705' }
 const SPECS_PAGE: FileTarget = { of: 'page', projectId: PROJECT_ID, modules: ['requirements', 'specs'] }
 
 const file = (overrides: Partial<SpecDocumentFile> = {}): SpecDocumentFile => ({
@@ -69,6 +70,8 @@ describe('what can be put in', () => {
     expect(partsFor(document('requirements', true))).toEqual(['comments', 'suggestions', 'sources'])
     for (const kind of ['product', 'steering', 'system_design', 'feature'] as const) expect(partsFor(document(kind))).toEqual(['comments', 'suggestions'])
     for (const module of ['product', 'design'] as const) expect(partsFor({ of: 'page', projectId: PROJECT_ID, modules: [module] })).toEqual(['comments', 'suggestions'])
+    // a parity plan is a list, and all of it
+    expect(partsFor(PARITY)).toEqual([])
   })
 })
 
@@ -81,18 +84,20 @@ test('the toolbar has the button while the switch is on, and never on a knowledg
 })
 
 describe('the request', () => {
-  test('names the document, the spec, or the page with its filter, and only what was ticked', async () => {
+  test('names the document, the spec, the parity plan, or the page with its filter, and only what was ticked', async () => {
     const { client: c, sent } = client(json(file(), 202))
     expect(await askForFile(c, ORG_ID, document('design'), { format: 'docx', include: [] }, KEY)).toEqual(file())
     await askForFile(c, ORG_ID, SPEC, { format: 'pdf', include: ['comments', 'approvals'] }, KEY)
     await askForFile(c, ORG_ID, SPECS_PAGE, { format: 'docx', include: [], module: 'specs' }, KEY)
     await askForFile(c, ORG_ID, { ...SPECS_PAGE, specIds: [SPEC_ID] }, { format: 'docx', include: [] }, KEY)
+    await askForFile(c, ORG_ID, PARITY, { format: 'pdf', include: [] }, KEY)
     const timeZone = expect.any(String)
     expect(sent).toEqual([
       { path: `/api/v1/orgs/${ORG_ID}/documents/${DOCUMENT_ID}/files`, body: { format: 'docx', include: [], timeZone } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'pdf', include: ['comments', 'approvals'], timeZone, of: { specId: SPEC_ID } } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: [], timeZone, of: { module: 'specs' } } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: [], timeZone, of: { module: 'requirements', specIds: [SPEC_ID] } } },
+      { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'pdf', include: [], timeZone, of: { parityPlanId: '00000000-0000-4000-8000-000000000705' } } },
     ])
   })
 
@@ -147,6 +152,13 @@ describe('the dialog', () => {
     expect(textOf(pdf)).toContain('Added text is underlined, deleted text is struck through.')
     expect(textOf(pdf)).toContain('Numbered at their words and listed at the end')
     expect(textOf(pdf)).not.toContain('tracked changes')
+  })
+
+  test('a parity plan has the two file types and nothing to tick', () => {
+    const markup = dialog(PARITY)
+    expect(markup.match(/type="radio"/g)).toHaveLength(2)
+    expect(markup).not.toContain('type="checkbox"')
+    expect(markup.match(/<fieldset/g)).toHaveLength(1)
   })
 
   test('the Specs page picks which documents; the others have one choice, so none is shown', () => {

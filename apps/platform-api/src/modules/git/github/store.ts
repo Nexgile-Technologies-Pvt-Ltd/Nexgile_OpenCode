@@ -103,14 +103,15 @@ export class AlreadyAttachedError extends Error {
 
 // ─── installations ─────────────────────────────────────────────────────────────
 
+/** The row that holds the organisation's imported databases (DBR-1.2) is no connection to a host: it is not found here. */
 export async function getInstallation(tx: OrgTx, id: string): Promise<InstallationRow | null> {
-  const rows = await tx.named('git.installation.get')`select * from git_installations where id = ${id}`
+  const rows = await tx.named('git.installation.get')`select * from git_installations where id = ${id} and provider <> 'import'`
   return rows[0] ? installationOf(rows[0]) : null
 }
 
 /** Attached installations of the organisation, oldest first. */
 export async function listInstallations(tx: OrgTx): Promise<InstallationRow[]> {
-  const rows = await tx.named('git.installations.list')`select * from git_installations where removed_at is null order by created_at, id`
+  const rows = await tx.named('git.installations.list')`select * from git_installations where removed_at is null and provider <> 'import' order by created_at, id`
   return rows.map(installationOf)
 }
 
@@ -271,14 +272,14 @@ export interface RepositoryListOptions {
   after?: { pushedAt: string | null; id: string }
 }
 
-/** Repositories not removed, newest push first (never-pushed ones last), then by id. One more than `limit` is read. */
+/** Repositories of Git hosts, not removed (an imported database is listed by its project only, DBR-1.2), newest push first (never-pushed ones last), then by id. One more than `limit` is read. */
 export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): Promise<RepositoryRow[]> {
   const pattern = opts.query ? `%${opts.query.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const afterTime = opts.after ? (opts.after.pushedAt ?? '-infinity') : null
   const afterId = opts.after?.id ?? null
   const rows = await tx.named('git.repositories.list')`
     select * from repositories
-    where removed_at is null
+    where removed_at is null and provider <> 'import'
       and (${opts.installationId ?? null}::uuid is null or installation_id = ${opts.installationId ?? null}::uuid)
       and (${pattern}::text is null or full_name ilike ${pattern}::text)
       and (${afterTime}::timestamptz is null

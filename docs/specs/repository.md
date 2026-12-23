@@ -71,13 +71,15 @@ the file it rests on is reviewed and kept with the requirement:
 }
 ```
 
-- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement` or `code`. `anchorText` finds the place
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code` or `conclusion`. `anchorText` finds the place
   again when the text was renumbered.
 - **Lines of code** ([rule-evidence.md](rule-evidence.md)) are written as `"code": { "repository": "acme/shop", "path":
   "src/billing/refund.ts", "lines": { "from": 41, "to": 43 }, "commit": "c0ff…" }`, with `routine` and `part` when they
   were given, and never the code itself: it is in the repository already.
 - **The features** have one file, `.nexgile/features/sources.json`, written only when one of them has a source. In place of
-  `documents` it has `features`: the entries by the feature's file name.
+  `documents` it has `features`: the entries by the feature's file name. A line of code and a conclusion of a feature have
+  `wording`, a hash of the words they were named for, and `confirmed` lists by feature the rules a person confirmed, each
+  with a seal ([rule-evidence.md](rule-evidence.md#in-a-repository)).
 - **A file that not everyone who reads the project may read** is written as `"restricted": true`, with its id, version
   and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
 - Sources that wait with a suggestion are not written, as the suggestion's text is not.
@@ -333,6 +335,41 @@ The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/
 ([README](../../apps/platform-api/README.md)). A change is in the audit log as `specs.repository.code_rules_changed`,
 with the kind of the choice and never the folder's name. The switch `specs.code_rules` turns the rules and the choices
 off ([kill switches](../runbooks/kill-switches.md#specscode_rules)).
+
+### Folders to index first
+
+The [code index](../cloud/code-index.md#large-repositories) of a workspace has room for at least 20,000 files of a
+repository, and for more by the workspace's memory: some 40,000 to 50,000 on the smallest. Of a repository with more
+files (RPO-6), **Folders to index first**, on the **Repositories** tab of the project's settings (Admins and Owners),
+says how much is indexed ("42,000 of 90,000 files are indexed, chosen by area.") and which folders come first:
+
+- **The list** has each folder with its files and how many of them are indexed. The one at the top comes first; the
+  arrows move one, the cross takes it off. A folder inside one above it adds nothing. When the folders alone have more
+  files than there is room for, the page says so.
+- **Proposed** are folders the project's documents link to, those with the most links first, then folders whose files
+  changed most in the last year (a workspace counts that once it has indexed the repository). **Add** and **Add all**
+  put them at the end of the list; any other folder is added by its path.
+- Nothing is saved before **Save folders**. When somebody saved another list meanwhile nothing is overwritten: the page
+  names their folders, and the person saves theirs again or discards it.
+- The agent workspace of the project follows within a minute or two while it runs, else at its next start, without
+  reading unchanged files again. Everything outside the list stays readable for the agent by its path; the search does
+  not find it.
+- At most 50 folders a repository. They belong to the project, and disconnecting the repository deletes them. A folder
+  that is not on the default branch, or that is never read (`node_modules`), is refused with its name.
+- A repository whose files all have room says so, and needs no list.
+
+The Design page's **Code coverage** and the workspace's **Code index** dialog name the same numbers and folders. The
+coverage always counts all files of the repository.
+
+The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-areas`
+([README](../../apps/platform-api/README.md)). A change is in the audit log as `specs.repository.code_areas_changed`,
+with the number of folders and never their names. The switch `specs.code_areas` turns the list off
+([kill switches](../runbooks/kill-switches.md#specscode_areas)).
+
+### Databases
+
+The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**
+on the same tab. It has its own guide, [Exporting the definitions of a database](../cloud/database-export.md#import-it).
 
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates

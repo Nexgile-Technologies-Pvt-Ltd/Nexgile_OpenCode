@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { checkoutOf, graphFolderOf, isUnsafeRoot, storeName } from '../folders.ts'
-import { buildLimits, cgroupFreeMb, desktopLimits, MAX_BUILD_MB, runnerLimits } from '../limits.ts'
+import { buildLimits, cgroupFreeMb, cgroupLimitMb, desktopLimits, MAX_BUILD_MB, runnerLimits } from '../limits.ts'
 import { helperEnv, resolveCodeGraphRuntime } from '../runtime.ts'
 
 describe('graph folders', () => {
@@ -84,6 +84,16 @@ describe('build limits', () => {
     expect(runnerLimits(1448, 1)!.maxRssMb).toBe(1064)
     expect(runnerLimits(900, 1)).toBeNull()
     expect(cgroupFreeMb('/cg', path => (path.endsWith('memory.max') ? 'max' : '1'))).toBeNull()
+    expect(cgroupLimitMb('/cg', read)).toBe(2048)
+    expect(cgroupLimitMb('/cg', path => (path.endsWith('memory.max') ? 'max' : '1'))).toBeNull()
+  })
+  it('reads the names of cgroup v1 too, whose "no limit" is a number', () => {
+    const files: Record<string, string> = { '/cg/memory/memory.limit_in_bytes': `${2048 * 1024 ** 2}\n`, '/cg/memory/memory.usage_in_bytes': `${1000 * 1024 ** 2}\n`, '/cg/memory/memory.stat': `cache 1\ninactive_file 5\ntotal_inactive_file ${400 * 1024 ** 2}\n` }
+    const read = (path: string) => files[path] ?? (() => { throw new Error('none') })()
+    expect([cgroupFreeMb('/cg', read), cgroupLimitMb('/cg', read)]).toEqual([1448, 2048])
+    files['/cg/memory/memory.limit_in_bytes'] = '9223372036854771712\n'
+    expect([cgroupFreeMb('/cg', read), cgroupLimitMb('/cg', read)]).toEqual([null, null])
+    expect(cgroupLimitMb('/none', read)).toBeNull()
   })
 })
 

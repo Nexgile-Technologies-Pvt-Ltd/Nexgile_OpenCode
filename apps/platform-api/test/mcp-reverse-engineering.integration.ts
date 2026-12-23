@@ -231,8 +231,8 @@ describe('get_code_index_status', () => {
     const half = await statusOf(f.people.viewer, indexed.key)
     expect(half.structuredContent).toMatchObject({ ready: false, cached: true, paused: false })
     expect(half.structuredContent.repositories).toEqual([
-      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, truncated: false, leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
-      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, truncated: false, leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
     ])
     expect(textOf(half)).toContain(`- \`${api.fullName}\`: ready, 1,234 files indexed at ccccccc.`)
     expect(textOf(half)).toContain(`- \`${web.fullName}\`: still indexing (40 files so far).`)
@@ -244,13 +244,22 @@ describe('get_code_index_status', () => {
     await keep(ws, web.id, ready(1, COMMIT, { leftOut }), { commit: COMMIT })
     const counted = await statusOf(f.people.viewer, indexed.key)
     expect(counted.structuredContent.repositories[1]).toMatchObject({ state: 'ready', leftOut })
-    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools and keys), 12 over the 20,000 files it takes.`)
+    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools and keys), 12 more than there is room for.`)
 
     await keep(ws, web.id, ready(1, COMMIT, { truncated: true }), { commit: COMMIT, pendingCommit: OLD_COMMIT, pendingPushes: 2 })
     const all = await statusOf(f.people.commenter, indexed.key)
     expect(all.structuredContent.ready).toBe(true)
-    expect(textOf(all)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. Only the first 20,000 files are indexed. 2 pushes since then wait for the agent workspace to start.`)
+    expect(textOf(all)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. There is not room for all of them: the files nearest the repository's root are indexed.`)
+    expect(textOf(all)).toContain(' 2 pushes since then wait for the agent workspace to start.')
     expect(textOf(all)).toContain('Every connected repository is indexed: its code can be read.')
+
+    // RPO-6: a part of a large repository, chosen by area: it is ready, and the answer says how much of it
+    const areas = [{ folder: 'systems/claims', open: false, files: 12_000, indexed: 12_000 }, { folder: 'docs', open: true, files: 300, indexed: 120 }]
+    await keep(ws, web.id, ready(42_000, COMMIT, { truncated: true, fileTotal: 90_000, areas }), { commit: COMMIT })
+    const part = await statusOf(f.people.viewer, indexed.key)
+    expect(part.structuredContent).toMatchObject({ ready: true })
+    expect(part.structuredContent.repositories[1]).toMatchObject({ filesIndexed: 42_000, filesTotal: 90_000, truncated: true, areas })
+    expect(textOf(part)).toContain(`- \`${web.fullName}\`: ready, 42,000 of 90,000 files indexed at ccccccc. Chosen by area: \`systems/claims\` (12,000 files, all indexed), \`docs\` (120 of 300 files; open for the run that works on it), then the files nearest the repository's root. The search does not find the other files:`)
 
     // a failed refresh beside a usable index, and a repository removed from the installation: not ready
     await keep(ws, web.id, { ...ready(80), lastError: { code: 'fetch_failed', message: 'The default branch could not be fetched.', at: w.clock.now } }, { commit: COMMIT })

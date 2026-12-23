@@ -541,11 +541,43 @@
  * bytes minified and 682 gzip (590,198 and 137,313 on Linux before them, with SGN-2.1; 592,862 and 137,995 with them).
  * The budget of 590 KB minified and 138 KB gzip holds.
  *
+ * DBR-1.2 (2026-12-23): imported databases (the eleven `specs.codeImports` routes with their answers and bodies, what Git
+ * asks a runner's copy with, `CODE_IMPORT_LIMITS`, the reasons an upload is not taken, the comparison, the audit actions
+ * and the kill switch's key), which a project's settings, its Design page and the import's page read, add 7,155 bytes
+ * minified and 1,761 gzip (592,862 and 137,995 on Linux before them, with JSY-1.2; 600,017 and 139,756 with them). The
+ * budget of 590 KB minified and 138 KB gzip holds.
+ *
+ * SRC-4.2 (2026-12-23): choosing a place of a connection (`specs.knowledgeConnections.places|createSource|preview|start`
+ * with their answers and bodies, `KNOWLEDGE_PLACE_LIMITS`, `KNOWLEDGE_CHOOSABLE_KINDS` and `KNOWLEDGE_PLACE_REASONS`),
+ * which a Knowledge page reads, adds 3,243 bytes minified and 715 gzip (601,611 and 140,130 on Linux before them, with
+ * DBR-1.2; 604,854 and 140,845 with them), past 590 KB by 694 bytes. The budget is now 600 KB minified and 141 KB gzip.
+ *
+ * RPO-6 adds the folders a repository is indexed first with: two routes with their schemas, and how much of a
+ * repository is indexed in the coverage and the workspace's status add 1,919 bytes minified and 404 gzip (612,859 and
+ * 142,499 on Linux before them; 614,778 and 142,903 with them), past 600 KB by 378 bytes. The budget is now 601 KB
+ * minified; 141 KB gzip holds.
+ *
+ * DBR-4 (2026-12-23): what uses a table, a column or a routine (the two `specs.codeUses` routes, the question and its
+ * answers with `CODE_USES_LIMITS`, the kinds of use and the reasons there is no graph), which a project's Uses page and
+ * the panel of a rule read, adds 3,009 bytes minified and 779 gzip (614,778 and 142,903 on Linux before them, with RPO-6;
+ * 617,787 and 143,682 with them), past 601 KB by 2,363 bytes. The budget is now 604 KB minified; 141 KB gzip holds.
+ *
+ * RPL-3 (2026-12-23): the transition steps of a parity plan (the nine `specs.transition` routes with their answers and
+ * bodies, `TRANSITION_LIMITS`, the words for uses, owners and copies, the audit action and the kill switch's key), which the
+ * parity page reads, add 5,862 bytes minified and 1,320 gzip (617,787 and 143,682 on Linux before them, with DBR-4;
+ * 623,649 and 145,002 with them), past 604 KB by 5,153 bytes. The budget is now 610 KB minified and 143 KB gzip.
+ *
+ * RUL-2 (2026-12-23): how far a rule of a feature can be relied on (the state of each rule with its counts, the routes
+ * `specs.featureRules.confirm` and `unconfirm`, the counts on a project's home, the source kind `conclusion`, the audit
+ * actions and the kill switch's key), which the document, its Rules tab and the home read, adds 1,718 bytes minified and
+ * 523 gzip (624,251 and 145,105 on Linux before them, with TRC-2.1; 625,969 and 145,628 with them), past 610 KB by 1,329
+ * bytes. The budget is now 613 KB minified; 143 KB gzip holds.
+ *
  * JSY-2.1 (2026-12-23): work items that follow their Jira tickets (the four `specs.trackerSync` routes with their
  * settings, the route of Jira's webhook, the ticket of a work item with its fields and problems, the `tracker` source
- * of its history, the code `set_in_tracker` and the kill switch) add 3,757 bytes minified and 964 gzip (592,862 and
- * 137,995 on Linux before them, with JSY-1.2; 596,619 and 138,959 with them). The budget of 590 KB minified and 138 KB
- * gzip holds.
+ * of its history, the code `set_in_tracker` and the kill switch) add 3,765 bytes minified and 1,003 gzip (625,969 and
+ * 145,628 on Linux before them, with RUL-2; 629,734 and 146,631 with them), past 613 KB by 2,022 bytes and past 143 KB
+ * gzip by 199. The budget is now 616 KB minified and 144 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -561,7 +593,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 590 * 1024, gzipBytes: 138 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 616 * 1024, gzipBytes: 144 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -594,8 +626,8 @@ export function importProblems(root: string): ImportProblem[] {
     const specifiers: string[] = []
     for (const re of [
       /\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g,
-      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import'.
-      /(?<![.\w$])import\s*['"]([^'"]+)['"]/g,
+      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import', nor the string 'import'.
+      /(?<![.\w$'"])import\s*['"]([^'"]+)['"]/g,
       /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
       /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
     ]) {

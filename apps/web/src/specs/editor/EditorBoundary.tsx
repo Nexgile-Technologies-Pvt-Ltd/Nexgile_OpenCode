@@ -14,15 +14,18 @@ export function markdownDownloadPath(orgId: string, documentId: string): string 
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown`
 }
 
-export function DocumentOpenFailed({ orgId, documentId, fileName }: { orgId: string; documentId: string; fileName: string }) {
+export function DocumentOpenFailed({ orgId, documentId, fileName, guest = false }: { orgId: string; documentId: string; fileName: string; guest?: boolean }) {
   const { t } = useTranslation()
   return (
     <div data-document-open-failed="">
       <Notice>
         {t('specs.editor.openFailed')}{' '}
-        <a href={markdownDownloadPath(orgId, documentId)} download={fileName} className="underline underline-offset-2" data-download-markdown="">
-          {t('specs.editor.downloadMarkdown')}
-        </a>
+        {/* a guest downloads nothing (SGN-2.2) */}
+        {!guest && (
+          <a href={markdownDownloadPath(orgId, documentId)} download={fileName} className="underline underline-offset-2" data-download-markdown="">
+            {t('specs.editor.downloadMarkdown')}
+          </a>
+        )}
       </Notice>
     </div>
   )

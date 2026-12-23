@@ -38,7 +38,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { nameOf } from '../approvals/model'
+import { approverName, headerPhaseWords } from '../approvals/model'
+import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
@@ -50,7 +51,8 @@ import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specContractPath, specPath } from '../paths'
-import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
+import { specWorkItemsPath } from '../views/model/query-url'
+import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
 // SPC-04: Suggesting
@@ -71,6 +73,7 @@ import '../comments'
 import '../approvals'
 // TRC-1.3: the Sources tab and Add source
 import '../sources'
+import '../demands'
 // SPC-06: the History tab
 import '../versions'
 // SPC-13: Download in the document toolbar
@@ -210,7 +213,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
-  const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => nameOf(a.displayName, t('specs.approvals.someone'))) : []
+  const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
   const [acted, setActed] = useState(0)
   const afterApproval = useCallback(() => {
     void loadSpec(true)
@@ -237,6 +240,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
 
+  const phase = ready && headerPhaseWords(ready, approvals)
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
@@ -260,7 +264,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
               </div>
               <div className="flex gap-1.5">
                 <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
-                <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
+                <dd data-spec-phase={phaseOf(ready)} aria-busy={phase ? undefined : true}>
+                  {phase ? t(phase.key, phase.values) : <span aria-hidden="true" className="inline-block h-3 w-40 animate-pulse rounded bg-foreground/[0.08]" />}
+                </dd>
               </div>
               {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
               <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
@@ -276,6 +282,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
                 specId={ready.id}
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
+                buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
+                shown={contractId ? null : kind}
+                refreshKey={eventsSeen}
                 onChanged={afterApproval}
               />
             )}

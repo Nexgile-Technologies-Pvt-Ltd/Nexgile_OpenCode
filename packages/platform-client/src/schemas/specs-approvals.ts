@@ -216,12 +216,15 @@ export const SpecPhaseApproval = z.strictObject({
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
+/** Somebody who may approve, or was asked to; `guest` (SGN-2): as a guest of the organisation, from this mail domain. */
+const ApprovalPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional() })
+
 export const SpecReviewRequest = z.strictObject({
   id: Id,
   phase: SpecPhaseSchema,
   requestedBy: Id.nullable(),
   requestedByName: z.string().max(200).nullable(),
-  requestedOf: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })).max(APPROVAL_LIMITS.reviewRequestPeople),
+  requestedOf: z.array(ApprovalPerson).max(APPROVAL_LIMITS.reviewRequestPeople),
   createdAt: Timestamp,
   closedAt: Timestamp.nullable(),
 })
@@ -247,6 +250,8 @@ export const SpecPhaseSendBack = z.strictObject({
   phase: SpecPhaseSchema,
   sentBy: Id.nullable(),
   sentByName: z.string().max(200).nullable(),
+  /** SGN-2: they were a guest of the organisation then, from this mail domain. */
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   source: z.enum(APPROVAL_SOURCES),
   stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable(),
   /** null once the thread is gone. */
@@ -293,8 +298,16 @@ export const SpecPhaseStatus = z.strictObject({
   mayFinish: z.boolean(),
   /** The phase document's revision (what Approve sends), its pending suggestions and open comment threads. */
   revision: z.number().int().min(0).nullable(),
+  /** Current phase only: nobody wrote the document yet, it still holds the template the spec was created with. */
+  starter: z.boolean().optional(),
   pendingSuggestions: z.number().int().min(0),
   openComments: z.number().int().min(0),
+  /**
+   * REG-3: how many places of the document (requirements, criteria, sections) rest on a knowledge file that is a draft,
+   * on one that is replaced, and on one that only looks like either of them. Files the caller may not read do not
+   * count; absent when there are none.
+   */
+  restsOn: z.strictObject({ draft: z.number().int().min(0), replaced: z.number().int().min(0), likely: z.number().int().min(0) }).optional(),
   /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
   contracts: z
     .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))
@@ -330,7 +343,7 @@ export const SpecApprovals = z.strictObject({
   /** People who may approve with this policy (their count bounds `required`). */
   approverCount: z.number().int().min(0),
   /** Those people by name, sorted by name (Request review offers them); at most 500. */
-  approvers: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })).max(500),
+  approvers: z.array(ApprovalPerson).max(500),
   history: z.strictObject({
     approvals: z.array(SpecPhaseApproval).max(200),
     reopens: z.array(SpecPhaseReopen).max(200),
@@ -386,7 +399,7 @@ export type SendBackPhaseBody = z.infer<typeof SendBackPhaseBody>
 /** The changed policy, with the open approvals it no longer counts (absent when there are none). */
 export const ApprovalPolicyResult = ApprovalPolicy.extend({
   dropped: z
-    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
+    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
     .max(200)
     .optional(),
 })

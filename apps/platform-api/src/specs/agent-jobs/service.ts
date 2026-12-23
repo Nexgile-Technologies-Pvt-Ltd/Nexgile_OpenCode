@@ -41,6 +41,7 @@ import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from 
 import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { CommentsEnv } from '../comments.ts'
+import type { OpenPointsEnv } from '../open-points/service.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
@@ -77,10 +78,11 @@ export interface AgentJobsEnv {
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
    * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
-   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`, IMP-3 `specs.rule_states` and RUL-1 `specs.rule_evidence`.
+   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`, IMP-3 `specs.rule_states` and RUL-1 `specs.rule_evidence`;
+   * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -117,6 +119,8 @@ export interface AgentJobsEnv {
   suggestions: SuggestionsEnv
   /** GRN-6.2: SPC-05's comments (a draft's guesses become comment threads); without it no job comments. */
   comments?: CommentsEnv
+  /** REG-1: the open points a draft proposes where its sources contradict each other; without it no job proposes any. */
+  openPoints?: OpenPointsEnv
   /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */
   checkSpecs?: SpecsCheck
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
@@ -252,6 +256,11 @@ export interface AgentJobBuildContext {
    */
   namedSources?: boolean
   /**
+   * REG-1: the prompt asks for an open point where two sources cannot both hold: `specs.open_points` and
+   * `specs.knowledge` are on for the person who asked, and there is a knowledge file they may read.
+   */
+  openPoints?: boolean
+  /**
    * SSK-2.2: the team's writing rules go into the prompt (the skills tied to the target's kind of writing, read as the
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.
    */
@@ -264,8 +273,9 @@ export interface AgentJobBuildContext {
   /**
    * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
    * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.
+   * RUL-2: with `certainty` (`specs.rule_certainty`), the ones an agent concluded are called uncertain.
    */
-  ruleStates?: { at: Date } | null
+  ruleStates?: { at: Date; certainty: boolean } | null
 }
 
 /**

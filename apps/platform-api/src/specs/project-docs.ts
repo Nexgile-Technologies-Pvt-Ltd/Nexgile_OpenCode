@@ -59,6 +59,7 @@ import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { firstPlace, liftChildren } from './feature-tree.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { followDeletedDocuments } from './demands/link-rows.ts'
 import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
 import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
@@ -203,7 +204,7 @@ async function systemDesignExportTaken(tx: OrgTx, projectId: string, name: strin
     where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.spec_id is null and d.kind = 'system_design'
       and coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')
         in (coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/' || ${name} || '.md',
-            (select p.steering_root || '/' || ${name} || '.md' from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by p.created_at, p.id limit 1))
+            (select p.steering_root || '/' || ${name} || '.md' from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by exists (select 1 from repositories g where g.id = p.git_repository_id and g.provider = 'import'), p.created_at, p.id limit 1))
     limit 1`
   return rows.length > 0
 }
@@ -257,6 +258,8 @@ export interface CreateDesignDocInput {
   categoryId?: string
   exportPath?: string
   repositoryId?: string
+  /** REG-1: what a decided open point makes of the starting text. Not a field of the create route. */
+  compose?: (start: string) => string
 }
 
 export interface CreateSkillDocInput {
@@ -301,7 +304,10 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
 function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage): string {
   // DOC-3: a decision's day, and a category's starting text
-  if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
+  if (input.kind === 'system_design') {
+    const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
+    return input.compose ? input.compose(start) : start
+  }
   if (input.kind === 'skill') return skillMarkdownOf(input)
   if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
   return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
@@ -580,6 +586,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
   // DOC-2.1: a deleted feature's sub-features move up to its parent
   if (doc.kind === 'feature') await liftChildren(tx, documentId)
+  // SCP-1: the demands its rules answer are open again
+  if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,

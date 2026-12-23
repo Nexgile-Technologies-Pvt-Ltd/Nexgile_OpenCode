@@ -6,6 +6,7 @@ import {
   effectiveStatus,
   leafDependencies,
   parseTasksMd,
+  plainTaskMetaLines,
   selectRunnableTasks,
   setTaskStatuses,
   taskNodeId,
@@ -23,6 +24,33 @@ const PLAN = `# Implementation Plan
   - [ ]* 2.2 Write unit tests for the User model
 - [-] 3. Wire the API
 `;
+
+describe('plainTaskMetaLines', () => {
+  it('unwraps metadata lines in backticks, and leaves other code and fenced blocks as written', () => {
+    const written = [
+      '- [ ] 1. Match the typed code',
+      '  - Fold `code` and call `_private: 1_` the same way',
+      '  - `_Requirements: 2.1, 2.2_`',
+      '  - `_Depends: 3_`  ',
+      '  - ``_Files: src/a.ts_``',
+      '  ```',
+      '  `_Requirements: 9.9_`',
+      '  ```',
+      '- [ ] 2. Say why a code was refused',
+      '  `_Requirements: 5.1_`',
+      '',
+    ].join('\n');
+    const plain = plainTaskMetaLines(written);
+    expect(plain.split('\n').slice(1, 5)).toEqual(['  - Fold `code` and call `_private: 1_` the same way', '  - _Requirements: 2.1, 2.2_', '  - _Depends: 3_', '  - _Files: src/a.ts_']);
+    expect(plain).toContain('  `_Requirements: 9.9_`');
+    const [first, second] = parseTasksMd(plain).tasks;
+    expect(first!.requirements).toEqual(['2.1', '2.2']);
+    expect(first!.dependsOn).toEqual(['3']);
+    expect(first!.files).toEqual(['src/a.ts']);
+    expect(second!.requirements).toEqual(['5.1']);
+    expect(plainTaskMetaLines(plain)).toBe(plain);
+  });
+});
 
 describe('parseTasksMd', () => {
   it('reads tasks, nesting, status, optional flag and metadata', () => {

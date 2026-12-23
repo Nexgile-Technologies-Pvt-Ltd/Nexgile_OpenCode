@@ -32,6 +32,8 @@ export interface CheckResult {
   /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
   missingRights: string[]
   excessRights: string[]
+  /** REG-3, Confluence Cloud: `ConnectionConfig.readsStates`. */
+  readsStates?: boolean
 }
 type Found = Omit<CheckResult, 'problem'>
 
@@ -126,6 +128,9 @@ const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluenc
   'read:attachment:confluence': '/api/v2/attachments?limit=1',
 }
 
+/** REG-3: the status of a page, which needs the right `read:confluence-content.summary`. */
+export const PAGE_STATE = (id: string) => `/rest/api/content/${encodeURIComponent(id)}/state?status=current`
+
 async function inScope(session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> {
   try {
     await session.request(path, init)
@@ -136,9 +141,9 @@ async function inScope(session: ConnectionSession, path: string, init?: SessionR
   }
 }
 
-async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'missingRights' | 'excessRights'>> {
+async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'missingRights' | 'excessRights' | 'readsStates'>> {
   const missingRights = await eachOf(Object.entries(CLOUD_CALLS), async ([right, path]) => ((await inScope(session, path)) ? [] : [right]))
-  return { missingRights: missingRights.flat(), excessRights: (await inScope(session, '/api/v2/pages', asJson({}))) ? ['write:page:confluence'] : [] }
+  return { missingRights: missingRights.flat(), excessRights: (await inScope(session, '/api/v2/pages', asJson({}))) ? ['write:page:confluence'] : [], readsStates: await inScope(session, PAGE_STATE('1')) }
 }
 
 /** Data Center: whether the account may make pages in the space. */
@@ -150,7 +155,7 @@ async function writesToSpace(session: ConnectionSession, key: string): Promise<b
 async function checkConfluence(session: ConnectionSession): Promise<Found> {
   const { places } = session.config
   const cloud = session.kind === 'confluence_cloud'
-  let rights: Pick<Found, 'missingRights' | 'excessRights'> = { missingRights: [], excessRights: [] }
+  let rights: Pick<Found, 'missingRights' | 'excessRights' | 'readsStates'> = { missingRights: [], excessRights: [] }
   if (cloud) {
     await session.signIn()
     rights = await cloudRights(session)

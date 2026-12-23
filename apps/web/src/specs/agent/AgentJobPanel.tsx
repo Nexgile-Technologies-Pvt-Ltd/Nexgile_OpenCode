@@ -87,7 +87,7 @@ function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: st
     <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-label-sm" data-agent-facts="">
       <dt className="text-foreground/70">{t('specs.agent.panel.startedBy')}</dt>
       <dd className="min-w-0 truncate" data-agent-requester="">{job.requestedByName ?? t('specs.suggestions.source.someone')}</dd>
-      <dt className="text-foreground/70">{t(final ? 'specs.agent.panel.took' : 'specs.agent.panel.elapsed')}</dt>
+      <dt className="text-foreground/70">{t(final ? 'specs.agent.panel.took' : job.startedAt ? 'specs.agent.panel.elapsed' : 'specs.agent.panel.waiting')}</dt>
       <dd data-agent-elapsed={seconds}>{durationWords(seconds, t)}</dd>
       {job.model && (
         <>
@@ -202,6 +202,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           <p className="text-label-sm font-medium" role="status" aria-live="polite" data-agent-status="">
             {statusLine(job, t)}
           </p>
+          {isActive(job) && <p className="text-label-sm text-foreground/80" data-agent-wait="">{t(job.startedAt ? 'specs.agent.panel.runningHint' : 'specs.agent.panel.queuedHint')}</p>}
           <JobFacts job={job} now={props.now} locale={props.locale} />
           {errorKey && (
             <p className="text-label-sm text-destructive" data-agent-error={job.errorCode ?? ''}>

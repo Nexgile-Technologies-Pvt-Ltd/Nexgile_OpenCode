@@ -1,7 +1,7 @@
 /**
  * Keeping work items and Jira tickets in step (JSY-2.1, #1090, docs/specs/jira.md): which side sets each field, who an
- * account of Jira is here, and the webhook by which Jira says that a ticket changed. So far changes come from Jira only;
- * nothing is written there.
+ * account of Jira is here, and the webhook by which Jira says that a ticket changed. How changes are sent to Jira
+ * (JSY-2.2) is in `specs-tracker-sending.ts`.
  *
  * GET    /api/v1/orgs/:orgId/trackers/:trackerId/sync            specs.trackerSync.get            specs.project.view
  * PATCH  /api/v1/orgs/:orgId/trackers/:trackerId/sync            specs.trackerSync.update         knowledge.connect
@@ -12,9 +12,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
-import { WORK_ITEM_PRIORITIES, WORK_ITEM_TICKET_FIELDS } from './specs-work-items.ts'
-import { TRACKER_STATES } from './specs-trackers.ts'
+import { KNOWLEDGE_CONNECTION_PROBLEMS, TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS } from './specs-work-items.ts'
+import { TRACKER_LEVELS, TRACKER_STATES } from './specs-trackers.ts'
 
 export const TRACKER_SYNC_LIMITS = {
   /** Minutes between two questions what changed, while a project is kept in step. */
@@ -26,11 +26,16 @@ export const TRACKER_SYNC_LIMITS = {
   webhookBytes: 5 * 1024 * 1024,
   /** Messages of one webhook a second; what is over is dropped, and the next question finds the change. */
   webhooksPerSecond: 50,
+  /** Types and labels of the rule for new tickets. */
+  newTypes: 50,
+  newLabels: 20,
 } as const
 
-/** `jira`: Jira sets the field and it is read-only here; `none`: each side has its own. */
-export const TRACKER_FIELD_OWNERS = ['jira', 'none'] as const
+/** `jira`: Jira sets the field and it is read-only here; `nexgile`: it is set here and sent to the ticket; `none`: each side has its own. */
+export const TRACKER_FIELD_OWNERS = ['jira', 'nexgile', 'none'] as const
 export type TrackerFieldOwner = (typeof TRACKER_FIELD_OWNERS)[number]
+/** Who can set a field: a sprint of Jira is never set from here. */
+export const trackerOwnersOf = (field: (typeof WORK_ITEM_TICKET_FIELDS)[number]): readonly TrackerFieldOwner[] => (field === 'phase' ? ['jira', 'none'] : TRACKER_FIELD_OWNERS)
 
 /** What is wrong with the webhook. */
 export const TRACKER_WEBHOOK_PROBLEMS = [
@@ -49,9 +54,42 @@ const Count = z.number().int().min(0)
 const Name = z.string().max(255)
 const AccountId = z.string().min(1).max(255)
 
-const ownersShape = Object.fromEntries(WORK_ITEM_TICKET_FIELDS.map((field) => [field, z.enum(TRACKER_FIELD_OWNERS)])) as Record<(typeof WORK_ITEM_TICKET_FIELDS)[number], z.ZodEnum<{ jira: 'jira'; none: 'none' }>>
-export const TrackerOwners = z.strictObject(ownersShape)
+const Owner = z.enum(TRACKER_FIELD_OWNERS)
+export const TrackerOwners = z.strictObject({ status: Owner, assignee: Owner, title: Owner, purpose: Owner, priority: Owner, dueDate: Owner, labels: Owner, phase: z.enum(['jira', 'none']) } satisfies Record<(typeof WORK_ITEM_TICKET_FIELDS)[number], z.ZodType>)
 export type TrackerOwners = z.infer<typeof TrackerOwners>
+
+const JiraId = z.string().regex(/^[\w.:-]{1,100}$/)
+const NamedChoice = z.strictObject({ id: JiraId, name: Name })
+
+/** JSY-2.2: how changes of work items get to their tickets. */
+export const TrackerSending = z.strictObject({
+  /** False: a test. The page shows what would be sent, and nothing is. */
+  on: z.boolean(),
+  /** When Jira last took a change. */
+  sentAt: Timestamp.nullable(),
+  /** Work items whose ticket is to be looked at, and perhaps changed. */
+  waiting: Count,
+  /** Jira asked to wait, or does not answer: nothing is sent before then. */
+  waitsUntil: Timestamp.nullable(),
+  /** Why nothing gets through. */
+  problem: z.enum(KNOWLEDGE_CONNECTION_PROBLEMS).nullable(),
+  /** The token that may write, never the token itself; null: none is stored. It is the connection's, so one for all its projects. */
+  writer: z.strictObject({ setAt: Timestamp, setBy: z.string().max(200).nullable(), expiresAt: Timestamp.nullable() }).nullable(),
+  /** For each status here, the status that a ticket gets; null: the project has none for it. `decided`: a person said it. */
+  statuses: z.array(z.strictObject({ from: z.enum(WORK_ITEM_STATUSES), to: NamedChoice.nullable(), decided: z.boolean() })).max(WORK_ITEM_STATUSES.length),
+  /** False while the kill switch is off: nothing is sent then. */
+  enabled: z.boolean(),
+})
+export type TrackerSending = z.infer<typeof TrackerSending>
+
+/** JSY-2.2: tickets that are made in Jira from now on become work items by themselves. No types, no labels: every one that is worked on. */
+export const TrackerNewTickets = z.strictObject({
+  on: z.boolean(),
+  types: z.array(JiraId).max(TRACKER_SYNC_LIMITS.newTypes),
+  /** A ticket with one of them. */
+  labels: z.array(z.string().trim().min(1).max(255)).max(TRACKER_SYNC_LIMITS.newLabels),
+})
+export type TrackerNewTickets = z.infer<typeof TrackerNewTickets>
 
 export const TrackerWebhook = z.strictObject({
   /** The address that Jira sends to; null for who cannot manage it. */
@@ -78,6 +116,12 @@ export const TrackerSync = z.strictObject({
   /** When a change from Jira last changed a work item. */
   changedAt: Timestamp.nullable(),
   webhook: TrackerWebhook.nullable(),
+  sending: TrackerSending,
+  /** `since`: tickets that were made before are left alone. */
+  newTickets: TrackerNewTickets.extend({ since: Timestamp.nullable() }),
+  /** What the Jira project has, to choose from. */
+  types: z.array(z.strictObject({ id: JiraId, name: Name, level: z.enum(TRACKER_LEVELS) })).max(500),
+  statuses: z.array(NamedChoice).max(1000),
   /** Whether Nexgile can try to make the webhook in Jira: Jira Cloud has a documented way to set its secret, Data Center none. */
   canMakeWebhook: z.boolean(),
   canManage: z.boolean(),
@@ -93,6 +137,9 @@ export const TrackerSyncBody = z
     owners: TrackerOwners.partial().optional(),
     priorities: z.array(z.strictObject({ name: Name.min(1), to: z.enum(WORK_ITEM_PRIORITIES) })).max(TRACKER_SYNC_LIMITS.priorities).optional(),
     people: z.array(z.strictObject({ accountId: AccountId, userId: Id.nullable() })).max(TRACKER_SYNC_LIMITS.people).optional(),
+    /** The status that a ticket gets for one here; null: as Nexgile proposes it. */
+    statuses: z.array(z.strictObject({ from: z.enum(WORK_ITEM_STATUSES), to: JiraId.nullable() })).max(WORK_ITEM_STATUSES.length).optional(),
+    newTickets: TrackerNewTickets.optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
 export type TrackerSyncBody = z.infer<typeof TrackerSyncBody>

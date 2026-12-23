@@ -8,7 +8,7 @@
  *   nothing is found.
  * - The image is the file's current version, read from PLT-17 once it is stored and checked (`ready`). An image larger
  *   than `SPECS_MCP_LIMITS.imageModelBytes` or `imageModelPixels` on a side, a file that is not an image, a version
- *   not stored yet, or the kill switch `specs.knowledge_images` off answer the facts with `shown: false` and why.
+ *   not stored yet, one that was refused or waits for a decision about its personal data, or the kill switch `specs.knowledge_images` off answer the facts with `shown: false` and why.
  * - DRD-8: `picture` names a picture inside a file, as its text does (`[Picture 2: not read]`). It is taken out of the
  *   file for the call (knowledge/pictures/bytes.ts), only where the organisation allows it (`specs.describePictures`, off
  *   at first) and `specs.knowledge_drawings` is on; otherwise `disabled`.
@@ -38,6 +38,7 @@ interface ImageRow {
   /** Null for a file whose bytes are gone (its personal data was refused). */
   objectId: string | null
   objectState: string | null
+  status: string
 }
 
 /** The whole stream, or null past `max` bytes. */
@@ -67,6 +68,7 @@ async function readAtMost(stream: ReadableStream<Uint8Array>, max: number): Prom
 const WHY: Readonly<Record<NotShown, string>> = {
   not_image: 'it is not an image: read its text with read_knowledge_file',
   not_ready: 'its upload is not stored and checked yet',
+  refused: 'the file was refused, because something in it looks like a secret or like personal data',
   too_large: `it is larger than a model is shown (${humanBytes(SPECS_MCP_LIMITS.imageModelBytes)} or ${SPECS_MCP_LIMITS.imageModelPixels} pixels on a side)`,
   disabled: 'images are turned off for this organisation',
   no_picture: 'the file has no picture with this number',
@@ -83,21 +85,24 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
     if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
     const rows = await tx.named('mcp.view_knowledge_image.file')<ImageRow>`
       select f.id as "fileId", f.project_id as "projectId", f.name, f.current_version as version, v.content_type as "contentType",
-        v.size_bytes::float8 as "sizeBytes", f.description, v.object_id as "objectId", o.state as "objectState"
+        v.size_bytes::float8 as "sizeBytes", f.description, v.object_id as "objectId", o.state as "objectState", f.status
       from knowledge_files f
         join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
         left join objects o on o.id = v.object_id and o.org_id = v.org_id
       where f.id = ${input.fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
     return rows[0] ?? null
   })
-  const file = found.hit
+  // what refused a file can stand in its description, or be what the image shows (DRD-9)
+  const file = found.hit.status === 'refused' ? { ...found.hit, description: null } : found.hit
   if (input.picture !== undefined) return insideFile(deps, found.org.id, ctx.principal.userId, file, input.picture)
   const sizeBytes = Number(file.sizeBytes)
   let notShown: NotShown | null = null
   let bytes: Uint8Array | null = null
   if (!isKnowledgeImageType(file.contentType)) notShown = 'not_image'
   else if (!deps.app.flags.isEnabled('specs.knowledge_images', { orgId: found.org.id, userId: ctx.principal.userId })) notShown = 'disabled'
-  else if (file.objectState !== 'ready' || !file.objectId) notShown = 'not_ready'
+  else if (file.status === 'refused') notShown = 'refused'
+  // `held`: nobody reads it before a person decides about its personal data (DSI-6)
+  else if (file.objectState !== 'ready' || !file.objectId || file.status === 'held') notShown = 'not_ready'
   else if (sizeBytes > SPECS_MCP_LIMITS.imageModelBytes) notShown = 'too_large'
   else {
     bytes = await readAtMost(await deps.app.objects.read(found.org.id, file.objectId), SPECS_MCP_LIMITS.imageModelBytes)
@@ -155,6 +160,7 @@ async function insideFile(deps: McpToolDeps, orgId: string, userId: string, file
     result: { ...facts, contentType: file.contentType, sizeBytes: Number(file.sizeBytes), width: null, height: null, picture: at && { number, place: at.place }, shown: false, notShown },
     text: `${file.name}, version ${file.version}, picture ${number}.\n\nThe picture is not shown: ${notShown === 'disabled' ? 'the organisation does not let the agent look at pictures inside files' : WHY[notShown]}.`,
   })
+  if (file.status === 'refused') return none('refused')
   if (!at) return none('no_picture')
   if (!at.allowed || !deps.app.flags.isEnabled('specs.knowledge_drawings', { orgId, userId })) return none('disabled')
   const picture =

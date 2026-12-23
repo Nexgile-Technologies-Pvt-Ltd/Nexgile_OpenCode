@@ -103,7 +103,7 @@ import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
@@ -237,10 +237,12 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   const evidence = input.evidence ?? []
   if (evidence.length > 0 && input.type === 'note') throw new McpToolFailure('invalid_input', 'evidence: a note has none. Name the files in its text.')
   const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, place.org.id)
+  const states = namedConclusions(deps, ctx, place.org.id, input.states, input.type === 'feature')
   // RUL-1: the hosts are asked before the transaction that makes the proposal
   const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId }, evidence) : { checked: [], unchecked: 0 }
   let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
-  const withEvidence = new Set<string>()
+  /** The rules with evidence, and those it says it concluded. */
+  const accounted = new Set<string>()
   const proposed = await propose(
     deps,
     ctx,
@@ -271,35 +273,39 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   const note = problems ? designLinksNote(problems) : ''
   return note ? { ...proposed, text: proposed.text + note } : proposed
 
-  /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. */
-  async function proposalSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<{ sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number }> {
+  /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. RUL-2: and the rules it concluded. */
+  async function proposalSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<{ sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }> {
     if (input.type === 'note' && input.sources?.length) throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
     const named = namedSourcesOn(deps, ctx, place.org.id) ? (input.sources ?? []) : []
     const pieces = evidenceKept ? evidence : []
-    if (named.length + pieces.length === 0) return {}
+    const { concluded } = states
+    if (named.length + pieces.length + concluded.length === 0) return {}
     await checkedNamedSources(tx, ctx, place.projectId, named)
     const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const now = (id: string) => ruleIds.renumbered.get(id.trim().toUpperCase()) ?? id
-    const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule))]
+    const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule)), ...concluded.map((c) => now(c.rule))]
     const found = anchors.map((anchor) => resolveSourceAnchor(anchor, places))
     const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(anchors[index]!, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
-    if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces }, missing)
+    if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces, concluded }, missing)
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
-    pieces.forEach((_, i) => withEvidence.add(found[named.length + i]!.id))
+    for (const place of found.slice(named.length)) accounted.add(place!.id)
     const sources: ProposalSource[] = [
       ...named.map((s, i) => ({ ...at(i), fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
+      ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]
-    return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}) }
+    return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}), ...(concluded.length > 0 ? { concludedCount: concluded.length } : {}) }
   }
 
-  /** RUL-1: what the answer says of ids that changed, of evidence, and of rules without any. */
+  /** RUL-1: what the answer says of ids that changed, of evidence, of rules it concluded (RUL-2), and of those with neither. */
   function evidenceSaid(): string {
     const changed = renumberedNote(ruleIds.renumbered)
-    if (evidence.length === 0) return changed
-    if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE
+    const n = states.concluded.length
+    const concluded = states.kept ? concludedNote(n) : STATES_OFF_NOTE
+    if (evidence.length === 0) return changed + concluded
+    if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE + concluded
     const goes = evidence.length === 1 ? ' Its piece of evidence goes with the suggestion that holds its rule.' : ` Its ${evidence.length} pieces of evidence go with the suggestions that hold their rules.`
-    return changed + goes + uncheckedNote(lines.unchecked) + (input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, withEvidence) : '')
+    return changed + goes + uncheckedNote(lines.unchecked) + concluded + (input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted) : '')
   }
 
   function sourcesSaid(): string {

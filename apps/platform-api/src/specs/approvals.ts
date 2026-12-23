@@ -42,7 +42,7 @@
  * Activity and audit: `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested|sent_back` and
  * `specs.approval_policy.changed`, with ids, phases, codes and counts; never a note or a reason.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
 import {
   APPROVAL_LIMITS,
   ApprovalPolicy as ApprovalPolicySchema,
@@ -85,6 +85,11 @@ import {
   type GivenApproval,
 } from '@nexgile/spec-model/approval-steps'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
 import type { FlagKey } from '../flags/registry.ts'
@@ -122,8 +127,10 @@ import type { ContractsEnv } from './contracts/compare.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { rehearsalState } from './rehearsals.ts'
+import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
+import { projectWritingStandard } from './templates.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -1181,7 +1188,7 @@ async function refitPhase(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase:
       data: { specId: spec.id, phase, approvalId: r.id, reason: stored!.reason, count: now!.count, required: now!.required },
     })
   }
-  return gone.map((r) => ({ approvalId: r.id, phase, userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, stepName: r.stepName }))
+  return gone.map((r) => ({ approvalId: r.id, phase, userId: r.userId, displayName: (r.signedName ?? r.displayName)?.slice(0, 200) ?? null, ...(r.guestDomain ? { guest: { domain: r.guestDomain } } : {}), stepName: r.stepName }))
 }
 
 // ---- send back ----
@@ -1249,13 +1256,20 @@ export async function sendBackPhaseOf(env: ApprovalsEnv, comments: CommentsEnv, 
   }
 }
 
+/** The mail domain of somebody who was a guest at a time (SGN-2), or no row: they may be a member today. */
+const stayAt = (tx: OrgTx, userId: SqlFragment, at: SqlFragment) => tx.fragment`
+  select s.email_domain from org_guests s
+  where s.org_id = ${tx.orgId} and s.user_id = ${userId} and s.created_at <= ${at} and (s.ended_at is null or s.ended_at >= ${at})
+  order by s.created_at desc limit 1`
+
 async function readSendBacks(tx: OrgTx, specId: string, id: string | null = null): Promise<SpecPhaseSendBack[]> {
-  const rows = await tx.named('specs.approvals.send_backs')<{ id: string; phase: SpecPhase; sentBy: string | null; sentByName: string | null; source: SpecPhaseSendBack['source']; stepName: string | null; threadId: string | null; createdAt: Date }>`
-    select r.id, r.phase, r.reopened_by::text as "sentBy", left(u.display_name, 200) as "sentByName", r.source, r.step_name as "stepName", r.thread_id::text as "threadId", r.created_at as "createdAt"
+  const rows = await tx.named('specs.approvals.send_backs')<{ id: string; phase: SpecPhase; sentBy: string | null; sentByName: string | null; guestDomain: string | null; source: SpecPhaseSendBack['source']; stepName: string | null; threadId: string | null; createdAt: Date }>`
+    select r.id, r.phase, r.reopened_by::text as "sentBy", left(u.display_name, 200) as "sentByName", g.email_domain as "guestDomain", r.source, r.step_name as "stepName", r.thread_id::text as "threadId", r.created_at as "createdAt"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
+      left join lateral (${stayAt(tx, tx.fragment`r.reopened_by`, tx.fragment`r.created_at`)}) g on true
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause = 'sent_back' and (${id}::uuid is null or r.id = ${id}::uuid)
     order by r.created_at desc, r.id desc limit 200`
-  return rows.map((r) => ({ ...r, createdAt: iso(r.createdAt) as string }))
+  return rows.map(({ guestDomain, ...r }) => ({ ...r, ...(guestDomain ? { guest: { domain: guestDomain } } : {}), createdAt: iso(r.createdAt) as string }))
 }
 
 /**
@@ -1416,25 +1430,29 @@ export async function requestReviewOf(env: ApprovalsEnv, actor: SpecsChangeActor
 }
 
 async function readRequests(tx: OrgTx, specId: string, filter: { id?: string; open?: boolean } = {}, limit = 200): Promise<SpecReviewRequest[]> {
-  const rows = await tx.named('specs.approvals.requests')<{ id: string; phase: SpecPhase; requestedBy: string | null; requestedByName: string | null; requestedOf: string; createdAt: Date; closedAt: Date | null }>`
-    select r.id, r.phase, r.requested_by::text as "requestedBy", u.display_name as "requestedByName", r.requested_of::text as "requestedOf", r.created_at as "createdAt", r.closed_at as "closedAt"
+  const rows = await tx.named('specs.approvals.requests')<{ id: string; phase: SpecPhase; requestedBy: string | null; requestedByName: string | null; createdAt: Date; closedAt: Date | null }>`
+    select r.id, r.phase, r.requested_by::text as "requestedBy", u.display_name as "requestedByName", r.created_at as "createdAt", r.closed_at as "closedAt"
     from spec_review_requests r left join users u on u.id = r.requested_by
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId}
       and (${filter.id ?? null}::uuid is null or r.id = ${filter.id ?? null}::uuid)
       and (${filter.open ?? false} = false or r.closed_at is null)
     order by r.created_at desc, r.id desc limit ${limit}`
-  const ids = [...new Set(rows.flatMap((r) => parseUuidArray(r.requestedOf)))]
-  const names = new Map<string, string | null>()
-  if (ids.length > 0) {
-    const people = await tx.named('specs.approvals.names')<{ id: string; displayName: string | null }>`select id::text as id, display_name as "displayName" from users where id = any(${uuidArray(ids)}::uuid[])`
-    for (const p of people) names.set(p.id, p.displayName)
-  }
+  // the names of the people asked, and who of them was a guest then
+  const people =
+    rows.length === 0
+      ? []
+      : await tx.named('specs.approvals.asked')<{ id: string; userId: string; displayName: string | null; guestDomain: string | null }>`
+          select r.id::text as id, asked.user_id::text as "userId", left(u.display_name, 200) as "displayName", g.email_domain as "guestDomain"
+          from spec_review_requests r cross join lateral unnest(r.requested_of) with ordinality asked(user_id, place)
+            left join users u on u.id = asked.user_id left join lateral (${stayAt(tx, tx.fragment`asked.user_id`, tx.fragment`r.created_at`)}) g on true
+          where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) order by r.id, asked.place`
+  const askedOf = Map.groupBy(people, (p) => p.id)
   return rows.map((r) => ({
     id: r.id,
     phase: r.phase,
     requestedBy: r.requestedBy,
     requestedByName: r.requestedByName ? r.requestedByName.slice(0, 200) : null,
-    requestedOf: parseUuidArray(r.requestedOf).map((userId) => ({ userId, displayName: names.get(userId)?.slice(0, 200) ?? null })),
+    requestedOf: (askedOf.get(r.id) ?? []).map(({ userId, displayName, guestDomain }) => ({ userId, displayName, ...(guestDomain ? { guest: { domain: guestDomain } } : {}) })),
     createdAt: (iso(r.createdAt) as string),
     closedAt: iso(r.closedAt),
   }))
@@ -1467,8 +1485,31 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
 
 // ---- reads ----
 
+/**
+ * Whether the document of `phase` still holds what the spec was created with: never edited, and nothing in it but the
+ * template's headings, hints and placeholders. Approving it would approve an empty document, so the page offers writing
+ * it first.
+ */
+async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<boolean> {
+  const [doc] = await tx.named('specs.approvals.starter')<{ projectId: string; title: string; type: SpecType; markdown: string }>`
+    select s.project_id as "projectId", s.title, s.type, left(d.markdown, 65536) as markdown
+    from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${phase} and d.deleted_at is null and d.revision = 1`
+  if (!doc) return false
+  if (findTemplatePlaceholders(doc.markdown).length > 0) return true
+  const kind = phase as SpecDocKind
+  // LNG-3: in every language, since the project's may have been another one when the spec was made
+  const starters = SPEC_LANGUAGES.map((language) => buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { language }))
+  // RPL-2: a spec that moves data starts with criteria and tasks of its own, numbered as the project writes them
+  if (doc.type === 'feature') {
+    const standard = await projectWritingStandard(tx, doc.projectId)
+    for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+  }
+  return !hasOwnText(doc.markdown, starters)
+}
+
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
-export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string): Promise<SpecApprovals> {
+export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, opts: { sources?: boolean } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const workflow = spec.workflow
   const gated = isGatedFlow(workflow.flow)
@@ -1489,6 +1530,9 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.id and s.status = 'pending') as suggestions,
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
+  const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
+  // REG-3: what rests on a draft or a replaced file
+  const restsOn = opts.sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1516,8 +1560,10 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           approvedByMe: mine.length > 0,
           mayFinish: state === 'current' && canApprove && approvals.length > 0 && now.progress.complete,
           revision: doc ? doc.revision : null,
+          ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
+          ...(doc && restsOn.has(doc.id) ? { restsOn: restsOn.get(doc.id)! } : {}),
           ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
             ? {
                 contracts: docs
@@ -1578,7 +1624,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && RANK[role] >= RANK.editor,
     approverCount: approvers.length,
-    approvers: approvers.map(({ userId, displayName }) => ({ userId, displayName })).sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
+    approvers: approvers.map(({ userId, displayName, guest }) => ({ userId, displayName, ...(guest ? { guest: { domain: guest.domain } } : {}) })).sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
     history: {
       approvals: historyApprovals.map((a) => approvalJson(a)),
       reopens: reopens.map((r) => ({
@@ -1744,7 +1790,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId)
+        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId, { sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }) })
         return out
       },
     },

@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, TRACKER_SYNC_LIMITS, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -51,7 +51,7 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain, OAuth client id or email address of the path or body. */
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, installation (or connection, or webhook) of a git host or tracker, verified domain, OAuth client id or email address of the path or body. */
 export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository' | 'email'
 
 /**
@@ -195,6 +195,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE,
     windowSeconds: 60,
     over: '202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled)',
+  },
+  {
+    route: 'webhooks.jira',
+    action: 'webhook_deliveries',
+    what: "messages of one Jira project's webhook",
+    key: 'installation',
+    limit: TRACKER_SYNC_LIMITS.webhooksPerSecond,
+    windowSeconds: 1,
+    over: '202 and dropped, and the next reading finds the change; counted once the signature is good',
   },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({

@@ -54,6 +54,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.creation_started', objectType: 'repository_creation' }))).toBe('Alice started a new repository from a template')
     expect(say(entry({ verb: 'specs.repository.created_from_template', objectType: 'spec_project_repository' }))).toBe('Alice connected a new repository started from a template')
     expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')
+    expect(say(entry({ verb: 'specs.repository.code_areas_changed', objectType: 'spec_project_repository', data: { folders: 3 } }))).toBe("Alice changed which of a repository's folders are indexed first")
     expect(say(entry({ verb: 'specs.repository.code_rules_changed', objectType: 'spec_project_repository', data: { choice: 'count' } }))).toBe("Alice changed which of a repository's folders count")
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
@@ -62,6 +63,11 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: SPEC }))).toBe('Alice deleted Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.restored', objectType: 'spec', objectId: SPEC }))).toBe('Alice restored Dark mode toggle')
     expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
+  })
+
+  test('imported databases (DBR-1.2): neither the database nor a file is named', () => {
+    expect(say(entry({ verb: 'specs.code_import.version_added', objectType: 'code_import', data: { version: 2 } }))).toBe('Alice imported the definitions of a database')
+    expect(say(entry({ verb: 'specs.code_import.deleted', objectType: 'code_import' }))).toBe('Alice deleted the imported definitions of a database')
   })
 
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {

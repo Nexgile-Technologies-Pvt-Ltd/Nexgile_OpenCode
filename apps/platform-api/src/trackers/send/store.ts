@@ -1,0 +1,174 @@
+/**
+ * JSY-2.2 (#1091): the rows of sending: the token that may write (`tracker_writers`), whose turn it is, and what of each pair
+ * was compared last. Nothing here calls Jira.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { KnowledgeConnectionProblem, TrackerCategory, WorkItemStatus, WorkItemTicket } from '@nexgile/platform-client'
+import type { ConnectionCredential } from '../../knowledge/connections/kinds.ts'
+import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import type { Known } from '../sync/rules.ts'
+import type { TicketNow } from './rules.ts'
+
+// ── the token that may write ─────────────────────────────────────────────────
+
+const WRITER_LABEL = 'tracker-writer'
+
+export interface WriterRow {
+  setAt: Date
+  setBy: string | null
+  expiresAt: Date | null
+}
+
+export async function writerOf(tx: OrgTx, connectionId: string | null): Promise<WriterRow | null> {
+  const [row] = await tx.named('trackers.writer.get')<WriterRow>`
+    select w.set_at as "setAt", left(u.display_name, 200) as "setBy", w.expires_at as "expiresAt" from tracker_writers w left join users u on u.id = w.set_by
+    where w.org_id = ${tx.orgId} and w.connection_id = ${connectionId}::uuid`
+  return row ?? null
+}
+
+/** The token in plain text, to sign a call with it now. */
+export async function writerCredential(tx: OrgTx, decrypt: DecryptForOrg, connectionId: string): Promise<{ credential: ConnectionCredential; expiresAt: Date | null } | null> {
+  const [row] = await tx.named('trackers.writer.credential')<{ credential: Uint8Array; expiresAt: Date | null }>`
+    select credential, expires_at as "expiresAt" from tracker_writers where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  if (!row) return null
+  const plain = await decrypt(tx, { label: WRITER_LABEL, id: connectionId }, unpackEncrypted(new Uint8Array(row.credential)))
+  return { credential: JSON.parse(new TextDecoder().decode(plain)) as ConnectionCredential, expiresAt: row.expiresAt }
+}
+
+export async function storeWriter(tx: OrgTx, encrypt: EncryptForOrg, connectionId: string, writer: { credential: ConnectionCredential; expiresAt: Date | null; by: string }, now: Date): Promise<void> {
+  const credential = packEncrypted(await encrypt(tx, { label: WRITER_LABEL, id: connectionId }, JSON.stringify(writer.credential)))
+  await tx.named('trackers.writer.store')`
+    insert into tracker_writers (org_id, connection_id, credential, expires_at, set_by, set_at) values (${tx.orgId}, ${connectionId}, ${credential}, ${writer.expiresAt}, ${writer.by}, ${now})
+    on conflict (org_id, connection_id) do update set credential = excluded.credential, expires_at = excluded.expires_at, set_by = excluded.set_by, set_at = excluded.set_at`
+}
+
+/** Forgets the token: nothing is sent for any project of the connection any more. Answers those that were sending. */
+export async function forgetWriter(tx: OrgTx, connectionId: string): Promise<string[]> {
+  await tx.named('trackers.writer.forget')`delete from tracker_writers where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  const rows = await tx.named('trackers.writer.stop')<{ id: string }>`
+    update tracker_sync s set sending = 'off' from tracker_projects p
+    where p.org_id = ${tx.orgId} and p.connection_id = ${connectionId} and s.org_id = p.org_id and s.tracker_id = p.id and s.sending <> 'off' returning s.tracker_id as id`
+  return rows.map((r) => r.id)
+}
+
+// ── whose turn it is ─────────────────────────────────────────────────────────
+
+/** A sender that says nothing for so long is none any more. Longer than any one call to Jira. */
+const TURN_MS = 3 * 60_000
+
+export async function setSending(tx: OrgTx, trackerId: string, on: boolean): Promise<void> {
+  await tx.named('trackers.sending.set')`
+    update tracker_sync set sending = ${on ? 'on' : 'off'}, send_at = case when send_by is null then null else send_at end, send_problem = null where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+}
+
+/** Takes the turn to send for a project; false: it is stopped, another job is at it, or Jira asked to wait. */
+export async function takeTurn(tx: OrgTx, trackerId: string, holder: string, now: Date): Promise<boolean> {
+  const rows = await tx.named('trackers.sending.take')`
+    update tracker_sync set send_by = ${holder}, send_at = ${new Date(now.getTime() + TURN_MS)}
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'on' and sending = 'on' and (send_at is null or send_at <= ${now}) returning 1`
+  return rows.length > 0
+}
+/** Before each call that changes something in Jira: false once a person pressed Stop, or the turn is another job's. */
+export async function keepTurn(tx: OrgTx, trackerId: string, holder: string, now: Date): Promise<boolean> {
+  const rows = await tx.named('trackers.sending.keep')`
+    update tracker_sync set send_at = ${new Date(now.getTime() + TURN_MS)} where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by = ${holder} and state = 'on' and sending = 'on' returning 1`
+  return rows.length > 0
+}
+export async function endTurn(tx: OrgTx, trackerId: string, holder: string, end: { sentAt: Date | null; until: Date | null; problem: KnowledgeConnectionProblem | null }): Promise<boolean> {
+  const rows = await tx.named('trackers.sending.end')`
+    update tracker_sync set send_by = null, send_at = ${end.until}, send_problem = ${end.problem}, sent_at = coalesce(${end.sentAt}, sent_at)
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by = ${holder} returning 1`
+  return rows.length > 0
+}
+
+// ── the pairs ────────────────────────────────────────────────────────────────
+
+export interface PairToSend {
+  id: string
+  itemId: string
+  externalId: string
+  key: string
+  version: number
+  digest: string
+  known: Known
+  problems: WorkItemTicket['problems']
+  ticket: Omit<TicketNow, 'state'> & { category: TrackerCategory | null; resolution: string | null }
+}
+
+/** Where a pair is one to send for: it holds, its ticket is there, and one of the two is another than when they were compared last. */
+const due = (tx: OrgTx, trackerId: string) => tx.fragment`
+  from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
+  where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and (l.sent_version is distinct from w.version or l.sent_seen is distinct from i.digest)
+    and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
+
+/** Pairs to compare, the item that changed first comes first; `only` for some of them, whether they are due or not. */
+export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: number; except?: readonly string[] } | { only: readonly string[] }): Promise<PairToSend[]> {
+  const only = 'only' in of ? of.only : null
+  const except = 'except' in of ? (of.except ?? []) : []
+  const from = only === null
+    ? due(tx, trackerId)
+    : tx.fragment`
+      from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
+      where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and l.id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb))
+        and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
+  const rows = await tx.named('trackers.sending.pairs')<Omit<PairToSend, 'ticket'> & { title: string; statusId: string; status: string; category: TrackerCategory | null; body: string; leftOut: string | null; dueOn: string | null; facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[] } }>`
+    select l.id, l.item_id as "itemId", l.external_id::text as "externalId", i.key, w.version, encode(i.digest, 'hex') as digest, l.known, l.send_problems as problems,
+      i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
+    ${from} and l.id not in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb))
+    order by w.updated_at, l.id limit ${'limit' in of ? of.limit : of.only.length}`
+  return rows.map(({ title, statusId, status, category, body, leftOut, dueOn, facts, ...pair }) => ({
+    ...pair,
+    ticket: {
+      statusId,
+      statusName: status,
+      category,
+      resolution: facts.resolution ?? null,
+      title,
+      body,
+      leftOut: { title: leftOut !== null && title === pair.key, body: leftOut !== null && body === '' },
+      priority: facts.priority ?? null,
+      assignee: facts.assignee ? { accountId: facts.assigneeId ?? null, name: facts.assignee } : null,
+      dueDate: dueOn,
+      labels: facts.labels ?? [],
+    },
+  }))
+}
+
+export async function countToSend(tx: OrgTx, trackerId: string): Promise<number> {
+  const [row] = await tx.named('trackers.sending.count')<{ n: number }>`select count(*)::int as n ${due(tx, trackerId)}`
+  return row!.n
+}
+export async function moreToSend(tx: OrgTx, trackerId: string, except: readonly string[]): Promise<boolean> {
+  const [row] = await tx.named('trackers.sending.more')<{ more: boolean }>`
+    select exists (select 1 ${due(tx, trackerId)} and l.id not in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb))) as more`
+  return row!.more
+}
+
+/** A value of these fields is on its way: until it is known that it arrived, the one before counts for nothing. */
+export async function noteOnItsWay(tx: OrgTx, pairId: string, sent: Known): Promise<void> {
+  await tx.named('trackers.sending.on_its_way')`update tracker_links set known = known || ${JSON.stringify(sent)}::text::jsonb where org_id = ${tx.orgId} and id = ${pairId}`
+}
+
+/** What the two were when they were compared, and what Jira did not take. */
+export async function settleSent(tx: OrgTx, pairId: string, to: { version: number; digest: string; known: Known; forget?: readonly string[]; problems: WorkItemTicket['problems'] }): Promise<void> {
+  await tx.named('trackers.sending.settle')`
+    update tracker_links set sent_version = ${to.version}, sent_seen = decode(${to.digest}, 'hex'), send_problems = ${JSON.stringify(to.problems)}::text::jsonb,
+      known = (known - array(select jsonb_array_elements_text(${JSON.stringify(to.forget ?? [])}::text::jsonb))) || ${JSON.stringify(to.known)}::text::jsonb
+    where org_id = ${tx.orgId} and id = ${pairId}`
+}
+
+/** The pair is looked at again: a person changed something that nobody here can see, such as a rule of the workflow. */
+export async function sendAgain(tx: OrgTx, itemId: string): Promise<string | null> {
+  const [row] = await tx.named('trackers.sending.again')<{ trackerId: string }>`
+    update tracker_links set sent_seen = null, seen = case when problems <> '[]'::jsonb then null else seen end where org_id = ${tx.orgId} and item_id = ${itemId} returning tracker_id as "trackerId"`
+  return row?.trackerId ?? null
+}
+
+/** Who the accounts of the Jira at `address` are, both ways; of two accounts of one person the one that was said last. */
+export async function accountsAt(tx: OrgTx, address: string): Promise<{ members: Map<string, string>; accounts: Map<string, string> }> {
+  const rows = await tx.named('trackers.people.all')<{ accountId: string; userId: string }>`
+    select account_id as "accountId", user_id as "userId" from tracker_people where org_id = ${tx.orgId} and address = ${address} order by confirmed_at, account_id`
+  return { members: new Map(rows.map((r) => [r.accountId, r.userId])), accounts: new Map(rows.map((r) => [r.userId, r.accountId])) }
+}
+
+export type StateIn = (ticket: { statusId: string; status: string; category: TrackerCategory | null; resolution: string | null }) => WorkItemStatus

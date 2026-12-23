@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodeSourceState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
+import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 /** What `requirement_source_code.lines` holds at most: masking a credential can make the text longer. */
@@ -87,13 +88,16 @@ interface CodeRow {
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
-/** The lines on the repository's host at a commit; null without a commit, or for a host whose addresses are not known. */
+/** The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a host whose addresses are not known. */
 export function codeLinesUrl(repo: { provider: string | null; htmlUrl: string | null }, code: { path: string; lineFrom: number; lineTo: number; commit: string | null }): string | null {
-  if (!repo.htmlUrl || !code.commit || (repo.provider !== 'github' && repo.provider !== 'gitlab')) return null
+  if (!repo.htmlUrl || !code.commit || !['github', 'gitlab', 'import'].includes(repo.provider ?? '')) return null
   if (!/^https?:\/\//.test(repo.htmlUrl)) return null
-  const lines = code.lineTo > code.lineFrom ? `#L${code.lineFrom}-${repo.provider === 'github' ? 'L' : ''}${code.lineTo}` : `#L${code.lineFrom}`
+  const lines = code.lineTo > code.lineFrom ? `#L${code.lineFrom}-${repo.provider === 'gitlab' ? '' : 'L'}${code.lineTo}` : `#L${code.lineFrom}`
   // a Markdown file opens as text, or its lines cannot be shown
-  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${code.commit}/${encodePath(code.path)}${/\.(?:md|markdown|mdx)$/i.test(code.path) ? '?plain=1' : ''}${lines}`
+  const url =
+    repo.provider === 'import'
+      ? importedFileUrl(repo.htmlUrl, { path: code.path, commit: code.commit, lines })
+      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${code.commit}/${encodePath(code.path)}${/\.(?:md|markdown|mdx)$/i.test(code.path) ? '?plain=1' : ''}${lines}`
   return url.length <= 4096 ? url : null
 }
 
@@ -103,7 +107,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
   const rows = await tx.named('specs.rule_evidence.rows')<CodeRow>`
     select x.source_id as "sourceId", x.repository, x.repository_id as "repositoryId", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine, x.part,
            x.lines as text, x.state, x.checked_at as "checkedAt", x.changed_at as "changedAt", x.commit_gone as "commitGone",
-           x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", r.provider, r.html_url as "htmlUrl"
+           x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from requirement_source_code x
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id

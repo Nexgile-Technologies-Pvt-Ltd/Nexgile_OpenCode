@@ -137,11 +137,12 @@ export const FLAGS = [
   },
   {
     key: 'cloud.code_graph',
-    description: "The agent's code graph tools in the runner and the graphs behind them: off, no graph is built, the graphs are deleted and the agent works with its other tools.",
+    description: "The agent's code graph tools in the runner, the graphs behind them and the Uses page of a project: off, no graph is built, the graphs are deleted, the agent works with its other tools and nobody looks uses up.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
+    gates: { routes: ['specs.codeUses.get', 'specs.codeUses.start'] },
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-graph.ts)',
   },
   {
@@ -522,6 +523,27 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_states',
+    description:
+      'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.state.set', 'specs.knowledgeConnections.states.get', 'specs.knowledgeConnections.states.set'] },
+    enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
+  },
+  {
+    key: 'specs.source_changes',
+    description:
+      "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -584,8 +606,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry'] },
-    enforcedIn: 'the route gate of Sync now and Try the failed ones again, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
+    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting a new source, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -595,8 +617,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
-    enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource'] },
+    enforcedIn: 'the route gate of the seven routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
   },
   {
     key: 'specs.trackers',
@@ -713,6 +735,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
+  },
+  {
+    key: 'specs.rule_certainty',
+    description:
+      'How far a rule can be relied on (RUL-2): each rule of a feature says whether it was read in the code, concluded by the agent or confirmed by a person, with the numbers on the document, the project home and in the answers of the Specs MCP server. While off, the routes that confirm a rule and take that back answer 403 feature_disabled, the pages show no states, agents are told none and what they conclude is left out, and an import takes over no confirmations. Conclusions and confirmations are kept, follow their rules and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.featureRules.confirm', 'specs.featureRules.unconfirm'] },
+    enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -860,7 +893,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {
@@ -883,6 +916,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.documentFiles.createForDocument', 'specs.documentFiles.create', 'specs.wordTemplate.put'] },
     enforcedIn: 'specs/doc-files/files.ts (makeFile: the job)',
+  },
+  {
+    key: 'specs.code_imports',
+    description:
+      "Database exports imported as code (DBR-1.2): while off, no export is imported (403 feature_disabled), one that waits fails, nothing is compared with the project's repositories, and no runner fetches an import. The imports that exist can still be read and deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeImports.create', 'specs.codeImports.addVersion', 'specs.codeImports.compare'] },
+    enforcedIn: 'specs/code-imports/service.ts (readVersion: the job), comparison.ts (compareImport), routes.ts (what a runner’s Git asks)',
   },
   {
     key: 'specs.contracts',
@@ -928,13 +972,24 @@ export const FLAGS = [
   {
     key: 'specs.parity',
     description:
-      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, answers a proposal, undoes a change, agrees to a drop or names a proof (403 feature_disabled); the agent proposes no pairs (read_parity_folder and propose_parity are not offered), and its tool list_parity goes on reading.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
-    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second', 'specs.parity.proposals', 'specs.parity.undo'] },
+    enforcedIn: 'the route gates above, specs/parity/routes.ts (the answers say that nothing may be changed), mcp/tools (read_parity_folder, propose_parity) and the prompt of Ask the agent',
+  },
+  {
+    key: 'specs.transition',
+    description:
+      'Transition steps of a parity plan (RPL-3): in which step a feature is used in the old or in the new system, and which of them owns each kind of record. While off, the table answers enabled: false and can be read, and nobody adds, changes or deletes a step or a kind of record or makes a spec from a step (403 feature_disabled); list_parity goes on naming the steps. Turning it on again brings everything back as it was.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.transition.addStep', 'specs.transition.updateStep', 'specs.transition.deleteStep', 'specs.transition.set', 'specs.transition.makeSpec', 'specs.transition.addRecord', 'specs.transition.updateRecord', 'specs.transition.deleteRecord'] },
+    enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
   },
   {
     key: 'specs.terms',
@@ -982,7 +1037,7 @@ export const FLAGS = [
   {
     key: 'specs.demands',
     description:
-      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined, answered or linked to a requirement (403 feature_disabled); the agent is not offered read_demand_section, propose_demands, list_demands and propose_demand_links, and the Demands page is not shown. The lists that are there can still be read and exported over the API (their list answers enabled: false), with every answer, and a demand still opens again when its requirement is deleted.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -997,6 +1052,10 @@ export const FLAGS = [
         'specs.demands.create',
         'specs.demands.update',
         'specs.demands.decide',
+        'specs.demands.changeMany',
+        'specs.demandLinks.create',
+        'specs.demandLinks.delete',
+        'specs.demandLinks.decide',
       ],
     },
     enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
@@ -1246,6 +1305,17 @@ export const FLAGS = [
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
+    key: 'specs.code_areas',
+    description:
+      "Large repositories by area (RPO-6): while off, a workspace's code index holds the first 20,000 files of a repository, those nearest its root, whatever the workspace's memory, a project's folders to index first and the folders a run works on are not followed, choosing folders answers 403 feature_disabled (the ones chosen are kept), and a GitHub repository whose list GitHub cuts (100,000 files and folders, or 7 MB) is counted as far as that list goes. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeAreas.set'] },
+    enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
+  },
+  {
     key: 'specs.gitlab_code',
     description:
       'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
@@ -1276,6 +1346,17 @@ export const FLAGS = [
     created: '2026-12-19',
     expires: '2027-06-17',
     enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
+  },
+  {
+    key: 'specs.knowledge_connected_sources',
+    description:
+      'Choosing a place of a connected document system to copy (SRC-4.2): while on for an organisation, its Owners and Admins find a space or a page through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
   },
   {
     key: 'cloud.uploads',

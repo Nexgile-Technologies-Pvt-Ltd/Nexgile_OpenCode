@@ -1878,6 +1878,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -2261,6 +2262,128 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "documentState": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "draft",
+                                  "valid",
+                                  "replaced"
+                                ]
+                              },
+                              "by": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "source"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "personName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "word": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "found": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "draft",
+                                          "replaced"
+                                        ]
+                                      },
+                                      "words": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "place": {
+                                        "type": "string",
+                                        "enum": [
+                                          "header",
+                                          "first_page",
+                                          "name",
+                                          "properties"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "words",
+                                      "place"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "by",
+                              "version",
+                              "personName",
+                              "at",
+                              "word",
+                              "found"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -2289,7 +2412,8 @@
                           "personalData",
                           "attachedTo",
                           "attachedFiles",
-                          "replacedBy"
+                          "replacedBy",
+                          "documentState"
                         ],
                         "additionalProperties": false
                       }
@@ -2550,6 +2674,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -2934,6 +3059,128 @@
                               }
                             ]
                           },
+                          "documentState": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "draft",
+                                  "valid",
+                                  "replaced"
+                                ]
+                              },
+                              "by": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "source"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "personName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "word": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "found": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "draft",
+                                          "replaced"
+                                        ]
+                                      },
+                                      "words": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "place": {
+                                        "type": "string",
+                                        "enum": [
+                                          "header",
+                                          "first_page",
+                                          "name",
+                                          "properties"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "words",
+                                      "place"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "by",
+                              "version",
+                              "personName",
+                              "at",
+                              "word",
+                              "found"
+                            ],
+                            "additionalProperties": false
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -2965,6 +3212,7 @@
                           "attachedTo",
                           "attachedFiles",
                           "replacedBy",
+                          "documentState",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -4652,6 +4900,18 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "copies",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "keep",
+                "delete"
+              ]
             }
           }
         ],
@@ -6951,6 +7211,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -7334,6 +7595,128 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "documentState": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "draft",
+                                "valid",
+                                "replaced"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "source"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "word": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "found": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft",
+                                        "replaced"
+                                      ]
+                                    },
+                                    "words": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    "place": {
+                                      "type": "string",
+                                      "enum": [
+                                        "header",
+                                        "first_page",
+                                        "name",
+                                        "properties"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "words",
+                                    "place"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "by",
+                            "version",
+                            "personName",
+                            "at",
+                            "word",
+                            "found"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -7362,7 +7745,8 @@
                         "personalData",
                         "attachedTo",
                         "attachedFiles",
-                        "replacedBy"
+                        "replacedBy",
+                        "documentState"
                       ],
                       "additionalProperties": false
                     },
@@ -7796,6 +8180,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -8179,6 +8564,128 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "documentState": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "draft",
+                                "valid",
+                                "replaced"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "source"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "word": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "found": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft",
+                                        "replaced"
+                                      ]
+                                    },
+                                    "words": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    "place": {
+                                      "type": "string",
+                                      "enum": [
+                                        "header",
+                                        "first_page",
+                                        "name",
+                                        "properties"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "words",
+                                    "place"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "by",
+                            "version",
+                            "personName",
+                            "at",
+                            "word",
+                            "found"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -8207,7 +8714,8 @@
                         "personalData",
                         "attachedTo",
                         "attachedFiles",
-                        "replacedBy"
+                        "replacedBy",
+                        "documentState"
                       ],
                       "additionalProperties": false
                     }
@@ -8664,6 +9172,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -9047,6 +9556,128 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "documentState": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "draft",
+                                "valid",
+                                "replaced"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "source"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "word": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "found": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft",
+                                        "replaced"
+                                      ]
+                                    },
+                                    "words": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    "place": {
+                                      "type": "string",
+                                      "enum": [
+                                        "header",
+                                        "first_page",
+                                        "name",
+                                        "properties"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "words",
+                                    "place"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "by",
+                            "version",
+                            "personName",
+                            "at",
+                            "word",
+                            "found"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -9075,7 +9706,8 @@
                         "personalData",
                         "attachedTo",
                         "attachedFiles",
-                        "replacedBy"
+                        "replacedBy",
+                        "documentState"
                       ],
                       "additionalProperties": false
                     }
@@ -9512,6 +10144,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -9895,6 +10528,128 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "documentState": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "draft",
+                                "valid",
+                                "replaced"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "source"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "word": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "found": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft",
+                                        "replaced"
+                                      ]
+                                    },
+                                    "words": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    "place": {
+                                      "type": "string",
+                                      "enum": [
+                                        "header",
+                                        "first_page",
+                                        "name",
+                                        "properties"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "words",
+                                    "place"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "by",
+                            "version",
+                            "personName",
+                            "at",
+                            "word",
+                            "found"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -9923,7 +10678,8 @@
                         "personalData",
                         "attachedTo",
                         "attachedFiles",
-                        "replacedBy"
+                        "replacedBy",
+                        "documentState"
                       ],
                       "additionalProperties": false
                     }
@@ -12627,6 +13383,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -13010,6 +13767,128 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "documentState": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "draft",
+                                  "valid",
+                                  "replaced"
+                                ]
+                              },
+                              "by": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "source"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "personName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "word": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "found": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "draft",
+                                          "replaced"
+                                        ]
+                                      },
+                                      "words": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "place": {
+                                        "type": "string",
+                                        "enum": [
+                                          "header",
+                                          "first_page",
+                                          "name",
+                                          "properties"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "words",
+                                      "place"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "by",
+                              "version",
+                              "personName",
+                              "at",
+                              "word",
+                              "found"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -13038,7 +13917,8 @@
                           "personalData",
                           "attachedTo",
                           "attachedFiles",
-                          "replacedBy"
+                          "replacedBy",
+                          "documentState"
                         ],
                         "additionalProperties": false
                       }
@@ -13309,6 +14189,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -13693,6 +14574,128 @@
                               }
                             ]
                           },
+                          "documentState": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unknown",
+                                  "draft",
+                                  "valid",
+                                  "replaced"
+                                ]
+                              },
+                              "by": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "source"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "version": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "personName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "word": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "found": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "draft",
+                                          "replaced"
+                                        ]
+                                      },
+                                      "words": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "place": {
+                                        "type": "string",
+                                        "enum": [
+                                          "header",
+                                          "first_page",
+                                          "name",
+                                          "properties"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "words",
+                                      "place"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "by",
+                              "version",
+                              "personName",
+                              "at",
+                              "word",
+                              "found"
+                            ],
+                            "additionalProperties": false
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -13724,6 +14727,7 @@
                           "attachedTo",
                           "attachedFiles",
                           "replacedBy",
+                          "documentState",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -15393,6 +16397,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -15776,6 +16781,128 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "documentState": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "draft",
+                                "valid",
+                                "replaced"
+                              ]
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person",
+                                    "source"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "version": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "word": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "found": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft",
+                                        "replaced"
+                                      ]
+                                    },
+                                    "words": {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    "place": {
+                                      "type": "string",
+                                      "enum": [
+                                        "header",
+                                        "first_page",
+                                        "name",
+                                        "properties"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "words",
+                                    "place"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "by",
+                            "version",
+                            "personName",
+                            "at",
+                            "word",
+                            "found"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -15804,7 +16931,8 @@
                         "personalData",
                         "attachedTo",
                         "attachedFiles",
-                        "replacedBy"
+                        "replacedBy",
+                        "documentState"
                       ],
                       "additionalProperties": false
                     }
@@ -16022,6 +17150,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -16088,6 +17217,27 @@
                             "required": [
                               "id",
                               "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "documentState": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "valid",
+                                  "replaced"
+                                ]
+                              },
+                              "likely": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "likely"
                             ],
                             "additionalProperties": false
                           },
@@ -21188,6 +22338,19 @@
                               }
                             ]
                           },
+                          "guest": {
+                            "type": "object",
+                            "properties": {
+                              "domain": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            },
+                            "required": [
+                              "domain"
+                            ],
+                            "additionalProperties": false
+                          },
                           "approvedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -22298,6 +23461,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "guest": {
+                            "type": "object",
+                            "properties": {
+                              "domain": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            },
+                            "required": [
+                              "domain"
+                            ],
+                            "additionalProperties": false
                           },
                           "approvedAt": {
                             "type": "string",

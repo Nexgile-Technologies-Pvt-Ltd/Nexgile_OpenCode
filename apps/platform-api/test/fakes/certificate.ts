@@ -1,0 +1,23 @@
+/** A made-up certificate of an app in Entra ID, and the statement its key signs in place of a secret (SRC-6.1, #907). No openssl needed. */
+import { createHash, sign } from 'node:crypto'
+import { createRunnerCa } from '../../src/modules/runners/providers/runner-ca.ts'
+
+export interface AppCertificate {
+  certificate: string
+  privateKey: string
+}
+
+/** RSA, the only kind Entra ID takes for an app. */
+export function madeUpCertificate(): AppCertificate {
+  const { certPem, keyPem } = createRunnerCa({ commonName: 'made-up', keyType: 'rsa-2048', ca: false, keyUsage: null })
+  return { certificate: certPem, privateKey: keyPem }
+}
+
+/** The fields of a token request that signs in with the certificate (`now` in milliseconds). */
+export function signedInWith(app: AppCertificate, clientId: string, tenantId: string, now: number): Record<string, string> {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const der = Buffer.from(app.certificate.replace(/-----[^-]+-----|\s/g, ''), 'base64')
+  const seconds = Math.floor(now / 1000)
+  const text = `${part({ alg: 'RS256', typ: 'JWT', 'x5t#S256': createHash('sha256').update(der).digest('base64url') })}.${part({ aud: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, iss: clientId, sub: clientId, jti: crypto.randomUUID(), nbf: seconds, exp: seconds + 300 })}`
+  return { client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: `${text}.${sign('sha256', Buffer.from(text), app.privateKey).toString('base64url')}` }
+}

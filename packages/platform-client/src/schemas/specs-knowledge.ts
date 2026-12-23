@@ -27,6 +27,7 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies     specs.knowledge.project.copies.list knowledge.read (those with a file of the project)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId             specs.knowledge.copies.compare      knowledge.read (on both; where their texts differ)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -70,13 +71,15 @@
  * names the file, not the name: a renamed or moved original keeps its file. The same bytes answer `unchanged: true` and
  * no signed upload. `seen` takes the ids of a full run and marks the files it does not name as withdrawn; nothing is
  * deleted by it. A file with a source is not renamed, moved or replaced by hand (409, `reason: 'file_has_source'`).
+ * Deleting a source keeps its files, as files without a source; one that a connection keeps (SRC-4, `knowledge.decide`)
+ * can take its copies with it (`copies=delete`).
  *
  * GET    /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.list      knowledge.read
  * POST   /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.create    knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.list  knowledge.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.create knowledge.manage (201; Idempotency-Key)
  * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename; how often a connected one is synced)
- * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; its files stay, as files without a source)
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; `?copies=`)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen              specs.knowledge.sources.seen          knowledge.manage (the ids of a full run)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files             specs.knowledge.sources.deleteFile    knowledge.manage (204; `?externalId=`)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync              specs.knowledge.sources.sync          knowledge.manage (SRC-5: Sync now, for a connected source)
@@ -92,6 +95,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
 import { ObjectCompleted } from './objects.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -333,6 +337,7 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
  * - `attachments_left_out`: files attached to a saved email that did not become files of their own; the places are their names;
+ * - `hidden_lines`: lines that look like a password or a key, each hidden in the text as `[line hidden: looks like a secret]` (DRD-9); the places are the lines and what they look like, never what they say;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
  * - `waiting_pages`: scanned pages, or an image file, whose text is still to be read in the background (DRD-5);
  * - `recognised_pages`: scanned pages whose text was read by text recognition, headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
@@ -344,7 +349,7 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -502,7 +507,7 @@ export const KnowledgeExternalId = z
   // half of a surrogate pair has no UTF-8 form: two such ids would be stored as one
   .refine((v) => !/\p{Surrogate}/u.test(v), { message: 'must be valid Unicode' })
 
-const KnowledgeSourceName = z
+export const KnowledgeSourceName = z
   .string()
   .trim()
   .min(1)
@@ -593,6 +598,8 @@ export const KnowledgeFile = z.strictObject({
   attachedFiles: z.number().int().min(0),
   /** REG-2: the file a person said counts instead of this one, while that can be found; null: it counts itself. */
   replacedBy: KnowledgeFileRef.nullable(),
+  /** REG-3: whether it is a draft, valid or replaced. */
+  documentState: KnowledgeDocumentState,
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -698,6 +705,9 @@ export const KnowledgeSourceUpdateBody = z
   .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
 export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
+/** Without `copies`: `keep`. `delete` is only for a source a connection keeps. */
+export const KnowledgeSourceDeleteQuery = z.strictObject({ copies: z.enum(['keep', 'delete']).optional() })
+export type KnowledgeSourceDeleteQuery = z.infer<typeof KnowledgeSourceDeleteQuery>
 
 export const KnowledgeSeenBody = z.strictObject({
   /** The id of every original a full run found, sent or not. */
@@ -914,6 +924,8 @@ export const KnowledgeHit = z.strictObject({
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
   /** REG-2: the file that counts instead of this one. Such hits come after all the others. */
   replacedBy: KnowledgeFileRef.optional(),
+  /** REG-3: absent while nothing says that it is a draft, valid or replaced. */
+  documentState: KnowledgeStateMark.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1024,6 +1036,15 @@ export const KnowledgeCopiesBody = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.enum(['undo', 'counts']) }),
 ])
 export type KnowledgeCopiesBody = z.infer<typeof KnowledgeCopiesBody>
+
+/**
+ * REG-3: what a person says of the file's current version; null takes it back, and what its source or its own words say
+ * shows again. `replacedBy` (with `replaced` only) names the file that counts instead, as `only_this` of its near-copies does.
+ */
+export const KnowledgeStateBody = z
+  .strictObject({ state: z.enum(KNOWLEDGE_DOCUMENT_STATES).nullable(), replacedBy: Id.optional() })
+  .refine((b) => b.replacedBy === undefined || b.state === 'replaced', { path: ['replacedBy'], message: 'only with the state replaced' })
+export type KnowledgeStateBody = z.infer<typeof KnowledgeStateBody>
 
 /** What a knowledge file can be linked to (step 8). */
 export const KNOWLEDGE_LINK_TARGET_TYPES = ['work_item', 'document'] as const
@@ -1466,6 +1487,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  'specs.knowledge.state.set': defineRoute({
+    id: 'specs.knowledge.state.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/state',
+    params: FileParams,
+    body: KnowledgeStateBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.knowledge.update': defineRoute({
     id: 'specs.knowledge.update',
     method: 'PATCH',
@@ -1707,6 +1738,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
     params: SourceParams,
+    query: KnowledgeSourceDeleteQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session_or_token',

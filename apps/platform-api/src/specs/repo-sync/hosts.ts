@@ -7,6 +7,7 @@ import { rulesOf } from '../../modules/git/connections.ts'
 import type { PushLookDeps } from '../../modules/git/gitlab-push-look.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
 import { credentialOf, tokenOf } from '../../modules/git/token-store.ts'
+import { importHost } from '../code-imports/host.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
 import { hostFailureOf } from './host-errors.ts'
@@ -22,7 +23,7 @@ export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (or
       const t = await tokens.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [repo.gitRepositoryId], permissionSet, purpose: 'platform' })
       return t.token
     }
-    return new GitHubHostClient(deps.git.client, token, repo.installationId)
+    return new GitHubHostClient(deps.git.client, token, repo.installationId, { parts: deps.flags.isEnabled('specs.code_areas', { orgId }) })
   }
 }
 
@@ -56,11 +57,11 @@ export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: str
     )
 }
 
-/** The Git host of a connected repository: GitHub (PLT-05) or GitLab (PLT-06, RUN-19). */
+/** The Git host of a connected repository: GitHub (PLT-05), GitLab (PLT-06, RUN-19), or the rows of an imported database (DBR-1.2). */
 export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
-  return (orgId, repo) => (repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
+  return (orgId, repo) => (repo.provider === 'import' ? importHost(deps.db, orgId, repo.gitRepositoryId) : repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
 }
 
 /** RPO-2.2: what the look for pushes to GitLab repositories without a webhook needs (modules/git/gitlab-push-look.ts). */

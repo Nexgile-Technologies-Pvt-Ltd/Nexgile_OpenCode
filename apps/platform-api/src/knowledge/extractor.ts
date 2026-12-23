@@ -38,6 +38,7 @@ import { isOldOfficeType, OFFICE_COMMAND } from './convert/file-types.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { parseFilePages, type FilePages } from './file-pages.ts'
 import { parsePartLine, withoutNulls } from './file-parts.ts'
+import type { HiddenLines } from './hidden-lines.ts'
 import { IMAGE_MAX_BYTES } from './limits.ts'
 import { partsInProcess, type FileReading } from './parts-run.ts'
 import { withPassword } from './password-frame.ts'
@@ -83,6 +84,8 @@ export interface ExtractResult {
   pictures?: FilePicture[]
   /** The pages of a PDF, and which of them are scans (DRD-5); absent for every other file. */
   filePages?: FilePages
+  /** The lines of `markdown` that were hidden before it came here (DRD-9: a part of a long file is kept without its secrets). */
+  hidden?: HiddenLines[]
 }
 
 /** What `hide` hides: whole kinds, and columns (`<table>:<column>` of a finding) whose values are left out. */

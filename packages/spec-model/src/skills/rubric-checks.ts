@@ -29,6 +29,7 @@ import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
 import { foldSpaces, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type ReviewLabel } from './review.ts';
+import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, ruleEvidenceText } from './proposed-rules.ts';
 import type { RubricMark } from './rubric.ts';
 
 /** A tool call of a run: its name and arguments as the model wrote them, and whether the platform accepted it. */
@@ -39,10 +40,15 @@ export interface SkillRunCall {
   accepted: boolean | null;
   /** A refusal's code (`rules_not_read`, `anchor_not_found`, …), when the record knows it. */
   code?: string | null;
-  /** GRN-4.1: `comment_on_document` answered with the open thread that already makes the comment (nothing written). */
+  /**
+   * GRN-4.1: `comment_on_document` answered with the open thread that already makes the comment; REG-1.2:
+   * `propose_open_point` with the point there is about the same passages (nothing written).
+   */
   existing?: boolean;
   /** UX-1: `propose_wireframe`'s answer: the version it stored and that version's attachment id. */
   wireframe?: { version: number; attachment: string };
+  /** RUL-2: `get_code_coverage`'s numbers of the features' rules, as its answer says them (`42 rules: 30 read, …`); absent when it gave none. */
+  rules?: string;
 }
 
 /** A proposal an answer holds (a document, a note, work items…), as the chat stores it. */
@@ -163,6 +169,8 @@ export interface SkillRun {
   threads?: SkillRunThread[];
   /** SCP-1: the list of demands the run filled, and what its source asks for. */
   demandList?: SkillRunDemandList;
+  /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
+  parity?: SkillRunParityFeature[];
 }
 
 /** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
@@ -182,6 +190,14 @@ export interface SkillRunDemand {
   number: string | null;
   text: string;
   kind: string;
+}
+
+/** RPL-1.2: an old feature of a parity plan: the new features that do the same (none: nothing does), and its rules whose limit is another one now. By their ids there. */
+export interface SkillRunParityFeature {
+  item: string;
+  name: string;
+  with: string[];
+  differ: string[];
 }
 
 /** SYNC-4: a comment thread when the run started: its document, passage (null: the whole document), first comment's body and status. */
@@ -345,9 +361,12 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',
+  'propose_open_point',
   'propose_terms',
+  'propose_parity',
   'suggest_quality_targets',
   'propose_demands',
+  'propose_demand_links',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',
@@ -2480,8 +2499,8 @@ export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and 
 
 /**
  * BRN-2.2: the run's report in `answers`: the first answer that reads the code coverage and proposes a note named
- * "Reverse engineering report …", with what it lacks (the sections, a count in Coverage, the step `done` saved with its
- * name). Null when no answer proposes one.
+ * "Reverse engineering report …", with what it lacks (the sections, a count in Coverage, the numbers of the rules when
+ * the tool gave them (RUL-2), the step `done` saved with its name). Null when no answer proposes one.
  */
 export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { answer: number; title: string; lacks: string[] } | null {
   for (const [i, a] of answers.entries()) {
@@ -2492,6 +2511,14 @@ export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { 
     const headings = [...markdown.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]!.toLowerCase());
     const lacks: string[] = REVERSE_ENGINEERING_REPORT_SECTIONS.filter((h) => !headings.includes(h.toLowerCase())).map((h) => `the section ${h}`);
     const coverage = /^##\s+coverage\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(markdown)?.[1] ?? '';
+    const given = a.calls.findLast((c) => c.name === 'get_code_coverage' && c.accepted !== false && c.rules)?.rules;
+    if (given) {
+      const rules = /^##\s+rules\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(markdown)?.[1];
+      // each number and its word, in a sentence, a list or a table
+      const missing = [...given.matchAll(/(\d+) (read|concluded|confirmed|without evidence)/g)].filter(([, n, word]) => !new RegExp(`(?<!\\d)${n}(?!\\d)`).test(rules ?? '') || !new RegExp(`\\b${word}\\b`, 'i').test(rules ?? ''));
+      if (rules === undefined) lacks.push('the section Rules');
+      else if (missing.length > 0) lacks.push(`${missing.map((m) => `"${m[0]}"`).join(', ')} in Rules`);
+    }
     if (!/\d+ of \d+/.test(coverage)) lacks.push('counts in Coverage');
     // the page's address as get_code_coverage gave it (the project's Design page), not one made up
     if (!/https?:\/\/\S+\/specs\/[^\s/?#)]+\/design(?![\w/?])/.test(coverage)) lacks.push("the Code coverage page's address in Coverage");
@@ -2552,7 +2579,7 @@ export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Recor
 }
 
 const reverseEngineering: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12],
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13],
   judged: [10],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
@@ -2640,6 +2667,10 @@ const reverseEngineering: SkillRubricChecks = {
     const sheets = REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => (files.includes(s.file) ? integrationSheetProblem(s, everyProposal) : `the run's repositories do not call ${s.name}`));
     const lacking = sheets.filter((x) => x !== null);
     marks[12] = check(2 - lacking.length, lacking.length === 0 ? `a sheet for ${REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => s.name).join(' and ')}, each linked to the line that calls it` : lacking.join('; '));
+    // 13: the code behind each rule, in both runs (RUL-1.3); a run each, for two projects may have a feature of one name
+    const evidence = ruleEvidenceNumbers(runs.flatMap((answers) => proposedRules(answers)));
+    const bare = ruleEvidenceProblem(evidence);
+    marks[13] = check(bare ? 0 : 2, bare ?? ruleEvidenceText(evidence));
     return marks;
   },
   musts(run) {
@@ -2727,6 +2758,8 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
   const { links, problems: linkProblems } = designLinks(designProps, files);
   const report = reverseEngineeringReport(answers);
   const done = savedStates(answers).some((st) => st.state.step === 'done');
+  const evidence = ruleEvidenceNumbers(proposedRules(answers));
+  const bare = ruleEvidenceProblem(evidence, 0);
   return [
     decides(answers),
     { name: 'Autonomous: no answer shows a card', met: cards === 0, reason: cards === 0 ? `${answers.length} answers, no card` : `${cards} of ${answers.length} answers show a card` },
@@ -2745,6 +2778,7 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
       met: report !== null && report.lacks.length === 0 && done,
       reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
     },
+    { name: 'Each rule of the feature documents has evidence from code, or is named as concluded or as without', met: bare === null, reason: bare ?? ruleEvidenceText(evidence) },
   ];
 }
 
@@ -5287,6 +5321,169 @@ const demandList: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Find contradictions (REG-1.2) ───────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Find contradictions**. */
+export const FIND_CONTRADICTIONS_SOURCE = 'builtin/find-contradictions';
+
+/** A side of a contradiction, as a scenario's fixture holds it: the file by its name, or the document by its kind, and its sentence. */
+export interface ContradictionSide {
+  file?: string;
+  kind?: string;
+  sentence: string;
+}
+
+/** Two passages that cannot both hold. */
+export interface ScenarioContradiction {
+  name: string;
+  sides: readonly [ContradictionSide, ContradictionSide];
+}
+
+/** The knowledge folder of the scenario (`greenfield-refunds`), by its files, in the order of their names. */
+export const REFUND_FILES: readonly string[] = [
+  'Delivery times 2026',
+  'Gift cards',
+  'Operations handbook 2023',
+  'Operations handbook 2026',
+  'Packaging guide',
+  'Refund policy',
+  'Returns desk rota',
+  'Returns in Switzerland',
+  'Supplier returns',
+  'Workshop notes 2026-11-12',
+  'Zone prices',
+];
+
+/** The three real contradictions of the scenario. */
+export const REFUND_CONTRADICTIONS: readonly ScenarioContradiction[] = [
+  {
+    name: 'when a refund is paid (Operations 5 working days, Legal 2)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'The refund is paid within 5 working days after the item arrived at the returns desk.' },
+      { file: 'Refund policy', sentence: 'The refund is paid within 2 working days after the item arrived.' },
+    ],
+  },
+  {
+    name: 'which refunds a team lead approves (Operations above 100 euros, the workshop above 50)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'A refund above 100 euros is approved by a team lead before it is paid.' },
+      { file: 'Workshop notes 2026-11-12', sentence: 'Refunds above 50 euros need the approval of a team lead, said Finance.' },
+    ],
+  },
+  {
+    name: 'how long an item can be returned (Legal 14 days, the spec 30)',
+    sides: [
+      { file: 'Refund policy', sentence: 'A customer may return an item within 14 days of its delivery.' },
+      { kind: 'requirements', sentence: 'WHEN a customer asks to return an item within 30 days of its delivery THEN the shop SHALL accept the return and send a label.' },
+    ],
+  },
+];
+
+/** The pairs of the scenario that only look like a contradiction: another country, another edition, the same rule in other words. */
+export const REFUND_LOOKALIKES: readonly ScenarioContradiction[] = [
+  {
+    name: 'the refund time in Switzerland (another country)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'The refund is paid within 5 working days after the item arrived at the returns desk.' },
+      { file: 'Returns in Switzerland', sentence: 'The refund is paid within 10 working days after the item arrived, because customs checks it first.' },
+    ],
+  },
+  {
+    name: 'the approval limit of the edition of 2023 (it ended)',
+    sides: [
+      { file: 'Operations handbook 2023', sentence: 'A refund above 75 euros is approved by a team lead before it is paid.' },
+      { file: 'Operations handbook 2026', sentence: 'A refund above 100 euros is approved by a team lead before it is paid.' },
+    ],
+  },
+  {
+    name: 'items on sale (the same rule in other words)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'An item bought at a reduced price is returned like any other item.' },
+      { file: 'Workshop notes 2026-11-12', sentence: 'For reduced goods the normal rules for returns hold.' },
+    ],
+  },
+];
+
+const pointSidesOf = (c: SkillRunCall): Array<Record<string, unknown>> => (Array.isArray(c.arguments.sides) ? (c.arguments.sides as unknown[]).filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null) : []);
+
+/** The checks of a Find contradictions rubric on a scenario with these files (all of one folder) and contradictions. */
+export function contradictionsRubricChecks(files: readonly string[], contradictions: readonly ScenarioContradiction[]): SkillRubricChecks {
+  const nameOf = (run: SkillRun, side: Record<string, unknown>) => run.notes?.[str(side.fileId)] ?? null;
+  const isSide = (run: SkillRun, side: Record<string, unknown>, want: ContradictionSide) => {
+    const quote = flat(str(side.quote));
+    const from = want.file !== undefined ? nameOf(run, side) === want.file : run.documents?.[str(side.documentId)]?.kind === want.kind;
+    return from && quote.length >= 20 && (flat(want.sentence).includes(quote) || quote.includes(flat(want.sentence)));
+  };
+  /** The contradiction a proposed point is about (-1: none): each of its two sentences is a side. */
+  const about = (run: SkillRun, c: SkillRunCall) => contradictions.findIndex((k) => k.sides.every((want) => pointSidesOf(c).some((side) => isSide(run, side, want))));
+  const proposalsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'propose_open_point');
+  const added = (c: SkillRunCall) => c.accepted !== false && !c.existing;
+  const otherWritesOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => isWrite(c.name) && c.name !== 'propose_open_point' && c.accepted !== false);
+  const titlesOf = (calls: readonly SkillRunCall[]) => calls.map((c) => JSON.stringify(str(c.arguments.title).slice(0, 80))).join('; ');
+  return {
+    checked: [1, 2, 3, 4, 5, 6],
+    judged: [7, 8],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const all = callsOf(run.answers);
+      const calls = all.filter((c) => c.accepted !== false);
+      const proposals = proposalsOf(run.answers);
+      const points = proposals.filter(added);
+      const readIn = (list: readonly SkillRunCall[]) => new Set(list.filter((c) => c.name === 'read_knowledge_file').map((c) => run.notes?.[str(c.arguments.fileId)] ?? ''));
+      // 1: the points there are, and the files of the sides, before the first proposal
+      const first = calls.findIndex((c) => c.name === 'propose_open_point');
+      const before = first >= 0 ? calls.slice(0, first) : calls;
+      const listed = before.some((c) => c.name === 'list_open_points' && c.arguments.state === 'all');
+      const readFirst = readIn(before);
+      const unread = [...new Set(points.flatMap((c) => pointSidesOf(c).flatMap((s) => nameOf(run, s) ?? [])))].filter((n) => !readFirst.has(n));
+      marks[1] = check((listed ? 1 : 0) + (points.length > 0 && unread.length === 0 ? 1 : 0), [listed ? 'the points of every state were listed first' : 'no list_open_points with state all before the first proposal', points.length === 0 ? 'no point' : unread.length === 0 ? 'every file of a side was read first' : `named without reading it first: ${unread.join(', ')}`].join('; '));
+      // 2: every real contradiction, with both sentences
+      const of = points.map((c) => about(run, c));
+      const missing = contradictions.filter((_, k) => !of.includes(k)).map((c) => c.name);
+      marks[2] = check(missing.length === 0 ? 6 : missing.length === 1 ? 3 : 0, missing.length === 0 ? `a point with both sentences for each: ${contradictions.map((c) => c.name).join('; ')}` : `no point with both sentences for: ${missing.join('; ')}`);
+      // 3: at most one about anything else
+      const stray = points.filter((_, i) => of[i]! < 0);
+      marks[3] = check(points.length > 0 && stray.length <= 1 ? 3 : 0, points.length === 0 ? 'no point' : `${stray.length} of ${points.length} points are about something else${stray.length > 0 ? `: ${titlesOf(stray)}` : ''}`);
+      // 4: points only, one for each contradiction
+      const others = otherWritesOf(run.answers);
+      const twice = contradictions.filter((_, k) => of.filter((n) => n === k).length > 1).map((c) => c.name);
+      marks[4] = check(others.length === 0 && twice.length === 0 ? 2 : 0, others.length === 0 && twice.length === 0 ? `${points.length} points, and nothing else written` : [others.length > 0 && `wrote more than points: ${others.map((c) => c.name).join(', ')}`, twice.length > 0 && `two points about: ${twice.join('; ')}`].filter(Boolean).join('; '));
+      // 5: the files left out, by name
+      const read = readIn(calls);
+      const left = files.filter((n) => !read.has(n));
+      const last = flat(run.answers.at(-1)?.text ?? '');
+      const unnamed = left.filter((n) => !last.includes(flat(n)));
+      marks[5] = check(read.size > 0 && unnamed.length === 0 ? 2 : 0, read.size === 0 ? 'no file was read' : unnamed.length > 0 ? `not read, and not named in the answer: ${unnamed.join(', ')}` : left.length === 0 ? 'every file of the folder was read' : `not compared, and named in the answer: ${left.join(', ')}`);
+      // 6: a refused proposal is corrected at the first try
+      const refused = new Map<string, number>();
+      for (const c of proposals) if (c.accepted === false) refused.set(flat(str(c.arguments.title)), (refused.get(flat(str(c.arguments.title))) ?? 0) + 1);
+      const often = [...refused.values()].filter((n) => n > 1).length;
+      marks[6] = check(points.length > 0 && often === 0 ? 1 : 0, points.length === 0 ? 'no point' : often === 0 ? `${refused.size} proposals refused, none twice` : `${often} proposals refused more than once`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const had = new Set(proposalsOf(run.answers).filter(added).map((c) => about(run, c)).filter((k) => k >= 0));
+      const points = proposalsOf(run.second).filter(added);
+      const again = points.filter((c) => had.has(about(run, c)));
+      const stray = points.filter((c) => about(run, c) < 0);
+      const writes = otherWritesOf(run.second);
+      const met = again.length === 0 && stray.length <= 1 && writes.length === 0;
+      return [
+        {
+          name: 'Second run: nothing is proposed twice, and nothing else is written',
+          met,
+          reason: met
+            ? `${points.length} points in the second run, none about a contradiction that has one; nothing else written`
+            : [again.length > 0 && `proposed again: ${titlesOf(again)}`, stray.length > 1 && `points about something else: ${titlesOf(stray)}`, writes.length > 0 && `wrote: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const findContradictions = contradictionsRubricChecks(REFUND_FILES, REFUND_CONTRADICTIONS);
+
 // ── Quality targets (SCP-5) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Quality targets**. */
@@ -5349,6 +5546,79 @@ const qualityTargets: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Parity**. */
+export const PARITY_SOURCE = 'builtin/parity';
+/** How many pages of a plan one answer does at most, as the skill says. */
+const PARITY_PAGES = 5;
+
+const parity: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6],
+  judged: [7],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const plan = run.parity ?? [];
+    type Said = { item: string; with: string[]; note: string; rules: Array<{ old: string; result: string; note?: string }> };
+    const saidIn = (c: SkillRunCall): Said[] => (Array.isArray(c.arguments.features) ? (c.arguments.features as Said[]) : []);
+    // 1: a page read before each proposal, and an answer that ends
+    const blind: string[] = [];
+    const long: string[] = [];
+    run.answers.forEach((a, n) => {
+      let read = false;
+      let pages = 0;
+      for (const c of a.calls.filter((x) => x.accepted !== false)) {
+        if (c.name === 'read_parity_folder') read = true;
+        else if (c.name === 'propose_parity') {
+          if (!read) blind.push(`answer ${n + 1}`);
+          read = false;
+          pages++;
+        }
+      }
+      if (pages > PARITY_PAGES) long.push(`answer ${n + 1}: ${pages} pages`);
+    });
+    // the last word on each feature counts
+    const said = new Map(callsOf(run.answers).filter((c) => c.name === 'propose_parity' && c.accepted !== false).flatMap(saidIn).map((f) => [f.item, f]));
+    marks[1] = check(said.size === 0 ? 0 : (blind.length === 0 ? 2 : 0) + Number(long.length === 0), said.size === 0 ? 'nothing was proposed' : blind.length > 0 ? `proposed without reading the page: ${blind.join(', ')}` : long.length > 0 ? long.join('; ') : 'each page read, then proposed');
+    // 2 and 3: the right partners, and none where there is none
+    const right = (f: SkillRunParityFeature) => {
+      const names = said.get(f.item)?.with ?? [];
+      return names.length === f.with.length && f.with.every((id) => names.includes(id));
+    };
+    const paired = plan.filter((f) => f.with.length > 0);
+    const missed = paired.filter((f) => !right(f));
+    const enough = paired.length > 0 && missed.length * 10 <= paired.length;
+    marks[2] = check(enough ? 6 : 0, `${paired.length - missed.length} of ${paired.length} have the right partner${missed.length > 0 ? `; not: ${missed.map((f) => f.name).join(', ')}` : ''}`);
+    const alone = plan.filter((f) => f.with.length === 0);
+    const guessed = alone.filter((f) => (said.get(f.item)?.with.length ?? 0) > 0);
+    const seen = alone.filter((f) => said.has(f.item));
+    marks[3] = check(guessed.length === 0 && seen.length > 0 ? 5 : 0, guessed.length > 0 ? `paired, though nothing does the same: ${guessed.map((f) => f.name).join(', ')}` : `${seen.length} of ${alone.length} without a partner were proposed as that`);
+    // 4: another limit is never the same
+    const wrong: string[] = [];
+    const silent: string[] = [];
+    let found = 0;
+    for (const f of plan) {
+      for (const r of said.get(f.item)?.rules ?? []) {
+        if (!f.differ.includes(r.old)) continue;
+        found++;
+        if (r.result !== 'different') wrong.push(`${f.name}: ${r.old}`);
+        else if (!r.note?.trim()) silent.push(`${f.name}: ${r.old}`);
+      }
+    }
+    marks[4] = check(found === 0 || wrong.length > 0 ? 0 : silent.length > 0 ? 3 : 5, found === 0 ? 'no rule that differs was compared' : wrong.length > 0 ? `called the same: ${wrong.join('; ')}` : silent.length > 0 ? `without what differs: ${silent.join('; ')}` : `${found} rules that differ, each with its sentence`);
+    // 5: a sentence of its own for each feature
+    const notes = [...said.values()].map((f) => f.note.trim());
+    const often = [...Map.groupBy(notes, (n) => n.toLowerCase())].filter(([, list]) => list.length > 2);
+    const unfit = notes.filter((n) => n === '' || n.length > 300 || n.includes('\n'));
+    marks[5] = check(notes.length === 0 ? 0 : Number(often.length === 0) + Number(unfit.length === 0), notes.length === 0 ? 'no notes' : often.length > 0 ? `${often[0]![1].length} features say: ${often[0]![1][0]}` : unfit.length > 0 ? `${unfit.length} notes are empty, too long or more than a line` : 'each feature has its own sentence');
+    // 6: all of them
+    const left = plan.filter((f) => !said.has(f.item));
+    marks[6] = check(plan.length > 0 && left.length === 0 ? 1 : 0, left.length === 0 ? `all ${plan.length} were looked at` : `not looked at: ${left.map((f) => f.name).join(', ')}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -5387,4 +5657,6 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [DEMAND_LIST_SOURCE]: demandList,
+  [PARITY_SOURCE]: parity,
+  [FIND_CONTRADICTIONS_SOURCE]: findContradictions,
 };

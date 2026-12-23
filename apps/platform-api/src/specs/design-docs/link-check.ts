@@ -53,7 +53,7 @@ import type { FollowInput } from './moved-links.ts'
 import { linkRepositoryOf } from './link-repository.ts'
 import { documentRepositoryOf } from './store.ts'
 import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
-import { knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
+import { keepsTrees, knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
 
 /** Files larger than this are not read for a line anchor (the anchor stays `unchecked`). */
 export const LINE_ANCHOR_MAX_BYTES = 1024 * 1024
@@ -101,7 +101,7 @@ export type TreeEnv = Pick<LinkCheckEnv, 'trees' | 'metrics'> & Partial<TreeStor
 
 /**
  * The tree of the repository's default branch head, read once per head commit (`trees`; tree-store.ts for a host that
- * lists files in pages). With `cachedHead` (the picker) the head the cache saw in the last 30 seconds is used. With
+ * lists files in pages, and for a repository that GitHub does not list whole in one call). With `cachedHead` (the picker) the head the cache saw in the last 30 seconds is used. With
  * `stale` the answer may be the tree of an earlier head while the host's list of the newest is being read, or the host
  * does not answer: `commitSha` says which. `call` wraps each GitHub call (metrics).
  */
@@ -123,9 +123,15 @@ export async function defaultBranchTree(
   env.metrics?.treeCache?.inc({ result: tree ? 'hit' : 'miss' })
   if (!tree) {
     const { treeSha, commitSha } = head
-    tree = host.readTreePage
-      ? await keptTree(env, host, ref, repo, commitSha, opts.stale ?? false)
-      : treeOf(repo.id, commitSha, await call(() => host.readTreeListing(ref, treeSha)))
+    const { db } = env
+    const kept = () => keptTree(env, host, ref, repo, commitSha, opts.stale ?? false)
+    if (host.readTreePage) tree = await kept()
+    // RPO-6: a repository that was too large for one call is not asked for in one again
+    else if (host.readTreePart && db && (await keepsTrees(db, ref.orgId, repo.gitRepositoryId))) tree = await kept()
+    else {
+      const listing = await call(() => host.readTreeListing(ref, treeSha))
+      tree = listing.truncated && host.readTreePart && db ? await kept() : treeOf(repo.id, commitSha, listing)
+    }
     env.trees.putTree(tree)
   }
   return tree

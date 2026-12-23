@@ -42,6 +42,8 @@ import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
+import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -230,6 +232,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // DSI-6: every way in asks this one switch whether to look for personal data
   usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
+  useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, {
@@ -378,7 +382,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId) => flags.isEnabled('specs.code_imports', { orgId }) }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),

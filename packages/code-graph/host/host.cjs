@@ -22,7 +22,8 @@
  * that thread for seconds.)
  *
  * **serve** keeps the graphs it was asked about open (read-only, at most `MAX_OPEN`), and answers with the engine's own
- * tools, to which it adds the links that are no calls (`dataLinks`). The reader's folder (`view`) may be another checkout
+ * tools, to which it adds the links that are no calls (`dataLinks`), or, for a page that people read, with data
+ * (`uses.cjs`). The reader's folder (`view`) may be another checkout
  * of the same repository than the one indexed: source is read from there, and the engine marks each file that differs
  * from the one it indexed. It ends when stdin closes.
  */
@@ -33,6 +34,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
+const { usesOf } = require('./uses.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
 const BUILD_FOLDER = '.nxgraph-nexgile'
@@ -495,6 +497,10 @@ function serve() {
       const entry = openGraph(database, view)
       if (tool === 'files') {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(entry.graph.getFiles().map(file => file.path)) })
+        return
+      }
+      if (tool === 'uses') {
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(usesOf(entry, view, args ?? {})) })
         return
       }
       const symbol = typeof args?.symbol === 'string' ? args.symbol : null

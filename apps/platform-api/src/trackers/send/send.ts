@@ -1,0 +1,305 @@
+/**
+ * JSY-2.2 (#1091): the job `trackers.send` `{ trackerId, failures }` tells the tickets of a project what changed here.
+ *
+ * - **What is due** is found by comparing, never from a list of events: a pair whose item or whose ticket is another than
+ *   when the two were compared last. So nothing is lost while Jira is away for a week, and nothing is sent twice.
+ * - **One job a project at a time** (`takeTurn`), which goes from ticket to ticket: two changes of one ticket cannot pass
+ *   each other, and ten in a row are one.
+ * - **Against the ticket as it is now**: tickets that seem to need something are read from Jira first, 50 at a time, so
+ *   somebody's change of a minute ago is seen, and put right with a comment that says what it was.
+ * - **Stop** and the kill switches count before the next call that changes something (`keepTurn`).
+ * - **A refusal** (the workflow, a missing field, a right) is kept on the pair with Jira's words, and the job goes on with
+ *   the next ticket. It is tried again when one of the two sides or the settings change, once a day, or when a person asks.
+ * - **Jira asks to wait, or is away**: nothing is sent before the time it named, or for 2 seconds, 4 seconds and so on up to
+ *   5 minutes, as the reading does; the changes stay due. What only a person can mend, such as a token that has ended,
+ *   ends the job with its reason on the page; it is tried again a quarter of an hour later, or once the token is replaced.
+ * - **A value on its way** is noted before it is sent (`noteOnItsWay`): when this process ends in between, the next look
+ *   takes the ticket's value for what it is and blames nobody in Jira for it.
+ *
+ * Logs hold ids, counts and codes, never a key, a name or Jira's words.
+ */
+import { sqlState, type OrgTx } from '@nexgile/db'
+import type { PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { JobContext } from '../../jobs/registry.ts'
+import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
+import { openConnection, openConnectionWith, type ConnectionDeps } from '../../knowledge/connections/service.ts'
+import type { ConnectionSession } from '../../knowledge/connections/session.ts'
+import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
+import type { Counter } from '../../observability/metrics.ts'
+import { findLiveProject } from '../../specs/authz.ts'
+import { keyOf } from '../../specs/work-items/records.ts'
+import { recordPutRight, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
+import type { TrackerClient } from '../client.ts'
+import { TrackerError } from '../errors.ts'
+import { rowOf, storeTickets } from '../items.ts'
+import { jiraClient, RECONCILED } from '../jira/client.ts'
+import { jiraWriter, type TicketWriter } from '../jira/writer.ts'
+import { connectionProblem, PASSES, waitUntil } from '../read.ts'
+import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { applySoon, enqueueHear } from '../sync/queue.ts'
+import { sendsOf } from '../sync/rules.ts'
+import { syncOf, wantRead } from '../sync/store.ts'
+import { compare, meantBy, ticketNow, type Compared, type Meant } from './compare.ts'
+import { deliver, type Delivered } from './deliver.ts'
+import { enqueueSend, TRACKER_SEND_JOB } from './queue.ts'
+import { knownAfter } from './rules.ts'
+import { endTurn, keepTurn, moreToSend, noteOnItsWay, pairsToSend, settleSent, takeTurn, writerCredential } from './store.ts'
+
+export const TRACKER_SENDING_FLAG = 'specs.tracker_sending'
+const SEND_TURN_MS = 20_000
+/** After a problem that only a person can mend. A new token, or Start, asks again at once. */
+const CLOSED_WAIT_MS = 15 * 60_000
+/** Pairs that are compared with the copy in one step. */
+const COMPARED = 200
+/** Projects that one pass of the schedule starts. */
+const DUE_BATCH = 200
+
+/** `sent`: the ticket has the item's values now; `refused`: Jira did not take all of them; `failed`: this service could not. */
+export type SendResult = 'sent' | 'refused' | 'failed'
+export type SendOutcome = 'done' | 'went_on' | 'waiting' | 'stopped' | 'off'
+
+export interface SendDeps {
+  connections: ConnectionDeps
+  /** All kill switches of the sending, for the organisation. */
+  enabled(orgId: string): boolean
+  auditSink: AuditSink
+  publicUrl: string
+  onActivityJob?: (subscriber: string) => void
+  /** `tracker_sends_total{result}` */
+  sends?: Counter
+}
+export interface SendOptions {
+  turnMs?: number
+  random?: () => number
+  client?: (kind: TrackerConnectionKind, session: ConnectionSession) => TrackerClient
+}
+
+type SendContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 'attempt' | 'maxAttempts'>
+
+const contextOf = (deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>): WorkItemsContext => ({ audit: deps.auditSink, now: () => ctx.now().getTime(), ...(deps.onActivityJob ? { onActivityJob: deps.onActivityJob } : {}), logger: ctx.log })
+
+export async function itemAddress(tx: OrgTx, publicUrl: string, projectId: string): Promise<(key: string) => string> {
+  const [row] = await tx.named('trackers.sending.address')<{ slug: string; key: string }>`
+    select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  const base = publicUrl.replace(/\/+$/, '')
+  return (key) => (row ? `${base}/o/${encodeURIComponent(row.slug)}/specs/${encodeURIComponent(row.key)}/items/${encodeURIComponent(key)}` : base)
+}
+
+/** The calls that change tickets, signed with the token that may write. */
+export async function openWriter(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal): Promise<TicketWriter> {
+  const given = await deps.db.withOrg(orgId, (tx) => writerCredential(tx, deps.decryptForOrg, connectionId), { name: 'trackers.writer' })
+  if (!given) throw new ConnectionProblem('credential_refused', 'There is no token that may write.')
+  return jiraWriter(await openConnectionWith(deps, orgId, connectionId, given, signal))
+}
+
+export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: tracker.config.fields ?? [], epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null })
+
+/** Reads tickets again and stores them; what else changed in them is applied to their items by the job that does it. */
+export async function readAgain(db: SendContext['db'], orgId: string, tracker: TrackerRow, client: Pick<TrackerClient, 'some'>, ids: readonly string[], policy: PersonalDataPolicy | null, now: () => Date): Promise<Set<string>> {
+  const tickets = await client.some(ids, ticketQuery(tracker))
+  await db.withOrg(
+    orgId,
+    async (tx) => {
+      const { added, changed } = await storeTickets(tx, tracker.id, tickets.map((t) => rowOf(t, policy)), now())
+      if (added + changed > 0) await applySoon(tx, tracker.id)
+    },
+    { name: 'trackers.read_again' },
+  )
+  return new Set(tickets.map((t) => t.externalId))
+}
+
+interface Sent extends Compared {
+  delivered: Delivered
+}
+
+/** Stores what became of the tickets that were changed, once they were read again. */
+export async function settle(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, trackerId: string, sent: readonly Sent[], meant: Meant): Promise<void> {
+  const after = new Map((await pairsToSend(tx, trackerId, { only: sent.map((s) => s.pair.id) })).map((p) => [p.id, p]))
+  for (const { pair, item, plan, delivered } of sent) {
+    const now = after.get(pair.id)
+    if (!now) continue
+    const problems = [...plan.problems, ...delivered.problems]
+    const known = knownAfter(plan, pair.known, delivered.took, ticketNow(now, meant))
+    await settleSent(tx, pair.id, { version: pair.version, digest: now.digest, known, forget: Object.keys(plan.sent), problems })
+    if (!Bun.deepEquals(problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: problems.map((p) => p.field) })
+  }
+}
+
+export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
+  const random = options.random ?? Math.random
+  const clientOf = options.client ?? jiraClient
+
+  return async function send(payload: Record<string, unknown>, ctx: SendContext): Promise<SendOutcome> {
+    const { trackerId, failures } = payload
+    if (!ctx.orgId || !isUuid(trackerId) || typeof failures !== 'number' || !Number.isInteger(failures) || failures < 0) throw new TypeError(`${TRACKER_SEND_JOB}: payload needs trackerId and failures`)
+    const orgId = ctx.orgId
+    if (!deps.enabled(orgId)) return 'off'
+    const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(orgId, work, { name: `trackers.${name}` })
+    const until = performance.now() + (options.turnMs ?? SEND_TURN_MS)
+    const holder = Bun.randomUUIDv7()
+
+    const ready = await inTx('send_take', async (tx) => {
+      const tracker = await findTracker(tx, trackerId)
+      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findLiveProject(tx, tracker.projectId))) return null
+      const sync = await syncOf(tx, trackerId)
+      const sends = sendsOf(sync.owners)
+      // Jira told a run through the same connection to wait: the schedule comes again
+      if (await heldUntil(tx, tracker, ctx.now(), null)) return null
+      if (sends.length === 0 || !(await moreToSend(tx, trackerId, [])) || !(await takeTurn(tx, trackerId, holder, ctx.now()))) return null
+      return { tracker, sends, meant: await meantBy(tx, tracker, sync), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null, address: await itemAddress(tx, deps.publicUrl, tracker.projectId) }
+    })
+    if (!ready) return 'off'
+    const { tracker, sends, meant, policy, address } = ready
+
+    const results: Record<SendResult, number> = { sent: 0, refused: 0, failed: 0 }
+    let sentAt: Date | null = null
+    /** Pairs of this turn that stay due: Jira does not show their ticket, or this service failed. */
+    const passed = new Set<string>()
+    const may = async () => !ctx.signal.aborted && deps.enabled(orgId) && inTx('send_keep', (tx) => keepTurn(tx, trackerId, holder, ctx.now()))
+
+    /** Ends the turn, with a job after it when there is more to send. */
+    const end = async (of: { until?: Date; problem?: ConnectionProblem; failures?: number; outcome: SendOutcome }): Promise<SendOutcome> => {
+      const again = await inTx('send_end', async (tx) => {
+        const mine = await endTurn(tx, trackerId, holder, { sentAt, until: of.until ?? null, problem: of.problem?.code ?? null })
+        const more = mine && of.outcome !== 'stopped' && (await moreToSend(tx, trackerId, [...passed]))
+        if (more) await enqueueSend(tx, trackerId, of.failures ?? 0, of.until)
+        return more
+      })
+      for (const result of ['sent', 'refused', 'failed'] as const) if (results[result] > 0) deps.sends?.inc({ result }, results[result])
+      const outcome = of.outcome === 'done' && again ? 'went_on' : of.outcome
+      if (Object.values(results).some((n) => n > 0) || outcome === 'waiting' || of.problem) ctx.log.info('Changes sent to a tracker', { event: 'trackers.sent', org_id: orgId, tracker_id: trackerId, ...results, outcome, reason: of.problem?.code })
+      return outcome
+    }
+
+    try {
+      const writer = await openWriter(deps.connections, orgId, tracker.connectionId!, ctx.signal)
+      const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal))
+      const over = () => ctx.signal.aborted || performance.now() >= until
+      while (!over()) {
+        const wanting = await compared()
+        if (wanting === null) break
+        if (wanting.length === 0) continue
+        const there = await readAgain(ctx.db, orgId, tracker, reader, wanting.map((c) => c.pair.externalId), policy, ctx.now)
+        await missed(wanting.filter((c) => !there.has(c.pair.externalId)))
+        const sent: Sent[] = []
+        let stopped = false
+        for (const { pair } of wanting) {
+          if (!there.has(pair.externalId) || over()) continue
+          const delivered = await one(writer, pair.id)
+          if (delivered === 'stopped') {
+            stopped = true
+            break
+          }
+          if (delivered) sent.push(delivered)
+        }
+        await readBack(reader, sent)
+        if (stopped) return await end({ outcome: 'stopped' })
+      }
+      return await end({ outcome: 'done' })
+    } catch (err) {
+      const problem = connectionProblem(err)
+      if (problem && PASSES.has(problem.code)) {
+        const at = waitUntil(problem, failures, ctx.now(), random)
+        return end({ outcome: 'waiting', until: at, problem, failures: Math.min(failures + 1, 1_000) })
+      }
+      if (problem) return end({ outcome: 'stopped', problem, until: new Date(ctx.now().getTime() + CLOSED_WAIT_MS) })
+      results.failed++
+      ctx.log.warn('Changes could not be sent to a tracker', { event: 'trackers.send_error', tracker_id: trackerId, attempt: ctx.attempt, error: err instanceof Error ? err.name : 'error', sql_state: sqlState(err) ?? undefined })
+      await end({ outcome: 'stopped' })
+      if (ctx.attempt < ctx.maxAttempts) throw new TrackerError('internal')
+      return 'stopped'
+    }
+
+    /** The next pairs whose ticket seems to need something; those that need nothing are settled. Null: none is due any more. */
+    async function compared(): Promise<Compared[] | null> {
+      return inTx('send_compare', async (tx) => {
+        const pairs = await pairsToSend(tx, tracker.id, { limit: COMPARED, except: [...passed] })
+        if (pairs.length === 0) return null
+        const wanting: Compared[] = []
+        for (const one of await compare(tx, pairs, sends, meant, ctx.now())) {
+          if (one.plan.steps.length > 0) wanting.push(one)
+          else await nothingToSend(tx, one)
+        }
+        return wanting.slice(0, RECONCILED)
+      })
+    }
+    async function nothingToSend(tx: OrgTx, { pair, item, plan }: Compared): Promise<void> {
+      await settleSent(tx, pair.id, { version: pair.version, digest: pair.digest, known: plan.known, problems: plan.problems })
+      if (!Bun.deepEquals(plan.problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: plan.problems.map((p) => p.field) })
+    }
+
+    /** One ticket, as both sides are now. Null: it needs nothing any more, or Jira does not show it. */
+    async function one(to: TicketWriter, pairId: string): Promise<Sent | 'stopped' | null> {
+      const found = await inTx('send_one', async (tx) => {
+        const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), sends, meant, ctx.now())
+        if (!now) {
+          passed.add(pairId)
+          return null
+        }
+        if (now.plan.steps.length === 0) {
+          await nothingToSend(tx, now)
+          return null
+        }
+        await noteOnItsWay(tx, pairId, now.plan.sent)
+        return now
+      })
+      if (!found) return null
+      const { pair, item, plan } = found
+      const delivered = await deliver(to, { id: pair.externalId, closed: pair.ticket.category === 'done' }, plan, { key: keyOf(item), url: address(keyOf(item)) }, meant.there, may)
+      if (delivered.end === 'gone') await missed([found])
+      if (delivered.took.size > 0) sentAt = ctx.now()
+      // at once, so that it is said also when Jira cannot be reached for the next question
+      const back = plan.steps.filter((s) => s.putsBack && delivered.took.has(s.field))
+      if (back.length > 0) await inTx('send_put_right', (tx) => recordPutRight(tx, contextOf(deps, ctx), item, back, pair.key))
+      if (delivered.end !== 'done') return delivered.end === 'stopped' ? 'stopped' : null
+      results[delivered.problems.length > 0 ? 'refused' : 'sent']++
+      return { ...found, delivered }
+    }
+
+    async function readBack(reader: TrackerClient, sent: readonly Sent[]): Promise<void> {
+      if (sent.length === 0) return
+      await readAgain(ctx.db, orgId, tracker, reader, sent.map((s) => s.pair.externalId), policy, ctx.now)
+      await inTx('send_settle', (tx) => settle(tx, deps, ctx, tracker.id, sent, meant))
+    }
+
+    /** Jira does not show these tickets: the job that reads named tickets finds out whether they are gone. */
+    async function missed(gone: readonly Compared[]): Promise<void> {
+      if (gone.length === 0) return
+      for (const { pair } of gone) passed.add(pair.id)
+      await inTx('send_missed', async (tx) => {
+        let start = false
+        for (const { pair } of gone) start = (await wantRead(tx, tracker.id, pair.externalId, ctx.now())) || start
+        if (start) await enqueueHear(tx, tracker.id)
+      })
+    }
+  }
+}
+
+/** `trackers.send_due`: starts the sending of each project that has something to send and no job for it. */
+export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<JobContext, 'db' | 'now' | 'log'>): Promise<number> {
+  const due = await ctx.db.system(
+    'trackers.send_due',
+    (tx) => tx.named('trackers.send_due')<{ orgId: string; id: string }>`
+      select s.org_id as "orgId", s.tracker_id as id from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id
+        join organizations o on o.id = s.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id
+      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null
+      order by s.org_id, s.tracker_id limit ${DUE_BATCH}`,
+    { name: 'trackers.send_due' },
+  )
+  let started = 0
+  for (const { orgId, id } of due) {
+    if (!deps.enabled(orgId)) continue
+    const more = await ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        const there = await moreToSend(tx, id, [])
+        if (there) await enqueueSend(tx, id)
+        return there
+      },
+      { name: 'trackers.send_start' },
+    )
+    if (more) started++
+  }
+  return started
+}

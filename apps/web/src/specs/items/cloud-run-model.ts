@@ -5,7 +5,7 @@
  */
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, isActiveCloudRunStatus, type CloudRun, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
-import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
+import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -30,6 +30,8 @@ export interface RunButtonState {
   disabled: boolean
   /** Why it is disabled (the button's description). */
   reasonKey: string | null
+  /** Running it is not the item's next step (its pull request waits for a review): the button does not stand out. */
+  quiet?: boolean
 }
 
 /**
@@ -40,7 +42,7 @@ export function runButtonState(input: { status: WorkItemStatus; canWrite: boolea
   if (input.activeRunId) return { kind: 'view', disabled: false, reasonKey: null }
   if (input.status === 'done' || input.status === 'canceled') return { kind: 'run', disabled: true, reasonKey: 'specs.cloudRun.button.closed' }
   if (!input.canWrite) return { kind: 'run', disabled: true, reasonKey: 'specs.cloudRun.button.noRights' }
-  return { kind: 'run', disabled: false, reasonKey: null }
+  return { kind: 'run', disabled: false, reasonKey: null, ...(input.status === 'in_review' ? { quiet: true } : {}) }
 }
 
 /** The person's workspaces that hold `repositoryId`. */
@@ -135,6 +137,18 @@ export function runEndKey(run: Pick<CloudRun, 'status' | 'errorCode'>): string |
   return 'specs.cloudRun.errors.other'
 }
 
+/** How long after a run finished its pull request may still be on its way (the platform's `NO_PR_GRACE_MS`, and some). */
+export const PULL_REQUEST_GRACE_MS = 75_000
+
+/**
+ * Whether a finished run's pull request is still being looked up: the runner reports Finished first and the branch's
+ * pull request a moment later. Until then the panel says so and reads the run again, instead of "without a pull request".
+ */
+export function awaitsPullRequest(run: Pick<CloudRun, 'status' | 'mode' | 'prUrl' | 'finishedAt'>, now: number): boolean {
+  if (run.status !== 'finished' || run.mode === 'chat' || run.prUrl || !run.finishedAt) return false
+  return now - Date.parse(run.finishedAt) < PULL_REQUEST_GRACE_MS
+}
+
 /**
  * Who sees **Stop** on an active run: the person who asked, and an Admin or owner of the project (`members.manage`).
  * The workspace's owner may stop it too; the route decides, and refuses anyone else with 403.
@@ -146,6 +160,15 @@ export function canStop(run: Pick<CloudRun, 'status' | 'requestedBy'>, me: strin
 /** The run's workspace (WEB-05), which opens on the project of its main repository, where the thread's card is. */
 export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'threadId'>): string | null {
   return run.threadId && run.workspaceName !== null ? workspacePath(orgSlug, run.workspaceId) : null
+}
+
+/**
+ * Where a run refused for an untrusted checkout is put right: the workspace's page, which has its owner trust the
+ * repository and comes back to the item with the dialog open on that workspace. Null for any other end.
+ */
+export function trustHref(orgSlug: string, projectKey: string, run: Pick<CloudRun, 'errorCode' | 'itemKey' | 'workspaceId' | 'workspaceName'>): string | null {
+  if (run.errorCode !== 'folder_not_trusted' || run.itemKey === null || run.workspaceName === null) return null
+  return withReturnTo(workspacePath(orgSlug, run.workspaceId), `${runInCloudHref(orgSlug, projectKey, run.itemKey)}&${CREATED_WORKSPACE_PARAM}=${run.workspaceId}`)
 }
 
 /** An amount in USD as the panel shows it: two decimals, more only below a cent. */

@@ -6,6 +6,7 @@
  * as SPC-09's link routes name it) or its `owner/name` (any case, as get_work_item lists it). A repository the person
  * cannot see through any project is not found, never forbidden.
  */
+import type { SpecsRepositoryProvider } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsActor } from '../../specs/authz.ts'
 import type { McpToolDeps } from './define.ts'
@@ -17,7 +18,7 @@ export interface VisibleRepository {
   /** `repositories.id`. */
   id: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: SpecsRepositoryProvider
   /** The repository was removed from the organisation's GitHub App installation (or the installation was). */
   removed: boolean
   /** The project it was found through, and that project's connection to it (`spec_project_repositories.id`). */

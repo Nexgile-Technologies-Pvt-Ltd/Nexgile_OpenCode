@@ -49,13 +49,22 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.decided': 'specs.project.activity.parityDecided',
   'specs.parity.answered': 'specs.project.activity.parityAnswered',
   'specs.parity.proved': 'specs.project.activity.parityProved',
+  'specs.parity.proposed': 'specs.project.activity.parityProposed',
+  'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
+  'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
+  // RPL-3: the steps in which the old and the new system run side by side
+  'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  // DBR-1.2: a database's definitions as code (the entry names no database)
+  'specs.code_import.version_added': 'specs.project.activity.databaseImported',
+  'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
+  'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
@@ -100,6 +109,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.demands.decided': 'specs.project.activity.demandsDecided',
   'specs.demand.created': 'specs.project.activity.demandCreated',
   'specs.demand.updated': 'specs.project.activity.demandUpdated',
+  'specs.demand.requirement_linked': 'specs.project.activity.demandRequirementLinked',
+  'specs.demand.requirement_unlinked': 'specs.project.activity.demandRequirementUnlinked',
+  'specs.demands.requirements_proposed': 'specs.project.activity.demandRequirementsProposed',
+  'specs.demands.requirements_decided': 'specs.project.activity.demandRequirementsDecided',
+  'specs.demands.changed': 'specs.project.activity.demandsChanged',
+  'specs.demands.reopened': 'specs.project.activity.demandsReopened',
+  'specs.demand_list.exported': 'specs.project.activity.demandListExported',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

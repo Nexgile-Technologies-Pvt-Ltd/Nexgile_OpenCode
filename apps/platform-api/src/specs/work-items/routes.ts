@@ -26,6 +26,7 @@ import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
+import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
@@ -126,7 +127,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   // WI-3: the brief lists the item's Context ("Context")
   registerContextBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
-  registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), now: deps.now })
+  registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), certainty: (orgId) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId }), now: deps.now })
   const knowledgeContext = (ctx: RequestContext) => ({
     audit: deps.auditSink,
     onLimit: (limit: string) => {

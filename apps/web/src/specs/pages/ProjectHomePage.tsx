@@ -59,7 +59,7 @@ import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
 import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
-import { ContinueView, HomeAsk, NeedsAttentionView, useProjectHome } from '../home/ProjectHomeBlocks'
+import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
@@ -321,6 +321,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
+      <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}

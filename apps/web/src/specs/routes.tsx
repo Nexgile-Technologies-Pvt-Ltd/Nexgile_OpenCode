@@ -31,6 +31,7 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
 import ReleasesPage from './releases/ReleasesPage'
@@ -44,6 +45,7 @@ import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
 import DesignComponentPage from './design-docs/DesignComponentPage'
+import DatabaseImportPage from './database/DatabaseImportPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
 import FeaturesPage from './features/FeaturesPage'
@@ -67,6 +69,7 @@ import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
 // (with the catalogue of quality targets, which no other page of the area needs at once)
+const ParityPage = lazy(() => import('./parity/ParityPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -144,6 +147,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
+    case 'databaseImport':
+      return <DatabaseImportPage key={`${route.key}/database/${route.importId}`} projectKey={route.key} importId={route.importId} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
@@ -182,6 +187,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'parity':
+      return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
+    case 'demands':
+      return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':
       return <ReleasesPage key={`${route.key}/releases`} projectKey={route.key} />
     case 'release':

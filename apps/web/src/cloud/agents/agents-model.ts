@@ -114,7 +114,8 @@ export function takeGoneNotice(
 
 /**
  * WEB-04's new workspace page. `repository` (`owner/name`) is chosen when the page opens, and `returnTo` (a path of
- * this app) is where Create goes instead of the workspace's page (HND-02's Run in cloud dialog comes back that way).
+ * this app) is where the person goes on once the new workspace's repositories are trusted (HND-02's Run in cloud dialog
+ * comes back that way).
  */
 export function newWorkspacePath(orgSlug: string, opts: { repository?: string; returnTo?: string } = {}): string {
   const params = new URLSearchParams()
@@ -123,6 +124,9 @@ export function newWorkspacePath(orgSlug: string, opts: { repository?: string; r
   const query = params.toString()
   return `/o/${encodeURIComponent(orgSlug)}/agents/new${query ? `?${query}` : ''}`
 }
+
+/** A workspace's page that goes on to `returnTo` (a path of this app) once its owner trusted every repository. */
+export const withReturnTo = (workspacePage: string, returnTo: string): string => `${workspacePage}?${new URLSearchParams({ returnTo }).toString()}`
 
 /** WEB-18's usage page (WEB-01's placeholder until it lands), where a quota refusal links to. */
 export function usagePath(orgSlug: string): string {

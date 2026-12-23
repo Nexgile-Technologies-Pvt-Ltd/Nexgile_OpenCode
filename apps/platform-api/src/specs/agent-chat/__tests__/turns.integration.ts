@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -250,7 +250,9 @@ beforeAll(async () => {
                               ? flags.quality
                               : key === 'specs.demands'
                                 ? flags.demands
-                                : flags.knowledge,
+                                : key === 'specs.parity'
+                                  ? flags.parity
+                                  : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2475,25 +2477,49 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
   })
 
-  test('SCP-1: a turn is told of the two demand tools, the one that writes only with its writes, and of neither with specs.demands off', async () => {
+  test('SCP-1: a turn is told of the four demand tools, those that write only with its writes, and of none with specs.demands off', async () => {
+    const [reading, writing] = [['- read_demand_section:', '- list_demands:'], ['- propose_demands:', '- propose_demand_links:']]
     try {
       flags.writes = true
       const { req } = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      expect(req.prompt).toContain('- read_demand_section:')
-      expect(req.prompt).toContain('- propose_demands:')
+      for (const line of [...reading, ...writing]) expect(req.prompt).toContain(line)
       // (the question names the skill Demand list, whose text names the tools too)
-      for (const line of ['- read_demand_section:', '- propose_demands:']) expect(req.promptWithoutTools).not.toContain(line)
+      for (const line of [...reading, ...writing]) expect(req.promptWithoutTools).not.toContain(line)
       flags.writes = false
       const reads = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      expect(reads.req.prompt).toContain('- read_demand_section:')
-      expect(reads.req.prompt).not.toContain('- propose_demands:')
+      for (const line of reading) expect(reads.req.prompt).toContain(line)
+      for (const line of writing) expect(reads.req.prompt).not.toContain(line)
       flags.writes = true
       flags.demands = false
       const off = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      for (const line of ['- read_demand_section:', '- propose_demands:']) expect(off.req.prompt).not.toContain(line)
+      for (const line of [...reading, ...writing]) expect(off.req.prompt).not.toContain(line)
     } finally {
       flags.writes = true
       flags.demands = true
+    }
+  })
+
+  test('RPL-1.2: a turn is told of the parity tools once the project has a plan, of those that propose only with its writes, and of none with specs.parity off', async () => {
+    const LINES = ['- list_parity:', '- read_parity_folder and propose_parity:']
+    const told = async () => {
+      const { req } = await draftTurn(P.editor, [], 'Does the new shop do everything the old one did?')
+      return LINES.map((line) => req.prompt.includes(line))
+    }
+    const planId = crypto.randomUUID()
+    try {
+      flags.writes = true
+      expect(await told()).toEqual([false, false])
+      await w.t.admin`insert into parity_plans (id, org_id, project_id, name, old_project_id, old_project_name) values (${planId}, ${A}, ${projectId}, 'Old shop to new shop', ${projectId}, 'Old shop')`
+      expect(await told()).toEqual([true, true])
+      flags.writes = false
+      expect(await told()).toEqual([true, false])
+      flags.writes = true
+      flags.parity = false
+      expect(await told()).toEqual([false, false])
+    } finally {
+      flags.writes = true
+      flags.parity = true
+      await w.t.admin`delete from parity_plans where id = ${planId}`
     }
   })
 

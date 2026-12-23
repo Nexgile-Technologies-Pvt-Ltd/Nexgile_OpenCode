@@ -25,13 +25,13 @@
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
+import { findingOf, hideInFile, recordHidden, refusesSecretFiles, SecretsRefused } from './hide-secrets.ts'
 import { LARGE_FILE_BYTES, readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
 import { readAgain, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
@@ -225,30 +225,39 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
       ctx.log.warn('The extract service is older than this API: deploy it first', { event: 'knowledge.reconvert_postponed', ...fields, error: 'older_converter' })
       return 'postponed'
     }
-    const { markdown } = read
-    const finding = findSecretsInContent(markdown)[0]
-    if (finding) return keep(ctx, orgId, file, { reason: 'refused', rule: finding.rule, line: finding.line ?? 0 })
+    // DRD-9: a line that only the improved converter reads can look like a secret
+    const own = hideInFile(read)
+    if (own.refuse) return keep(ctx, orgId, file, { reason: 'refused', ...own.refuse })
 
     const stored = await ctx.db.withOrg(
       orgId,
       async (tx) => {
         const now = await lockUnchanged(tx, file)
         if (!now) return null
-        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, contentType: file.contentType }, read, d.scans)
+        const before = parseReadingReport(now.report)
+        const hiddenBefore = before.find((note) => note.code === 'hidden_lines')
+        // a file that was read before the organisation asked for that keeps being read
+        if (own.hidden[0] && !hiddenBefore && (await refusesSecretFiles(tx))) throw new SecretsRefused(findingOf(own.hidden[0]))
+        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, contentType: file.contentType }, { ...own.read, hidden: own.hidden }, d.scans)
         // DSI-6: what only the improved converter reads (a table, a text box) can hold personal data nobody knew of
         const found = withRecognised(read.personalData, done.recognised)
         if (found && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
           await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), found), RECONVERT_JOB)
         }
-        const before = parseReadingReport(now.report)
+        const hiddenNow = done.report.find((note) => note.code === 'hidden_lines')
+        if (hiddenNow && hiddenNow.places.join() !== hiddenBefore?.places.join()) await recordHidden(tx, d.auditSink, { fileId: file.fileId, version: file.version }, own.hidden, RECONVERT_JOB)
         // DRD-11: the attached files that did not fit are not read again, so their note stays (one a person deleted would come back)
         const leftOut = before.find((note) => note.code === 'attachments_left_out')
         if (leftOut) await nameLeftOut(tx, file.fileId, file.version, leftOut.places)
         return { ...done, before }
       },
       { name: 'knowledge.reconvert.store' },
-    )
+    ).catch((err: unknown) => {
+      if (err instanceof SecretsRefused) return err.finding
+      throw err
+    })
     if (!stored) return 'skipped'
+    if ('rule' in stored) return keep(ctx, orgId, file, { reason: 'refused', ...stored })
     // each code once a file: the ones its first reading did not count
     for (const note of stored.report) if (!stored.before.some((n) => n.code === note.code)) get().metrics?.notes.inc({ code: note.code })
     ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: stored.chars, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
@@ -272,7 +281,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
   }
 
   /** The file keeps its text; its report says that it could not be read again. */
-  async function keep(ctx: ReconvertContext, orgId: string, file: Candidate, why: { reason: string; rule?: string; line?: number }): Promise<ReconvertResult> {
+  async function keep(ctx: ReconvertContext, orgId: string, file: Candidate, why: { reason: string; rule?: string; line?: number; page?: number }): Promise<ReconvertResult> {
     const note: KnowledgeReadingNote = { code: 'reconvert_failed', count: 1, places: [] }
     const kept = await ctx.db.withOrg(
       orgId,

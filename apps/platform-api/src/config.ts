@@ -421,8 +421,9 @@ export interface UsageConfig {
 /** PLT-12 steps 10 and 12. */
 export interface NotificationsConfig {
   /**
-   * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links. Required outside
-   * development and test; there, when unset, a random key is made at each start (links stop working on restart).
+   * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links, and seal the confirmed rules
+   * of an export (RUL-2, specs/rule-confirmations.ts). Required outside development and test; there, when unset, a
+   * random key is made at each start (links stop working on restart).
    */
   unsubscribeKey: Uint8Array
   /** True when `unsubscribeKey` was made at start (development and test only). */

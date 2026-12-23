@@ -25,10 +25,11 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['specs.hosted_model', false, '2027-06-17'],
+      ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })
@@ -65,6 +66,9 @@ describe('the registry', () => {
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
+      'specs.knowledge.state.set': 'specs.knowledge_states',
+      'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
+      'specs.knowledgeConnections.states.set': 'specs.knowledge_states',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)
@@ -78,6 +82,9 @@ describe('the registry', () => {
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
       // IMP-3: the rules of a feature and what a spec's criteria do to them
       'specs.featureRules.list': 'specs.rule_states',
+      // RUL-2: a person says that a rule is right
+      'specs.featureRules.confirm': 'specs.rule_certainty',
+      'specs.featureRules.unconfirm': 'specs.rule_certainty',
       'specs.ruleChanges.list': 'specs.rule_states',
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
@@ -133,6 +140,10 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
+      // SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
+      'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
       'specs.trackerSync.makeWebhook': 'specs.tracker_sync',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
@@ -251,6 +262,16 @@ describe('the registry', () => {
       'specs.parity.prove': 'specs.parity',
       'specs.parity.decide': 'specs.parity',
       'specs.parity.second': 'specs.parity',
+      'specs.parity.proposals': 'specs.parity',
+      'specs.parity.undo': 'specs.parity',
+      'specs.transition.addStep': 'specs.transition',
+      'specs.transition.updateStep': 'specs.transition',
+      'specs.transition.deleteStep': 'specs.transition',
+      'specs.transition.set': 'specs.transition',
+      'specs.transition.makeSpec': 'specs.transition',
+      'specs.transition.addRecord': 'specs.transition',
+      'specs.transition.updateRecord': 'specs.transition',
+      'specs.transition.deleteRecord': 'specs.transition',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
@@ -266,12 +287,17 @@ describe('the registry', () => {
       'specs.demands.create': 'specs.demands',
       'specs.demands.update': 'specs.demands',
       'specs.demands.decide': 'specs.demands',
+      'specs.demands.changeMany': 'specs.demands',
+      'specs.demandLinks.create': 'specs.demands',
+      'specs.demandLinks.delete': 'specs.demands',
+      'specs.demandLinks.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',
       'specs.openPoints.update': 'specs.open_points',
       'specs.openPoints.decide': 'specs.open_points',
+      'specs.openPoints.log': 'specs.open_points',
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
@@ -279,12 +305,20 @@ describe('the registry', () => {
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
       'specs.themeCases.result': 'specs.theme_cases',
+      // DBR-4: the uses of a table or a routine come from the graphs that the switch deletes
+      'specs.codeUses.get': 'cloud.code_graph',
+      'specs.codeUses.start': 'cloud.code_graph',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
+      'specs.codeAreas.set': 'specs.code_areas',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      // DBR-1.2: new exports and comparisons (what is there can be read and deleted without it)
+      'specs.codeImports.create': 'specs.code_imports',
+      'specs.codeImports.addVersion': 'specs.code_imports',
+      'specs.codeImports.compare': 'specs.code_imports',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
@@ -294,7 +328,12 @@ describe('the registry', () => {
       // DRD-5: correcting the text of a scanned page (reading it is not behind it)
       'specs.knowledge.pages.correct': 'specs.knowledge_scans',
     }
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
+    // in the registry's order: a switch of the cloud comes before the one of Specs
+    const before: string[] = ['cloud.code_graph']
+    for (const id of SPECS_ROUTE_IDS) {
+      const others = own[id] ? [own[id]].flat() : []
+      expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
+    }
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])

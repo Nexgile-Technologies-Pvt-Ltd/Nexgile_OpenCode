@@ -30,6 +30,10 @@
  *                                                                        specs.codeRules.set          specs.repositories.manage
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen
  *                                                                        specs.codeRules.noteSeen     specs.repositories.manage
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas
+ *                                                                        specs.codeAreas.get          specs.project.view
+ * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas
+ *                                                                        specs.codeAreas.set          specs.repositories.manage
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -75,12 +79,18 @@
  * `codeRules.set` makes a choice for one folder (`count` or `leave_out`; null goes back to the rules). The coverage,
  * the drift lists and the code index of the project's workspace follow it. Off with the `specs.code_rules` kill switch
  * (the list answers `enabled: false`, a choice 403 `feature_disabled`).
+ *
+ * Which folders are indexed first (RPO-6): a repository can have more files than the code index of a workspace has room
+ * for. `codeAreas.get` answers the folders the project put first, how many of their files are indexed, and which folders
+ * it could choose: those its documents link to, then those that changed most. `codeAreas.set` replaces the list
+ * (`previous` is the list the person saw: 409 `conflict` when another one was saved meanwhile). Off with the
+ * `specs.code_areas` kill switch, as above.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
+import { CODE_INDEX_AREAS, CodeIndexArea, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 
@@ -150,7 +160,7 @@ export const DocumentLink = z.strictObject({
 export type DocumentLink = z.infer<typeof DocumentLink>
 
 /** RPO-2.1: the host a repository is on, for the words that name it; absent for a GitHub repository. */
-const RepositoryHost = z.enum(GIT_PROVIDERS).optional()
+const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
 
 /**
  * Why the last check of a document's links failed (its links keep their last status). RPO-2.1: for a GitLab repository,
@@ -424,8 +434,13 @@ export const RepositoryCoverage = z.strictObject({
   /** The uncovered folders by name (see the file comment). */
   uncovered: z.array(z.string().min(1).max(4096)).max(CODE_COVERAGE_LIMITS.uncovered),
   uncoveredTruncated: z.boolean(),
-  /** Only part of the repository's files was listed (over 100,000): the counts are of those. */
+  /** Only part of the repository's files was listed: the counts are of those. */
   truncated: z.boolean(),
+  /**
+   * RPO-6: how much of it the code search holds, when there is not room for all files: so many of `total` (null when
+   * nobody said), and the folders that come first with their files. Null when it holds all, or nothing is known of it.
+   */
+  partlyIndexed: z.strictObject({ files: FileCount, total: FileCount.nullable(), areas: z.array(CodeIndexArea).max(CODE_INDEX_AREAS) }).nullable(),
   error: CodeCoverageErrorSchema.nullable(),
 })
 export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>
@@ -555,6 +570,74 @@ export const SetCodeRuleBody = z.strictObject({
   choice: z.enum(CODE_RULE_CHOICES).nullable(),
 })
 export type SetCodeRuleBody = z.infer<typeof SetCodeRuleBody>
+
+// ---- which folders are indexed first (RPO-6) ----
+
+export const CODE_AREA_LIMITS = {
+  /** Folders one connected repository can put first. */
+  areas: 50,
+  /** Folders proposed at once. */
+  proposed: 20,
+  /** So many files of a repository are indexed on every workspace, so a smaller one needs no list. */
+  alwaysIndexed: 20_000,
+  requestsPerMinute: 30,
+} as const
+
+/** Why a folder is proposed: documents of the project link to files in it, or its files changed most in the last year. */
+export const CODE_AREA_REASONS = ['documents', 'changes'] as const
+export type CodeAreaReason = (typeof CODE_AREA_REASONS)[number]
+
+const AreaFolder = z.string().min(1).max(CODE_RULE_LIMITS.folderChars)
+
+export const CodeArea = z.strictObject({
+  path: AreaFolder,
+  /** Its files that the code index would take, without those of the folders before it; null while they are not known. */
+  files: FileCount.nullable(),
+  /** Those of them that are indexed; null while no workspace said so with this very list. */
+  indexed: FileCount.nullable(),
+})
+export type CodeArea = z.infer<typeof CodeArea>
+
+export const ProposedCodeArea = z.strictObject({
+  path: AreaFolder,
+  files: FileCount,
+  reason: z.enum(CODE_AREA_REASONS),
+  /** Files in it that the project's documents link to. */
+  linked: FileCount,
+  /** How often files in it changed in the last year; null while no workspace counted that. */
+  changes: FileCount.nullable(),
+})
+export type ProposedCodeArea = z.infer<typeof ProposedCodeArea>
+
+export const CodeAreas = z.strictObject({
+  repositoryId: Id,
+  provider: RepositoryHost,
+  /** False while `specs.code_areas` is off for the organisation: nothing here holds. */
+  enabled: z.boolean(),
+  /** The default branch commit the files were counted at; null with an error. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** The repository's files that the code index would take. */
+  files: FileCount.nullable(),
+  /** The folders the project put first, in their order. */
+  areas: z.array(CodeArea).max(CODE_AREA_LIMITS.areas),
+  /** What it could put first: nothing while all files have room, or are not known. */
+  proposed: z.array(ProposedCodeArea).max(CODE_AREA_LIMITS.proposed),
+  /** What the project's agent workspace holds, else the workspace that was heard last; null before any indexed it. */
+  index: z.strictObject({ files: FileCount, truncated: z.boolean() }).nullable(),
+  /** Only part of the repository's files was listed. */
+  truncated: z.boolean(),
+  /** Why the files could not be counted; the folders are listed all the same. */
+  error: CodeCoverageErrorSchema.nullable(),
+})
+export type CodeAreas = z.infer<typeof CodeAreas>
+
+export const SetCodeAreasBody = z.strictObject({
+  /** The folders from the repository's root, with `/`, the one to index first at the top. Empty: none comes first. */
+  folders: z.array(AreaFolder).max(CODE_AREA_LIMITS.areas),
+  /** The list as it was read. */
+  previous: z.array(AreaFolder).max(CODE_AREA_LIMITS.areas),
+})
+export type SetCodeAreasBody = z.infer<typeof SetCodeAreasBody>
 
 // ---- mentions (DOC-4) ----
 
@@ -997,6 +1080,27 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     response: CodeRules,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.codeAreas.get': defineRoute({
+    id: 'specs.codeAreas.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas',
+    params: RepositoryParams,
+    response: CodeAreas,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeAreas.set': defineRoute({
+    id: 'specs.codeAreas.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas',
+    params: RepositoryParams,
+    body: SetCodeAreasBody,
+    response: CodeAreas,
+    auth: 'session',
+    scope: 'org',
+    // both lists at their longest are some 100 KB of ASCII; folder names of other scripts take up to three times as much
+    maxBodyBytes: 512 * 1024,
   }),
   'specs.codeRules.noteSeen': defineRoute({
     id: 'specs.codeRules.noteSeen',

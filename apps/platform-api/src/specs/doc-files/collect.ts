@@ -10,6 +10,7 @@
  * - Pictures come from the document's attachments, those the person may read now; any other picture, one at another
  *   address included, is named only: nothing is loaded from anywhere else.
  * - A link to another document leads to its place in the file when it is in it, and to its page in the web app when not.
+ * - A parity plan's list (RPL-1) is one document that is written here (`parity/document.ts`), with nothing beside it.
  * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
  *   source they may not open is said to be one.
  */
@@ -31,15 +32,27 @@ import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } f
 import { listSources } from '../requirement-sources.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
-import { fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
+import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
 
-/** What a file is made of: `spec_document_files.request`. */
-export interface DocumentFileRequest {
+interface FileOptions {
   format: DocumentFileFormat
   include: DocumentFilePart[]
   timeZone: string
-  of: { documentId: string } | DocumentFileSet
 }
+/** A file of documents. */
+export interface DocumentsRequest extends FileOptions {
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string }>
+}
+/** A file of a parity plan's list (`parity.ts`). */
+export interface ParityRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { parityPlanId: string }>
+  /** Whether the person could read the old system's rules when they asked: only then the file holds them. */
+  oldRules?: boolean
+}
+/** What a file is made of: `spec_document_files.request`. */
+export type DocumentFileRequest = DocumentsRequest | ParityRequest
+
+export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
 
 export interface CollectEnv {
   db: Db
@@ -75,12 +88,17 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 export const textLimit = () => new ApiError('limit_reached', 'The file would hold more than 50 MB of text: choose fewer documents.', { details: { limit: 'document_file_bytes', max: DOCUMENT_FILE_LIMITS.textBytes } })
 
-/** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
-export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentFileRequest['of'], t: Translate): Promise<FileScope> {
+export async function liveProject(tx: OrgTx, projectId: string): Promise<Project> {
   const [project] = await tx.named('specs.document_files.project')<Project>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
   if (!project) throw new ApiError('not_found')
+  return project
+}
+
+/** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
+export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentsRequest['of'], t: Translate): Promise<FileScope> {
+  const project = await liveProject(tx, projectId)
   const actor = { userId, source: 'person' as const }
   if ('documentId' in of) {
     await check(tx, actor, 'document.read', { projectId, documentId: of.documentId, shared: true })
@@ -112,8 +130,8 @@ export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string,
   return { project, parts, title: `${project.name}: ${words[of.module]}`, name: `${project.key.toLowerCase()}-${of.module}` }
 }
 
-/** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. */
-export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentFileRequest, folder: string, t: Translate): Promise<Collected> {
+/** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. A parity plan's list: `parity.ts`. */
+export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentsRequest, folder: string, t: Translate): Promise<Collected> {
   const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
   const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request.of, t))
   const entries = scope.parts.flatMap((part) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0 })))
@@ -349,7 +367,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
             .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
             .map((a) => [
               a.step?.name ? `${phaseWord(p.phase, t)}: ${a.step.name}` : phaseWord(p.phase, t),
-              a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? t('specs.comments.someone')),
+              approverWord(a, t),
               dates.format(new Date(a.createdAt)),
               a.outdated ? t('specs.docFiles.file.approvals.outdated', { revision: a.revision }) : String(a.revision),
               a.note ?? '',

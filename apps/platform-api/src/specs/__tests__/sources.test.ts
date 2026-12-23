@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPO_ROUTES, SPECS_PARITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES, GUEST_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -101,14 +101,22 @@ describe('the specs module sources', () => {
       // SCP-9: templates of repositories, and repositories started from them
       ...Object.keys(SPECS_REPOSITORY_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_PARITY_ROUTES),
+      ...Object.keys(SPECS_TRANSITION_ROUTES),
+      // DBR-1.2: databases whose definitions were imported
+      ...Object.keys(SPECS_CODE_IMPORT_ROUTES),
+      // DBR-4.1: what uses a table, a column or a routine
+      ...Object.keys(SPECS_CODE_USES_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
+    // Git on a runner signs in with a token for one workspace, which the handler reads: no person, so no action of one
+    const forGit = ['specs.codeImports.git.fetch', 'specs.codeImports.git.refs']
+    for (const id of forGit) expect(handlers[id]!.authz).toEqual({ public: expect.any(String) })
     const decl: string[] = []
     // SGN-2: what somebody does who is in no organisation yet: open and accept an invitation, and see where they are a guest
     const ofThePerson = ['guest.invitations.accept', 'guest.invitations.lookup', 'guest.orgs']
-    expect(Object.keys(handlers).filter((id) => !isOrgAuthz(handlers[id]!.authz)).sort()).toEqual(ofThePerson)
+    expect(Object.keys(handlers).filter((id) => !isOrgAuthz(handlers[id]!.authz)).sort()).toEqual([...ofThePerson, ...forGit].sort())
     for (const [id, h] of Object.entries(handlers)) {
-      if (ofThePerson.includes(id)) continue
+      if ([...ofThePerson, ...forGit].includes(id)) continue
       const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
       const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c', chatId: 'h', messageId: 'm' }
       // SAG-08: the agent job create route's action depends on the job's kind
@@ -207,7 +215,9 @@ describe('the specs module sources', () => {
         'specs.findings.removePerson specs.document.comment spec_security_finding',
         'specs.findings.update specs.document.comment spec_security_finding',
         'specs.exports.get specs.project.view spec_export',
+        'specs.featureRules.confirm specs.document.read spec_document',
         'specs.featureRules.list specs.document.read spec_document',
+        'specs.featureRules.unconfirm specs.document.read spec_document',
         'specs.imports.apply specs.repo.import spec_import',
         'specs.imports.create specs.repo.import spec_project',
         'specs.imports.discard specs.repo.import spec_import',
@@ -226,6 +236,7 @@ describe('the specs module sources', () => {
         'specs.openPoints.get specs.project.view spec_project',
         'specs.openPoints.link specs.document.comment spec_project',
         'specs.openPoints.list specs.project.view spec_project',
+        'specs.openPoints.log specs.document.edit spec_project',
         'specs.openPoints.unlink specs.document.comment spec_project',
         'specs.openPoints.update specs.document.comment spec_project',
         'specs.phases.approve specs.document.read spec',
@@ -259,6 +270,19 @@ describe('the specs module sources', () => {
         'specs.designDocs.coverage specs.project.view spec_project',
         'specs.designDocs.coverageLeftOut specs.project.view spec_project',
         'specs.designDocs.elsewhere specs.document.suggest spec_project',
+        'specs.codeImports.addVersion specs.repositories.manage spec_code_import',
+        'specs.codeImports.compare specs.document.read spec_code_import',
+        'specs.codeImports.comparison specs.document.read spec_code_import',
+        'specs.codeImports.create specs.repositories.manage spec_project',
+        'specs.codeImports.delete specs.repositories.manage spec_code_import',
+        'specs.codeImports.file specs.document.read spec_code_import',
+        'specs.codeImports.get specs.document.read spec_code_import',
+        'specs.codeImports.list specs.project.view spec_project',
+        'specs.codeImports.version specs.document.read spec_code_import',
+        'specs.codeAreas.get specs.project.view spec_project',
+        'specs.codeAreas.set specs.repositories.manage spec_project',
+        'specs.codeUses.get specs.project.view spec_project',
+        'specs.codeUses.start specs.project.view spec_project',
         'specs.codeRules.get specs.project.view spec_project',
         'specs.codeRules.noteSeen specs.repositories.manage spec_project',
         'specs.codeRules.set specs.repositories.manage spec_project',
@@ -422,7 +446,19 @@ describe('the specs module sources', () => {
         'specs.parity.prove specs.document.edit spec_project',
         'specs.parity.decide specs.document.edit spec_project',
         'specs.parity.second specs.document.read spec_project',
+        'specs.parity.proposals specs.document.edit spec_project',
+        'specs.parity.undo specs.document.edit spec_project',
         'specs.parity.export specs.document.read spec_project',
+        // RPL-3 (#1039): the transition steps are part of the plan, which whoever may write a document changes
+        'specs.transition.get specs.document.read spec_project',
+        'specs.transition.addStep specs.document.edit spec_project',
+        'specs.transition.updateStep specs.document.edit spec_project',
+        'specs.transition.deleteStep specs.document.edit spec_project',
+        'specs.transition.set specs.document.edit spec_project',
+        'specs.transition.makeSpec specs.spec.create spec_project',
+        'specs.transition.addRecord specs.document.edit spec_project',
+        'specs.transition.updateRecord specs.document.edit spec_project',
+        'specs.transition.deleteRecord specs.document.edit spec_project',
         // SCP-9
         'specs.repositoryTemplates.list repo.list -',
         'specs.repositoryTemplates.create git.installation.manage -',
@@ -463,6 +499,15 @@ describe('the specs module sources', () => {
         'specs.demands.create specs.document.edit spec_project',
         'specs.demands.update specs.document.edit spec_project',
         'specs.demands.decide specs.document.edit spec_project',
+        'specs.demands.changeMany specs.document.edit spec_project',
+        'specs.demandLinks.create specs.document.edit spec_project',
+        'specs.demandLinks.delete specs.document.edit spec_project',
+        'specs.demandLinks.decide specs.document.edit spec_project',
+        'specs.demandRequirements.search specs.document.read spec_project',
+        'specs.documentDemands.list specs.document.read spec_document',
+        'specs.demandLists.exportCsv specs.document.read spec_project',
+        'specs.demandLists.workbook specs.document.read spec_project',
+        'specs.demandLists.fillWorkbook specs.document.read spec_project',
         'specs.traceability.get specs.document.read spec',
         'specs.versions.compare specs.document.read spec_document_shared',
         'specs.versions.restore specs.version.restore spec_document_version',

@@ -60,6 +60,8 @@ export const SEARCH_IGNORED_VERBS = [
   'specs.work_item.context_linked',
   'specs.work_item.context_unlinked',
   'specs.work_item.commented',
+  // JSY-2: something about an item's ticket of Jira; what the item took from it is written as its own change
+  'specs.work_item.ticket_changed',
   // TST-1: a comment on a test case, and a bulk change (each case's own row is indexed by its update)
   'specs.test_case.commented',
   'specs.test_cases.bulk_updated',

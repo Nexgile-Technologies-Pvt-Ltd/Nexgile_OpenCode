@@ -15,8 +15,10 @@ export class WorkspaceUnavailableError extends Error {
   constructor(
     readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended',
     message = `workspace_unavailable: ${reason}`,
+    /** `cause`: the refusal as a route answers it, where there is one. */
+    options?: { cause?: unknown },
   ) {
-    super(message)
+    super(message, options)
     this.name = 'WorkspaceUnavailableError'
   }
 }

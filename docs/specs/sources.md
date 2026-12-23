@@ -15,7 +15,9 @@ an answer in the document, not only in the note of an old suggestion.
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
   connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)); once that is decided, its decision stands there
-  instead. Only the point's own page puts it there and takes it away.
+  instead. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
+  a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
+  with the place, and is not counted as a source.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -54,6 +56,8 @@ two seconds, in every open tab.
 Each source shows the file with its version, the headings and the quote, who named it and when, and says when:
 
 - the file has a newer version now, or was deleted;
+- the file is a draft or was replaced, or looks like it ([knowledge.md](knowledge.md#draft-valid-or-replaced)). The mark in the text has
+  a dashed line then and says it to a screen reader, and the Approve dialog counts these places;
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
 - lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and
@@ -133,6 +137,33 @@ back when its words come back (an undo, a cut and paste); its neighbour never ta
 
 A version ([versions.md](versions.md)) lists the sources that counted when it was written, each at the place it had
 then, also ones that were taken away since. Versions written before this release have none.
+
+## When a source file changes
+
+A knowledge file gets a new version by an upload, a push or a sync ([knowledge.md](knowledge.md)). Within a minute of its text being
+read, each source that quotes the file is compared with the new text (TRC-2, `apps/platform-api/src/specs/source-changes/`): not the
+quote alone, but the paragraph, list item or table row it stands in, sign by sign, without regard to spaces, capitals and Markdown's marks.
+
+| What the new text says | What becomes of the source |
+| --- | --- |
+| the same words, in the same place or another | it moves on to the new version, silently |
+| other words in that place: a number, a word, a sentence more | **changed**: it stays at its version, with the words before and now beside each other |
+| nothing like it any more | **gone**: it stays at its version, with the words before |
+
+- A change in another chapter leads to no entry. Of two equal sentences in two chapters each is followed on its own.
+- A version that takes the change back closes the entry. When versions follow one another, the last one counts, always compared
+  with the version that the requirement was written from.
+- When only the text of the file was read again (a better converter, a corrected scan) and its bytes are the same, the entry says so
+  (`read_better`), and nobody is told.
+- When a person said that **another file counts instead** ([knowledge.md](knowledge.md#copies-that-say-nearly-the-same)), the
+  passage is looked for in that one.
+- The text of an earlier version is kept as long as the version is, and goes with it: pruned, refused for a secret or personal data, or
+  deleted with its file. The passages kept with a source go when the source or the file is deleted, and values that are hidden in
+  a file are hidden in them too.
+- An automation can start when a file has a new version: the trigger **A knowledge file has a new version**
+  ([automations.md](automations.md#triggers)).
+
+The kill switch `specs.source_changes` turns all of this off ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
 
 ## API
 

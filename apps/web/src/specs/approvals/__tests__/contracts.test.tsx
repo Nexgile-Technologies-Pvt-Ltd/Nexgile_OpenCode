@@ -10,13 +10,15 @@ import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { approveContracts, missingReasons, reasonAsks, type ContractComparisonState, type Reasons } from '../contracts-model'
 import { ContractsToApprove } from '../ContractsToApprove'
-import { approvalProblem, historyOf, stepsOf } from '../model'
+import { approvalProblem, historyOf, stepsOf, type NameWords } from '../model'
 import { draftOf, policyOfDraft } from '../policy-draft'
 import { PolicyFields } from '../PolicyFields'
 import { contractsReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+/** The words around a name, as the pages give them. */
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
 const AT = '2026-12-02T10:00:00.000Z'
 const ORDERS = id(1)
 const STOCK = id(2)
@@ -63,10 +65,10 @@ describe('the step', () => {
   })
 
   test('a reopen names the contracts that can be edited again: with Design, or with a phase before it', () => {
-    const steps = stepsOf(approvals({ currentPhase: 'tasks', phases: [phase('requirements', { state: 'approved', approvedAt: AT }), phase('design', { state: 'approved', approvedAt: AT, contracts: CONTRACTS }), phase('tasks', { state: 'current' })] }), 'Someone')
+    const steps = stepsOf(approvals({ currentPhase: 'tasks', phases: [phase('requirements', { state: 'approved', approvedAt: AT }), phase('design', { state: 'approved', approvedAt: AT, contracts: CONTRACTS }), phase('tasks', { state: 'current' })] }), WORDS)
     expect(steps.map((step) => contractsReopened(steps, step))).toEqual([2, 2, 0])
     // Design is not approved yet: a reopen of Requirements leaves the contracts as they are
-    const early = stepsOf(approvals(), 'Someone')
+    const early = stepsOf(approvals(), WORDS)
     expect(contractsReopened(early, early[0]!)).toBe(0)
   })
 })
@@ -167,7 +169,7 @@ describe('the policy, the history and the refusals', () => {
     const taken: ApprovedContract = { documentId: ORDERS, name: 'orders.yaml', versionId: id(20), revision: 5, baseVersionId: id(19), state: 'compared', breaking: 12, notes: 0, reasons: [{ reason: 'No client uses <b>it</b>', count: 12, changes: ['GET /old was taken away'] }] }
     const approval: SpecPhaseApproval = { id: id(100), phase: 'design', userId: id(11), displayName: 'Ann Owner', source: 'person', versionId: id(200), revision: 3, note: null, createdAt: AT, withdrawnAt: null, withdrawnBy: null, withdrawReason: null, contracts: [taken, { ...taken, documentId: STOCK, name: 'stock.yaml', state: 'never_approved', baseVersionId: null, breaking: 0, reasons: [] }] }
     const value = approvals({ history: { approvals: [approval, { ...approval, id: id(101), phase: 'requirements', contracts: undefined }], reopens: [], reviewRequests: [] } })
-    expect(historyOf(value, 'Someone').map((entry) => entry.contracts?.length ?? 0).sort()).toEqual([0, 2])
+    expect(historyOf(value, WORDS).map((entry) => entry.contracts?.length ?? 0).sort()).toEqual([0, 2])
     const html = render(<ApprovalsHistory approvals={value} now={Date.parse(AT)} />)
     const text = textOf(html)
     expect(html.match(/data-history-contract=/g)).toHaveLength(2)

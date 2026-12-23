@@ -5,7 +5,7 @@
  *
  * | Route | Answer |
  * |---|---|
- * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree), `truncated: false` |
+ * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree); RPO-6: after 100,000 entries or 7 MB it stops with `truncated: true`, as GitHub does |
  * | `GET …/git/blobs/:sha` | the blob, base64 |
  * | `GET …/contents/:path[?ref=]` | RUL-1: a file at a branch or commit: `sha`, `size` and its content in base64 (over 1 MB `encoding: "none"` and no content, as GitHub's `object` type answers); a folder is `type: "dir"`; 404 for a path or commit that is not there |
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
@@ -35,6 +35,10 @@ const SHA = /^[0-9a-f]{40}$/
 /** GitHub gives a file's content with `/contents/` up to 1 MB. */
 const CONTENTS_INLINE_BYTES = 1024 * 1024
 const MODES = new Set(['100644', '100755', '120000', '160000'])
+
+/** Where GitHub stops with a tree. */
+export const TREE_MAX_ENTRIES = 100_000
+export const TREE_MAX_BYTES = 7 * 1024 * 1024
 
 interface Ran {
   code: number
@@ -217,7 +221,10 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const tree = treeOf(dir, rest.slice(2).join('/'))
     if (!tree) return notFound()
     const recursive = !!url.searchParams.get('recursive') && url.searchParams.get('recursive') !== '0' && url.searchParams.get('recursive') !== 'false'
-    return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: treeEntries(dir, tree, recursive, api), truncated: false })
+    const all = treeEntries(dir, tree, recursive, api)
+    let bytes = 0
+    const over = all.findIndex((e, i) => i >= TREE_MAX_ENTRIES || (bytes += JSON.stringify(e).length + 1) > TREE_MAX_BYTES)
+    return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: over < 0 ? all : all.slice(0, over), truncated: over >= 0 })
   }
 
   if (method === 'GET' && rest[1] === 'blobs' && rest.length === 3) {

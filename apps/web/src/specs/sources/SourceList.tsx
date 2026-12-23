@@ -7,6 +7,7 @@
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type RequirementSource } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
+import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { openPointPath, workItemPath } from '../paths'
@@ -80,7 +81,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
         <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
-      ) : source.kind !== 'statement' ? (
+      ) : source.kind !== 'statement' && source.kind !== 'conclusion' ? (
         <p className={`min-w-0 font-medium ${source.code ? 'break-all font-mono' : 'break-words'}`} dir="auto" data-source-name="">
           {name}
         </p>
@@ -94,6 +95,11 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
               {t('specs.sources.newer', { version: source.fileCurrentVersion })}
             </span>
           )}
+        </p>
+      )}
+      {source.documentState && (
+        <p>
+          <StateBadge mark={source.documentState} />
         </p>
       )}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}

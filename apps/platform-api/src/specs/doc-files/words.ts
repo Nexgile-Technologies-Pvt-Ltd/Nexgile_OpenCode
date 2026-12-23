@@ -61,6 +61,13 @@ export const phaseWord = (phase: Phase, t: Translate): string =>
     tasks: t('specs.docFiles.file.phase.tasks'),
   })[phase]
 
+/** Who approved. A guest reads as one, with the name they signed with, also when their account is gone (SGN-2). */
+export function approverWord(a: Pick<SpecApprovals['history']['approvals'][number], 'userId' | 'displayName' | 'guest'>, t: Translate): string {
+  const someone = t('specs.comments.someone')
+  if (a.guest) return t('specs.guests.nameWithMark', { name: a.displayName ?? someone, domain: a.guest.domain })
+  return a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? someone)
+}
+
 export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): string =>
   ({
     knowledge: t('specs.docFiles.file.sourceKind.knowledge'),
@@ -70,6 +77,7 @@ export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): strin
     comment: t('specs.docFiles.file.sourceKind.comment'),
     statement: t('specs.docFiles.file.sourceKind.statement'),
     code: t('specs.docFiles.file.sourceKind.code'),
+    conclusion: t('specs.docFiles.file.sourceKind.conclusion'),
     open_point: t('specs.docFiles.file.sourceKind.openPoint'),
   })[kind]
 

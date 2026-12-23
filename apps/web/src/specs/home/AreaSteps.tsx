@@ -13,13 +13,13 @@ import { useTranslation } from 'react-i18next'
 import { Split } from 'lucide-react'
 import type { ProjectAreas, ProjectAreaStep } from '@nexgile/platform-client'
 import { formatList } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { statusOf } from '../../shell/errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_PANEL } from '../components/SpecsScreen'
 import { specsProblem } from '../specs-errors'
-import { AREA_WORDS, areaHref, areaRowKey, areaRows, areasShown, type DismissedRow } from './areas'
+import { areaHref, areaRowKey, areaRows, areasShown, areaStart, type DismissedRow } from './areas'
 import type { HomePlace } from './home-model'
 
 export interface AreaStepsProps {
@@ -104,7 +104,8 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
         <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
           {rows.map(({ step, dismissed: gone }, index) => {
             const key = areaRowKey(step)
-            const words = AREA_WORDS[step.answer]
+            const words = areaStart(step, place)
+            const startLabel = t('specs.project.areas.actionLabel', { action: t(words.action), area: step.name })
             const name = nameProps(step.name, 200)
             const waits = busy !== null
             const press = (dismiss: boolean) => () => void change(step, dismiss, index)
@@ -135,7 +136,9 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
                   )}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:self-start">
-                  <PrimaryButton className={SPECS_CONTROL} onClick={event => onStart(step, event.currentTarget)} aria-label={t('specs.project.areas.actionLabel', { action: t(words.action), area: step.name })} data-area-start="">{t(words.action)}</PrimaryButton>
+                  {words.href
+                    ? <ShellLink href={words.href} className={`${PRIMARY_BUTTON_CLASS} ${SPECS_CONTROL}`} aria-label={startLabel} data-area-start="">{t(words.action)}</ShellLink>
+                    : <PrimaryButton className={SPECS_CONTROL} onClick={event => onStart(step, event.currentTarget)} aria-label={startLabel} data-area-start="">{t(words.action)}</PrimaryButton>}
                   {mayDismiss && (
                     <button type="button" onClick={press(true)} aria-disabled={waits || undefined} aria-label={t('specs.project.areas.dismissLabel', { area: step.name })} className={TEXT_BUTTON} data-area-dismiss="">{t('specs.project.areas.dismiss')}</button>
                   )}

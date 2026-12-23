@@ -46,6 +46,9 @@ describe('runEndFor', () => {
     expect(runEndFor({ state: 'stopped', stopReason: 'cost_limit' })).toEqual({ status: 'stopped', errorCode: 'budget_reached', errorMessage: 'Stopped at its budget.' })
     expect(runEndFor({ state: 'stopped', stopReason: 'person' })).toMatchObject({ status: 'stopped', errorCode: 'stopped_by_person' })
     expect(runEndFor({ state: 'stopped', stopReason: 'workspace_stopped', summary: 'The workspace stopped.' })).toMatchObject({ status: 'stopped', errorCode: 'thread_stopped' })
+    // the coordinator's own reason, when it gave one
+    expect(runEndFor({ state: 'stopped', stopReason: 'coordinator', summary: 'Stopped by the coordinator: SHOP-2 has a pull request already.' })?.errorMessage).toBe('Stopped by the coordinator: SHOP-2 has a pull request already.')
+    expect(runEndFor({ state: 'stopped', stopReason: 'coordinator' })?.errorMessage).toBe("The project's coordinator stopped it.")
     expect(runEndFor({ state: 'stopped' })).toEqual({ status: 'stopped', errorCode: 'thread_stopped', errorMessage: null })
   })
 

@@ -4,7 +4,8 @@
  * gone, and the originals that were not copied with their reasons.
  *
  * People who may change files get **Sync now**, how often it is synced and **Try the failed ones again**; Owners and
- * Admins answer the question, and marking the files as gone is asked once more in the row. Everyone else reads the same
+ * Admins answer the question, and marking the files as gone is asked once more in the row. They also get **Remove**
+ * (SRC-4.2), whose dialog asks what happens to the copies. Everyone else reads the same
  * words without the buttons. Names come from the source: they are shown as text, never as HTML.
  *
  * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
@@ -46,6 +47,7 @@ export interface KnowledgeSourceRowProps {
   /** Reads the list again after it could not be read. */
   onReadNotCopied(): void
   onRetry(): void
+  onRemove(): void
 }
 
 export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
@@ -63,6 +65,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   const connection = connectionKey(source)
   // SRC-2: without its connection it is never synced again, so there is nothing to set, start or try
   const canSync = p.canManage && !isLetGo(source)
+  const canRemove = p.canDecide && source.state !== 'removing'
 
   return (
     <li className="flex min-w-0 flex-col gap-3 p-3 sm:p-4" data-knowledge-connected={source.id} data-knowledge-connected-phase={phase}>
@@ -86,41 +89,50 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
             ].join(' · ')}
           </p>
         </div>
-        {canSync && (
+        {(canSync || canRemove) && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <label htmlFor={`${id}-every`} className="sr-only">
-              {t('specs.knowledge.sources.every.label', { source: source.name })}
-            </label>
-            <select
-              id={`${id}-every`}
-              className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              value={sync.everyMinutes}
-              onChange={(e) => {
-                if (!p.busy) p.onEvery(Number(e.target.value))
-              }}
-              data-knowledge-connected-every=""
-            >
-              {everyChoices(sync.everyMinutes).map((minutes) => {
-                const words = everyWords(minutes)
-                return (
-                  <option key={minutes} value={minutes}>
-                    {t(words.key, { count: words.count })}
-                  </option>
-                )
-              })}
-            </select>
-            {/* Not `disabled` while it syncs: the button would lose the focus of the person who just pressed it */}
-            <SecondaryButton
-              className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-              aria-disabled={p.busy || open !== null || source.state !== 'active' || undefined}
-              aria-label={t('specs.knowledge.sources.syncNowOf', { source: source.name })}
-              onClick={() => {
-                if (!p.busy && !open && source.state === 'active') p.onSync()
-              }}
-              data-knowledge-sync-now=""
-            >
-              {t('specs.knowledge.sources.syncNow')}
-            </SecondaryButton>
+            {canSync && (
+              <>
+                <label htmlFor={`${id}-every`} className="sr-only">
+                  {t('specs.knowledge.sources.every.label', { source: source.name })}
+                </label>
+                <select
+                  id={`${id}-every`}
+                  className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  value={sync.everyMinutes}
+                  onChange={(e) => {
+                    if (!p.busy) p.onEvery(Number(e.target.value))
+                  }}
+                  data-knowledge-connected-every=""
+                >
+                  {everyChoices(sync.everyMinutes).map((minutes) => {
+                    const words = everyWords(minutes)
+                    return (
+                      <option key={minutes} value={minutes}>
+                        {t(words.key, { count: words.count })}
+                      </option>
+                    )
+                  })}
+                </select>
+                {/* Not `disabled` while it syncs: the button would lose the focus of the person who just pressed it */}
+                <SecondaryButton
+                  className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                  aria-disabled={p.busy || open !== null || source.state !== 'active' || undefined}
+                  aria-label={t('specs.knowledge.sources.syncNowOf', { source: source.name })}
+                  onClick={() => {
+                    if (!p.busy && !open && source.state === 'active') p.onSync()
+                  }}
+                  data-knowledge-sync-now=""
+                >
+                  {t('specs.knowledge.sources.syncNow')}
+                </SecondaryButton>
+              </>
+            )}
+            {canRemove && (
+              <SecondaryButton className="min-h-9" aria-label={t('specs.knowledge.remove.of', { source: source.name })} onClick={p.onRemove} disabled={p.busy} data-knowledge-remove-source="">
+                {t('specs.knowledge.remove.button')}
+              </SecondaryButton>
+            )}
           </div>
         )}
       </div>

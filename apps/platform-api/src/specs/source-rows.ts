@@ -118,9 +118,27 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
     delete from requirement_sources r where r.org_id = ${tx.orgId} and r.document_id = ${input.documentId} and r.id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and exists (
       select 1 from requirement_sources o where o.org_id = r.org_id and o.document_id = r.document_id and (o.activated_at, o.id) < (r.activated_at, r.id) and o.removed_at is null
         and o.anchor = r.anchor and (o.anchor_gone_at is null) = (r.anchor_gone_at is null) and o.kind = r.kind and o.file_id is not distinct from r.file_id and o.file_version is not distinct from r.file_version
-        and o.missing_file_id is not distinct from r.missing_file_id and o.ref_id is not distinct from r.ref_id and o.url is not distinct from r.url and o.quote_sha256 is not distinct from r.quote_sha256)
+        and o.missing_file_id is not distinct from r.missing_file_id and o.ref_id is not distinct from r.ref_id and o.url is not distinct from r.url and o.quote_sha256 is not distinct from r.quote_sha256
+        and (o.wording_key is null or r.wording_key is null or o.wording_key = r.wording_key))
     returning r.id`
+  await replaceSourcesInTx(tx, input.documentId, rows.map((r) => r.id), now)
   return rows.length - twice.length
+}
+
+/**
+ * RUL-2: what sources that count from now on (`ids`) take the place of, so that a rule never says two things: the same
+ * lines of code named for earlier words of the rule, and an older conclusion once lines or a new conclusion are named.
+ * Versions keep the ones they had.
+ */
+export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: readonly string[], now: Date): Promise<void> {
+  if (ids.length === 0) return
+  await tx.named('specs.sources.replace')`
+    update requirement_sources o set removed_at = ${now}
+    where o.org_id = ${tx.orgId} and o.document_id = ${documentId} and o.kind in ('code', 'conclusion') and o.removed_at is null and o.activated_at is not null and o.id <> all(${uuidArray(ids)}::uuid[])
+      and exists (
+        select 1 from requirement_sources r
+        where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null and r.wording_key is not null
+          and (o.kind = 'conclusion' or (r.kind = 'code' and r.quote_sha256 = o.quote_sha256 and o.wording_key is distinct from r.wording_key)))`
 }
 
 /** The sources that waited with suggestions that were rejected, withdrawn or outdated go with them. */

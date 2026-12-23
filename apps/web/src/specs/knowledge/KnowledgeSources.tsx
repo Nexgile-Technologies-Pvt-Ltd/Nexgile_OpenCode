@@ -6,18 +6,25 @@
  * person comes back to the tab. How a sync ended is read out in a polite live region, and so is what a button did. The
  * notifications and emails about a source lead to `#sources`, which moves the focus here once the sources are read.
  *
+ * People who may choose what a connection copies (`canConnect`, SRC-4.2) see the section also when there is no source yet:
+ * **Connect a place** opens `ChoosePlaceDialog`, and a source that was only counted is a row of its own until it starts.
+ *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderSync } from 'lucide-react'
+import { FolderSync, Plus } from 'lucide-react'
 import type { KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
+import { ChoosePlaceDialog } from './ChoosePlaceDialog'
+import { KnowledgePreviewRow } from './KnowledgePreviewRow'
 import { KnowledgeSourceRow, type NotCopiedState } from './KnowledgeSourceRow'
 import type { KnowledgeScope } from './model'
-import { connectedSources, everyWords, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
+import { RemoveSourceDialog } from './RemoveSourceDialog'
+import { connectedSources, everyWords, isPreview, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
 
 export interface KnowledgeSourcesProps {
   scope: KnowledgeScope
@@ -25,6 +32,10 @@ export interface KnowledgeSourcesProps {
   canManage: boolean
   /** May say that many files are gone at their source. */
   canDecide: boolean
+  /** May choose what a connection copies here (`useCanConnectPlaces`). */
+  canConnect?: boolean
+  /** Of the organisation, for the way to its connections. */
+  orgSlug?: string
   client: Pick<PlatformClient, 'call'>
   /** Shows only these sources (a connection's own page); all of the place without it. */
   only?(source: KnowledgeSource): boolean
@@ -38,7 +49,9 @@ interface RowState {
   notCopied?: NotCopiedState | null
 }
 
-export function KnowledgeSources({ scope, canManage, canDecide, client, only }: KnowledgeSourcesProps) {
+type OpenDialog = { kind: 'choose'; review?: string } | { kind: 'remove'; source: ConnectedSource }
+
+export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, orgSlug = '', client, only }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
@@ -47,6 +60,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
   const [announcement, setAnnouncement] = useState('')
   const [now, setNow] = useState(() => Date.now())
+  const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const seen = useRef<ConnectedSource[]>([])
@@ -56,6 +70,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
   /** Answers that were asked for before a change of a source, or by a page that is gone, are not shown. */
   const turn = useRef(0)
 
+  const focusName = useCallback((sourceId: string) => list.current?.querySelector<HTMLElement>(`[data-knowledge-connected="${sourceId}"] [data-knowledge-connected-name]`)?.focus(), [])
   const setRow = useCallback((id: string, change: RowState) => setRows((r) => ({ ...r, [id]: { ...r[id], ...change } })), [])
 
   const show = useCallback(
@@ -101,6 +116,21 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
     heading.current?.scrollIntoView({ block: 'start' })
     heading.current?.focus({ preventScroll: true })
   }, [ready])
+
+  // Once the answer is on screen: the source that started, or the section where a row went away with the focus in it
+  const focusNext = useRef<'section' | { started: string } | null>(null)
+  useEffect(() => {
+    const next = focusNext.current
+    if (next === null || sources === null) return
+    if (next === 'section') {
+      if (document.activeElement === document.body) heading.current?.focus()
+    } else {
+      const started = sources.find((s) => s.id === next.started)
+      if (started && isPreview(started)) return
+      if (started) focusName(started.id)
+    }
+    focusNext.current = null
+  }, [sources, focusName])
 
   const params = (source: ConnectedSource) => ({ orgId, sourceId: source.id })
 
@@ -148,7 +178,27 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
     )
     setRow(source.id, { confirming: false })
     // The question and its buttons are gone: the focus goes to the source they were about
-    list.current?.querySelector<HTMLElement>(`[data-knowledge-connected="${source.id}"] [data-knowledge-connected-name]`)?.focus()
+    focusName(source.id)
+  }
+
+  /** The row and the button that was pressed go with the next answer, or another row stands there: the effect below moves the focus. */
+  async function gone(said: string) {
+    setAnnouncement(said)
+    focusNext.current = 'section'
+    await refresh()
+  }
+
+  async function discard(source: ConnectedSource) {
+    if (rows[source.id]?.busy) return
+    setRow(source.id, { busy: true, problem: null })
+    try {
+      await client.call('specs.knowledge.sources.delete', { params: params(source), query: {} })
+      await gone(t('specs.knowledge.choose.discarded', { source: source.name }))
+    } catch (error) {
+      setRow(source.id, { problem: sourceProblem(error) })
+      void refresh()
+    }
+    setRow(source.id, { busy: false })
   }
 
   const loadNotCopied = useCallback(
@@ -208,55 +258,97 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
     listsBefore.current = current
   }, [lists, loadNotCopied])
 
-  // Most places have no source: nothing is said until one is known, except to a person who came for them
-  if (!ready) return loadProblem && cameHere.current ? <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} /> : null
+  // Most places have no source: nothing is said until one is known, except to a person who came for them or can choose one
+  if (!ready && !(canConnect && (sources !== null || loadProblem))) return loadProblem && cameHere.current ? <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} /> : null
   return (
     <section
       aria-labelledby={SOURCES_ANCHOR}
       className={`flex min-w-0 flex-col gap-3 rounded-lg border border-border ${projectId === null ? 'bg-raised p-4 shadow-lift-1 sm:p-6' : 'bg-background p-3 sm:p-4'}`}
       data-knowledge-sources=""
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <FolderSync aria-hidden="true" className={projectId === null ? 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent' : 'size-5 shrink-0 text-accent'} />
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={SOURCES_ANCHOR} ref={heading} tabIndex={-1} className="scroll-mt-4 rounded text-label-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
-            {t('specs.knowledge.sources.title')}
-          </h2>
-          <p className="text-label-sm text-foreground/70">{t('specs.knowledge.sources.intro')}</p>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+          <FolderSync aria-hidden="true" className={projectId === null ? 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent' : 'size-5 shrink-0 text-accent'} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id={SOURCES_ANCHOR} ref={heading} tabIndex={-1} className="scroll-mt-4 rounded text-label-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              {t('specs.knowledge.sources.title')}
+            </h2>
+            <p className="text-label-sm text-foreground/70">{t(ready || !canConnect ? 'specs.knowledge.sources.intro' : 'specs.knowledge.sources.introNone')}</p>
+          </div>
         </div>
+        {canConnect && (
+          <SecondaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'choose' })} data-knowledge-connect="">
+            <Plus aria-hidden="true" className="size-4 shrink-0" />
+            {t('specs.knowledge.choose.title')}
+          </SecondaryButton>
+        )}
       </div>
       <p role="status" aria-live="polite" className="sr-only" data-knowledge-sources-announcement="">
         {announcement}
       </p>
-      <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-        {(sources ?? []).map((source) => {
-          const row = rows[source.id] ?? {}
-          return (
-            <KnowledgeSourceRow
-              key={source.id}
-              source={source}
-              now={now}
-              locale={locale}
-              canManage={canManage}
-              canDecide={canDecide}
-              busy={row.busy ?? false}
-              problem={row.problem ?? null}
-              confirming={row.confirming ?? false}
-              notCopied={row.notCopied ?? null}
-              onSync={() => void sync(source)}
-              onEvery={(minutes) => void setEvery(source, minutes)}
-              onAskWithdraw={() => setRow(source.id, { confirming: true })}
-              onCancelWithdraw={() => setRow(source.id, { confirming: false })}
-              onAnswer={(value) => void answer(source, value)}
-              onToggleNotCopied={() => toggleNotCopied(source)}
-              onMoreNotCopied={() => void moreNotCopied(source)}
-              onReadNotCopied={() => readNotCopied(source)}
-              onRetry={() => void retry(source)}
-            />
-          )
-        })}
-      </ul>
+      {ready && (
+        <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          {sources.map((source) => {
+            const row = rows[source.id] ?? {}
+            if (isPreview(source)) {
+              return <KnowledgePreviewRow key={source.id} source={source} now={now} locale={locale} busy={row.busy ?? false} problem={row.problem ?? null} onReview={() => setDialog({ kind: 'choose', review: source.id })} onDiscard={() => void discard(source)} />
+            }
+            return (
+              <KnowledgeSourceRow
+                key={source.id}
+                source={source}
+                now={now}
+                locale={locale}
+                canManage={canManage}
+                canDecide={canDecide}
+                busy={row.busy ?? false}
+                problem={row.problem ?? null}
+                confirming={row.confirming ?? false}
+                notCopied={row.notCopied ?? null}
+                onSync={() => void sync(source)}
+                onEvery={(minutes) => void setEvery(source, minutes)}
+                onAskWithdraw={() => setRow(source.id, { confirming: true })}
+                onCancelWithdraw={() => setRow(source.id, { confirming: false })}
+                onAnswer={(value) => void answer(source, value)}
+                onToggleNotCopied={() => toggleNotCopied(source)}
+                onMoreNotCopied={() => void moreNotCopied(source)}
+                onReadNotCopied={() => readNotCopied(source)}
+                onRetry={() => void retry(source)}
+                onRemove={() => setDialog({ kind: 'remove', source })}
+              />
+            )
+          })}
+        </ul>
+      )}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
+      {dialog?.kind === 'choose' && (
+        <ChoosePlaceDialog
+          scope={scope}
+          orgSlug={orgSlug}
+          client={client}
+          {...(dialog.review ? { review: dialog.review } : {})}
+          onChanged={() => void refresh()}
+          onStarted={(source) => {
+            setDialog(null)
+            setAnnouncement(t('specs.knowledge.choose.started', { source: source.name }))
+            focusNext.current = { started: source.id }
+            void refresh()
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'remove' && (
+        <RemoveSourceDialog
+          source={dialog.source}
+          orgId={orgId}
+          client={client}
+          onRemoved={(copies) => {
+            setDialog(null)
+            void gone(t(copies === 'keep' ? 'specs.knowledge.remove.kept' : 'specs.knowledge.remove.deleted', { source: dialog.source.name }))
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </section>
   )
 }

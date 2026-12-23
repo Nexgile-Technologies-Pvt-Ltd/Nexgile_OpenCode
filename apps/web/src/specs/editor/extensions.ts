@@ -69,12 +69,14 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { linkForGuests } from './guest-links'
 import { smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
 import { selectRule } from '../feature-rules/selected-rule'
 import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
+import { answersDemands, demandMarksPlugin } from '../demands/useDocumentDemands'
 import { sourceMarksPlugin } from '../sources/source-marks'
 
 export interface SpecEditorSetup {
@@ -94,6 +96,8 @@ export interface SpecEditorSetup {
   documentId?: string
   /** SPC-17: images are uploaded to the document and attachment images checked before they load. */
   attachments?: SpecEditorAttachments
+  /** SGN-2.2: a guest of this organisation reads it: links they could not open are drawn as text (`guest-links.ts`). */
+  guest?: { orgId: string }
 }
 
 export interface SpecEditorAttachments {
@@ -427,6 +431,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
         ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
         sourceMarksPlugin(),
+        // SCP-1: the demands a requirement answers (empty until they are read)
+        ...(answersDemands(setup.kind) ? [demandMarksPlugin()] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
@@ -644,8 +650,9 @@ export function renderSelection(user: Record<string, unknown>): { nodeName: stri
 
 /** Everything the page's editor runs with. */
 export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
+  const { guest } = setup
   return [
-    ...withNodeViews(setup.kind, setup.t, setup.attachments),
+    ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest.orgId) : extension)),
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, ...specTableEditing(), specTableResizing(setup.t), SpecPageBehaviour(setup), SpecLargeDocument]),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)

@@ -831,7 +831,7 @@ let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 if (github) {
   const g = github
-  const { createRunnerCodeIndex } = await import('./code-index.ts')
+  const { createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
   const reporter = platformApi && session
     ? createCodeIndexReporter({
@@ -849,6 +849,7 @@ if (github) {
     onContentRead: (root, read) => reporter?.report(root, read),
   })
   codeIndex = index
+  serveSessions(index)
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
   const { startRunnerCodeGraphs } = await import('./code-graph.ts')
   const graph = startRunnerCodeGraphs({
@@ -861,6 +862,10 @@ if (github) {
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()
+    // DBR-1.2: a deleted import leaves no files and no index behind; what fails now is tried again after the next sync
+    for (const copy of g.checkouts.removedCopies()) {
+      void index.removeFiles(copy.nameWithOwner).then(() => { g.checkouts.forgetCopy(copy) }, error => logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
+    }
     void reporter?.flush()
   })
 }
@@ -1230,6 +1235,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    // DBR-4: codeGraph:uses, from the same repositories' graphs (an image without the engine says so)
+    codeUses: codeIndex
+      ? {
+        repositories: () => codeIndex?.indexes.repositories() ?? [],
+        uses: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.uses(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
+      }
+      : null,
     webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,

@@ -1,0 +1,220 @@
+/**
+ * SGN-2.2: a guest's own pages without a browser: their addresses, which organisations have the person as a guest, the
+ * list in two parts, the approval panel in each of its states, the words of a refused invitation and approval, where a
+ * notification leads, and what the invitation page keeps through the sign-in.
+ */
+import { describe, expect, test } from 'bun:test'
+import { GuestDocument, GuestDocumentDetail, PlatformApiError, type GuestApprovalState, type PlatformClient, type PlatformErrorCode } from '@nexgile/platform-client'
+import { shellRouteOf } from './route-of'
+import type { SessionSnapshot } from '../../shell/session'
+import { en, render, textOf } from '../../specs/__tests__/fixtures'
+import { DocumentList } from '../GuestHomePage'
+import { guestProblemKey, takeGuestToken } from '../GuestInvitePage'
+import { GuestSigning } from '../GuestSigning'
+import { blockedKey, guestApprovalProblem, guestInviteRefusal, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
+import { guestNotificationLink } from '../notification-link'
+import { GuestOrgsStore, type GuestOrg } from '../orgs'
+import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath, guestSlugOfPath, isGuestDocumentId } from '../paths'
+
+const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+const AT = '2026-12-23T10:00:00.000Z'
+const ACME: GuestOrg = { orgId: id(1), slug: 'acme', name: 'Acme' }
+const GLOBEX: GuestOrg = { orgId: id(2), slug: 'globex', name: 'Globex' }
+
+const item = (n: number, extra: Partial<GuestDocument> = {}): GuestDocument =>
+  GuestDocument.parse({ documentId: id(n), title: 'Requirements', kind: 'requirements', name: null, specId: id(90), specTitle: 'Billing', role: 'viewer', endsOn: '2027-03-23', updatedAt: AT, approval: null, ...extra })
+
+type Signing = NonNullable<GuestDocumentDetail['signing']>
+const detail = (signing: Partial<Signing> | null = {}): GuestDocumentDetail =>
+  GuestDocumentDetail.parse({
+    ...item(3, { role: 'approver', approval: signing?.state ?? 'turn' }),
+    projectId: id(80),
+    lock: 'none',
+    allowed: ['document.read', 'document.comment'],
+    signing: signing && { phase: 'requirements', state: 'turn', revision: 4, contracts: [], steps: [], waitingFor: [], maySendBack: false, mayWithdraw: false, approvals: [], count: 0, required: 1, blockedBy: { comments: 0, suggestions: 0 }, ...signing },
+  })
+const panel = (signing: Partial<Signing> | null = {}) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={detail(signing)} onChanged={() => undefined} onReload={() => undefined} />)
+
+describe('addresses', () => {
+  test('outside /o/…, and each is a route of the shell', () => {
+    expect([guestHomePath('acme'), guestDocumentPath('acme', id(3)), guestDocumentPath('acme', id(3), 'th 1')]).toEqual(['/shared/acme', `/shared/acme/${id(3)}`, `/shared/acme/${id(3)}?thread=th%201`])
+    expect([GUEST_INVITE_PATH, guestHomePath('acme'), guestDocumentPath('acme', id(3))].map(shellRouteOf)).toEqual(['guestInvite', 'guestHome', 'guestDocument'])
+  })
+
+  test('the organisation of a guest page; none for any other page or a broken address', () => {
+    expect(['/shared/acme', '/shared/acme/', `/shared/acme/${id(3)}`, '/shared/a%20b', '/shared/%E0%A4%A', '/o/acme/specs', '/shared', '/shared/a/b/c'].map(guestSlugOfPath)).toEqual(['acme', 'acme', 'acme', 'a b', null, null, null, null])
+    expect([id(3), id(3).toUpperCase(), 'settings', `${id(3)}x`, '../../etc'].map(isGuestDocumentId)).toEqual([true, true, false, false, false])
+  })
+})
+
+describe('GuestOrgsStore', () => {
+  const session = (userId: string | null) => {
+    let snapshot = { session: userId ? { user: { id: userId } } : null } as unknown as SessionSnapshot
+    const listeners = new Set<() => void>()
+    return {
+      snapshot: () => snapshot,
+      subscribe: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)),
+      become: (next: string | null) => {
+        snapshot = { session: next ? { user: { id: next } } : null } as unknown as SessionSnapshot
+        for (const listener of listeners) listener()
+      },
+    }
+  }
+  const client = (answers: Array<GuestOrg[] | Error | Promise<{ items: GuestOrg[] }>>) => {
+    const calls: string[] = []
+    const call = async (route: string) => {
+      calls.push(route)
+      const next = answers.shift() ?? []
+      if (next instanceof Error) throw next
+      return Array.isArray(next) ? { items: next } : next
+    }
+    return { calls, client: { call } as unknown as Pick<PlatformClient, 'call'> }
+  }
+
+  test('asked once however many ask; read again on demand; found by address and id', async () => {
+    const { calls, client: c } = client([[ACME], [ACME, GLOBEX]])
+    const store = new GuestOrgsStore(c, session('ann'))
+    expect(store.snapshot().status).toBe('unknown')
+    await Promise.all([store.load(), store.load(), store.refresh()])
+    await store.load()
+    expect({ calls, items: store.snapshot().items }).toEqual({ calls: ['guest.orgs'], items: [ACME] })
+    expect(store.bySlug('globex')).toBeUndefined()
+    await store.refresh()
+    expect([store.bySlug('globex'), store.byId(ACME.orgId)]).toEqual([GLOBEX, ACME])
+  })
+
+  test('a failed read keeps what the tab knew and is tried again by the next one who asks', async () => {
+    const { calls, client: c } = client([new Error('offline'), [ACME], new Error('offline')])
+    const store = new GuestOrgsStore(c, session('ann'))
+    expect((await store.load()).status).toBe('error')
+    expect((await store.load()).items).toEqual([ACME])
+    expect(await store.refresh()).toMatchObject({ status: 'error', items: [ACME] })
+    expect(calls).toHaveLength(3)
+  })
+
+  test("a sign-out forgets it, and an answer that comes for the person before is not the next one's", async () => {
+    let answer: (value: { items: GuestOrg[] }) => void = () => {}
+    const { client: c } = client([[ACME], new Promise(resolve => (answer = resolve)), [GLOBEX]])
+    const who = session('ann')
+    const store = new GuestOrgsStore(c, who)
+    await store.load()
+    const late = store.refresh()
+    who.become('ben')
+    expect(store.snapshot()).toEqual({ status: 'unknown', items: [] })
+    const bens = store.load()
+    answer({ items: [ACME] })
+    await late
+    await bens
+    expect(store.snapshot().items).toEqual([GLOBEX])
+    who.become(null)
+    expect(store.snapshot().items).toEqual([])
+    expect((await store.refresh()).status).toBe('unknown')
+  })
+})
+
+describe('the list', () => {
+  test('what waits for the guest first: a first approval and one of a changed text; the rest in its order', () => {
+    const items = (['given', 'turn', null, 'changed', 'waiting', 'later', 'approved'] as Array<GuestApprovalState | null>).map((approval, n) => item(n + 10, { approval }))
+    const { waiting, others } = splitDocuments(items)
+    expect([waiting.map(d => d.approval), others.map(d => d.approval)]).toEqual([['turn', 'changed'], ['given', null, 'waiting', 'later', 'approved']])
+  })
+
+  test('a row: the link to the document, its file, where its approval stands, the role and the last day; a title is text', () => {
+    const html = render(<DocumentList id="x" title="All" org={ACME} items={[item(3, { role: 'approver', approval: 'turn' }), item(4, { specTitle: '<img src=x onerror=alert(1)>', title: 'مرحبا', kind: 'design' })]} />)
+    const text = textOf(html)
+    expect(html).toContain(`href="/shared/acme/${id(3)}"`)
+    expect(text).toContain('Billing: Requirements')
+    expect(text).toContain('requirements.md')
+    expect(text).toContain(en(LIST_STATE_KEYS.turn))
+    expect(text).toContain('March 23, 2027')
+    expect(html).not.toContain('<img')
+    // every link of the list leads to a guest's own page
+    expect([...html.matchAll(/href="([^"]+)"/g)].every(match => guestSlugOfPath(match[1]!) === 'acme')).toBe(true)
+  })
+
+  test("a last day is that day in every zone west of Greenwich, in the person's language", () => {
+    expect([lastDay('2027-03-23', 'en'), lastDay('2027-03-23', 'de'), lastDay('nonsense', 'en')]).toEqual(['March 23, 2027', '23. März 2027', 'nonsense'])
+  })
+})
+
+describe('the approval panel', () => {
+  const actions = (html: string) => ['data-guest-approve', 'data-guest-send-back', 'data-guest-withdraw'].filter(name => html.includes(`${name}=`))
+
+  test('nothing for a document that has no approval of theirs', () => {
+    expect(panel(null)).toBe('')
+  })
+
+  test('each state says where the approval stands; Approve only while it waits for them, the rest as the server allows', () => {
+    const states: Array<[Partial<Signing>, string[]]> = [
+      [{ state: 'turn' }, ['data-guest-approve']],
+      [{ state: 'turn', maySendBack: true }, ['data-guest-approve', 'data-guest-send-back']],
+      [{ state: 'changed' }, ['data-guest-approve']],
+      [{ state: 'waiting', waitingFor: ['Product', 'Legal'] }, []],
+      [{ state: 'given', mayWithdraw: true }, ['data-guest-withdraw']],
+      [{ state: 'approved' }, []],
+      [{ state: 'later' }, []],
+    ]
+    for (const [signing, buttons] of states) {
+      const html = panel(signing)
+      expect({ state: signing.state, buttons: actions(html) }).toEqual({ state: signing.state, buttons })
+      expect(html).toContain(`data-guest-signing="${signing.state}"`)
+    }
+    expect(textOf(panel({ state: 'waiting', waitingFor: ['Product', 'Legal'] }))).toContain('Product, Legal')
+    expect(textOf(panel({ state: 'changed' }))).toContain(en('web.guest.signing.approveAgain'))
+  })
+
+  test('who approved so far, a guest with the mail domain, an earlier text said; how many are needed; what is in the way', () => {
+    const approvals = [
+      { id: id(20), name: 'Gina Customer', guestDomain: 'client.test', stepName: 'Customer', mine: true, outdated: false, at: AT },
+      { id: id(21), name: 'Lena Lead', guestDomain: null, stepName: null, mine: false, outdated: true, at: AT },
+      { id: id(22), name: null, guestDomain: null, stepName: null, mine: false, outdated: false, at: AT },
+    ]
+    const text = textOf(panel({ approvals, count: 2, required: 3, blockedBy: { comments: 2, suggestions: 1 } }))
+    expect(text).toContain('Gina Customer (Guest, client.test) , Customer')
+    expect(text).toContain(en('web.guest.signing.outdated'))
+    expect(text).toContain('Someone')
+    expect(text).toContain(en('web.guest.signing.count', { done: 2, required: 3 }))
+    expect(text).toContain(en('web.guest.signing.blockedByComments', { count: 2 }))
+    expect([blockedKey({ comments: 0, suggestions: 1 }), blockedKey({ comments: 0, suggestions: 0 })]).toEqual(['web.guest.signing.blockedBySuggestions', null])
+    // one approval is enough: no count to read
+    expect(textOf(panel({ approvals, count: 0, required: 1 }))).not.toContain(en('web.guest.signing.count', { done: 0, required: 1 }))
+  })
+
+  test("the API contracts approved with the design are links to the guest's own pages", () => {
+    const html = panel({ phase: 'design', contracts: [{ documentId: id(30), name: 'orders.yaml', revision: 2 }] })
+    expect(html).toContain(`href="/shared/acme/${id(30)}"`)
+    expect(textOf(html)).toContain('orders.yaml')
+  })
+})
+
+describe('refusals', () => {
+  const refusal = (status: number, code: PlatformErrorCode, details: Record<string, unknown> = {}) => new PlatformApiError({ status, code, message: 'no', details })
+
+  test("an approval's: no name yet, a break nobody of the organisation explained, a newer text, and an access that is over", () => {
+    expect(guestApprovalProblem(refusal(409, 'conflict', { reason: 'name_missing' }))).toMatchObject({ key: 'web.guest.signing.nameMissing', nameMissing: true })
+    expect(guestApprovalProblem(refusal(409, 'stale_revision', { revision: 9 }))).toMatchObject({ revision: 9 })
+    expect(guestApprovalProblem(refusal(404, 'not_found')).gone).toBe(true)
+  })
+
+  test("an invitation's: a member goes to the organisation's pages, guests are off or the domain is not allowed; others are every invitation's", () => {
+    expect(guestInviteRefusal(refusal(409, 'conflict', { reason: 'already_member', orgId: ACME.orgId }))).toEqual({ kind: 'member', orgId: ACME.orgId })
+    expect(guestInviteRefusal(refusal(403, 'guest_not_allowed', { reason: 'domain' }))).toEqual({ kind: 'notAllowed' })
+    expect(guestInviteRefusal(refusal(404, 'not_found'))).toBeNull()
+    expect([guestProblemKey({ kind: 'notAllowed' }), guestProblemKey({ kind: 'noLongerValid' })]).toEqual(['web.guest.invite.notAllowed', 'web.guest.invite.noLongerValid'])
+  })
+})
+
+test('a token in the address is a link opened now; without one it is the way back from the sign-in', () => {
+  const win = (hash: string) => ({ location: { hash, pathname: GUEST_INVITE_PATH, search: '' }, history: { state: null, replaceState: () => undefined } }) as unknown as Window
+  const token = 'A'.repeat(43)
+  expect(takeGuestToken(win(`#token=${token}`))).toEqual({ token, back: false })
+  expect(takeGuestToken(win(''))).toEqual({ token: null, back: true })
+})
+
+test("a guest's notification leads to the document on their own page, a comment's with its thread; anything else to the list", () => {
+  const link = (type: string, payload: unknown) => guestNotificationLink({ type, payload } as never, { slug: 'acme' })
+  expect(link('specs.review.requested', { documentId: id(3), projectKey: 'NEX', specSlug: 'billing' })).toBe(`/shared/acme/${id(3)}`)
+  expect(link('specs.comment.mention', { documentId: id(3), threadId: id(5) })).toBe(`/shared/acme/${id(3)}?thread=${id(5)}`)
+  expect(link('specs.comment.mention', { documentId: id(3), threadId: '../x' })).toBe(`/shared/acme/${id(3)}`)
+  for (const payload of [null, {}, { documentId: 'javascript:alert(1)' }, { documentId: 7 }]) expect(link('specs.review.requested', payload)).toBe('/shared/acme')
+})

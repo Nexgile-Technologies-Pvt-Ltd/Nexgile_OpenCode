@@ -1,6 +1,7 @@
 /** The pages of files with scans in the database (DRD-5, `knowledge_pages`; file-pages.ts says what they are). All in the caller's transaction. */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgePage, KnowledgePageState, OwnPage } from './file-pages.ts'
+import { parseHiddenLines, type HiddenLines } from './hidden-lines.ts'
 
 /** Rows of one insert. */
 const INSERT_BATCH = 500
@@ -12,9 +13,10 @@ export interface VersionRef {
 
 /** The version's pages in their order; empty for a file without scans. */
 export async function pagesOf(tx: OrgTx, at: VersionRef): Promise<KnowledgePage[]> {
-  return tx.named('knowledge.pages.get')<KnowledgePage>`
-    select page, state, text, read_text as "readText", confidence, corrected_text as "correctedText" from knowledge_pages
+  const rows = await tx.named('knowledge.pages.get')<KnowledgePage & { hiddenLines: unknown }>`
+    select page, state, text, read_text as "readText", confidence, corrected_text as "correctedText", hidden_lines as "hiddenLines" from knowledge_pages
     where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} order by page`
+  return rows.map((row) => ({ ...row, hiddenLines: parseHiddenLines(row.hiddenLines) }))
 }
 
 /**
@@ -27,17 +29,18 @@ export async function savePages(tx: OrgTx, at: VersionRef, pages: readonly OwnPa
     delete from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and page > ${pages.length} and corrected_at is null`
   if (pages.length === 0) return []
   let scans = 0
-  const rows = pages.map(({ text, scanned }, i): { page: number; state: KnowledgePageState; text: string } => {
+  const rows = pages.map(({ text, scanned, hidden = [] }, i): { page: number; state: KnowledgePageState; text: string; hidden: HiddenLines[] | null } => {
     if (scanned) scans += 1
-    return { page: i + 1, state: !scanned ? 'text' : scans <= maxPages ? 'waiting' : 'left_out', text }
+    return { page: i + 1, state: !scanned ? 'text' : scans <= maxPages ? 'waiting' : 'left_out', text, hidden: hidden.length > 0 ? hidden : null }
   })
   for (let i = 0; i < rows.length; i += INSERT_BATCH) {
     await tx.named('knowledge.pages.save')`
-      insert into knowledge_pages as p (org_id, file_id, version, page, state, text)
-      select ${tx.orgId}, ${at.fileId}, ${at.version}, r.page, r.state, r.text
-      from jsonb_to_recordset((${{ rows: rows.slice(i, i + INSERT_BATCH) }}::jsonb) -> 'rows') as r(page int, state text, text text)
+      insert into knowledge_pages as p (org_id, file_id, version, page, state, text, hidden_lines)
+      select ${tx.orgId}, ${at.fileId}, ${at.version}, r.page, r.state, r.text, r.hidden
+      from jsonb_to_recordset((${{ rows: rows.slice(i, i + INSERT_BATCH) }}::jsonb) -> 'rows') as r(page int, state text, text text, hidden jsonb)
       on conflict (file_id, version, page) do update set text = excluded.text,
         state = case when p.corrected_at is not null or (p.state = 'read' and excluded.state <> 'text') then p.state else excluded.state end,
+        hidden_lines = case when p.corrected_at is not null or (p.read_text <> '' and excluded.state <> 'text') then p.hidden_lines else excluded.hidden_lines end,
         read_text = case when p.corrected_at is not null or excluded.state <> 'text' then p.read_text end,
         confidence = case when p.corrected_at is not null or excluded.state <> 'text' then p.confidence end,
         read_at = case when p.corrected_at is not null or excluded.state <> 'text' then p.read_at end`
@@ -45,13 +48,14 @@ export async function savePages(tx: OrgTx, at: VersionRef, pages: readonly OwnPa
   return pagesOf(tx, at)
 }
 
-/** Keeps what was read of a page that waited (null: it could not be read), unless the file would have more than `maxChars` of text with it. */
-export async function savePageRead(tx: OrgTx, at: VersionRef, page: number, read: { text: string; confidence: number } | null, maxChars: number): Promise<void> {
+/** Keeps what was read of a page that waited (null: it could not be read) and its hidden lines, unless the file would have more than `maxChars` of text with it. */
+export async function savePageRead(tx: OrgTx, at: VersionRef, page: number, read: { text: string; confidence: number; hidden?: readonly HiddenLines[] } | null, maxChars: number): Promise<void> {
   const [now] = await tx.named('knowledge.pages.length')<{ chars: number }>`
     select coalesce(sum(char_length(coalesce(corrected_text, read_text, text))), 0)::float8 as chars from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
   const fits = read !== null && Number(now?.chars ?? 0) + read.text.length <= maxChars
   await tx.named('knowledge.pages.read')`
-    update knowledge_pages set state = ${fits ? 'read' : read ? 'left_out' : 'failed'}, read_text = ${fits ? read.text : null}, confidence = ${fits ? read.confidence : null}, read_at = now()
+    update knowledge_pages set state = ${fits ? 'read' : read ? 'left_out' : 'failed'}, read_text = ${fits ? read.text : null}, confidence = ${fits ? read.confidence : null}, read_at = now(),
+      hidden_lines = case when ${fits && read.text !== ''} then nullif((${{ hidden: read?.hidden ?? [] }}::jsonb) -> 'hidden', '[]'::jsonb) else hidden_lines end
     where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and page = ${page} and state = 'waiting'`
 }
 

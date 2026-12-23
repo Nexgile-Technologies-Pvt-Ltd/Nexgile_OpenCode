@@ -12,6 +12,8 @@
  * - Each move and decision is said aloud: "Suggestion 2 of 9, by Spec agent, replaces “15 minutes” with “30 minutes”."
  * - Decisions go through SPC-04's routes, one at a time (a second press while one runs does nothing); a failure shows
  *   its sentence with Retry. On an approved document (SPC-07) each decision asks first, as the panel's do.
+ * - With nothing left to review in a document that waits for approval, the bar offers **Approve** to those who may: the
+ *   workflow bar that has it is out of sight at the top of the page by then. On an approved document it goes away.
  * - People who may not decide (`suggestion.decide`) step, filter and move between documents only. On a document shared
  *   with the person (EDT-7) there is no Next document: the project's routes answer 404 to them.
  */
@@ -23,9 +25,10 @@ import type { PendingSuggestionsDocument, PlatformClient, Suggestion, Suggestion
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
-import { SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import type { ChatPlace } from '../agent/chat/answer'
+import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
 import { suggestionErrorKey } from './errors'
@@ -86,6 +89,9 @@ export interface ReviewBarViewProps {
   /** Null: no Next document here (a document shared with the person, or a page outside a project). */
   next: NextDocumentState | null
   nextBusy: boolean
+  /** The file the person may approve now, once nothing is left to review in it; else null. */
+  approveFile: string | null
+  onApprove(): void
   onStep(delta: 1 | -1): void
   onDecide(decision: Decision): void
   /** The confirmation's Reopen and accept (or reject). */
@@ -190,6 +196,11 @@ export function ReviewBarView(props: ReviewBarViewProps) {
           <span className="text-label-sm text-foreground/70" data-review-empty="">
             {props.hidden > 0 && filtered ? t('specs.suggestions.review.noneMatch') : t('specs.suggestions.review.noneHere')}
           </span>
+        )}
+        {empty && props.hidden === 0 && !filtered && props.approveFile !== null && (
+          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={props.onApprove} data-review-approve="">
+            {t('specs.approvals.actions.approveFile', { file: props.approveFile })}
+          </PrimaryButton>
         )}
         {props.next !== null && (
           <span className="ml-auto flex items-center gap-1.5">
@@ -368,10 +379,11 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     })
   }, [])
 
-  // shown while the document has suggestions, or the address names a filter (Next document's page), and from then on
+  // shown while the document has suggestions, or the address names a filter (Next document's page), and from then on until
+  // the document is approved
   const filtered = filters.author !== null || filters.source !== null || filters.chat !== null || filters.drift !== null
   const [shownOnce, setShownOnce] = useState(false)
-  const visible = shownOnce || marks.size > 0 || filtered
+  const visible = marks.size > 0 || filtered || (shownOnce && !ctx.locked)
   if (visible && !shownOnce) setShownOnce(true)
 
   // the outline of the suggestion shown
@@ -612,6 +624,11 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     })
   }
 
+  // read again after the last decision: the workflow bar's read then says whether the person may approve
+  const { state: approvals } = useSpecApprovals(client, ctx.orgId, ctx.shared ? null : ctx.specId)
+  const phase = approvals?.status === 'ready' ? approvals.value.phases.find((p) => p.documentId === ctx.documentId) : undefined
+  const approvePhase = phase?.state === 'current' && phase.mayApprove && !phase.starter ? phase.phase : null
+
   if (!visible) return null
   return (
     <div ref={bar} className="contents">
@@ -631,6 +648,10 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         announcement={announcement}
         next={nextAllowed ? (next !== null && next.under === filtersKey ? next : { status: 'unknown', name: null, total: 0 }) : null}
         nextBusy={nextBusy}
+        approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
+        onApprove={() => {
+          if (approvePhase && ctx.specId) requestApprove(ctx.specId, approvePhase)
+        }}
         onStep={(delta) => step(delta, false)}
         started={current !== null}
         onDecide={(decision) => decide(decision, false)}

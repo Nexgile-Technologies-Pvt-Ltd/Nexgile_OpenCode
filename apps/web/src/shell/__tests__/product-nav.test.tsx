@@ -190,6 +190,22 @@ describe('rootPathFor: where / goes', () => {
     const off = fakeFlags({}, { [ACME.orgId]: { 'specs.enabled': false } })
     expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: off })).toBe('/o/acme-dev/agents')
   })
+  test('somebody without an organisation who is a guest of one (SGN-2.2) goes to what it shared with them; a member never asks; no answer goes on to /welcome', async () => {
+    const nobody: ShellSession = { user: USER, memberships: [], currentOrgId: null }
+    let asked = 0
+    const guests = (items: Array<{ orgId: string; slug: string; name: string }>, status: 'ready' | 'error' = 'ready') => ({
+      load: async () => {
+        asked++
+        return status === 'ready' ? { status, items } : { status, items, error: new Error('offline') }
+      },
+    })
+    expect(await rootPathFor(nobody, { guests: guests([BETA, ACME]) })).toBe('/shared/beta')
+    expect(await rootPathFor(nobody, { guests: guests([]) })).toBe('/welcome')
+    expect(await rootPathFor(nobody, { guests: guests([], 'error') })).toBe('/welcome')
+    expect(asked).toBe(3)
+    expect(await rootPathFor(SESSION, { lastArea: () => null, flags: fakeFlags(), guests: guests([BETA]) })).toBe('/o/acme-dev/agents')
+    expect(asked).toBe(3)
+  })
   test('a failed read of the flags counts as on', async () => {
     const failed = fakeFlags()
     expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: failed })).toBe('/o/acme-dev/specs')

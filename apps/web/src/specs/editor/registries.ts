@@ -13,6 +13,8 @@
  * - EDT-7: on a document shared with the person (`ctx.shared`), only the panels and actions registered with
  *   `shared: true` show. They read nothing of the project (its members, its events, its other documents), which
  *   answers 404 to someone the document is only shared with.
+ * - SGN-2.2: for a guest (`ctx.guest`), somebody of another organisation, only those registered with `guest: true` show:
+ *   the comments. A guest's other routes answer 404 (docs/specs/guests.md).
  *
  * Ids are unique: a second registration of an id throws. Each `register…` returns a function that removes it again
  * (tests, hot reload). The page reads the lists through `useSpecRegistry`, so a registration after the page opened
@@ -46,6 +48,8 @@ export interface SpecDocumentContext {
    * what the share gives on this document, and the project's own routes answer 404.
    */
   shared?: boolean
+  /** SGN-2.2: the person is a guest of the organisation, with rights on single documents only (always `shared` too). */
+  guest?: boolean
   /**
    * KB-3: whom a comment may @-mention on a document opened as `shared` that is not shared with the person (a knowledge
    * note): its project's members, or the organisation's members for one of the organisation's own notes. Without it,
@@ -80,6 +84,8 @@ export interface SpecSidePanel {
   openOnLoad?(search: string): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
+  /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */
+  guest?: boolean
 }
 
 export interface SpecDocumentAction {
@@ -89,6 +95,8 @@ export interface SpecDocumentAction {
   placement: 'toolbar' | 'selection'
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
+  /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */
+  guest?: boolean
   visible(ctx: SpecDocumentContext): boolean
   run(ctx: SpecDocumentContext): void | Promise<void>
 }
@@ -251,10 +259,12 @@ export function useSuggestModeController(): SuggestModeController | null {
 
 /**
  * Whether a panel or action shows in `ctx`: its `visible`, where one that throws hides it and is reported (never a
- * blank page). On a shared document (EDT-7) only those registered with `shared: true`.
+ * blank page). On a shared document (EDT-7) only those registered with `shared: true`, for a guest (SGN-2.2) only those
+ * registered with `guest: true`.
  */
-export function isShown(item: { id: string; shared?: boolean; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+export function isShown(item: { id: string; shared?: boolean; guest?: boolean; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
   if (ctx.shared === true && item.shared !== true) return false
+  if (ctx.guest === true && item.guest !== true) return false
   try {
     return item.visible(ctx) === true
   } catch (error) {

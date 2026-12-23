@@ -4,8 +4,9 @@
  * runs in the forced one (`NEXGILE_SANDBOX_REQUIRED=1`), as in the image.
  *
  * The runner clones the repository, builds its graph without being asked, and the agent's `nxgraph_callers` is answered
- * from it; a push to the default branch reaches the graph after the next sync; `cloud.code_graph` in the heartbeat's
- * `disabledFeatures` takes the tools away and deletes the graphs.
+ * from it, as is platform-api's `code-index` service (`codeGraph:uses`, DBR-4), which nobody else may call; a push to the
+ * default branch reaches the graph after the next sync; `cloud.code_graph` in the heartbeat's `disabledFeatures` takes the
+ * tools and the answers away and deletes the graphs.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
@@ -14,6 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
+import type { CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
@@ -87,6 +89,15 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
       const event = e.args?.[0] as { type?: string; sessionId?: string } | undefined
       return e.channel === 'session:event' && event?.sessionId === session.id && event.type === 'complete'
     }))
+  }
+  /** Asks as platform-api does for a person. */
+  const uses = async (request: Partial<CodeUsesRequest> = {}): Promise<CodeUsesAnswer> => {
+    const service = await connectRpc(runner.rpcUrl, await platform.mintPlatformCall({ service: 'code-index', actSub: randomUUID() }), { workspaceId: wsId })
+    try {
+      return await service.invoke<CodeUsesAnswer>('codeGraph:uses', wsId, { repository: REPO, symbol: 'applyDiscount', ...request })
+    } finally {
+      await service.close()
+    }
   }
   const storyIt = storySteps()
 
@@ -172,6 +183,23 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     expect(JSON.stringify(runnerEvents(runner.output(), 'code_graph.build'))).not.toMatch(/checkout\.ts|applyDiscount/)
   }, 180_000)
 
+  storyIt('answers what uses a name to platform-api, and to nobody else', async () => {
+    const started = performance.now()
+    const answer = await uses()
+    expect(performance.now() - started).toBeLessThan(3_000)
+    expect(answer).toMatchObject({
+      state: 'answered',
+      graph: { commit: git('rev-parse', 'HEAD'), newer: false },
+      target: { name: 'applyDiscount', what: 'function', file: 'src/discount.ts', line: 1 },
+      uses: [{ name: 'checkoutTotal', file: 'src/checkout.ts', how: 'calls', steps: 1 }],
+      total: 1,
+    })
+    expect(JSON.stringify(answer)).not.toContain('total * 0.9')
+    await expect(uses({ repository: 'acme-dev/another' })).rejects.toThrow(/unknown_repository/)
+    await expect(uses({ symbol: '' })).rejects.toThrow(/invalid_argument/)
+    await expect(owner.invoke('codeGraph:uses', wsId, { repository: REPO, symbol: 'applyDiscount' })).rejects.toThrow()
+  }, 60_000)
+
   storyIt('answers a chat that works above the repositories, as Specs questions do', async () => {
     const before = llm.requests.length
     await ask(dirs.workspace)
@@ -187,6 +215,7 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     expect(builds().at(-1)).toMatchObject({ mode: 'update', result: 'ok' })
     await ask()
     expect(callers()).toContain('refundTotal')
+    expect(await uses()).toMatchObject({ graph: { commit }, uses: [{ name: 'checkoutTotal' }, { name: 'refundTotal' }] })
   }, 180_000)
 
   storyIt('has no tools and no graphs once the platform switches it off', async () => {
@@ -197,5 +226,6 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     const offered = llm.requests.slice(from).flatMap(request => (request.body?.tools ?? []) as Array<{ function?: { name?: string } }>).map(tool => tool.function?.name ?? '')
     expect(offered.length).toBeGreaterThan(0)
     expect(offered.filter(name => name.includes('nxgraph_'))).toEqual([])
+    expect(await uses()).toEqual({ state: 'failed', code: 'off' })
   }, 180_000)
 })

@@ -38,6 +38,8 @@ export interface SourceAnchor {
   endLine: number;
   /** The text gives this ID to more than one place (each of them says so): the ID alone does not say which one is meant. */
   repeated?: true;
+  /** All the words of a rule that has more than `text` keeps: whether it was reworded is asked of these (RUL-2). */
+  whole?: string;
 }
 
 /** The end of the ID of the second, third … place that is written with one ID. */
@@ -87,7 +89,8 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
     const same = seen.get(a.id);
     const id = same ? `${a.id}~${same.count + 1}` : a.id;
     if (id.length > SOURCE_ANCHOR_MAX_CHARS) return;
-    const anchor: SourceAnchor = { ...a, id, text: cut(a.text), ...(same ? { repeated: true as const } : {}) };
+    const text = cut(a.text);
+    const anchor: SourceAnchor = { ...a, id, text, ...(same ? { repeated: true as const } : {}), ...(kind === 'feature' && a.kind === 'requirement' && text !== a.text ? { whole: a.text } : {}) };
     if (same) {
       same.first.repeated = true;
       same.count++;

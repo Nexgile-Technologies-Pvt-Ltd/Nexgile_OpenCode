@@ -223,9 +223,10 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     space: {
-      takes: '{ product: "cloud" | "datacenter", space, name?, pages?, levels?, perPage?, readers?: [email] }: a space, and a tree of made-up pages in it',
+      takes: '{ product: "cloud" | "datacenter", space, name?, pages?, levels?, perPage?, readers?: [email] }: a space (a key with ~ in front: a person\'s own), and a tree of made-up pages in it',
       run(i) {
-        const space = wikiOf(i).space(need(i.space, 'space'), i.name ?? i.space)
+        // As in Confluence, the key of a person's own space begins with a tilde
+        const space = wikiOf(i).space(need(i.space, 'space'), i.name ?? i.space, String(i.space).startsWith('~') ? { type: 'personal' } : {})
         if (i.readers) wikiOf(i).spaceReaders(i.space, readersOf(i, i.readers))
         return { id: space.id, key: space.key, pages: i.pages ? space.fill({ pages: i.pages, levels: i.levels, perPage: i.perPage }) : [] }
       },

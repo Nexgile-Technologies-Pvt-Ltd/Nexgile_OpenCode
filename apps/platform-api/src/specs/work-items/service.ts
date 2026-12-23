@@ -102,7 +102,7 @@ interface Change {
 async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   for (const ch of changes) {
     const field = ch.field as WorkItemField
-    const raw = ch.field === 'created' || ch.field === 'copiedFrom' || ch.field === 'customStatus'
+    const raw = ch.field === 'created' || ch.field === 'copiedFrom' || ch.field === 'customStatus' || ch.field === 'putRight'
     const old = raw ? ch.old : historyValue(field, ch.old)
     const value = raw ? ch.new : historyValue(field, ch.new)
     await tx.named('specs.work_items.event_insert')`
@@ -681,6 +681,12 @@ export async function recordTicketChange(tx: OrgTx, c: WorkItemsContext, item: W
     source: 'system',
     data: { item: keyOf(item), there: to.there, problems: [...to.problems] },
   })
+}
+
+/** JSY-2.2: somebody changed these fields in the ticket `key`, and Nexgile put them right there: the history says what they were. A text is not kept. */
+export async function recordPutRight(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, fields: ReadonlyArray<{ field: WorkItemTicketField; from: string | null; to: string | null }>, key: string): Promise<void> {
+  const said = (field: WorkItemTicketField, value: string | null) => ({ field, value: historyValue(field, value) })
+  await writeEvents(tx, item, 'tracker', null, fields.map(({ field, from, to }) => ({ field: 'putRight', old: said(field, from), new: said(field, to) })), new Date(c.now()), key)
 }
 
 // ---- GitHub (SPC-12) ----

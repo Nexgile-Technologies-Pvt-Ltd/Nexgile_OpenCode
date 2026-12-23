@@ -263,9 +263,22 @@ describe('what a long file can come to', () => {
     expect([await found('page8page'), await found('page7page')]).toEqual([['Broken page.pdf'], []])
   })
 
-  test('a secret on the last page refuses it, and its parts go', async () => {
+  test('a line with a secret is hidden before its page is kept, and named when the file is ready (DRD-9)', async () => {
+    const id = await upload('One secret.pdf', manual(1))
+    const pages = (n: number) => part(n, n === 3 || n === 28 ? `\n\nThe word secretline${n}.\ntoken: ${secret}` : `\n\nThe word secretline${n}.`)
+    const stored = async () => (await w.t.admin`select part, markdown, facts->'hidden' as hidden from knowledge_parts where file_id = ${id} order by part`) as Array<{ part: number; markdown: string; hidden: unknown }>
+    await expect(worker(told(60, (n) => (n === 20 ? Promise.reject(new Error('the instance went away')) : pages(n))))(id)).rejects.toThrow('went away')
+    const there = await stored()
+    expect([there.length, JSON.stringify(there).includes(secret)]).toEqual([19, false])
+    expect(there[2]).toEqual({ part: 3, markdown: '\n\nThe word secretline3.\n[line hidden: looks like a secret]', hidden: [{ rules: ['secret.api-token'], line: 4 }] })
+    expect(await worker(told(60, pages))(id, { attempt: 2 })).toBe('ready')
+    expect((await detail(id)).readingReport as unknown[]).toEqual([{ code: 'hidden_lines', count: 2, places: ['page 3, line 4: an API token', 'page 28, line 4: an API token'] }])
+    expect([await found('secretline28'), await found(secret), await kept(id)]).toEqual([['One secret.pdf'], [], []])
+  })
+
+  test('21 secrets on the last page refuse it, and its parts go', async () => {
     const id = await upload('Secret.pdf', manual(1))
-    expect(await worker(told(30, (n) => (n === 30 ? part(n, `\n\ntoken: ${secret}`) : part(n, `\n\nThe word secretpage${n}.`))))(id)).toBe('refused')
+    expect(await worker(told(30, (n) => (n === 30 ? part(n, `\n\ntoken: ${secret}`.repeat(21)) : part(n, `\n\nThe word secretpage${n}.`))))(id)).toBe('refused')
     expect([(await detail(id)).status, await kept(id), await found('secretpage2')]).toEqual(['refused', [], []])
   })
 

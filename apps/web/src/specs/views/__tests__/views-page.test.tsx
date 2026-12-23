@@ -99,6 +99,8 @@ describe('the table', () => {
     expect(html).toContain('data-status="in_progress"')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
     expect(html).toContain('data-work-item-link=""')
+    // the title opens the item too, and is whole in the tooltip when its column cuts it short
+    expect(html).toMatch(/<a[^>]*href="[^"]*NEX-2"[^>]*title="Item 2"[^>]*data-work-item-title=""/)
     expect(html).not.toContain('<img')
     expect(textOf(html)).toContain(en('specs.workItems.formerMember'))
     expect(html).toContain('role="grid"')
@@ -131,7 +133,7 @@ describe('the table', () => {
   })
 
   test('JSY-2: a cell of a field that Jira sets is its value and the sentence; the same column of another item can be changed', () => {
-    const ticket = { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['status' as const, 'dueDate' as const], problems: [] }
+    const ticket = { kind: 'jira' as const, key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['status' as const, 'dueDate' as const], problems: [] }
     const section = withPage(emptySection(), [item(1, { ticket, status: 'in_review', dueDate: '2027-01-31' }), item(2)], null)
     const shown = (editable: CellActions['editable']) => table(rowsOf([section], false), { actions: actions(editable) })
     const html = shown(new Set(['status', 'priority', 'dueDate']))
@@ -345,7 +347,7 @@ describe('the board and the roadmap', () => {
       item(1, { startDate: '2026-12-01', dueDate: '2026-12-05', phaseId: PHASES[0]!.id }),
       item(2, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, waitsFor: [{ key: 'NEX-1', status: 'in_progress', dueDate: '2026-12-05' }] }),
       // JSY-2: Jira sets its due date, so its bar does not move
-      item(4, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, ticket: { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['dueDate'], problems: [] } }),
+      item(4, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, ticket: { kind: 'jira', key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['dueDate'], problems: [] } }),
     ]
     const main = await boardStore([], dated, { group: null, sort: ['start_date'] }, { readAll: true })
     const side = await boardStore([], [item(3)], { group: null, sort: [] })

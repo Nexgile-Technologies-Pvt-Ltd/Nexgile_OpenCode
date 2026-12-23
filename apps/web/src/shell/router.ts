@@ -121,6 +121,21 @@ export function useShellSearch(): string {
   return useSyncExternalStore(subscribe, currentSearch, () => '')
 }
 
+const currentHash = () => window.location.hash
+
+function subscribeHash(onChange: () => void): () => void {
+  const stop = subscribe(onChange)
+  window.addEventListener('hashchange', onChange)
+  return () => {
+    stop()
+    window.removeEventListener('hashchange', onChange)
+  }
+}
+
+/** The current fragment (`#L5-L9`), re-rendering when it changes. */
+export function useShellHash(): string {
+  return useSyncExternalStore(subscribeHash, currentHash, () => '')
+}
 
 // ---------------------------------------------------------------------------
 // The shell's routes

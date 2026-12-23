@@ -103,8 +103,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // looks for dependencies at start, instead of finding them while the shared app loads and
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
-    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again.
-    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links'],
+    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
+    // that check an API contract (DSI-1), which its page loads when it first opens.
+    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas'],
     esbuildOptions: {
       supported: { 'top-level-await': true },
       target: 'esnext',

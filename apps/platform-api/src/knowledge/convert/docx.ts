@@ -8,7 +8,8 @@
  *   text of a tracked deletion does not, nor does underlined text.
  * - **Open tracked changes** keep both texts, marked (`docx-changes.ts`), counted in `open_changes`.
  * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
- * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
+ * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`), after the status in the file's
+ *   properties (`Document status: Draft`, REG-3).
  * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
  * - **Numbers** that Word works out for headings and lists (`docx-numbers.ts`, SCP-1).
  * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
@@ -30,7 +31,7 @@ import { renameSkipped, showSkipped } from './docx-skipped.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { markPictures } from './docx-pictures.ts'
 import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
 import type { OpenFile, ReadPart } from '../file-parts.ts'
 import { contentCharacters } from '../reading-report.ts'
@@ -155,6 +156,7 @@ function onlyReferred(notes: XmlDocument, body: string): void {
  */
 export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
   const file = new WordFile(openPackage(bytes))
+  const status = statusLine(bytes)
   const document = file.text(file.main)
   const styles = file.readKind('styles')
   const strikes = strikingStyles(styles)
@@ -234,11 +236,12 @@ export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
       { includeEmbeddedStyleMap: false, externalFileAccess: false, convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
     )
     const rest = index === bodies.length - 1 ? comments.rest() : []
-    const text = [...top, htmlToMarkdown(html), ...rest].filter((part) => part !== '').join('\n\n')
+    const said = index === 0 ? status : []
+    const text = [...said, ...top, htmlToMarkdown(html), ...rest].filter((part) => part !== '').join('\n\n')
     found.comments = comments.count - commentsBefore
     const { markdown, ...placed } = pictures.place(`${index > 0 && text !== '' ? '\n\n' : ''}${renderMarks(text, beside)}`)
     const notes = Object.entries(found).flatMap(([code, count]): KnowledgeReadingNote[] => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : []))
-    return { ...placed, markdown, notes: [...notes, ...placed.notes], characters: contentCharacters(markdown, 'text/markdown') }
+    return { ...placed, markdown, notes: [...notes, ...placed.notes], characters: contentCharacters(said.length > 0 ? markdown.slice(said[0]!.length) : markdown, 'text/markdown') }
   }
   return { total: bodies.length, parts }
 }

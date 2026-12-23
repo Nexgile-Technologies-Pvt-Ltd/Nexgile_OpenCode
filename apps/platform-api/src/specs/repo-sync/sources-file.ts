@@ -11,7 +11,10 @@
  * never written.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
- * with the entries by feature (`featureSourcesJson`).
+ * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
+ * agent concluded a rule (an entry of the kind `conclusion`), the hash of the words that lines or a conclusion were
+ * named for (`wording`), and which rules a person confirmed (`confirmed`, by feature), each with a seal of this
+ * installation: a confirmation somebody wrote into the repository is none (specs/rule-confirmations.ts).
  *
  * Reading it back (`planSources`, `importSources`): an entry whose id the document has already, in any state, changes
  * nothing, so importing an export twice adds nothing and does not bring back what was taken away here. Any other
@@ -23,14 +26,15 @@
  * after the import (`specs.evidence.check`), and are "not checked yet" until then.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CodePath, CommitSha, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
+import { CodePath, CommitSha, FEATURE_RULE_LIMITS, NAMED_SOURCE_KINDS, REQUIREMENT_SOURCE_LIMITS, type NamedSourceKind } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import type { SpecsEventContext } from '../activity.ts'
-import { codeSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
+import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
+import { exportConfirmations, type SealedConfirmation } from '../rule-confirmations.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
@@ -67,6 +71,8 @@ export const SourcesFileEntry = z
     headings: z.array(text(L.headingChars)).max(L.headings).optional(),
     quote: text(L.quoteChars * 2).optional(),
     quoteSha256: Sha256.optional(),
+    /** RUL-2: the words of the rule that lines or a conclusion were named for, as their hash; absent: those it has now. */
+    wording: Sha256.optional(),
     /** RUL-1: lines of a repository; the lines themselves are read again from there. */
     code: z
       .object({
@@ -83,6 +89,7 @@ export const SourcesFileEntry = z
   .refine((e) => (e.kind === 'knowledge') === (e.file !== undefined), { message: 'a knowledge source names its file' })
   .refine((e) => e.kind !== 'web' || e.url !== undefined, { message: 'a web source names its address' })
   .refine((e) => e.kind !== 'statement' || e.quote !== undefined, { message: 'a statement holds its words' })
+  .refine((e) => e.kind !== 'conclusion' || e.quote !== undefined, { message: 'a conclusion says why' })
 export type SourcesFileEntry = z.infer<typeof SourcesFileEntry>
 
 const SourcesFileJson = z.object({
@@ -91,10 +98,21 @@ const SourcesFileJson = z.object({
 })
 export type SourcesFile = z.infer<typeof SourcesFileJson>
 
+/** RUL-2: a rule a person confirmed: its id, the words, when, by whom (the id of an account) and the seal. */
+const ConfirmedEntry = z.object({
+  rule: text(L.anchorChars).optional(),
+  text: text(FEATURE_RULE_LIMITS.ruleChars),
+  at: z.iso.datetime(),
+  by: z.uuid().toLowerCase().optional(),
+  seal: z.string().max(100),
+})
+
+const byFeature = <T extends z.ZodType>(entries: T) => z.record(text(200), entries).refine((f) => Object.keys(f).length <= FEATURES_MAX)
 /** The sources of the feature documents, by the feature's name. */
 const FeatureSourcesJson = z.object({
   version: z.literal(1),
-  features: z.record(text(200), z.array(SourcesFileEntry).max(L.perDocument)).refine((f) => Object.keys(f).length <= FEATURES_MAX),
+  features: byFeature(z.array(SourcesFileEntry).max(L.perDocument)),
+  confirmed: byFeature(z.array(ConfirmedEntry).max(FEATURE_RULE_LIMITS.perFeature)).optional(),
 })
 export type FeatureSources = z.infer<typeof FeatureSourcesJson>
 
@@ -133,11 +151,13 @@ export interface ExportSource {
   headingPath: readonly string[]
   quote: string | null
   quoteSha256: string | null
+  wordingKey?: string | null
   code?: { repository: string; path: string; from: number; to: number; commit: string | null; routine: string | null; part: string | null } | null
 }
 
 function entryOf(s: ExportSource): SourcesFileEntry {
   const place = { id: s.id, anchor: s.anchor, anchorText: s.anchorText, kind: s.kind }
+  const wording = s.wordingKey ? { wording: s.wordingKey } : {}
   const words = {
     ...(s.headingPath.length > 0 ? { headings: [...s.headingPath] } : {}),
     ...(s.quote !== null && s.quoteSha256 !== null ? { quote: s.quote, quoteSha256: s.quoteSha256 } : {}),
@@ -160,8 +180,10 @@ function entryOf(s: ExportSource): SourcesFileEntry {
       return { ...place, ...(s.label ? { label: s.label } : {}), ...words }
     case 'code': {
       const { repository, path, from, to, commit, routine, part } = s.code!
-      return { ...place, code: { repository, path, lines: { from, to }, ...(commit ? { commit } : {}), ...(routine ? { routine } : {}), ...(part ? { part } : {}) } }
+      return { ...place, code: { repository, path, lines: { from, to }, ...(commit ? { commit } : {}), ...(routine ? { routine } : {}), ...(part ? { part } : {}) }, ...wording }
     }
+    case 'conclusion':
+      return { ...place, quote: s.quote!, ...wording }
   }
 }
 
@@ -179,14 +201,22 @@ export function sourcesJson(sources: readonly ExportSource[]): string {
 }
 
 /** The text of the features' `sources.json`, by feature. */
-export function featureSourcesJson(features: ReadonlyMap<string, ExportSource[]>): string {
-  const names = [...features.keys()].filter((name) => features.get(name)!.length > 0).sort((a, b) => (a < b ? -1 : 1))
-  return `${JSON.stringify({ version: 1, features: Object.fromEntries(names.map((name) => [name, inOrder(features.get(name)!)])) }, null, 2)}\n`
+export function featureSourcesJson(features: ReadonlyMap<string, ExportSource[]>, confirmed: ReadonlyMap<string, readonly SealedConfirmation[]> = new Map()): string {
+  const named = (all: ReadonlyMap<string, readonly unknown[]>) => [...all.keys()].filter((name) => all.get(name)!.length > 0).sort((a, b) => (a < b ? -1 : 1))
+  const rules = named(confirmed)
+  const file = {
+    version: 1,
+    features: Object.fromEntries(named(features).map((name) => [name, inOrder(features.get(name)!)])),
+    ...(rules.length > 0 ? { confirmed: Object.fromEntries(rules.map((name) => [name, confirmed.get(name)])) } : {}),
+  }
+  return `${JSON.stringify(file, null, 2)}\n`
 }
 
 /** Whether sources go along (`specs.requirement_sources`): while the switch is off none is written, and a file with them is left alone. */
 export interface SourcesFileEnv {
   flagEnabled: (who: { orgId: string; userId?: string }) => boolean
+  /** RUL-2: the keys that seal which rules a person confirmed (the first one, and those before it), and whether an import takes them over (`specs.rule_certainty`). */
+  confirmations?: { keys: readonly [Uint8Array, ...Uint8Array[]]; taken: (who: { orgId: string; userId?: string }) => boolean }
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -199,11 +229,12 @@ export async function loadSourcesFiles(tx: OrgTx, projectId: string, specIds: re
   return new Map([...bySpec].map(([specId, sources]) => [specId, sourcesJson(sources)]))
 }
 
-/** The `sources.json` of the project's features when one of them has, or once had, a source; null otherwise. */
-export async function loadFeatureSources(tx: OrgTx, projectId: string): Promise<string | null> {
+/** The `sources.json` of the project's features when one of them has, or once had, a source or a confirmed rule; null otherwise. */
+export async function loadFeatureSources(tx: OrgTx, projectId: string, key: Uint8Array | null): Promise<string | null> {
   const byName = new Map<string, ExportSource[]>()
   for (const { counts, name, specId: _spec, ...source } of await exportRows(tx, projectId, tx.fragment`d.kind = 'feature' and d.spec_id is null and d.name is not null`)) put(byName, name!, source, counts)
-  return byName.size > 0 ? featureSourcesJson(byName) : null
+  const confirmed = key ? await exportConfirmations(tx, projectId, key) : new Map<string, SealedConfirmation[]>()
+  return byName.size + confirmed.size > 0 ? featureSourcesJson(byName, confirmed) : null
 }
 
 function put(all: Map<string, ExportSource[]>, key: string, source: ExportSource, counts: boolean): void {
@@ -218,7 +249,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
   return tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
-           coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256",
+           coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
            case when f.id is null then r.label is not null else f.project_id is null or f.project_id = ${projectId} end as "fileOpen",
            case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code
     from requirement_sources r
@@ -332,6 +363,8 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
       }
       return { checked: codeSource(code), missingFileId: null }
     }
+    case 'conclusion':
+      return { checked: conclusionSource(entry.quote!), missingFileId: null }
   }
 }
 
@@ -366,9 +399,9 @@ export async function planSources(tx: OrgTx, reader: SourceReader, projectId: st
     const anchor = findSourceAnchor(entry.anchor, entry.anchorText, places.get(document.id)!)
     if (!anchor || planned.has(id)) continue
     const { checked, missingFileId } = await checkedOf(entry, here(entry), files, repositories)
-    if (checked.kind === 'statement' && checked.quote === null) continue
+    if ((checked.kind === 'statement' || checked.kind === 'conclusion') && !checked.quote) continue
     planned.add(id)
-    plan.add.push({ document, entry, id, source: { id, anchor, checked, suggestionId: null, origin: 'imported', missingFileId } })
+    plan.add.push({ document, entry, id, source: { id, anchor, checked, suggestionId: null, origin: 'imported', missingFileId, ...(entry.wording ? { wordingKey: entry.wording } : {}) } })
   }
   return plan
 }

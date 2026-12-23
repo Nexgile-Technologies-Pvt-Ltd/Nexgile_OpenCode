@@ -10,7 +10,7 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
-import { nameProps } from '../../shell/display'
+import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
@@ -129,7 +129,12 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
         </ShellLink>
       )
     case 'title':
-      return <span className="block truncate font-medium" {...nameProps(item.title ?? '', 200)} />
+      // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
+      return (
+        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} tabIndex={-1} className="block truncate font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} data-work-item-title="">
+          {shortName(item.title ?? '', 200)}
+        </ShellLink>
+      )
     case 'status': {
       const status = item.status
       if (!status) return null

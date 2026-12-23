@@ -2,7 +2,8 @@
  * The guard of every `/o/:orgSlug/…` route (WEB-03 step 7), inside the sign-in guard:
  *
  * - a slug that is not one of the person's memberships shows the not-found page, the same page an
- *   organisation that does not exist gets, so nothing is revealed;
+ *   organisation that does not exist gets, so nothing is revealed; a guest of the organisation (SGN-2.2), who
+ *   followed a member's link, goes to what it shared with them;
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
  *   the page shows (the switcher only navigates; this is where the switch happens);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
@@ -15,10 +16,13 @@
  */
 import { createContext, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { OrgRole } from '@nexgile/platform-client'
+import { useGuestOrgs, guestOrgs } from '../guest/orgs'
+import { guestHomePath } from '../guest/paths'
 import { restoreTargetOf } from '../privacy/restore-target'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
+import { navigateShell } from './router'
 import { sessionStore, useSession, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
 import { SpaceWording } from './space-wording'
@@ -47,6 +51,16 @@ export function useCurrentOrg(): CurrentOrg {
   const org = useContext(CurrentOrgContext)
   if (!org) throw new Error('useCurrentOrg() is used outside an /o/:orgSlug/… route')
   return org
+}
+
+/** An organisation the person does not belong to: its guest goes to the guest's page, anyone else finds nothing. */
+function NotAMember({ slug }: { slug: string }) {
+  const { status } = useGuestOrgs(true)
+  const guest = guestOrgs.bySlug(slug) !== undefined
+  useEffect(() => {
+    if (guest) navigateShell(guestHomePath(slug), { replace: true })
+  }, [guest, slug])
+  return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage />
 }
 
 type Switch = { orgId: string; round: number; status: 'switching' | 'done' } | { orgId: string; round: number; status: 'failed'; error: unknown }
@@ -96,7 +110,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
 
   if (!org || !value) {
     const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
-    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotFoundPage />
+    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug} />
   }
   if (suspended) {
     return (

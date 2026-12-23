@@ -78,6 +78,8 @@ import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
+import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
+import { registerCodeImportResolver } from './specs/code-imports/store.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
@@ -165,6 +167,8 @@ import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
+import { registerStatesJob } from './knowledge/states/read.ts'
+import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -376,6 +380,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
+  // DBR-1.2: an imported database export resolves to its project (idempotent)
+  registerCodeImportResolver()
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
@@ -638,6 +644,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
+    // DBR-1.2: an upload read into a repository, its comparison with the project's other repositories (also after a push), and the sweep of lost ones
+    registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
+    const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
+    deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
     registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
@@ -693,6 +703,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
       long: longFilesOf(deps),
       auditSink: deps.auditSink,
+      onActivityJob: (subscriber: string) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
@@ -748,6 +759,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // REG-2: files whose texts say nearly the same, every 15 seconds
     registerCompareJob(registry)
+    registerStatesJob(registry)
+    registerSourceChangesJob(registry)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

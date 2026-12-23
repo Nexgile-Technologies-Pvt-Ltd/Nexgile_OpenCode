@@ -36,7 +36,7 @@ export async function repositoriesOf(query: Query, projectId: string): Promise<A
   return query(
     (tx) => tx.named('specs.contracts.repositories')<{ id: string; fullName: string }>`
       select c.id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.id`,
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import' order by c.id`,
   )
 }
 

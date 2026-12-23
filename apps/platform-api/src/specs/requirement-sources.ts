@@ -24,6 +24,10 @@
  * (rule-evidence/check.ts), and what the row stores beside its place is in `requirement_source_code`
  * (rule-evidence/rows.ts). Kill switch `specs.rule_evidence`.
  *
+ * RUL-2: a source of the kind `conclusion` is an agent's sentence on why it concluded a rule that no line of code says
+ * (`conclusionSource`). It and lines of code keep the key of the words they were named for (`wording_key`): of other words
+ * they show nothing (rule-certainty.ts). People do not name one: a person who knows confirms the rule.
+ *
  * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
@@ -60,6 +64,7 @@ import {
   type QuoteProblem,
   type SourceAnchor,
 } from '@nexgile/spec-model'
+import { RULE_REASON_MAX_CHARS } from '@nexgile/spec-model/rule-certainty'
 import * as Y from 'yjs'
 import { memberIdOf, orgScope, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
@@ -70,7 +75,9 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
+import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
+import { sourcesDue } from '../knowledge/version-texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
@@ -81,7 +88,8 @@ import { documentCodeFiles } from './rule-evidence/coverage.ts'
 import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
-import { lockSourceDocument } from './source-rows.ts'
+import { wordingKey } from './rule-certainty.ts'
+import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
 
@@ -182,6 +190,9 @@ const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, re
 
 /** RUL-1: lines of code as a source stores them. */
 export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kind: 'code', label: codeLabel(code), code })
+
+/** RUL-2: why an agent concluded a rule, as a source stores it. */
+export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
 
 /** What a new source can name that the database alone can check: lines of code are read from their host (`checkCodeSources`). */
 export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' }>
@@ -436,7 +447,12 @@ export interface NewSource {
   suggestionId: string | null
   origin?: RequirementSourceOrigin
   missingFileId?: string | null
+  /** RUL-2: the key of the words that lines of code or a conclusion were named for (an import); otherwise those of the place now. */
+  wordingKey?: string
 }
+
+/** RUL-2: the kinds that say something of the rule's words, and nothing once it has others. */
+const OF_WORDS: ReadonlySet<RequirementSourceKind> = new Set<RequirementSourceKind>(['code', 'conclusion'])
 
 /** Whether a new source waits for its suggestion's decision (one found in the note of an accepted suggestion does not). */
 const proposed = (s: NewSource) => s.suggestionId !== null && s.origin !== 'note'
@@ -462,29 +478,35 @@ export async function insertSources(
       ? []
       : (await tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`).map((f) => f.id),
   )
-  const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null }>`
-    select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha
+  const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null; wording: string | null }>`
+    select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha, wording_key as wording
     from requirement_sources where org_id = ${tx.orgId} and document_id = ${doc.id} and removed_at is null`
   let total = have.length
   const perAnchor = new Map<string, number>()
   const keys = new Set<string>()
-  const keyOf = (anchor: string, k: { kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null }, sha: string | null) =>
-    JSON.stringify([anchor, k.kind, k.fileId, k.fileVersion, k.refId, k.url, sha])
+  // RUL-2: the same lines named again for other words of the rule are another source, which takes the old one's place
+  const wordings = sources.map((s) => (OF_WORDS.has(s.checked.kind) && kindOfAnchorId(s.anchor.id) === 'requirement' ? (s.wordingKey ?? wordingKey(s.anchor.whole ?? s.anchor.text)) : null))
+  const keyOf = (anchor: string, k: { kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null }, sha: string | null, wording: string | null) =>
+    JSON.stringify([anchor, k.kind, k.fileId, k.fileVersion, k.refId, k.url, sha, wording])
   for (const h of have) {
     perAnchor.set(h.anchor, (perAnchor.get(h.anchor) ?? 0) + 1)
     // a source that waits with another suggestion may be named again: that suggestion may be rejected
-    if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) keys.add(keyOf(h.anchor, h, h.sha))
+    if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) {
+      // one from before the words were kept with it is of any words
+      for (const w of h.wording === null ? new Set([null, ...wordings]) : [h.wording]) keys.add(keyOf(h.anchor, h, h.sha, w))
+    }
   }
   const out: InsertedSource[] = []
   let unchecked = false
-  for (const s of sources) {
+  const named = new Set<string>()
+  for (const [i, s] of sources.entries()) {
     const c = s.checked
     if (c.fileId && !files.has(c.fileId)) {
       out.push({ problem: 'not_found' })
       continue
     }
     const sha = c.code ? codeIdentity(c.code) : c.quote === null ? null : sha256Hex(c.quote)
-    const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha)
+    const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha, wordings[i]!)
     if (keys.has(key)) {
       out.push({ problem: 'already_there' })
       continue
@@ -497,18 +519,22 @@ export async function insertSources(
     const ref = actor.source === 'person' || !actor.sourceDetails ? null : actor.sourceDetails
     await tx.named('specs.sources.insert')`
       insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, missing_file_id, ref_id, url, label, heading_path,
-                                       quote, quote_sha256, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at)
+                                       quote, quote_sha256, wording_key, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at)
       values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
-              ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
+              ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${wordings[i]!}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
               ${proposed(s) ? null : now})`
     if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
     if (c.code?.state === 'unchecked') unchecked = true
+    if (c.fileId) named.add(c.fileId)
     keys.add(key)
     total++
     perAnchor.set(s.anchor.id, (perAnchor.get(s.anchor.id) ?? 0) + 1)
     out.push({ id })
   }
+  await replaceSourcesInTx(tx, doc.id, out.flatMap((o, i) => ('id' in o && !proposed(sources[i]!) ? [o.id] : [])), now)
   if (unchecked) await enqueueEvidenceCheck(tx, doc.id, now.getTime())
+  // TRC-2: the passage each quote stands in is kept, to follow it when the file changes
+  await sourcesDue(tx, [...named])
   return out
 }
 
@@ -520,6 +546,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const role = await hasProjectRole(tx, reader, projectId)
   const knowledge = mayReadKnowledge(reader)
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, rows.flatMap((r) => (r.fileId ? [r.fileId] : []))) : new Map<string, ReadableKnowledgeFile>()
+  const states = await stateMarksOf(tx, [...files.keys()])
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -582,6 +609,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       origin: r.origin,
       changedAfterNamed: r.textChanged,
       fileState: null,
+      documentState: null,
       createdBy: r.createdBy,
       createdByName: r.createdByName,
       source: r.source,
@@ -592,7 +620,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here' })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -602,6 +630,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       }
       case 'web':
       case 'statement':
+      case 'conclusion':
         return full({})
       case 'work_item': {
         const item = r.refId ? items.get(r.refId) : undefined
@@ -635,6 +664,38 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   })
 }
 
+/** REG-3: places of a document that rest on a file which is a draft, is replaced, or looks like either of them. */
+export interface RestsOn {
+  draft: number
+  replaced: number
+  likely: number
+}
+
+/** Of each document, how many of its places rest on such files, as far as the reader may read them. */
+export async function draftSourcesOf(tx: OrgTx, reader: SourceReader, documentIds: readonly string[]): Promise<Map<string, RestsOn>> {
+  const out = new Map<string, RestsOn>()
+  if (documentIds.length === 0 || !mayReadKnowledge(reader)) return out
+  const rows = await tx.named('specs.sources.files_of_documents')<{ documentId: string; anchor: string; fileId: string }>`
+    select distinct document_id::text as "documentId", anchor, file_id::text as "fileId" from requirement_sources
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...documentIds])}::uuid[]) and file_id is not null
+      and activated_at is not null and removed_at is null and anchor_gone_at is null`
+  if (rows.length === 0) return out
+  const states = await stateMarksOf(tx, [...(await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))).keys()])
+  const places: Record<keyof RestsOn, Set<string>> = { draft: new Set(), replaced: new Set(), likely: new Set() }
+  for (const r of rows) {
+    const mark = states.get(r.fileId)
+    if (!mark || mark.state === 'valid') continue
+    const kind = mark.likely ? 'likely' : mark.state
+    const place = `${r.documentId} ${r.anchor}`
+    if (places[kind].has(place)) continue
+    places[kind].add(place)
+    const counts = out.get(r.documentId) ?? { draft: 0, replaced: 0, likely: 0 }
+    counts[kind]++
+    out.set(r.documentId, counts)
+  }
+  return out
+}
+
 /** What a reader without the right on a source gets besides its place, kind and date. */
 const HIDDEN = {
   readable: false,
@@ -650,6 +711,7 @@ const HIDDEN = {
   origin: null,
   changedAfterNamed: null,
   fileState: null,
+  documentState: null,
   createdBy: null,
   createdByName: null,
   source: null,

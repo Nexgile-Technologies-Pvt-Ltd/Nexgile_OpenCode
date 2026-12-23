@@ -13,7 +13,8 @@
  * | `unknown` | Not indexed yet: the workspace indexes it when it starts |
  *
  * A `lastError` beside a usable index adds "The last update failed: <reason>. The previous index still answers.", and
- * `truncated` adds "Only the first 20,000 files are indexed."
+ * a repository with more files than there is room for (`truncated`, RPO-6) says "Ready, 42,000 of 90,000 files, chosen by
+ * area, …" and lists the folders that come first, or that those nearest the root are indexed.
  */
 import { roleAllows, type CODE_INDEX_ERROR_CODES, type CodeIndexRepository, type OrgRole, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
 
@@ -59,15 +60,21 @@ export function codeIndexLine(repo: CodeIndexRepository, format: { count(n: numb
   if (repo.lastError && repo.state !== 'error') {
     notes.push({ key: usable ? 'specs.codeIndex.failedKept' : 'specs.codeIndex.failed', values: { reason: errorReasonKey(repo.lastError.code) } })
   }
-  if (repo.truncated) notes.push({ key: 'specs.codeIndex.truncated' })
+  if (repo.truncated) notes.push({ key: repo.areas.length > 0 ? 'specs.codeIndex.areas' : 'specs.codeIndex.truncated' })
   if (repo.pendingCommit) {
     return { state: 'waiting', main: { key: 'specs.codeIndex.waiting', values: { count: Math.max(1, repo.pendingPushes) } }, notes }
   }
   switch (repo.state) {
     case 'ready': {
       const when = repo.indexedAt ? format.when(repo.indexedAt) : null
-      const values = { count: repo.fileCount, files: format.count(repo.fileCount), commit: repo.commit ? shortCommit(repo.commit) : '' }
-      return { state: 'ready', main: when ? { key: 'specs.codeIndex.ready', values: { ...values, when } } : { key: 'specs.codeIndex.readyNoTime', values }, notes }
+      const part = repo.truncated && repo.fileTotal !== null
+      const values = { count: repo.fileCount, files: format.count(repo.fileCount), ...(part ? { total: format.count(repo.fileTotal!) } : {}), commit: repo.commit ? shortCommit(repo.commit) : '' }
+      const [key, withoutTime] = !part
+        ? ['specs.codeIndex.ready', 'specs.codeIndex.readyNoTime']
+        : repo.areas.length > 0
+          ? ['specs.codeIndex.readyAreas', 'specs.codeIndex.readyAreasNoTime']
+          : ['specs.codeIndex.readyPart', 'specs.codeIndex.readyPartNoTime']
+      return { state: 'ready', main: when ? { key, values: { ...values, when } } : { key: withoutTime, values }, notes }
     }
     case 'indexing':
       return { state: 'indexing', main: { key: 'specs.codeIndex.indexing' }, notes }

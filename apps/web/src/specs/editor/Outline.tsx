@@ -32,6 +32,7 @@ export const Outline = memo(function Outline({ entries, onGo }: { entries: reado
             <button
               type="button"
               className="w-full truncate rounded px-1.5 py-0.5 text-left text-label-sm text-foreground/80 hover:bg-foreground/[0.06]"
+              title={entry.text}
               onClick={() => onGo(index)}
               data-outline-entry={entry.level}
             >

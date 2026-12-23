@@ -143,7 +143,8 @@ still recorded, so the spec shows as finished with its date either way.
 Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
 (table rows, code, quotes, pictures and lines of guidance in italics are not). While specs are in work, a
 feature document says what holds today, and some of its rules are about to change. A rule can have an id
-(`REQ-BIL-014`) and name the lines of code it comes from: [rule-evidence.md](rule-evidence.md). A rule keeps today's words until the
+(`REQ-BIL-014`), name the lines of code it comes from, and say whether it was read in the code, concluded by the agent or
+confirmed by a person: [rule-evidence.md](rule-evidence.md). A rule keeps today's words until the
 spec that changes it is finished and a person accepted the feature's update, and it says that it will change.
 
 ### Which criterion changes which rule

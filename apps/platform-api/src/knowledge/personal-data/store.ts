@@ -17,6 +17,9 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import { isKnowledgeImageType } from '../limits.ts'
 import { forgetCopies } from '../copies/compare-job.ts'
+import { forgetState } from '../states/read.ts'
+import { PASSAGE_MAX_CHARS } from '../../specs/source-changes/passages.ts'
+import { forgetText, keepText } from '../version-texts.ts'
 import { forgetPages } from '../page-store.ts'
 import { enqueueIngest } from '../queue.ts'
 import { HIDEABLE_TYPES } from './file.ts'
@@ -84,8 +87,11 @@ export async function setPersonalData(tx: OrgTx, at: { fileId: string; version: 
  * so that people see what was refused). Answers the object to purge after the commit.
  */
 export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, at: { fileId: string; version: number }, found: readonly PersonalDataFinding[]): Promise<string | null> {
+  await keepText(tx, at)
+  await forgetText(tx, at)
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, at.fileId)
+  await forgetState(tx, at.fileId)
   await forgetPages(tx, at)
   await tx.named('knowledge.personal_data.refused')`
     update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now()
@@ -147,6 +153,16 @@ export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<Perso
     if (!to) continue
     await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
     changed++
+  }
+  // TRC-2: the passages the quotes stand in, before and after a change of the file; their digests are of other words then
+  const passages = await tx.named('knowledge.personal_data.passages')<{ id: string; passage: string | null; was: string | null; now: string | null; quote: string | null }>`
+    select source_id as id, passage, was, now_passage as now, now_quote as quote from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId}) for update`
+  for (const r of passages) {
+    const mask = (words: string | null) => words && Array.from(maskPersonalData(words, { kinds }).text).slice(0, PASSAGE_MAX_CHARS).join('')
+    const to = { passage: mask(r.passage), was: mask(r.was), now: mask(r.now), quote: hidden(r.quote ?? '')?.quote ?? r.quote }
+    if (to.passage === r.passage && to.was === r.was && to.now === r.now && to.quote === r.quote) continue
+    await tx.named('knowledge.personal_data.passage')`
+      update requirement_source_files set passage = ${to.passage}, passage_key = null, was = ${to.was}, now_passage = ${to.now}, now_key = null, now_quote = ${to.quote} where source_id = ${r.id} and org_id = ${tx.orgId}`
   }
   // REG-1: what the sides of open points quote from it
   const sides = await tx.named('knowledge.personal_data.side_quotes')<{ id: string; quote: string }>`

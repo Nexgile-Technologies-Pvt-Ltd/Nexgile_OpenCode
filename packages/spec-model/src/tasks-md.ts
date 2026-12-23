@@ -88,6 +88,25 @@ export interface ParsedTasksMd {
 const TASK_LINE_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~-])\](\*)?\s+(?:(\d+(?:\.\d+)*)\.?\s+)?(.*?)\s*$/;
 const META_RE = /^\s*(?:[-*+]\s+)?_?\s*(requirements?|depends(?:\s+on)?|files?)\s*:\s*(.*?)\s*_?\s*$/i;
 
+/** A metadata line someone put in backticks: "- `_Requirements: 1.1_`". */
+const CODED_META_RE = /^(\s*(?:[-*+]\s+)?)(`+)\s*(_\s*[a-z]+(?:\s+on)?\s*:[^`]*_)\s*\2\s*$/i;
+
+/**
+ * An agent's `tasks.md` with its metadata lines as the format has them. Models copy the backticks that instructions put
+ * around `_Requirements: 1.1_`; such a line is code to every reader of the document, so the task would silently lose its
+ * requirements and what it waits for. Lines inside fenced blocks, and code inside other text, stay as written.
+ */
+export function plainTaskMetaLines(markdown: string): string {
+  let inFence = false;
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+      return inFence ? line : line.replace(CODED_META_RE, '$1$3');
+    })
+    .join('\n');
+}
+
 function indentWidth(ws: string): number {
   let w = 0;
   for (const ch of ws) w += ch === '\t' ? 2 : 1;

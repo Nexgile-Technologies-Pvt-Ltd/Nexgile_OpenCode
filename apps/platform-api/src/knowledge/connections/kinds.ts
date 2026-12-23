@@ -42,6 +42,8 @@ export interface ConnectionConfig {
   /** By name, what the last check found missing and what is more than reading; absent before a check found any. */
   missingRights?: string[]
   excessRights?: string[]
+  /** REG-3, Confluence Cloud: whether the token may read the status of a page, which it need not; absent before a check looked. */
+  readsStates?: boolean
 }
 
 /** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */

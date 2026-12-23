@@ -5,17 +5,23 @@
  * Approved by names on a date; and the buttons the server says the person may use (`stepsOf`). A Quick spec says
  * "Quick spec: no approval steps" and has no buttons. Each file name links to its document's tab.
  *
+ * A document that still holds its template says "Not written yet" and offers neither Approve nor Request review; one with
+ * suggestions says how many there are to review, and Approve stands out only once they are decided (`readyToApprove`). With every phase approved the bar leads on
+ * to building the spec: its work items (`buildHref`), and says how many are done (`items`). While another document is on
+ * the screen than the one to write next (`shown`), its step leads there.
+ *
  * SGN-1: a phase whose policy has steps lists them in order with where each stands ("Legal ✓, Security: 1 of 2,
  * Business: waiting"), says to someone whose step waits what it waits for, and names the approvals given for an earlier
  * text. Owners and admins also see which steps the project's people cannot complete.
  */
 import { useTranslation } from 'react-i18next'
-import type { SpecApprovals } from '@nexgile/platform-client'
+import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { FLOW_KEYS, DESIGN_LEVEL_KEYS } from '../phase'
-import { groupWords, statusWords, stepsOf, stepWords, type StepAction, type StepView } from './model'
+import { buildWords, groupWords, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
+import { nameWords } from './name-words'
 
 export interface WorkflowBarProps {
   approvals: SpecApprovals
@@ -25,6 +31,12 @@ export interface WorkflowBarProps {
   busy?: string | null
   onAction(action: StepAction, step: StepView): void
   onManagePolicy?(): void
+  /** The spec's work items, where it is built from once every phase is approved. */
+  buildHref?: string
+  /** How many of the spec's work items are done, once every phase is approved; null until that is known. */
+  items?: SpecItems | null
+  /** The document on the screen. */
+  shown?: SpecPhase | null
   /** Dates as the page's language writes them. */
   formatDate(iso: string): string
   /** Who looks (their own approval of an earlier text). */
@@ -58,13 +70,14 @@ const STATE_KEYS: Record<StepView['state'], string> = {
 
 const MARKS: Record<StepView['state'], string> = { approved: '✓', current: '●', inReview: '●', waiting: '○' }
 
-export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, formatDate, userId }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
   const { t } = useTranslation()
-  const someone = t('specs.approvals.someone')
-  const steps = stepsOf(approvals, someone, userId)
+  const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
   const status = statusWords(approvals)
   const flow = approvals.workflow.flow
+  const build = buildWords(items)
+  const built = items !== null && items.total > 0 && items.done === items.total
   const level = flow === 'design-first' && approvals.workflow.designLevel ? DESIGN_LEVEL_KEYS[approvals.workflow.designLevel] : null
   return (
     <section
@@ -110,9 +123,12 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                   </ShellLink>
                 </div>
                 {/* the steps say what the phase waits for, so "Waiting for approval" is not said twice */}
-                {(step.steps.length === 0 || step.state !== 'current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
+                {(step.steps.length === 0 || words.key !== 'specs.approvals.step.current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
                 {/* DSI-1: they are approved with the Design phase */}
                 {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
+                {shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step) && (
+                  <div><ShellLink href={hrefOf(step.phase)} className={`${PRIMARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink></div>
+                )}
                 {step.steps.length > 0 && <GroupList steps={step.steps} />}
                 {step.waitsFor.length > 0 && <p className="text-foreground/70" data-step-waits="">{t('specs.approvals.step.yourTurnLater', { steps: step.waitsFor.join(', ') })}</p>}
                 {step.outdatedNames.length > 0 && (
@@ -123,17 +139,20 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                 {step.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {step.actions.map((action) => {
-                      const Button = action === 'approve' || action === 'finish' ? PrimaryButton : SecondaryButton
+                      // approving what nobody wrote is going on without it: the button says so
+                      const skip = action === 'approve' && unwritten(step)
+                      const again = action === 'approve' && step.myOutdated !== null
+                      const Button = action === 'finish' || (action === 'approve' && readyToApprove(step)) ? PrimaryButton : SecondaryButton
                       return (
                         <Button
                           key={action}
                           className="h-7 px-2 text-label-sm"
                           disabled={busy !== null}
-                          aria-label={t(action === 'approve' && step.myOutdated ? 'specs.approvals.actions.approveAgainFile' : ACTION_LABEL_KEYS[action], { file: step.file })}
+                          aria-label={t(skip ? 'specs.approvals.actions.skipFile' : again ? 'specs.approvals.actions.approveAgainFile' : ACTION_LABEL_KEYS[action], { file: step.file })}
                           onClick={() => onAction(action, step)}
                           data-step-action={action}
                         >
-                          {t(action === 'approve' && step.myOutdated ? 'specs.approvals.actions.approveAgain' : ACTION_KEYS[action])}
+                          {t(skip ? 'specs.approvals.actions.skip' : again ? 'specs.approvals.actions.approveAgain' : ACTION_KEYS[action])}
                         </Button>
                       )
                     })}
@@ -152,6 +171,12 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
             </li>
           ))}
         </ul>
+      )}
+      {buildHref && approvals.gated && !approvals.currentPhase && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-accent/10 px-2.5 py-2 ring-1 ring-accent/40" data-build-next="">
+          <p className="text-label-sm" data-build-items={items ? `${items.done}/${items.total}` : undefined}>{t(build.key, build.values)}</p>
+          <ShellLink href={buildHref} className={`${built ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-build-open="">{t('specs.approvals.build.open')}</ShellLink>
+        </div>
       )}
     </section>
   )

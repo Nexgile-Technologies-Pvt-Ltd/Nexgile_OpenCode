@@ -10,26 +10,29 @@
  *   project" for the others (found on a later import, once somebody added the file), invented words left out.
  * - RUL-1: the evidence of the features goes the same way in a file beside them, without the code, and is not checked
  *   yet where it arrives.
+ * - RUL-2: why a rule was concluded, which words its lines were named for and who confirmed it go along, and come back
+ *   as they were; a confirmation that somebody wrote into the file, or moved in it, is none.
  * - An approved document takes no source; an edited file adds what is new; while the switch is off the file is left alone.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { RequirementSourceList, type RequirementSource } from '@nexgile/platform-client'
+import { FeatureRuleList, RequirementSourceList, type RequirementSource } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
-import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProjectDoc } from '../../project-docs.ts'
-import { codeSource, insertSources } from '../../requirement-sources.ts'
+import { codeSource, conclusionSource, insertSources } from '../../requirement-sources.ts'
 import { EVIDENCE_CHECK_JOB } from '../../rule-evidence/jobs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { buildArchive } from '../archive.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { applyImport, previewImport, type ImportEnv } from '../import.ts'
+import type { SourcesFileEnv } from '../sources-file.ts'
 import { followPullRequest } from '../webhook.ts'
 import { InMemoryGitHostClient } from './memory-host.ts'
 
@@ -69,7 +72,10 @@ let on = true
 let rules = ''
 const P = {} as Record<'owner' | 'editor' | 'viewer', Person>
 const log = createCapturingLogger({ env: 'test', version: 'test' })
-const switchOf = { flagEnabled: () => on }
+/** RUL-2: the key confirmations are sealed with now, and the ones before it. */
+let keys: [Uint8Array, ...Uint8Array[]] = [new Uint8Array(32).fill(1)]
+let certaintyOn = true
+const switchOf: SourcesFileEnv = { flagEnabled: () => on, get confirmations() { return { keys, taken: () => certaintyOn } } }
 
 const exportEnv = (): ExportEnv => ({
   db: w.t.db, events: { audit: w.deps.auditSink }, maxDocumentBytes: 524_288, host: () => host, publicUrl: 'https://app.nexgile.test', now: () => w.clock.now, logger: log.logger, sleep: async () => {}, sources: switchOf,
@@ -179,6 +185,8 @@ afterAll(async () => {
 beforeEach(() => {
   host = new InMemoryGitHostClient('main', { 'README.md': '# Specs\n' })
   on = true
+  certaintyOn = true
+  keys = [new Uint8Array(32).fill(1)]
   // each test starts with the hourly limits unused
   w.clock.now += 3_700_000
 })
@@ -315,6 +323,148 @@ describe('RUL-1: the evidence of the features', () => {
     expect(bad.files.find((f) => f.path.endsWith('refunds.md'))!.status).toBe('unchanged')
     on = false
     expect(featurePlan((await preview(other)).files)).toEqual([])
+  })
+
+  // ── RUL-2 ─────────────────────────────────────────────────────────────────
+
+  const WHY = 'The name of the function, and no comment.'
+  const rulesPath = (documentId: string) => `/api/v1/orgs/${A}/documents/${documentId}/rules`
+  const rulesOf = async (documentId: string) => FeatureRuleList.parse((await w.call(P.viewer, 'GET', rulesPath(documentId))).body)
+  const statesOf = async (documentId: string) =>
+    (await rulesOf(documentId)).items.filter((r) => r.inText).map((r) => [r.ref ?? r.text, r.certainty!.state, r.certainty!.reason, r.certainty!.confirmation && [r.certainty!.confirmation.by, r.certainty!.confirmation.at, r.certainty!.confirmation.text, r.certainty!.confirmation.current]])
+  const confirm = async (documentId: string, words: string, who = P.editor) => {
+    const rule = (await rulesOf(documentId)).items.find((r) => r.text === words)!
+    expect((await w.call(who, 'PUT', `${rulesPath(documentId)}/${rule.id}/confirmation`, { text: words })).status).toBe(200)
+    return rule.id
+  }
+  const reword = (documentId: string, markdown: string) => applyServerChange(A, documentId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, markdown, kind, 'api'))
+  const featureId = async (m: Made, slug = 'refunds') => ((await w.t.admin`select id from spec_documents where project_id = ${m.projectId} and kind = 'feature' and name = ${slug} and deleted_at is null`) as Array<{ id: string }>)[0]!.id
+  /** The host has answered for the lines a document names (`specs.evidence.check`). */
+  const checked = (documentId: string) => w.t.admin`update requirement_source_code x set state = 'checked', checked_at = now(), lines = ${CODE}, blob_sha = ${'b'.repeat(40)} from requirement_sources s where s.id = x.source_id and s.document_id = ${documentId}`
+  const LINES = ['- REQ-REF-003: A refund needs the receipt.', '- REQ-REF-004: The limit is 500 because of the bank.', '- A refund is paid in euros.', '- REQ-REF-005: Nobody said where this comes from.']
+  const FIVE = `${RULES}${LINES.join('\n')}\n`
+
+  /** A feature with a rule in every state: read, concluded, confirmed (with an id, without one, in an earlier wording), without evidence. */
+  async function inEveryState(m: Made): Promise<string> {
+    const id = await aFeature(m, 'refunds')
+    await reword(id, FIVE)
+    await w.t.db.withOrg(A, (tx) => insertSources(tx, as(P.owner), { id, projectId: m.projectId }, [{ anchor: sourceAnchorsOf(FIVE, 'feature').find((a) => a.id === 'REQ-REF-004')!, suggestionId: null, checked: conclusionSource(WHY) }], new Date(w.clock.now)), { userId: P.owner.userId })
+    await confirm(id, 'Every other refund is paid at once.')
+    await confirm(id, 'A refund is paid in euros.', P.owner)
+    await confirm(id, 'A refund needs the receipt.')
+    await reword(id, FIVE.replace('needs the receipt', 'needs no receipt'))
+    return id
+  }
+
+  test('RUL-2: every state survives an export and an import; nothing is taken over twice, and no name is written', async () => {
+    const m = await newProject()
+    const id = await inEveryState(m)
+    const before = await statesOf(id)
+    const at = expect.any(String)
+    expect(before).toEqual([
+      ['REQ-REF-001', 'read', null, null],
+      ['REQ-REF-002', 'confirmed', null, [P.editor.userId, at, 'Every other refund is paid at once.', true]],
+      ['REQ-REF-003', 'without_evidence', null, [P.editor.userId, at, 'A refund needs the receipt.', false]],
+      ['REQ-REF-004', 'concluded', WHY, null],
+      ['A refund is paid in euros.', 'confirmed', null, [P.owner.userId, at, 'A refund is paid in euros.', true]],
+      ['REQ-REF-005', 'without_evidence', null, null],
+    ])
+    await exported(m, { includeProjectDocuments: true })
+    const text = host.fileAt('main', FEATURES)!
+    expect(JSON.parse(text)).toMatchObject({ features: { refunds: [{ kind: 'code', wording: sha('refunds over 500 need approval.') }, { kind: 'statement' }, { kind: 'conclusion', quote: WHY }] }, confirmed: { refunds: [{ rule: 'REQ-REF-002', by: P.editor.userId, seal: at }, { rule: 'REQ-REF-003', text: 'A refund needs the receipt.' }, { text: 'A refund is paid in euros.' }] } })
+    for (const who of Object.values(P)) expect(text).not.toContain(who.email)
+    expect((await preview(m)).files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged', sources: 0 })
+
+    const other = await newProject()
+    const imp = await preview(other)
+    expect(imp.files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'fast_forward', sources: 3, confirmations: 3 })
+    await apply(imp.id)
+    const there = await featureId(other)
+    expect((await statesOf(there)).map((r) => r[1])).toEqual(['without_evidence', 'confirmed', 'without_evidence', 'concluded', 'confirmed', 'without_evidence'])
+    await checked(there)
+    expect(await statesOf(there)).toEqual(before)
+    expect((await rulesOf(there)).certainty).toEqual((await rulesOf(id)).certainty)
+    const again = await preview(other)
+    expect(again.files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged' })
+    expect(again.files.find((f) => f.path === FEATURES)!.confirmations).toBeUndefined()
+    // the import is in the history as what it is, for each rule
+    const events = (await w.t.admin`select details from audit_events where action = 'specs.rule.confirmed' and details ->> 'project_id' = ${other.projectId}`) as Array<{ details: { imported?: boolean } }>
+    expect(events.map((e) => e.details.imported)).toEqual([true, true, true])
+    // and the words of lines go along: the rule says something else by the time they arrive
+    const third = await newProject()
+    host.push('main', { '.nexgile/features/refunds.md': host.fileAt('main', '.nexgile/features/refunds.md')!.replace('over 500 need', 'over 900 need') })
+    await apply((await preview(third)).id)
+    const late = await featureId(third)
+    await checked(late)
+    expect((await rulesOf(late)).items[0]!.certainty).toMatchObject({ state: 'without_evidence', evidence: { pieces: 1, earlierWording: 1 } })
+  })
+
+  test('RUL-2: nobody confirms a rule through the repository: other words, another rule, feature or date, a made-up seal, another organisation', async () => {
+    const m = await newProject()
+    await inEveryState(m)
+    await exported(m, { includeProjectDocuments: true })
+    const file = JSON.parse(host.fileAt('main', FEATURES)!) as { confirmed: Record<string, Array<Record<string, string>>> }
+    const [good] = file.confirmed.refunds!
+    const words = 'Nobody said where this comes from.'
+    const tried = [
+      { ...good, rule: 'REQ-REF-005', text: words },
+      { ...good, text: 'Every other refund is paid at night.' },
+      { ...good, at: '2030-01-01T00:00:00.000Z' },
+      { ...good, by: P.owner.userId },
+      { rule: 'REQ-REF-005', text: words, at: good!.at, seal: 'x'.repeat(43) },
+      { rule: 'REQ-REF-005', text: words, at: good!.at, seal: '' },
+    ]
+    for (const entry of tried) {
+      host.push('main', { [FEATURES]: JSON.stringify({ ...file, features: {}, confirmed: { refunds: [entry] } }) })
+      const other = await newProject()
+      const imp = await preview(other)
+      expect(imp.files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged' })
+      await apply(imp.id)
+      expect((await rulesOf(await featureId(other))).certainty!.confirmed).toBe(0)
+    }
+    // of another feature of the same words
+    host.push('main', { [FEATURES]: JSON.stringify({ ...file, features: {}, confirmed: { payments: [good] } }), '.nexgile/features/payments.md': FIVE })
+    const other = await newProject()
+    await apply((await preview(other)).id)
+    expect((await rulesOf(await featureId(other, 'payments'))).certainty!.confirmed).toBe(0)
+    // sealed elsewhere: a key that is neither this installation's nor an earlier one of it
+    host.push('main', { [FEATURES]: JSON.stringify({ ...file, features: {} }) })
+    keys = [new Uint8Array(32).fill(2)]
+    expect((await preview(await newProject())).files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged' })
+    // an earlier key still opens what it sealed, and with the switch off nothing is taken over
+    keys = [new Uint8Array(32).fill(2), new Uint8Array(32).fill(1)]
+    expect((await preview(await newProject())).files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'fast_forward', confirmations: 3 })
+    certaintyOn = false
+    expect((await preview(await newProject())).files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged' })
+    // a file that is not one is refused as a whole
+    host.push('main', { [FEATURES]: JSON.stringify({ ...file, confirmed: { refunds: [{ text: words }] } }) })
+    expect((await preview(await newProject())).files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'refused', reason: 'invalid_sources' })
+  })
+
+  test('RUL-2: an old export brings back no confirmation that was taken back, and replaces no newer one; who left the organisation is not named', async () => {
+    const m = await newProject()
+    const id = await inEveryState(m)
+    await exported(m, { includeProjectDocuments: true })
+    w.clock.now += 1000
+    const taken = (await rulesOf(id)).items.find((r) => r.ref === 'REQ-REF-002')!.id
+    expect((await w.call(P.editor, 'DELETE', `${rulesPath(id)}/${taken}/confirmation`)).status).toBe(200)
+    await confirm(id, 'A refund needs no receipt.', P.owner)
+    const now = await statesOf(id)
+    expect(now[2]).toEqual(['REQ-REF-003', 'confirmed', null, [P.owner.userId, expect.any(String), 'A refund needs no receipt.', true]])
+    const imp = await preview(m)
+    expect(imp.files.find((f) => f.path === FEATURES)).toMatchObject({ status: 'unchanged' })
+    await apply(imp.id)
+    expect(await statesOf(id)).toEqual(now)
+
+    const gone = await w.signIn(`srf-gone-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, gone, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, as(P.owner), m.projectId, gone.userId, 'editor'), { userId: P.owner.userId })
+    await confirm(id, 'Nobody said where this comes from.', gone)
+    await exported(m, { includeProjectDocuments: true })
+    await w.t.admin`delete from memberships where org_id = ${A} and user_id = ${gone.userId}`
+    const other = await newProject()
+    await apply((await preview(other)).id)
+    expect((await statesOf(await featureId(other)))[5]).toEqual(['REQ-REF-005', 'confirmed', null, [null, expect.any(String), 'Nobody said where this comes from.', true]])
   })
 })
 

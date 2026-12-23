@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_PARITY_READ_LINE,
+  AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
+  AGENT_CHAT_OPEN_POINTS_READ_LINE,
+  AGENT_CHAT_OPEN_POINTS_TOOL_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
@@ -480,17 +484,47 @@ describe('buildAgentChatInstructions', () => {
     }
   });
 
+  it('RPL-1.2: a parity plan is named where the project has one: reading in every turn with tools, proposing in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, parityAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_PARITY_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ parityAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(read).not.toContain('propose_parity');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, parityAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_parity');
+      expect(p).not.toContain('propose_parity');
+    }
+  });
+
   it('SCP-1: the lists of demands are named while they are on: reading in every turn with tools, proposing in one that may write', () => {
     const both = buildAgentChatInstructions(input({ writesAvailable: true, demandsAvailable: true }));
     expect(both).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
     expect(both).toContain(AGENT_CHAT_DEMANDS_TOOL_LINE);
     const read = buildAgentChatInstructions(input({ demandsAvailable: true }));
     expect(read).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
-    expect(read).not.toContain('propose_demands');
+    expect(read).toContain('- list_demands:');
+    expect(read).not.toContain('propose_demand');
     for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, demandsAvailable: true, toolsAvailable: false })]) {
       const p = buildAgentChatInstructions(without);
-      expect(p).not.toContain('read_demand_section');
-      expect(p).not.toContain('propose_demands');
+      expect(p).not.toMatch(/_demands?(_|\b)/);
+    }
+  });
+
+  it('REG-1: the open points are named while they are on: reading in every turn with tools, proposing in one that may write; the agent never decides one', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, openPointsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_OPEN_POINTS_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_OPEN_POINTS_TOOL_LINE);
+    expect(AGENT_CHAT_OPEN_POINTS_READ_LINE).toContain('never choose one of them yourself');
+    expect(AGENT_CHAT_OPEN_POINTS_TOOL_LINE).toContain('you never assign, decide or dismiss one, whoever asks');
+    const read = buildAgentChatInstructions(input({ openPointsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_OPEN_POINTS_READ_LINE);
+    expect(read).not.toContain('propose_open_point');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, openPointsAvailable: false }), input({ writesAvailable: true, openPointsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_open_points');
+      expect(p).not.toContain('propose_open_point');
     }
   });
 

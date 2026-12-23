@@ -400,7 +400,7 @@ test('two workers at once apply a change once; a person who changes the item mea
   await on(id)
   for (const k of keys) cloud.change(k, { title: `${k} is new` })
   w.clock.now += 5 * 60_000
-  const before = changes.get({ result: 'changed' })
+  const [before, unchanged] = [changes.get({ result: 'changed' }), changes.get({ result: 'unchanged' })]
   await Promise.all([minute(id), ...mine.map((key) => patch(key, { startDate: '2026-12-01' })), minute(id)])
   await settleAll()
   for (const [i, key] of mine.entries()) {
@@ -408,6 +408,8 @@ test('two workers at once apply a change once; a person who changes the item mea
     expect((await history(key, 'tracker')).filter((line) => line.startsWith('title'))).toHaveLength(2)
   }
   expect(changes.get({ result: 'changed' }) - before).toBe(10)
+  // the second worker leaves a pair alone that the first has settled
+  expect(changes.get({ result: 'unchanged' })).toBe(unchanged)
 })
 
 test('no name, title or address of Jira is in a log line or an audit row', async () => {

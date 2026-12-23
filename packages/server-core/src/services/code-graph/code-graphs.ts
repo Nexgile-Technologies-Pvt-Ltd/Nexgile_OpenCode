@@ -277,13 +277,16 @@ export class CodeGraphs {
     return listed
   }
 
-  /** Answers one question with a tool of the engine. `view` is the asker's checkout. */
-  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool, args: Record<string, unknown>): Promise<CodeGraphReply> {
+  /**
+   * Answers one question with a tool of the engine, or with `uses` for people. `view` is the asker's checkout.
+   * `waitMs`: how long a first question waits for the first graph (`firstBuildWaitMs`).
+   */
+  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool | 'uses', args: Record<string, unknown>, options: { waitMs?: number } = {}): Promise<CodeGraphReply> {
     const graph = this.graph(root)
     let manifest = readGraphManifest(graph.store)
     if (!manifest) {
       this.request(root)
-      if (graph.progress) await this.finished(graph, this.options.firstBuildWaitMs ?? 20_000)
+      if (graph.progress) await this.finished(graph, options.waitMs ?? this.options.firstBuildWaitMs ?? 20_000)
       manifest = readGraphManifest(graph.store)
       if (!manifest) {
         if (graph.progress) return { state: 'building', progress: graph.progress }

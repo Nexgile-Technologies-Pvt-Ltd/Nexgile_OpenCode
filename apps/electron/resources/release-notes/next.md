@@ -23,6 +23,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
+- **Threads stop less often for a push** — A project thread in Auto mode that chains the push of its own branch to other commands (`git commit … && git push …`) is told to push on its own line, instead of waiting for you to allow it. Every other push still asks.
+
 - **Agents can hand coding work to a session in its own worktree** — When an agent starts another session with `spawn_session`, it can choose whether that session runs in Coding mode, and can start it in an existing git worktree, where it opens in Coding mode. A folder that isn't a git worktree or checkout is refused, with a hint on how to create one.
 
 - **Source setup follows your skills first** — When you ask for a new source, the agent checks your skills first and follows one that covers that service instead of the generic setup steps.

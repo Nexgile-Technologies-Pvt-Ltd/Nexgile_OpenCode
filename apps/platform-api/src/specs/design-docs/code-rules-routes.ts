@@ -40,9 +40,10 @@ type CodeRuleRoutes = 'specs.codeRules.get' | 'specs.codeRules.set' | 'specs.cod
 /** The coverage's own limit: both read the same tree. */
 const RULE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: CODE_RULE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
 
-const NOT_CONNECTED = 'The repository is not connected to this project.'
+export const NOT_CONNECTED = 'The repository is not connected to this project.'
 
-async function connection(env: CoverageEnv, orgId: string, projectId: string, repositoryId: string): Promise<ProjectRepository> {
+/** The project's connection of the route; 404 when there is none. */
+export async function connection(env: CoverageEnv, orgId: string, projectId: string, repositoryId: string): Promise<ProjectRepository> {
   const repositories = await env.db.withOrg(orgId, (tx) => projectRepositories(tx, projectId), { name: 'specs.code_rules.repository' })
   const repo = repositories.find((r) => r.id === repositoryId.toLowerCase())
   if (!repo) throw new ApiError('not_found', NOT_CONNECTED)
