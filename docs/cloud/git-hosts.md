@@ -2,8 +2,8 @@
 
 Besides the [GitHub App](github-app.md), an organisation can connect repositories on GitLab (gitlab.com or a
 self-managed GitLab) and on any Git server that speaks Git smart HTTP (Gitea, Forgejo, Bitbucket Server, a plain
-`git http-backend`), each with an access token, and an [Azure DevOps organisation](#azure-devops-services) with an application of
-the customer's Microsoft Entra ID. A connection appears in the same lists as a GitHub installation
+`git http-backend`), each with an access token, an [Azure DevOps organisation](#azure-devops-services) with an application of
+the customer's Microsoft Entra ID, and [Bitbucket](#bitbucket) with an access token of a workspace, a project or a repository. A connection appears in the same lists as a GitHub installation
 (`git.installations.list`, `repositories.list` with `provider`, `host`, `canPush` and `credentialState`), and its
 repositories can be picked for workspaces like GitHub's.
 
@@ -15,6 +15,7 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 - [Creating a GitLab token](#creating-a-gitlab-token)
 - [Connecting a generic Git server](#connecting-a-generic-git-server)
 - [Azure DevOps Services](#azure-devops-services)
+- [Bitbucket](#bitbucket)
 - [Routes](#routes)
 - [What is checked before anything is stored](#what-is-checked-before-anything-is-stored)
 - [Private hosts and the network rules](#private-hosts-and-the-network-rules)
@@ -123,7 +124,7 @@ organisation ([local stack](local-stack.md#fake-azure-devops)).
 ### Files, exports and drift checks
 
 RPO-3.2. Everything in Specs that reads or writes a repository goes through one interface, `GitHostClient`, and one suite tests
-it on GitHub, GitLab and Azure DevOps (`specs/repo-sync/__tests__/host-contract.test.ts`). For Azure DevOps:
+it on every host (`specs/repo-sync/__tests__/host-contract.test.ts`). For Azure DevOps:
 
 - **Files.** The branch's head (`GET refs`), the list of files with their sizes in one call (`GET trees/<id>?recursive=true`),
   and a file by the id of its blob, so a file that is too large is never asked for. A list over 24 MB (about 60,000 files) is
@@ -144,6 +145,48 @@ it on GitHub, GitLab and Azure DevOps (`specs/repo-sync/__tests__/host-contract.
   policy), `azure_devops_unavailable` and `azure_devops_rate_limited` (503; jobs try again at the time that Azure DevOps named).
 - **Metrics:** `specs_link_check_azure_devops_calls_total{result}`, and the label `provider="azure_devops"` of the exports' metrics.
 
+## Bitbucket
+
+Bitbucket Cloud is connected with an access token of a workspace, a project or a repository (RPO-4). What the customer's
+administrator does is in [bitbucket.md](bitbucket.md), which the app also shows at `/guides/connect-bitbucket`. Here is what the
+platform does:
+
+- **The switch.** `cloud.bitbucket` is off by default: it is turned on for one organisation at a time while the rest of RPO-4 is
+  built (events, drift checks, workspaces, Bitbucket Data Center). Off: connecting, a new token, branches, exports, imports and the
+  path search answer 403 `feature_disabled`, link checks and the coverage say that they are paused, the sync and the daily
+  validation skip these connections, and nothing is asked of Bitbucket. Connections stay in the list and can be removed.
+- **The request.** `{ "provider": "bitbucket", "baseUrl": "https://bitbucket.org/contoso", "label": "contoso", "token": …,
+  "expiresAt"? }`. `baseUrl` is the address of what is connected, as the browser shows it or as it is cloned from: a workspace, a
+  project (`/contoso/workspace/projects/SHOP`) or a repository. `https://bitbucket.org/<workspace>` is stored; `account_type` says
+  which of the three it is and `account_login` names it (`contoso`, `contoso/SHOP`, `contoso/web`). Bitbucket does not say when a
+  token ends, so a person gives the day. A rotation sends `{ token, expiresAt? }`.
+- **The check** is one read: the list of the repositories of the place (`GET /2.0/repositories/<workspace>`), or the one
+  repository. The scopes come with its answer (`x-oauth-scopes`); without `repository:write` there is the warning `cannot_push`. A
+  refusal's `details` have the `path` of the field and a `reason` of `BITBUCKET_PROBLEMS`
+  (`packages/platform-client/src/schemas/git-connections.ts`).
+- **Repositories.** `external_id` is `<repository id>@<installation id>`, so a renamed repository stays the same row with new
+  names; a connection of one repository asks for it by this id. At most 2,000 a connection, those that were changed last first.
+  When there are more, a sync takes none away, because one that is not in the list may still be there.
+- **Limits of Bitbucket.** A token has 1,000 calls of the API an hour. Bitbucket says with `X-RateLimit-NearLimit` when less than a
+  fifth is left: the calls are then spread out over the hour. A 429 stops all calls with this token for as long as `Retry-After`
+  says, or 2 minutes without it. A person's request waits 15 seconds in all, a job 2 minutes; past that it is 503 with
+  `Retry-After`, or the job's next try.
+- **Files** are read over Git itself (`git-fetch.ts`, protocol version 2), which Bitbucket counts apart from the API: the branches,
+  the tree of a commit in one request without the files (`filter blob:none`), and the files that are needed by the ids of their
+  blobs. A list over 24 MB is read folder by folder and kept in `repository_trees`.
+- **An export** is one `POST src` with every file and the commit that the branch has to be at (`parents`): when somebody pushed
+  meanwhile, nothing is written and the export takes a new branch. Then one pull request.
+- **Refusals**: `bitbucket_access_unavailable` (409, with `cause`), `bitbucket_scope_missing` (409, with the `scope`),
+  `bitbucket_refused` (409, for example a branch restriction), `bitbucket_unavailable` and `bitbucket_rate_limited` (503; jobs try
+  again when Bitbucket takes calls again).
+- **Metrics:** `specs_link_check_bitbucket_calls_total{result}`, and the label `provider="bitbucket"` of the exports' metrics.
+- **What does not work yet** says so: a workspace leaves such a repository out, and no push or pull request starts anything.
+
+The code is `apps/platform-api/src/modules/git/bitbucket/`: `place.ts` (addresses), `api.ts` (calls and waits), `cloud.ts` (the
+check, repositories), `connection.ts` (what `connections.ts` and the jobs use); and in
+`apps/platform-api/src/specs/repo-sync/` `bitbucket-host-client.ts` with `bitbucket-cloud-client.ts` for the inside of a
+repository. The local stack has a made-up workspace ([local stack](local-stack.md#fake-bitbucket)).
+
 ## Routes
 
 All for owners and admins (`git.installation.manage`), signed in with a session and the CSRF token; editors and
@@ -153,7 +196,7 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | Route | Method and path | Answer |
 | --- | --- | --- |
 | `git.connections.create` | `POST /api/v1/orgs/:orgId/git/connections` | 201 `{ installation, repositories, warnings }`; `Idempotency-Key` supported |
-| `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }`, for Azure DevOps `{ signIn }` | 200 `{ installation, repositories, warnings }` |
+| `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }`, for Azure DevOps `{ signIn }`, for Bitbucket `{ token, expiresAt? }` | 200 `{ installation, repositories, warnings }` |
 | `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for the others) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
 | `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken?, username? }`; GitLab and Azure DevOps (409 `not_gitlab` for the others); `username` for Azure DevOps only, which takes no `signingToken` (400); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
@@ -162,7 +205,7 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
-on GitLab, or where the application is taken out of the organisation on Azure DevOps (Nexgile cannot do either). Listing is PLT-05's `repo.list` routes, so viewers see the repositories.
+on GitLab or Bitbucket, or where the application is taken out of the organisation on Azure DevOps (Nexgile cannot do either). Listing is PLT-05's `repo.list` routes, so viewers see the repositories.
 
 `warnings` may hold `project_limit_reached` (a group with more than 2000 projects: the 2000 with the newest
 activity are listed), `cannot_push` and `clone_url_skipped` (a GitLab project whose clone URL is not `https` on the

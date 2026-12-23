@@ -280,6 +280,7 @@ there. After a push, GitLab's comparison of the two commits says which files cha
 when GitLab cuts a comparison short (more than 3,000 files on GitLab.com, 1,000 by default elsewhere), the whole list is
 read again. A rate limit, a restart or a new release goes on where the reading stopped. Azure DevOps gives the whole list with
 sizes in one call, up to 24 MB of it (about 60,000 files); a larger one is read folder by folder, as GitHub's cut lists are (RPO-3.2).
+Bitbucket's list comes over Git in one request without the sizes, up to 24 MB of it (RPO-4).
 
 **When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
 so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
@@ -330,18 +331,18 @@ A document whose suggestions of an earlier press wait for a review gets no secon
 suggestions in one press (press again for the rest), and a repository that cannot be read is named.
 
 **When the Git host fails.** The links keep their last status and the check records why: `github_unavailable`, or
-`host_unavailable` for GitLab and Azure DevOps (an error or timeout: tried again with backoff, 5 attempts), `rate_limited` (tried
+`host_unavailable` for GitLab, Azure DevOps and Bitbucket (an error or timeout: tried again with backoff, 5 attempts), `rate_limited` (tried
 again when the host takes calls again), `installation_suspended` or `installation_removed` (the GitHub App was suspended or
-removed: no retry, nothing sent to GitHub), `access_refused` (GitLab or Azure DevOps refuses the connection's credential, or it
-has expired) or `missing_scope` (GitLab's token has neither `read_api` nor `api`, or the application lacks **Read** in Azure
-DevOps), `repository_removed` (the repository or its default branch is gone), `reading_files` (see above), `not_supported` (a
+removed: no retry, nothing sent to GitHub), `access_refused` (GitLab, Azure DevOps or Bitbucket refuses the connection's credential, or it
+has expired) or `missing_scope` (GitLab's token has neither `read_api` nor `api`, the application lacks **Read** in Azure
+DevOps, or Bitbucket's token lacks `repository`), `repository_removed` (the repository or its default branch is gone), `reading_files` (see above), `not_supported` (a
 repository on a host that is not read, such as a generic Git server), or `no_repository` (the project has none connected). A document's links into several repositories are checked one repository after another: one that cannot be
 read is recorded beside the others' results, and they are checked all the same. The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
 
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
 `paused`. The switch `specs.gitlab_code` does the same for GitLab repositories alone
-([kill switches](../runbooks/kill-switches.md#specsgitlab_code)), and `cloud.azure_devops` for those on Azure DevOps.
+([kill switches](../runbooks/kill-switches.md#specsgitlab_code)), `cloud.azure_devops` for those on Azure DevOps, and `cloud.bitbucket` for those on Bitbucket.
 
 ### Links into submodules
 
@@ -385,7 +386,7 @@ built and cannot have one (409 `not_project_document`).
   branch changes nothing in it, and [What changed?](feature-rechecks.md) leaves the feature out. Evidence that names no commit is
   looked for in the release's code. A feature that is about the code of today again is followed from where it stood.
 - **Lists of files.** Of GitHub's repositories with more than 100,000 files and folders the list of a release's commit is cut, so a
-  link that it does not have stays `unchecked`. On GitLab and Azure DevOps only the folders of the links are asked for.
+  link that it does not have stays `unchecked`. On GitLab, Azure DevOps and Bitbucket only the folders of the links are asked for.
 
 A release that is set, changed or taken away is in the activity and the audit log (`specs.document.release_changed`). Kill switch:
 `specs.code_releases` ([kill switches](../runbooks/kill-switches.md#specscode_releases)); while it is off nothing is asked of the

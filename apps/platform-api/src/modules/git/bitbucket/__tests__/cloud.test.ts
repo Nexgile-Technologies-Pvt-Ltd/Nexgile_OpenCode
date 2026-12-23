@@ -41,7 +41,7 @@ async function world() {
     },
   }
   const api = (token = 'ATCTTworkspace', patience?: BitbucketPatience) => new BitbucketApi({ product: 'cloud', baseUrl: 'https://bitbucket.org/contoso', token, shared, rules: { resolve: net.resolve, fetch: net.fetch }, now, ...(patience ? { patience } : {}) })
-  const inspect = (address: string, token?: string, patience?: BitbucketPatience, max?: number): Promise<BitbucketPlaceInfo> => inspectCloud(api(token, patience), bitbucketPlaceOf(address) as BitbucketPlace, max)
+  const inspect = (address: string, token?: string, patience?: BitbucketPatience, max?: number): Promise<BitbucketPlaceInfo> => inspectCloud(api(token, patience), bitbucketPlaceOf(address) as BitbucketPlace, { max })
   return { clock, fake, server, contoso, slept, api, inspect }
 }
 const names = (info: BitbucketPlaceInfo) => info.repositories.map((r) => r.fullName)

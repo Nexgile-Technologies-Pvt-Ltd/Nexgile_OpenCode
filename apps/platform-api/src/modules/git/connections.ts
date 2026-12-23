@@ -256,6 +256,13 @@ async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>>
 }
 
 /** RPO-3.1: an Azure DevOps organisation with what signs in to it; the errors name what is missing. */
+/** The id of the repository that a Bitbucket connection is for, by which it is found under another name too; null for a connection of more. */
+export async function onlyRepositoryId(tx: OrgTx, i: Pick<InstallationRow, 'id' | 'provider' | 'accountType'>): Promise<string | null> {
+  if (i.provider !== 'bitbucket' || i.accountType !== 'repository') return null
+  const [id] = await knownIds(tx, i.id)
+  return id?.split('@')[0] ?? null
+}
+
 async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: AzureDevOpsSignIn, keep?: ReadonlySet<string>): Promise<Checked> {
   const { credential, stored, secretText, expiresAt } = credentialOfInput(input)
   try {
@@ -273,11 +280,11 @@ async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: Azure
 }
 
 /** RPO-4: a place of Bitbucket with a token for it, which ends on the day a person gave: Bitbucket tells no end. */
-async function checkBitbucket(deps: GitTokenDeps, place: BitbucketPlace, token: string, ends: string | null | undefined): Promise<Checked> {
+async function checkBitbucket(deps: GitTokenDeps, place: BitbucketPlace, token: string, ends: string | null | undefined, repositoryId: string | null = null): Promise<Checked> {
   try {
     const expiresAt = ends ? new Date(ends) : null
     if (expiresAt && expiresAt.getTime() <= deps.now()) throw new ConnectionInputError('expiresAt', 'this day has passed', 'credential_expired')
-    const bitbucket = await inspectPlace(bitbucketApi(deps, rulesOf(deps), place, token), place)
+    const bitbucket = await inspectPlace(bitbucketApi(deps, rulesOf(deps), place, token), place, repositoryId)
     deps.onValidation?.('bitbucket', 'valid')
     const { accountLogin, accountType } = storedPlace(place)
     return { base: place, username: BITBUCKET_GIT_USERNAME, scopes: bitbucket.scopes, canPush: bitbucket.canPush, tokenExpiresAt: expiresAt, kind: accountType, namespace: accountLogin, targetId: null, validationPath: 'place', bitbucket, secretText: token }
@@ -481,14 +488,14 @@ export async function connectionOf(tx: OrgTx, installationId: string, opts: { lo
 
 /** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
 export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined }): Promise<ConnectionResult> {
-  const { installation, credential, cloneUrls, known } = await deps.db.withOrg(
+  const { installation, credential, cloneUrls, known, repositoryId } = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const c = await connectionOf(tx, installationId)
       // only a generic connection's repositories are checked one by one
       const repos = c.installation.provider !== 'generic' ? [] : await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`
         select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { ...c, cloneUrls: repos.map((r) => r.clone_url), known: c.installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined }
+      return { ...c, cloneUrls: repos.map((r) => r.clone_url), known: c.installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, repositoryId: await onlyRepositoryId(tx, c.installation) }
     },
     { name: 'git_tokens.rotate_read' },
   )
@@ -506,7 +513,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     } else {
       if (body.token === undefined) throw new ConnectionInputError('token', 'this connection needs a token', 'token_missing')
       checked =
-        provider === 'bitbucket' ? await checkBitbucket(deps, placeOfConnection({ ...base, ...installation }), body.token, body.expiresAt)
+        provider === 'bitbucket' ? await checkBitbucket(deps, placeOfConnection({ ...base, ...installation }), body.token, body.expiresAt, repositoryId)
         : await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
     }
     if (provider === 'gitlab' && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
@@ -637,7 +644,7 @@ export async function syncConnection(
       const credential = await credentialOf(tx, installationId)
       if (!credential || credential.state !== 'valid') return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined }
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, repositoryId: await onlyRepositoryId(tx, installation) }
     },
     { name: 'git_tokens.sync_read' },
   )
@@ -656,7 +663,7 @@ export async function syncConnection(
       checked = { base, azure } as Checked
     } else if (provider === 'bitbucket') {
       const place = placeOfConnection({ ...base, ...read.installation })
-      checked = { base, bitbucket: await inspectPlace(bitbucketApi(deps, rules, base, read.token, 'job'), place) } as Checked
+      checked = { base, bitbucket: await inspectPlace(bitbucketApi(deps, rules, base, read.token, 'job'), place, read.repositoryId) } as Checked
     } else {
       if (read.cloneUrls.length === 0) return { removed: [], total: 0 }
       checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked

@@ -148,6 +148,8 @@ interface Repository extends FakeBitbucketRepository {
 interface Held extends FakeBitbucketToken {
   account: FakeAccount
   revoked: boolean
+  /** Of a repository's token: the repository that had its name when it was made, whatever the name is now. */
+  repositoryId?: string
 }
 
 const READ = 'repository'
@@ -230,6 +232,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   const sees = (t: Held, r: Repository): boolean => {
     if (t.kind === 'person') return t.target.split(',').includes(r.workspace)
     if (t.kind === 'workspace') return t.target === r.workspace
+    if (t.repositoryId) return t.repositoryId === r.id
     return t.target.toLowerCase() === `${r.workspace}/${t.kind === 'project' ? r.project : r.slug}`.toLowerCase()
   }
   const scopeNames = (t: Held) => (t.kind === 'person' ? t.scopes.map((s) => (s.includes(':') ? `${s.split(':')[1]}:${s.split(':')[0]}:bitbucket` : `read:${s}:bitbucket`)) : t.scopes)
@@ -592,7 +595,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     workspace: workspaceHandle,
     person: (name) => account('user', name),
     token(value, token) {
-      const held = { ...token, account: account(token.kind === 'person' ? 'user' : 'app_user', token.name ?? (token.kind === 'person' ? 'Ada Example' : 'Nexgile')), revoked: false }
+      const [workspace, slug] = token.target.toLowerCase().split('/')
+      const own = token.kind === 'repository' ? workspaces.get(workspace!)?.repositories.find((r) => r.slug === slug) : undefined
+      const held = { ...token, ...(own ? { repositoryId: own.id } : {}), account: account(token.kind === 'person' ? 'user' : 'app_user', token.name ?? (token.kind === 'person' ? 'Ada Example' : 'Nexgile')), revoked: false }
       tokens.set(value, held)
       return held.account
     },

@@ -94,15 +94,18 @@ function refusal(res: SafeResponse, place: BitbucketPlace): Error {
   return new HostUnavailableError(`Bitbucket answered with an error (${res.status}): ${messageOf(res)}`, `http_${res.status}`)
 }
 
-/** The whole check of a token against its place: the newest activity first, at most `max`. Throws what is missing. */
-export async function inspectCloud(api: BitbucketApi, place: BitbucketPlace, max = BITBUCKET_REPOSITORIES_MAX): Promise<BitbucketPlaceInfo> {
+/**
+ * The whole check of a token against its place: the newest activity first, at most `max`. Throws what is missing. A
+ * repository whose id is known is asked for by it: the name in the place is the one it had when it was connected.
+ */
+export async function inspectCloud(api: BitbucketApi, place: BitbucketPlace, { max = BITBUCKET_REPOSITORIES_MAX, repositoryId = null }: { max?: number; repositoryId?: string | null } = {}): Promise<BitbucketPlaceInfo> {
   const workspace = encodeURIComponent(place.workspace!)
   let found: Array<Record<string, unknown>>
   let answer: SafeResponse
   let limitReached = false
   try {
     if (place.kind === 'repository') {
-      answer = await api.request(`/repositories/${workspace}/${encodeURIComponent(place.repository!)}?${fields('')}`)
+      answer = await api.request(`/repositories/${workspace}/${encodeURIComponent(repositoryId ? `{${repositoryId}}` : place.repository!)}?${fields('')}`)
       if (answer.status !== 200) throw refusal(answer, place)
       found = [objectOf(answer)]
     } else {

@@ -276,7 +276,7 @@ describe('FlagService', () => {
     expect(forAcme['cloud.terminal']).toBe(false)
     expect(flags.flagsFor({ orgId: GLOBEX })['cloud.terminal']).toBe(true)
     expect(flags.disabledKeys(ACME)).toEqual(['cloud.beta_allowlist', 'cloud.bitbucket', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.mcp'])
-    expect(flags.disabledKeys(GLOBEX)).toEqual(['cloud.beta_allowlist', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.mcp'])
+    expect(flags.disabledKeys(GLOBEX)).toEqual(['cloud.beta_allowlist', 'cloud.bitbucket', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.mcp'])
     expect(flags.firstDisabled(['cloud.signup', 'specs.mcp', 'cloud.terminal'], { orgId: ACME })).toBe('specs.mcp')
     expect(flags.firstDisabled(['cloud.signup'], { orgId: ACME })).toBeNull()
   })

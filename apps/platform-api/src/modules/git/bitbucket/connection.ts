@@ -40,8 +40,8 @@ export function placeGiven(text: string): BitbucketPlace | UrlProblem {
   return 'product' in place && place.product !== 'cloud' ? { problem: 'is not at bitbucket.org: a server of your own cannot be connected yet' } : place
 }
 
-/** The whole check of a token against its place, and the repositories there. */
-export const inspectPlace = (api: BitbucketApi, place: BitbucketPlace): Promise<BitbucketPlaceInfo> => inspectCloud(api, place)
+/** The whole check of a token against its place, and the repositories there. `repositoryId`: of a connection of one repository, once it is known. */
+export const inspectPlace = (api: BitbucketApi, place: BitbucketPlace, repositoryId: string | null = null): Promise<BitbucketPlaceInfo> => inspectCloud(api, place, { repositoryId })
 
 export const bitbucketRepo = (repo: BitbucketRepository, installationId: string): GitHubRepoInput => ({
   externalId: `${repo.id}@${installationId}`,

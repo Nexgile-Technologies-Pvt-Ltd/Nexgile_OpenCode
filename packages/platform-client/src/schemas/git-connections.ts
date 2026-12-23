@@ -133,6 +133,7 @@ export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>
 export const RotateTokenBody = z
   .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), expiresAt: Timestamp.nullable().optional(), signIn: AzureDevOpsSignIn.optional() })
   .refine((b) => (b.token === undefined) !== (b.signIn === undefined), { message: 'either token or signIn', path: ['token'] })
+export type RotateTokenBody = z.infer<typeof RotateTokenBody>
 export const AddRepositoriesBody = z.strictObject({ cloneUrls: CloneUrls })
 
 export const ConnectionParams = z.strictObject({ orgId: Id, installationId: Id })

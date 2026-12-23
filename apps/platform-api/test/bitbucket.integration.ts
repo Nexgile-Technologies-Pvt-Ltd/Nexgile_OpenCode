@@ -319,6 +319,24 @@ describe('repositories and branches', () => {
     expect(await syncConnection(s.deps, s.org.id, id)).toMatchObject({ removed: [before.get('contoso/api')], total: 1 })
   })
 
+  test('a connection of one repository that got another name: the sync, the daily check and a new token still find it', async () => {
+    const s = await setup()
+    const mine = { kind: 'repository', target: 'contoso/web' } as const
+    const made = await create(s, { baseUrl: `${WORKSPACE}/web`, token: newToken(s.fake, WRITES, mine) })
+    const [{ id: repository }] = made.body.repositories
+    const id = made.body.installation.id as string
+    s.contoso.repository('web').slug = 'web-shop'
+    expect(await syncConnection(s.deps, s.org.id, id)).toMatchObject({ removed: [], total: 1 })
+    expect((await repoList(s)).map((r) => [r.id, r.fullName, r.cloneUrl])).toEqual([[repository, 'contoso/web-shop', 'https://bitbucket.org/contoso/web-shop.git']])
+    expect(await validateConnection(s.deps, s.org.id, id)).toMatchObject({ result: 'valid', state: 'valid' })
+    const r = await call(s, s.owner, 'PUT', `/git/connections/${id}/token`, { token: newToken(s.fake, WRITES, { ...mine, target: 'contoso/web-shop' }) })
+    expect([r.status, r.body.repositories?.map((x: { id: string }) => x.id)]).toEqual([200, [repository]])
+    // another repository that has the old name now is not taken for it
+    s.contoso.repository('web')
+    expect(await syncConnection(s.deps, s.org.id, id)).toMatchObject({ removed: [], total: 1 })
+    expect((await repoList(s)).map((x) => x.fullName)).toEqual(['contoso/web-shop'])
+  })
+
   test('a sync that is refused, held back too long or cut changes nothing', async () => {
     const s = await setup()
     s.contoso.repository('api')
