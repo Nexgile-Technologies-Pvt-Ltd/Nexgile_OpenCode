@@ -205,6 +205,12 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
+- **Numbers that stand in a table** (DBR-2, skill version 19). Code that reads a limit from `T_LIMITS` says half of the rule.
+  When the agent plans the work, it names the tables that look like settings and asks for their export, with the query to
+  run; you import them on the page [Configuration tables](config-tables.md). A rule then says the number, the table, the row
+  and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
+  which table holds the number and leaves the number open. A script in the repository that once filled the table is no
+  source for the number of today.
 - **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
   with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
   the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design

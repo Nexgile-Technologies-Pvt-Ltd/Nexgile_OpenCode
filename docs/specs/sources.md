@@ -13,8 +13,8 @@ an answer in the document, not only in the note of an old suggestion.
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a frame in Figma
-  ([figma-frames.md](figma-frames.md)), or lines of code of a connected repository
-  ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), or lines of
+  code of a connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
@@ -74,6 +74,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   ([rule-evidence.md](rule-evidence.md#sources-to-check));
 - a frame in Figma changed or is gone: its picture as it was and as it is now, with what is different in words
   ([figma-frames.md](figma-frames.md#when-a-frame-changes));
+- a later export of a configuration table has another value in the cell, or no such row: both values with the days of their
+  exports ([config-tables.md](config-tables.md#when-the-values-change));
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name opens the version it was read from with the quote marked, on its page in a PDF
@@ -90,6 +92,7 @@ it rests on:
 | A knowledge file | the file by its name, then one of its sentences by its words (`GET …/knowledge/:fileId/quotes`), so the quote is always one that stands in the file |
 | A web page | its address, a title and the words, which the person copies: Nexgile does not open the page |
 | A frame in Figma | its link, of a file that the project reads ([figma-frames.md](figma-frames.md)) |
+| A row of a configuration table | the table, then the row by one of its values, then the column with the value ([config-tables.md](config-tables.md)) |
 | A work item | by its key or title |
 | A comment of this document | by its words |
 | What somebody said or decided | one sentence: who decided what, and when |
@@ -180,8 +183,9 @@ quote alone, but the paragraph, list item or table row it stands in, sign by sig
 
 What changed waits until a person looked at it. A project's page **Sources to check**
 (`/o/<organisation>/specs/<project key>/sources-to-check`) lists it for everyone who may see the project: passages of
-files, lines of code that a push changed ([rule-evidence.md](rule-evidence.md#sources-to-check)) and frames in Figma
-([figma-frames.md](figma-frames.md#when-a-frame-changes)), of every document of the project, approved documents first, then the newest change first. Above the list stands how many there are, how
+files, lines of code that a push changed ([rule-evidence.md](rule-evidence.md#sources-to-check)), frames in Figma
+([figma-frames.md](figma-frames.md#when-a-frame-changes)) and cells of configuration tables
+([config-tables.md](config-tables.md#when-the-values-change)), of every document of the project, approved documents first, then the newest change first. Above the list stands how many there are, how
 many of them are in approved documents and how many in files you cannot open. Each entry has the document with its place
 and state, the words of the place, the passage as it was and as it is now, and who owns the spec. The list keeps itself
 up to date.

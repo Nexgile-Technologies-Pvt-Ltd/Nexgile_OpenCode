@@ -10240,7 +10240,7 @@
   "specs.configTables.candidates.readers_one": "Read by {{readers}} piece of code:",
   "specs.configTables.candidates.readers_other": "Read by {{readers}} pieces of code:",
   "specs.configTables.candidates.title": "Tables that the code reads like settings",
-  "specs.configTables.candidates.why.columns": "Its columns hold a name and a value, or the days it is valid.",
+  "specs.configTables.candidates.why.columns": "Its columns look like settings: a name with a value, or limits and rates.",
   "specs.configTables.candidates.why.name": "Its name is that of settings.",
   "specs.configTables.candidates.why.neverWritten": "The code reads it and never changes it.",
   "specs.configTables.candidates.without_one": "Left out of the query because of its name, it may be personal or secret: {{columns}}.",
