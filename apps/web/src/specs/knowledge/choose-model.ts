@@ -108,11 +108,19 @@ interface BrowserWords {
   none: string
   /** Nothing was chosen yet. */
   required: string
+  /** Its places are also found by their title. */
+  search?: { label: string; hint: string; none: string; unlisted: string }
 }
-/** The kinds whose places are opened from the top down (`SiteBrowser`): the sites of SharePoint, the shared drives of Google. */
+/** The kinds whose places are opened from the top down (`SiteBrowser`): the sites of SharePoint, the shared drives of Google, the pages of Notion. */
 const BROWSED: Readonly<Partial<Record<KnowledgeConnectionKind, BrowserWords>>> = {
   sharepoint: { top: 'specs.knowledge.places.top', none: 'specs.knowledge.places.noSites', required: 'specs.knowledge.choose.place.required' },
   google_drive: { top: 'specs.knowledge.places.drives.top', none: 'specs.knowledge.places.drives.none', required: 'specs.knowledge.choose.place.requiredDrive' },
+  notion: {
+    top: 'specs.knowledge.places.notion.top',
+    none: 'specs.knowledge.places.notion.none',
+    required: 'specs.knowledge.choose.place.requiredPage',
+    search: { label: 'specs.knowledge.places.notion.search', hint: 'specs.knowledge.places.notion.searchHint', none: 'specs.knowledge.places.notion.noneFound', unlisted: 'specs.knowledge.places.notion.unlisted' },
+  },
 }
 export const isBrowsed = (kind: KnowledgeConnectionKind | undefined): boolean => kind !== undefined && BROWSED[kind] !== undefined
 export const browserWords = (kind: KnowledgeConnectionKind | undefined): BrowserWords => (kind && BROWSED[kind]) ?? BROWSED.sharepoint!
@@ -127,17 +135,32 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   folder: 'specs.knowledge.places.kind.folder',
   list: 'specs.knowledge.places.kind.list',
   pages: 'specs.knowledge.places.kind.pages',
+  page: 'specs.knowledge.places.kind.page',
+  database: 'specs.knowledge.places.kind.database',
 }
 /** What a place is, in one or two words. The list of kinds is open. */
 export const placeKindKey = (kind: string): string => (Object.hasOwn(PLACE_KINDS, kind) ? PLACE_KINDS[kind]! : 'specs.knowledge.places.kind.other')
 
-/** What is in a site is opened to see what is in it; a list, or the pages of a site, is only chosen. */
-export const canOpen = (place: KnowledgePlace): boolean => place.kind === 'site' || canLeaveOut(place.kind)
-/** Folders, types and sizes to leave out are there where folders are, not in a list or among the pages of a site. */
+/** What is in a site or a page of Notion is opened to see what is in it; a list, a database or the pages of a site is only chosen. */
+export const canOpen = (place: KnowledgePlace): boolean => place.kind === 'site' || place.kind === 'page' || canLeaveOut(place.kind)
+/** Folders, types and sizes to leave out are there where folders are, not in a list or among pages. */
 export const canLeaveOut = (kind: string): boolean => kind === 'library' || kind === 'drive' || kind === 'folder'
 /** The button that takes all of what is open. */
-const CHOOSE_HERE: Readonly<Record<string, string>> = { library: 'specs.knowledge.places.chooseLibrary', drive: 'specs.knowledge.places.drives.choose' }
+const CHOOSE_HERE: Readonly<Record<string, string>> = { library: 'specs.knowledge.places.chooseLibrary', drive: 'specs.knowledge.places.drives.choose', page: 'specs.knowledge.places.notion.choosePage' }
 export const chooseHereKey = (kind: string): string => (Object.hasOwn(CHOOSE_HERE, kind) ? CHOOSE_HERE[kind]! : 'specs.knowledge.places.chooseFolder')
+
+const NOTHING_IN: Readonly<Record<string, string>> = { site: 'specs.knowledge.places.noLibraries', page: 'specs.knowledge.places.notion.noPages' }
+/** There is nothing to open or choose in a place of this kind. */
+export const nothingInKey = (kind: string): string => (Object.hasOwn(NOTHING_IN, kind) ? NOTHING_IN[kind]! : 'specs.knowledge.places.noFolders')
+
+/** What a place that is copied as a whole becomes. */
+const BECOMES: Readonly<Record<string, string>> = {
+  list: 'specs.knowledge.choose.place.listHelp',
+  pages: 'specs.knowledge.choose.place.pagesHelp',
+  page: 'specs.knowledge.choose.place.pageHelp',
+  database: 'specs.knowledge.choose.place.databaseHelp',
+}
+export const becomesKey = (kind: string): string | null => (Object.hasOwn(BECOMES, kind) ? BECOMES[kind]! : null)
 
 const HOLDS: Readonly<Record<string, { exact: string; more: string }>> = {
   list: { exact: 'specs.knowledge.places.holds.rows', more: 'specs.knowledge.places.holds.rowsMore' },
@@ -260,6 +283,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
     if (reason === 'connection_paused') return { key: 'specs.knowledge.choose.errors.paused' }
     if (reason === 'source_exists') return { key: 'specs.knowledge.choose.errors.exists', values: { source: detailString(error, 'name') ?? '' } }
     if (reason === 'kind_not_supported') return { key: 'specs.knowledge.choose.errors.kind' }
+    if (reason === 'readers_not_told') return { key: 'specs.knowledge.readers.errors.notTold' }
     if (reason === 'sync_open') return { key: 'specs.knowledge.choose.errors.syncOpen' }
     if (reason === 'preview_not_ready' || reason === 'preview_failed' || reason === 'count_changed') return { key: 'specs.knowledge.choose.errors.countChanged', stale: true }
   }
