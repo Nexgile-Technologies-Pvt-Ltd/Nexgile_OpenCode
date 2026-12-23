@@ -18,7 +18,7 @@ import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointState, type Sugges
 import { testLinesOf } from '@nexgile/platform-client/mcp-tools'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { SpecsProjectRef } from '../authz.ts'
-import { problemText, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
+import { PROBLEM_TEXT, problemText, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
 import { namedRule, type RuleNotFound } from './behaviour.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { checkCodeSources, codeRefusalText, type CodeCheckEnv } from '../rule-evidence/check.ts'

@@ -94,7 +94,7 @@ interface Send {
 }
 async function send(who: Person | null, projectId: string, file: Uint8Array | string, o: Send = {}): Promise<Answer> {
   const headers = { ...(who ? authHeaders(who, new URL(BASE).origin) : {}), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), 'content-type': o.type ?? (file instanceof Uint8Array && file[0] === 0x50 ? XLSX : 'text/csv') }
-  const res = await (o.via ?? w).fetch(`${BASE}${base(projectId)}/imports?${new URLSearchParams(o.query)}`, { method: 'POST', headers, body: file as BodyInit })
+  const res = await (o.via ?? w).fetch(`${BASE}${base(projectId)}/imports?${new URLSearchParams(o.query)}`, { method: 'POST', headers, body: file as string })
   const text = await res.text()
   const body = text ? JSON.parse(text) : null
   if (res.status < 300) SPECS_TEST_IMPORT_ROUTES['specs.testCases.import'].response.parse(body)
@@ -308,7 +308,8 @@ describe('what does not fit', () => {
       expect(reason(await send(P.editor, projectId, file, { query: { tool: 'Zephyr', ...query } }))).toEqual([400, 'validation_failed', code])
     }
     expect(reason(await send(P.editor, projectId, zephyr()))).toEqual([400, 'validation_failed', 'tool_missing'])
-    for (const query of [{ tool: '!!!' }, { tool: 'x'.repeat(41) }, { tool: 'Zephyr', linkPattern: 'javascript:alert({key})' }, { tool: 'Zephyr', steps: 'both' }]) expect((await send(P.editor, projectId, zephyr(), { query })).status).toBe(400)
+    const wrong: Array<Record<string, string>> = [{ tool: '!!!' }, { tool: 'x'.repeat(41) }, { tool: 'Zephyr', linkPattern: 'javascript:alert({key})' }, { tool: 'Zephyr', steps: 'both' }]
+    for (const query of wrong) expect((await send(P.editor, projectId, zephyr(), { query })).status).toBe(400)
     expect((await send(P.editor, projectId, '{}', { type: 'application/json' })).status).toBe(415)
     expect((await send(P.editor, projectId, new Uint8Array(10 * 1024 * 1024 + 1), { query: { tool: 'Zephyr' } })).status).toBe(413)
     expect(await total(projectId)).toBe(0)
