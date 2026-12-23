@@ -17,6 +17,7 @@ import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
 import { rehearsalOf, stepsOf, type StepAction, type StepView } from './model'
+import { nameWords } from './name-words'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { SendBackDialog } from './SendBackDialog'
@@ -107,10 +108,10 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '', userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={done} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={done} onStale={() => void reload()} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, ''), open.step)} contracts={contractsReopened(stepsOf(approvals, ''), open.step)} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, nameWords(t)), open.step)} contracts={contractsReopened(stepsOf(approvals, nameWords(t)), open.step)} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={done} />}
     </>

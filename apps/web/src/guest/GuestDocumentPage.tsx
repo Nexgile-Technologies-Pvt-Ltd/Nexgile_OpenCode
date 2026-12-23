@@ -1,0 +1,138 @@
+/**
+ * A document as a guest reads it, `/shared/:orgSlug/:documentId` (SGN-2.2): its title, which organisation shared it,
+ * what the guest may do and until when, their approval (`GuestSigning`), and the document in SPC-03's editor with its
+ * comments. `guest` on the editor keeps to what a guest's routes answer: the Comments tab, no versions, downloads,
+ * checks or suggestions, and links into the organisation's pages are plain text.
+ *
+ * The page reads the document again every minute, on window focus, and at once when the live connection says that the
+ * rights changed: an access that ended closes the document within seconds, in place, with a sentence that says so.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { GuestDocumentDetail } from '@nexgile/platform-client'
+import { Notice, SecondaryButton } from '../pages/page-parts'
+import { nameProps, shortName } from '../shell/display'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
+import { useSession } from '../shell/session'
+import { useShellTitle } from '../shell/titles'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
+import { SpecDocumentEditor } from '../specs/editor/SpecDocumentEditor'
+import type { SpecsClient } from '../specs/hooks/useSpecsProject'
+import { sharedFileName } from '../specs/shares/model'
+import { specsProblem } from '../specs/specs-errors'
+import { InvitationMessage } from './GuestInvitePage'
+import { GuestSigning } from './GuestSigning'
+import { GUEST_MAY_KEYS, lastDay } from './model'
+import type { GuestOrg } from './orgs'
+import { guestHomePath } from './paths'
+import { GUEST_RECHECK_MS } from './recheck'
+import { setGuestWelcome, useGuestWelcome } from './welcome'
+// the one panel a guest has (registered with `guest: true`)
+import '../specs/comments'
+
+/** A burst of changed rights is one read. */
+const SETTLE_MS = 300
+
+type Loaded = { status: 'loading' } | { status: 'ready'; value: GuestDocumentDetail } | { status: 'gone'; title: string | null } | { status: 'error'; error: unknown }
+
+export function GuestDocumentPage({ org, documentId, client = platform }: { org: GuestOrg; documentId: string; client?: SpecsClient }) {
+  const { t, i18n } = useTranslation()
+  const { session } = useSession()
+  const heading = usePageHeadingFocus()
+  const welcome = useGuestWelcome(org.orgId)
+  const [doc, setDoc] = useState<Loaded>({ status: 'loading' })
+  const round = useRef(0)
+  const shown = useRef<Loaded['status']>('loading')
+  shown.current = doc.status
+
+  const load = useCallback(
+    async (again: boolean) => {
+      const mine = ++round.current
+      if (!again) setDoc({ status: 'loading' })
+      try {
+        const value = await client.call('guest.documents.get', { params: { orgId: org.orgId, documentId } })
+        if (mine === round.current) setDoc({ status: 'ready', value })
+      } catch (error) {
+        if (mine !== round.current) return
+        if (specsProblem(error).gone) setDoc(before => ({ status: 'gone', title: before.status === 'ready' ? before.value.title : before.status === 'gone' ? before.title : null }))
+        // a quiet read that fails otherwise keeps what is shown
+        else if (!again) setDoc({ status: 'error', error })
+      }
+    },
+    [client, documentId, org.orgId],
+  )
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reload = useCallback(() => {
+    if (settle.current) clearTimeout(settle.current)
+    settle.current = setTimeout(() => void load(true), SETTLE_MS)
+  }, [load])
+
+  useEffect(() => {
+    void load(false)
+    const again = () => {
+      if (shown.current === 'ready' || shown.current === 'gone') void load(true)
+    }
+    const timer = setInterval(again, GUEST_RECHECK_MS)
+    window.addEventListener('focus', again)
+    return () => {
+      clearInterval(timer)
+      if (settle.current) clearTimeout(settle.current)
+      window.removeEventListener('focus', again)
+    }
+  }, [load])
+
+  const ready = doc.status === 'ready' ? doc.value : null
+  const title = ready ? ready.title : doc.status === 'gone' ? doc.title : null
+  useShellTitle(title !== null ? 'web.guest.document.pageTitle' : null, title !== null ? { title: shortName(title, 80) } : undefined)
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-document={documentId}>
+      <nav aria-label={t('web.guest.home.title')} className="text-label-sm">
+        <ShellLink href={guestHomePath(org.slug)} className="underline-offset-2 hover:underline" data-guest-home-link="">
+          {t('web.guest.home.link', { org: org.name })}
+        </ShellLink>
+      </nav>
+      <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none">
+        {title !== null ? <span {...nameProps(title, 200)} /> : doc.status === 'loading' ? t('web.guest.document.loading') : t('web.guest.document.title')}
+      </h1>
+      {doc.status === 'loading' && <SkeletonRows rows={8} label={t('web.guest.document.loading')} />}
+      {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
+      {/* the same words whether it was never theirs, is no longer, or does not exist */}
+      {doc.status === 'gone' && (
+        <div data-guest-gone="">
+          <Notice tone="info">{t('web.guest.document.gone')}</Notice>
+        </div>
+      )}
+      {ready && session && (
+        <div className="flex flex-col gap-4">
+          <p className="text-label-sm text-foreground/80" data-guest-access={ready.role}>
+            {ready.specTitle && <><span className="font-medium" {...nameProps(ready.specTitle, 80)} /> · </>}
+            <span className="font-mono">{sharedFileName(ready)}</span>
+            {'. '}
+            {t(GUEST_MAY_KEYS[ready.role])} {t('web.guest.until', { date: lastDay(ready.endsOn, i18n.language || 'en') })}
+          </p>
+          {welcome?.message && (
+            <div className="flex flex-col items-start gap-2 rounded-lg border border-border p-4" data-guest-welcome="">
+              <InvitationMessage from={welcome.inviterName} message={welcome.message} />
+              <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => setGuestWelcome(null)}>{t('common.close')}</SecondaryButton>
+            </div>
+          )}
+          <GuestSigning orgId={org.orgId} orgSlug={org.slug} doc={ready} client={client} onChanged={value => { round.current += 1; setDoc({ status: 'ready', value }) }} onReload={() => void load(true)} />
+          <SpecDocumentEditor
+            key={ready.documentId}
+            orgId={org.orgId}
+            projectId={ready.projectId}
+            allowed={ready.allowed}
+            specId={ready.specId}
+            document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
+            approvedAt={null}
+            user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+            onRightsChanged={reload}
+            shared
+            guest
+          />
+        </div>
+      )}
+    </div>
+  )
+}

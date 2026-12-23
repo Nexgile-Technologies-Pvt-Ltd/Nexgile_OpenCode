@@ -7,6 +7,9 @@
  * The people come from PLT-04's members list (`org-people.ts`, as the project's Members tab); the ones it is already
  * shared with and the person themself are left out. An organisation's view-only member can only view, whatever is
  * chosen: the dialog says so before sharing. Each change is said aloud (`aria-live`).
+ *
+ * SGN-2.2: under the organisation's people, the ones from outside (**Invite a guest**, `guests/ProjectGuests.tsx`),
+ * while `specs.guests` is on and never in a personal space.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,9 +17,13 @@ import { SPECS_SHARE_ROLES, type Member, type SpecDocumentShare, type SpecsShare
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { GUESTS_FLAG } from '../guests/model'
+import { ProjectGuests } from '../guests/ProjectGuests'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -25,7 +32,7 @@ import { useShareDialogRequest } from './model'
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: unknown }
 
 /** Renders the dialog of this document when its **Share** was pressed. */
-export function ShareDialogHost({ orgId, documentId, title, client = platform }: { orgId: string; documentId: string; title: string; client?: SpecsClient }) {
+export function ShareDialogHost({ orgId, projectId, specId, documentId, title, client = platform }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; client?: SpecsClient }) {
   const request = useShareDialogRequest()
   const [openSeq, setOpenSeq] = useState<number | null>(null)
   const seen = useRef(request?.seq ?? 0)
@@ -35,11 +42,13 @@ export function ShareDialogHost({ orgId, documentId, title, client = platform }:
     if (request.documentId === documentId) setOpenSeq(request.seq)
   }, [request, documentId])
   if (openSeq === null) return null
-  return <ShareDialog key={openSeq} orgId={orgId} documentId={documentId} title={title} client={client} onClose={() => setOpenSeq(null)} />
+  return <ShareDialog key={openSeq} orgId={orgId} projectId={projectId} specId={specId} documentId={documentId} title={title} client={client} onClose={() => setOpenSeq(null)} />
 }
 
-export function ShareDialog({ orgId, documentId, title, client, onClose }: { orgId: string; documentId: string; title: string; client: SpecsClient; onClose(): void }) {
+export function ShareDialog({ orgId, projectId, specId, documentId, title, client, onClose }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; client: SpecsClient; onClose(): void }) {
   const { t } = useTranslation()
+  const guestsOn = useFlag(GUESTS_FLAG, orgId)
+  const personal = useOptionalCurrentOrg()?.personal === true
   const { session } = useSession()
   const selfId = session?.user.id ?? ''
   const [shares, setShares] = useState<Loaded<SpecDocumentShare[]>>({ status: 'loading' })
@@ -161,6 +170,13 @@ export function ShareDialog({ orgId, documentId, title, client, onClose }: { org
           </ul>
         )}
       </section>
+      {guestsOn && !personal && (
+        <section aria-labelledby={`share-guests-${documentId}`} className="flex flex-col gap-2" data-share-guests="">
+          <h3 id={`share-guests-${documentId}`} className="text-label font-medium">{t('specs.guests.outside')}</h3>
+          <p className="text-label-sm text-foreground/70">{t('specs.guests.outsideHint')}</p>
+          <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId }} client={client} />
+        </section>
+      )}
       <p className="sr-only" aria-live="polite" data-share-said="">{said}</p>
     </SettingsDialog>
   )

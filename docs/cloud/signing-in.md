@@ -143,8 +143,9 @@ visits its sign-out page; otherwise you land on **Sign in**. Signing out clears 
 
 - The session is an `HttpOnly` cookie that no script can read.
 - The token that protects changes (CSRF) is kept in the page's memory only, and fetched again after a reload.
-- Only an invitation that waits for a sign-in is written to the tab's `sessionStorage` (`nexgile.web.pendingInvitation`),
-  and it is removed when the invitation page reads it back. Nothing else about the session goes into `localStorage`,
+- Only an invitation that waits for a sign-in is written to the tab's `sessionStorage` (`nexgile.web.pendingInvitation`
+  for one to an organisation, `nexgile.web.pendingGuestInvitation` for a guest's), and it is removed when the invitation
+  page reads it back. Nothing else about the session goes into `localStorage`,
   `sessionStorage` or IndexedDB.
 
 ## When something goes wrong

@@ -1,0 +1,89 @@
+/**
+ * A guest's pages as data (SGN-2): the words for where an approval stands, the order of the list, how a guest's
+ * approval reads, and the sentences of the refusals a guest can meet. No React here.
+ */
+import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestRole } from '@nexgile/platform-client'
+import { dateTimeFormat } from '../format'
+import { codeOf, detailString, reasonOf } from '../shell/errors'
+import { approvalProblem, type ApprovalProblem } from '../specs/approvals/model'
+
+export type GuestSigningView = NonNullable<GuestDocumentDetail['signing']>
+
+export const GUEST_ROLE_KEYS: Readonly<Record<GuestRole, string>> = {
+  approver: 'specs.guests.role.approver',
+  commenter: 'specs.guests.role.commenter',
+  viewer: 'specs.guests.role.viewer',
+}
+
+/** What a guest may do, in words of their own (the list and the document's page). */
+export const GUEST_MAY_KEYS: Readonly<Record<GuestRole, string>> = {
+  approver: 'web.guest.may.approver',
+  commenter: 'web.guest.may.commenter',
+  viewer: 'web.guest.may.viewer',
+}
+
+/** Where the approval of a document stands, in the list. */
+export const LIST_STATE_KEYS: Readonly<Record<GuestApprovalState, string>> = {
+  turn: 'web.guest.list.turn',
+  changed: 'web.guest.list.changed',
+  waiting: 'web.guest.list.waiting',
+  given: 'web.guest.list.given',
+  approved: 'web.guest.list.approved',
+  later: 'web.guest.list.later',
+}
+
+/** Whether the document waits for the guest: their approval, a first one or one of the changed text. */
+export function waitsForMe(state: GuestApprovalState | null): boolean {
+  return state === 'turn' || state === 'changed'
+}
+
+/** The list in two: what waits for the guest, and the rest, each in the server's order. */
+export function splitDocuments(items: readonly GuestDocument[]): { waiting: GuestDocument[]; others: GuestDocument[] } {
+  return { waiting: items.filter(d => waitsForMe(d.approval)), others: items.filter(d => !waitsForMe(d.approval)) }
+}
+
+/** A last day (`2027-03-23`, a day of UTC) in the person's language; never the day before in a zone west of it. */
+export function lastDay(day: string, locale: string): string {
+  const at = Date.parse(`${day}T00:00:00Z`)
+  return Number.isFinite(at) ? dateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(at)) : day
+}
+
+/** Why the policy lets nobody approve yet: open comments, pending suggestions; null when nothing is in the way. */
+export function blockedKey(blockedBy: GuestSigningView['blockedBy']): string | null {
+  if (blockedBy.comments > 0) return 'web.guest.signing.blockedByComments'
+  return blockedBy.suggestions > 0 ? 'web.guest.signing.blockedBySuggestions' : null
+}
+
+export interface GuestProblem extends ApprovalProblem {
+  /** The guest has no name yet: an approval shows one. */
+  nameMissing?: true
+}
+
+/** The sentence of a failed approval of a guest's: what a member's says, and the ones only a guest meets. */
+export function guestApprovalProblem(error: unknown): GuestProblem {
+  if (codeOf(error) === 'conflict' && reasonOf(error) === 'name_missing') return { key: 'web.guest.signing.nameMissing', nameMissing: true }
+  const problem = approvalProblem(error)
+  // a guest writes no reasons: somebody of the organisation has to, and approves first
+  if (problem.key === 'specs.contracts.approval.reasonsMissing') return { key: 'web.guest.signing.reasonsMissing', contract: true }
+  return problem
+}
+
+export type GuestInviteProblem =
+  | { kind: 'noLongerValid' }
+  | { kind: 'wrongEmail' }
+  | { kind: 'emailUnverified' }
+  /** The person is a member of the organisation: they need no invitation. */
+  | { kind: 'member'; orgId?: string }
+  /** The organisation has no guests now, or none from this mail domain. */
+  | { kind: 'notAllowed' }
+
+/** The refusals of an invitation that only a guest's has; null for one every invitation has (`invite.ts`). */
+export function guestInviteRefusal(error: unknown): GuestInviteProblem | null {
+  const code = codeOf(error)
+  if (code === 'guest_not_allowed') return { kind: 'notAllowed' }
+  if (code === 'conflict' && reasonOf(error) === 'already_member') {
+    const orgId = detailString(error, 'orgId')
+    return orgId ? { kind: 'member', orgId } : { kind: 'member' }
+  }
+  return null
+}

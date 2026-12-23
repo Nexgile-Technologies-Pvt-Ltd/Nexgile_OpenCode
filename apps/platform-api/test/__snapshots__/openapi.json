@@ -21188,6 +21188,19 @@
                               }
                             ]
                           },
+                          "guest": {
+                            "type": "object",
+                            "properties": {
+                              "domain": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            },
+                            "required": [
+                              "domain"
+                            ],
+                            "additionalProperties": false
+                          },
                           "approvedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -22298,6 +22311,19 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "guest": {
+                            "type": "object",
+                            "properties": {
+                              "domain": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            },
+                            "required": [
+                              "domain"
+                            ],
+                            "additionalProperties": false
                           },
                           "approvedAt": {
                             "type": "string",

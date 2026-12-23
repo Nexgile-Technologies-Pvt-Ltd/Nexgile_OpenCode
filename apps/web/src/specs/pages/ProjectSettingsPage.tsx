@@ -39,7 +39,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, Forward, GitPullRequest, ListChecks, MessageSquareText, Palette, Scale, ScanLine, Settings2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, Forward, GitPullRequest, ListChecks, MessageSquareText, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -55,6 +55,7 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
+import { GuestsSettings } from '../guests/GuestsSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
@@ -84,6 +85,7 @@ export const ARCHIVE_RETENTION_DAYS = 30
 export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   general: 'specs.project.settings.general',
   members: 'specs.project.settings.members',
+  guests: 'specs.guests.title',
   repositories: 'specs.project.settings.repositories',
   'pull-requests': 'specs.project.settings.pullRequests',
   'drift-checks': 'specs.project.settings.driftChecks',
@@ -104,6 +106,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,
   members: UsersRound,
+  guests: Share2,
   repositories: FolderGit2,
   'pull-requests': GitPullRequest,
   'drift-checks': ScanLine,
@@ -139,7 +142,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const urgentOn = useFlag('specs.urgent_fixes', org.orgId)
   const requestsOn = useFlag('specs.project_requests', org.orgId)
   const ticketsOn = useFlag('specs.trackers', org.orgId)
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn))
+  // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
+  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn))
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -193,6 +197,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
         <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-6`}>
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
+          {tab === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
           {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
           {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

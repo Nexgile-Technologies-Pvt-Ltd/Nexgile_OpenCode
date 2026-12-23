@@ -41,6 +41,8 @@ export interface ThreadViewProps {
   mac?: boolean
   /** Files may be attached to a reply (SPC-17); not on a document shared with the person (EDT-7). True when absent. */
   canAttach?: boolean
+  /** Which links of a comment the person can open (SGN-2.2, a guest); every safe one when absent. */
+  mayFollow?: (href: string) => boolean
   /** Posts the reply, then attaches `files` to it (SPC-17). */
   onReply(body: string, reopen: boolean, files: File[]): Promise<boolean>
   onEdit(commentId: string, body: string): Promise<boolean>
@@ -112,7 +114,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
         />
       ) : (
         <>
-          <CommentMarkdown body={comment.body} mentionLabel={(name) => t('specs.comments.thread.mention', { name })} />
+          <CommentMarkdown body={comment.body} mentionLabel={(name) => t('specs.comments.thread.mention', { name })} mayFollow={props.mayFollow} />
           <CommentAttachmentList attachments={comment.attachments ?? []} />
         </>
       )}

@@ -33,6 +33,7 @@ import { startCollab, type CollabService } from '../collab/index.ts'
 import { startApprovals, approvalsEnv } from '../approvals.ts'
 import { cleanupGuests, expireGuests, guestExpiryEnv } from '../guests/expiry.ts'
 import { guestBlockOf, readGuestSettings, requireGuestAllowed } from '../guests/store.ts'
+import { specSummaries } from '../repo-sync/store.ts'
 import { archiveProject, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -780,6 +781,42 @@ describe('approving', () => {
     // all three still count: with the number at three, the next look at the spec finds the phase ready to finish
     expect((await policy(s, { phases: { requirements: { approverRoles: ['owner', 'admin'], approvers: [], required: 3 } } })).status).toBe(200)
     expect((await approvalsOf(s, P.owner)).phases.find((p: { phase: string }) => p.phase === 'requirements')).toMatchObject({ mayFinish: true })
+  })
+
+  test("everywhere an approval, a request or a step's answer names somebody, a guest reads as a guest with their mail domain", async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { role: 'approver' }, { name: 'Nora Named' })
+    const mark = { guest: { domain: 'client.test' } }
+    const person = { userId: guest.userId, displayName: 'Nora Named', ...mark }
+    expect((await policy(s, { ...stepsFor(step('customer', 'Customer', 1, guest)), earlierApprovals: 'withdraw' })).status).toBe(200)
+    expect((await approvalsOf(s)).approvers).toEqual([person])
+    const asked = await w.call(P.ed, 'POST', `${org()}/specs/${s.id}/phases/requirements/review-requests`, { userIds: [guest.userId] })
+    expect({ status: asked.status, of: asked.body.requestedOf }).toEqual({ status: 201, of: [person] })
+    expect((await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/send-back`, { reason: kept('Not yet') })).status).toBe(200)
+    expect((await approvalsOf(s)).history).toMatchObject({ sendBacks: [{ sentByName: 'Nora Named', ...mark }], reviewRequests: [{ requestedOf: [person] }] })
+
+    // approved, held by a release, and named in the summary a pull request carries: always the name it was signed with
+    expect((await approveAs(guest, doc)).status).toBe(200)
+    await w.t.admin`update users set display_name = 'Nora Renamed' where id = ${guest.userId}`
+    const summary = (await w.t.db.withOrg(A, (tx) => specSummaries(tx, [s.id]))).get(s.id)
+    expect(summary?.approvals).toEqual([{ phase: 'requirements', by: ['Nora Named (guest, client.test)'] }])
+    const made = await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/releases`, { name: 'With a guest', kind: 'baseline', freeze: true })
+    expect(made.status).toBe(201)
+    const contents = await w.call(P.lead, 'GET', `${org()}/spec-releases/${made.body.release.id}/contents`)
+    expect({ status: contents.status, approvals: contents.body.approvals }).toMatchObject({ status: 200, approvals: [{ specId: s.id, phase: 'requirements', step: 'Customer', name: 'Nora Named', ...mark }] })
+
+    // and when they are a member later, what they did as a guest still says so, and what they do now does not
+    expect((await w.call(P.owner, 'POST', `${org()}/guests/end`, { guestIds: [(await listed(P.lead, s)).items.find((g) => g.userId === guest.userId)!.id] })).status).toBe(200)
+    expect((await approvalsOf(s)).history).toMatchObject({ approvals: [{ displayName: 'Nora Named', ...mark }], sendBacks: [mark], reviewRequests: [{ requestedOf: [mark] }] })
+
+    // a changed policy names whose approval it no longer counts
+    const t = await newSpec()
+    const other = await newGuest(t, { role: 'approver' }, { name: 'Olga Other' })
+    expect((await policy(t, { ...stepsFor(step('customer', 'Customer', 1, other), step('product', 'Product', 1, P.lead)) })).status).toBe(200)
+    expect((await approveAs(other, t.docs.requirements!)).status).toBe(200)
+    const changed = await policy(t, stepsFor(step('product', 'Product', 1, P.lead)))
+    expect(changed.body.dropped).toEqual([{ approvalId: expect.any(String), phase: 'requirements', userId: other.userId, displayName: 'Olga Other', ...mark, stepName: 'Customer' }])
   })
 })
 

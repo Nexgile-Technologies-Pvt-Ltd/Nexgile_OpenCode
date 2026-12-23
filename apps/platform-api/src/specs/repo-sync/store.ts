@@ -642,12 +642,12 @@ export interface SpecSummary {
   workItems: { count: number; keys: string[] }
 }
 
-/** The approvals and work items of each spec, for the pull request body (names, never emails). */
+/** The approvals and work items of each spec, for the pull request body (names, never emails; a guest with their mail domain). */
 export async function specSummaries(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, SpecSummary>> {
   const out = new Map<string, SpecSummary>(specIds.map((id) => [id, { specId: id, approvals: [], workItems: { count: 0, keys: [] } }]))
   if (specIds.length === 0) return out
   const approvals = await tx.named('specs.repo_sync.approvals')<{ specId: string; phase: string; name: string | null }>`
-    select a.spec_id as "specId", a.phase, coalesce(u.display_name, 'Someone') as name
+    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(u.display_name, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end as name
     from spec_phase_approvals a left join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.spec_id = any(${uuidArray(specIds)}::uuid[]) and a.withdrawn_at is null
     order by a.spec_id, a.phase, a.created_at`

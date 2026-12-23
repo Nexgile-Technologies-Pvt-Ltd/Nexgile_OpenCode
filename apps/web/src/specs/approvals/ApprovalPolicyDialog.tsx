@@ -16,7 +16,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import type { ApprovalCallTarget } from './ApproveDialog'
-import { approvalProblem, nameOf, type ApprovalProblem } from './model'
+import { approvalProblem, approverName, type ApprovalProblem } from './model'
+import { nameWords } from './name-words'
 import { draftComplete, draftOf, policyChanges, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
 import { PolicyFields } from './PolicyFields'
 
@@ -109,7 +110,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   }
 
   if (dropped) {
-    const someone = t('specs.approvals.someone')
+    const words = nameWords(t)
     return (
       <SettingsDialog
         key="dropped"
@@ -124,8 +125,8 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           {dropped.approvals.map((a) => (
             <li key={a.approvalId} className="break-words">
               {a.stepName
-                ? t('specs.approvals.policy.dropped.inStep', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
-                : t('specs.approvals.policy.dropped.item', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase] })}
+                ? t('specs.approvals.policy.dropped.inStep', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
+                : t('specs.approvals.policy.dropped.item', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase] })}
             </li>
           ))}
         </ul>
