@@ -14,6 +14,7 @@ import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
+import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
@@ -199,6 +200,7 @@ export const ROUTES = {
   ...SPECS_ATTACHMENT_ROUTES,
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
+  ...KNOWLEDGE_REMOVAL_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,

@@ -4,6 +4,7 @@
  * original is no longer at the source (the copy here stays readable). People who may change files also read why the
  * page has no rename or replace for it. A source of a kind this page does not know reads the same: by its name.
  * SRC-3: and who changed it there, when the source says.
+ * SRC-19: a copy whose original is gone says on which day the source's rule deletes it.
  * SRC-2: a file that came through a connection names it, and says when that connection was removed.
  */
 import { useTranslation } from 'react-i18next'
@@ -42,7 +43,7 @@ function Withdrawn() {
 }
 
 /** Under a file's name on the Knowledge page; nothing for a file without a source. */
-export function FileSource({ name, source, canManage, locale }: { name: string; source: KnowledgeFileSource | null; canManage: boolean; locale: string }) {
+export function FileSource({ name, source, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; canManage: boolean; locale: string; now?: number }) {
   const { t } = useTranslation()
   if (!source) return null
   const when = source.modifiedAt ? formatShortDateTime(source.modifiedAt, locale) : null
@@ -64,7 +65,12 @@ export function FileSource({ name, source, canManage, locale }: { name: string; 
         <OriginalLink name={name} url={source.url} />
       </div>
       {canManage && (
-        <p data-knowledge-source-managed="">{t(source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+        <p data-knowledge-source-managed="">{t(source.deletesAt ? 'specs.knowledge.source.managed' : source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+      )}
+      {source.deletesAt && (
+        <p className="text-foreground" data-knowledge-source-deletes={source.deletesAt}>
+          {Date.parse(source.deletesAt) > now ? t('specs.knowledge.removal.file.deletesAt', { when: formatShortDateTime(source.deletesAt, locale) ?? '' }) : t('specs.knowledge.removal.file.deletesSoon')}
+        </p>
       )}
     </div>
   )

@@ -107,7 +107,8 @@ A script can push documents in every night, with the address of each original
 - **From (the source's name), changed there on (date)**, with **Open the original** in a new tab when the source gave
   an `https` address.
 - **No longer at the source** when the source's last full run did not name the document any more. The copy stays: people
-  and agents still read it, until someone deletes it.
+  and agents still read it, until someone deletes it, or until the day that
+  [the source's rule](removed-files.md#files-that-are-gone-at-their-source) says.
 - It is not renamed, replaced or moved to another project here, because the next run would undo that: change the
   original. A file added by hand under its name is refused with "A file with this name comes from a source".
   Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
@@ -130,7 +131,11 @@ turned it on for your organisation ([Connect a place](#connect-a-place)). For th
   rule that is with its next change, or with the next sync that lists everything.
 - They do not count in the files of the project or the bytes of the organisation. A source has its own limits
   ([limits.md](../cloud/limits.md)).
-- A deleted file comes back when its original changes, or with the next sync that lists everything.
+- A deleted file comes back when its original changes, or with the next sync that lists everything. One that was
+  [deleted for legal reasons](removed-files.md#delete-for-legal-reasons) never does.
+- **Files that are gone there** says at each source what happens to copies whose original was deleted: they stay, which is how
+  every source starts, or they are deleted with the next sync or after so many days
+  ([removed-files.md](removed-files.md#files-that-are-gone-at-their-source)).
 
 **Connected sources** stands above the files of a place that has one. Everyone who reads the files sees for each source
 what it is doing now, when it was last synced and when it is next, and what the last sync did. While it syncs, the page
@@ -145,7 +150,7 @@ goes on by itself after that.
   marked. That is how a deleted folder looks, and also a folder we may not read any more. The source says "Needs a
   decision", and its Owners and Admins are told (of the project, or of the organisation for its own files). They answer
   **No, keep them as they are**, or **Yes, they are gone**, which marks the files as "No longer at the source" after one
-  more question. The copies stay either way.
+  more question. The copies stay either way, unless the source has a rule that deletes them.
 - **A sync that fails** is tried again with the next one, and the files that were copied stay. The page says why it failed.
   After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
   again meanwhile.
@@ -228,7 +233,8 @@ Then the files are counted, as in step 3 above.
 - **Change what is copied** at a source changes what is left out. The files are counted again with the new choice. Until you
   press **Use this from now on**, the files stay as they are and the source is not synced; **Leave it as it is** drops the
   count, and after a day it is dropped by itself; the source is synced at once then. Files that are no longer among the ones to copy are marked **No longer at the
-  source**; their copies stay until someone deletes them. To copy another library or folder, connect it as a source of its own.
+  source**; their copies stay until someone deletes them, or go by the source's
+  [rule](removed-files.md#files-that-are-gone-at-their-source), which the count says then. To copy another library or folder, connect it as a source of its own.
 - **What cannot be read** is left out and counted: notebooks of OneNote, shortcuts to other libraries, videos, sound recordings,
   and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
 - Editors and Viewers see the source and how it is going, and cannot choose or start anything.
@@ -889,3 +895,7 @@ organisation ("Deleted user").
 A file that proves something in a document's [history from before Nexgile](past-versions.md#the-proof-stays) cannot be
 deleted while an entry names it. Remove the entries first. The version that proves it is also kept when newer versions of
 the file come.
+
+When a file **has to** go, because its original was deleted or for legal reasons, more goes with it: the words that
+requirements, open points and document histories quote from it. The organisation's Owners and Admins see where its words still stand.
+[removed-files.md](removed-files.md) is the guide to both.

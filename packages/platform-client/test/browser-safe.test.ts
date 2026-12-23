@@ -670,6 +670,11 @@
  * with its answer) add 4,068 bytes minified and 1,133 gzip (694,923 and 161,723 on Linux before them, with SGN-4.1;
  * 698,991 and 162,856 with them), past 680 KB by 2,671 bytes and past 159 KB gzip by 40. The budget is now 683 KB
  * minified and 160 KB gzip.
+ *
+ * SRC-19 (2026-12-23): files that had to be deleted (four routes with their schemas, the kinds of places where their
+ * words still stand, the rule of a source and three dates) add 3,055 bytes minified and 703 gzip (698,991 and 162,856 on
+ * Linux before them, with IMP-1; 702,046 and 163,559 with them), past 683 KB by 2,654 bytes. The budget is now 686 KB
+ * minified; 160 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -685,7 +690,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 683 * 1024, gzipBytes: 160 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 686 * 1024, gzipBytes: 160 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

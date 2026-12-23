@@ -10,8 +10,10 @@ import { countedOf, overKey, systemKey } from './choose-model'
 import { copiedByGroup, leftOutWords, totalWords } from './counted-model'
 import { groupKey } from './filters-model'
 import { sizeWords } from './model'
+import { deleteAfterKey } from './removal-model'
 
-export function CountedFiles({ preview, locale }: { preview: KnowledgeSourcePreview; locale: string }) {
+/** `deleteAfter`: the rule of the source, when it has one (SRC-19): what is left out now counts as gone there. */
+export function CountedFiles({ preview, locale, deleteAfter = null }: { preview: KnowledgeSourcePreview; locale: string; deleteAfter?: number | null }) {
   const { t } = useTranslation()
   const counted = countedOf(preview)
   const number = (n: number) => formatNumber(n, { locale })
@@ -84,7 +86,7 @@ export function CountedFiles({ preview, locale }: { preview: KnowledgeSourcePrev
           </ul>
         </div>
       )}
-      {preview.gone > 0 && <p data-counted-gone={preview.gone}>{t('specs.knowledge.places.count.gone', { count: preview.gone, number: number(preview.gone) })}</p>}
+      {preview.gone > 0 && <p data-counted-gone={preview.gone}>{t(deleteAfter === null ? 'specs.knowledge.places.count.gone' : 'specs.knowledge.removal.countGone', { count: preview.gone, number: number(preview.gone) })}{deleteAfter !== null && ` ${t(deleteAfterKey(deleteAfter, 'line'), { count: deleteAfter })}`}</p>}
       {!inSharePoint && <p className="text-foreground/70">{t('specs.knowledge.choose.notFound')}</p>}
       {!preview.first && <p>{t('specs.knowledge.choose.beforeChange')}</p>}
       <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2" data-counted-readers="">

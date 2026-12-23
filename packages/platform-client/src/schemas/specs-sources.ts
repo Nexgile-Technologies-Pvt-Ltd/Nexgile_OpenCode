@@ -58,7 +58,7 @@ export type RequirementSourceOrigin = (typeof REQUIREMENT_SOURCE_ORIGINS)[number
 export const REQUIREMENT_SOURCE_STATES = ['active', 'proposed', 'removed'] as const
 export type RequirementSourceState = (typeof REQUIREMENT_SOURCE_STATES)[number]
 
-export const REQUIREMENT_SOURCE_FILE_STATES = ['here', 'deleted', 'not_in_project'] as const
+export const REQUIREMENT_SOURCE_FILE_STATES = ['here', 'deleted', 'removed', 'not_in_project'] as const
 export type RequirementSourceFileState = (typeof REQUIREMENT_SOURCE_FILE_STATES)[number]
 
 /**
@@ -328,8 +328,13 @@ export const RequirementSource = z.strictObject({
   origin: z.enum(REQUIREMENT_SOURCE_ORIGINS).nullable(),
   /** The suggestion's words were changed after the source was named and before it was accepted. */
   changedAfterNamed: z.boolean().nullable(),
-  /** Of a knowledge file: `here`; `deleted`; or `not_in_project`, for one that an imported spec named and that is not here. Null for another kind. */
+  /**
+   * Of a knowledge file: `here`; `deleted`; `removed`, for one whose original had to go, its name and its words with it (SRC-19);
+   * or `not_in_project`, for one that an imported spec named and that is not here. Null for another kind.
+   */
   fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  /** SRC-19: since when the passage of a `removed` file is gone from here. */
+  passageRemovedAt: Timestamp.nullable(),
   /** REG-3: whether the file is a draft, valid or replaced now; null while nothing says so, and for another kind. */
   documentState: KnowledgeStateMark.nullable(),
   /** The lines of a source of the kind `code`; null for another kind. */

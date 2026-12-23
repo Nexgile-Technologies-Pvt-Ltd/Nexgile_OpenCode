@@ -159,6 +159,8 @@ describe('the registry', () => {
       'specs.knowledge.sources.sync': 'specs.knowledge_sync',
       'specs.knowledge.sources.retry': 'specs.knowledge_sync',
       // SRC-2: what calls a document system (reading the list, pausing and removing a connection are not behind it)
+      'specs.knowledgeRemovals.preview': 'specs.knowledge_removals',
+      'specs.knowledgeRemovals.create': 'specs.knowledge_removals',
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',
       'specs.knowledgeConnections.update': 'specs.knowledge_connections',
       'specs.knowledgeConnections.check': 'specs.knowledge_connections',

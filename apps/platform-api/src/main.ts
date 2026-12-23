@@ -158,6 +158,8 @@ import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { fileLimit, longFilesOf } from './knowledge/long-files.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
+import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
+import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
@@ -755,6 +757,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
+    // SRC-19: files that are gone at their source go when its rule says so, and what is left of a removed file with them
+    registerRemoveGoneJobs(registry, { audit: deps.auditSink })
+    registerRemovalJob(registry, { objects: deps.objects })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
     registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), metrics: trackerMetrics })

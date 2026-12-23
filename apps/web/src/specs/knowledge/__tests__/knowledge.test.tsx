@@ -472,6 +472,7 @@ describe('the parts of the page', () => {
       externalId: 'leave.md',
       url: 'https://docs.example.test/leave',
       state: 'current',
+      deletesAt: null,
       connectionName: null,
       disconnected: false,
       version: '7',

@@ -4231,6 +4231,21 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
+  [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
+  - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and
+    `knowledge.removals_due`), and a deletion for legal reasons by an Owner or Admin of the organisation (`knowledge.erase`, a session
+    only). The latter takes every copy of the same original and enters its digest in `knowledge_never_copied`
+    (`never-copied.ts`), which a sync (`sync.ts`) and a push (`files.ts`) ask before they copy anything.
+  - *In the first transaction* the file's row, versions, passages and vectors go, and what requirements, open points and history
+    entries quote from it. Search finds nothing from then on. The texts of its versions stay in `knowledge_version_texts`, which
+    nothing reads for a file that is gone, until the job `knowledge.removal` has looked where else they stand (`places.ts`, `shared-text.ts`:
+    runs of 40 characters and more, in one pass over each text). Then they go; `knowledge.purge` deletes the bytes.
+  - *Every table is known*: `removal/__tests__/removal-tables.integration.ts` lists each table of the database by what becomes of a
+    file's words in it: it goes, it is cleared, the report reads it, it lives for days only, or it holds none. A new table, or a new
+    column for words in one that the report reads, fails that test until somebody has decided. Put a table that people or
+    agents write into in `SCANS` of `places.ts`.
+  - *A plain **Delete*** (`deleteFile`) is as it was: requirements keep the words they quote. Tests: `removal/__tests__/`.
 - **Search over very many passages** (SRC-3, migration `0230_knowledge_search_many.sql`, which says how it chooses). `bun
   scripts/knowledge-bench.ts --chunks 1000000` fills a database of its own and measures it. 23 December 2026, 4 vCPU at 2.1 GHz with
   everything on one machine, PostgreSQL 16: 50,000 files with 1,000,000 passages, 200 questions: p50 62 ms, p95 194 ms, the

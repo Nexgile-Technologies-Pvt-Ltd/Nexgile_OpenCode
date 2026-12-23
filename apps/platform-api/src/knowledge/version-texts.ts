@@ -40,7 +40,8 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await replacedDue(tx, at.fileId)
 }
 
-async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
+/** The passages of the file that are kept with the sources of requirements. */
+export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await tx.named('knowledge.source_passages.forget')`delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId})`
 }
 
