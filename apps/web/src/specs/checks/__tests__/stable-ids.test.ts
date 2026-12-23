@@ -175,8 +175,8 @@ describe('GRN-9 Insert requirement', () => {
 })
 
 describe('the project\'s ID style and language are known before Insert requirement is pressed', () => {
-  const NUMBERED = { requirementIds: 'numbered', language: 'en' } as const
-  const STABLE_GERMAN = { requirementIds: 'stable', language: 'de' } as const
+  const NUMBERED = { requirementIds: 'numbered', language: 'en', sourceRequired: false } as const
+  const STABLE_GERMAN = { requirementIds: 'stable', language: 'de', sourceRequired: true } as const
   afterEach(() => forgetStandards())
 
   test('one read per project however often the action shows; a press reads again; a save in this tab sets it at once', async () => {

@@ -42,6 +42,9 @@ standard**.
 - **Sections**: **Terminology**, a section before the requirements for the feature's terms a reader could take another
   way (`- **<term>**: <definition>`), and **Behaviour and rules**, a section after them on how the requirements behave
   together (defaults, limits, edge cases across them).
+- **Sources** (TRC-7): **Every requirement needs a source**, off at first. While it is on, a requirement without a source is a
+  warning in the Checks tab and is counted in the Sources tab and the Approve dialog, also in documents already written
+  ([sources.md](sources.md#requirements-without-a-source)). Nobody is kept from approving.
 - **Language of documents** (LNG-3): English, Deutsch or Français. It is the language new documents start in, the
   agent writes them in, and a document that shows no language of its own is checked in
   ([Languages](checks.md#languages)). It never changes a document that exists: a spec already written stays as it is,

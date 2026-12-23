@@ -13,7 +13,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import ignore from 'ignore'
 import { byArea } from './areas.ts'
-import { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES } from './file-rules.ts'
+import { ALWAYS_SKIPPED_DIRS } from './file-rules.ts'
 import { NO_CODE_RULES, RepositoryRules, RULE_FILE_MAX_BYTES, ruleFilesOf, type CodeRules, type RuleFile } from './repository-rules.ts'
 
 export { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isAlwaysSkippedDir, isIndexableFileName, isIndexedPath } from './file-rules.ts'
@@ -23,8 +23,8 @@ type Ignore = ReturnType<typeof ignore>
 export interface WalkLimits {
   /** The index takes at most this many files (it reports itself as truncated). */
   maxFiles: number
-  /** Skip files larger than this. */
-  maxFileBytes: number
+  /** Skip files larger than this; null for the limit of each file's type (`indexedMaxBytes`). */
+  maxFileBytes: number | null
   /** Stop descending after this many folders. */
   maxDirs: number
   /** Stop listing after this many files of any kind. */
@@ -33,7 +33,7 @@ export interface WalkLimits {
 
 export const DEFAULT_WALK_LIMITS: WalkLimits = {
   maxFiles: 20_000,
-  maxFileBytes: INDEXED_FILE_MAX_BYTES,
+  maxFileBytes: null,
   maxDirs: 50_000,
   maxListed: 500_000,
 }
@@ -209,7 +209,7 @@ export async function walkIndexableFiles(
 ): Promise<WalkResult> {
   const max = { ...DEFAULT_WALK_LIMITS, ...limits }
   const tree = await listTree(root, ignores, max)
-  const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, maxBytes: max.maxFileBytes })
+  const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, ...(max.maxFileBytes === null ? {} : { maxBytes: max.maxFileBytes }) })
   const paths: string[] = []
   let seen = 0
   for (const rel of tree.files) {

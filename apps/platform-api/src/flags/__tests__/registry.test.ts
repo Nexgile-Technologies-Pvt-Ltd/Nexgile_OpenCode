@@ -66,6 +66,7 @@ describe('the registry', () => {
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
       'specs.knowledge.versions.compare': 'specs.source_changes',
+      'specs.sources.without': 'specs.source_coverage',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
@@ -96,6 +97,11 @@ describe('the registry', () => {
       'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',
+      // RPO-8: new code without a document (the list answers the state `off`)
+      'specs.newCode.leaveOut': 'specs.new_code',
+      'specs.newCode.putBack': 'specs.new_code',
+      'specs.newCode.link': 'specs.new_code',
+      'specs.newCode.settings': 'specs.new_code',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',
@@ -122,6 +128,14 @@ describe('the registry', () => {
       'specs.deputies.set': 'specs.deputies',
       'specs.deputies.change': 'specs.deputies',
       'specs.deputies.end': 'specs.deputies',
+      'specs.programmes.list': 'specs.programmes',
+      'specs.programmes.create': 'specs.programmes',
+      'specs.programmes.get': 'specs.programmes',
+      'specs.programmes.addProject': 'specs.programmes',
+      'specs.programmes.removeProject': 'specs.programmes',
+      'specs.programmes.ofProject': 'specs.programmes',
+      'specs.programmes.publish': 'specs.programmes',
+      'specs.programmes.leave': 'specs.programmes',
       // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
       'specs.guests.invite': 'specs.guests',
       'specs.guests.resend': 'specs.guests',
@@ -130,6 +144,9 @@ describe('the registry', () => {
       'guest.documents.approve': 'specs.guests',
       'guest.documents.withdrawApproval': 'specs.guests',
       'guest.documents.sendBack': 'specs.guests',
+      'guest.changeRequests.list': 'specs.guests',
+      'guest.changeRequests.get': 'specs.guests',
+      'guest.changeRequests.decide': ['specs.guests', 'specs.change_requests'],
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -157,6 +174,11 @@ describe('the registry', () => {
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
       'specs.trackerSync.makeWebhook': 'specs.tracker_sync',
+      // JSY-2.2: what makes a change in Jira (stopping it is always possible; the jobs check the flag themselves)
+      'specs.trackerSending.start': 'specs.tracker_sending',
+      'specs.trackerSending.retry': 'specs.tracker_sending',
+      'specs.workItems.makeTicket': 'specs.tracker_sending',
+      'specs.workItems.retryTicket': 'specs.tracker_sending',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -329,6 +351,16 @@ describe('the registry', () => {
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
+      // SCP-3: writing and deciding change requests (reading and exporting them is not behind it)
+      'specs.changeRequests.create': 'specs.change_requests',
+      'specs.changeRequests.update': 'specs.change_requests',
+      'specs.changeRequests.delete': 'specs.change_requests',
+      'specs.changeRequests.send': 'specs.change_requests',
+      'specs.changeRequests.takeBack': 'specs.change_requests',
+      'specs.changeRequests.decide': 'specs.change_requests',
+      'specs.changeRequests.finish': 'specs.change_requests',
+      'specs.changeRequests.copy': 'specs.change_requests',
+      'specs.changeRequests.settings': 'specs.change_requests',
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
@@ -339,6 +371,7 @@ describe('the registry', () => {
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       'specs.codeAreas.set': 'specs.code_areas',
+      'specs.codePage.set': 'specs.code_files',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
@@ -377,6 +410,9 @@ describe('the registry', () => {
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
+      'guest.changeRequests.decide',
+      'guest.changeRequests.get',
+      'guest.changeRequests.list',
       'guest.documents.approve',
       'guest.documents.get',
       'guest.documents.list',

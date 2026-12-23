@@ -571,6 +571,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_areas`, then `set specs.code_areas --enabled true`. A runner hears the switch
   with its heartbeat and goes through its code index again, one repository at a time, without reading unchanged files.
 
+### specs.code_files
+
+- **When**: reading source files of up to 4 MB, or working out older character sets (CIX-9), takes too much time or memory in
+  many workspaces, or shows files as nonsense that were left out before.
+- **What people see**: files over 512 KB are left out of the code index and the code coverage again, and a file that is not in
+  UTF-8 is read as if it were, so its umlauts are missing; the project's setting **Mainframe files** says that it is turned off
+  for now, and a save answers 403 `feature_disabled`. **Keeps working**: the search in everything else, reading every file
+  by its path, and links to a line. The code pages that were chosen are kept.
+- **Command and back on**: `kill specs.code_files`, then `set specs.code_files --enabled true`. A runner hears the switch
+  with its heartbeat and goes through its code index again, one repository at a time.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -979,6 +990,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `set specs.rule_checks --enabled true`: the queues are as they were, and an accepted correction confirms its rule at the next
   change of its document. Guide: [rule-checks.md](../specs/rule-checks.md).
 
+### specs.new_code
+
+- **When**: the list of new code without a document (RPO-8) misbehaves: it lists what is not new or needs no document,
+  reads the Git hosts too much, or sends too many notices.
+- **What people see**: **New code** is gone from the Design page and its notices from the project's settings, the
+  agent's `get_code_coverage` has no `newCode`, and the routes that change the list answer 403 `feature_disabled`. No push
+  is looked at and nobody is told. The Recommended automation **Document new code** is not offered, and the runs of one
+  that was added are skipped. **Keeps working**: code coverage, the links and their checks, drift on push; the folders
+  on the list and those left out are kept.
+- **Command and back on**: `kill specs.new_code`, then `set specs.new_code --enabled true`. The next push to a repository
+  brings in what came meanwhile. Per organisation with a rule. Guide: [../specs/new-code.md](../specs/new-code.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -1029,6 +1052,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.deputies`, then `set specs.deputies --enabled true`. What was set is there again, and
   its days went on meanwhile. Per organisation with a rule. Guide: [../specs/deputies.md](../specs/deputies.md).
 
+### specs.programmes
+
+- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish, or
+  projects show up in programmes they are not in.
+- **What people see**: the programmes on the Specs home, **Projects** in a programme and **Programmes** in a project's
+  settings are gone, and their routes (`.../programmes`) answer 403 `feature_disabled`. **Keeps working**: a programme's
+  own documents, members and settings, which its people open by a link and find by search like those of a project. Which
+  projects are in it and what they publish stays as it is.
+- **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
+  rule. Guide: [../specs/programmes.md](../specs/programmes.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
@@ -1067,6 +1101,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
   then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
   alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
+
+### specs.source_coverage
+
+- **When**: the requirements without a source (TRC-7) misbehave: requirements that have a source are listed, a project's home or an
+  approval is slow because of the count, or warnings show where nobody asked for them.
+- **What people see**: the number is gone from the project's home, and the page **Requirements without a source** says that this is
+  switched off (403 `feature_disabled`). The Checks and Sources tabs, the Approve dialog and `read_spec_document` say nothing of
+  requirements without a source, and the switch in the writing standard is hidden. **Keeps working**: sources, their marks and the
+  Sources tab, and every other check.
+- **Command and back on**: `kill specs.source_coverage`, then `set specs.source_coverage --enabled true`. Nothing is stored but the
+  projects' choice, which stays: the numbers are right again at once.
 
 ### specs.knowledge_previews
 
@@ -1398,6 +1443,20 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
+### specs.change_requests
+
+- **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the
+  database or is wrong, or a decision is counted wrongly.
+- **What stops**: nobody writes, changes, sends, takes back, decides, copies or deletes a request or changes the settings (403
+  `feature_disabled`). The tab Changes is not shown. **Reopening an approved phase and accepting a suggestion on an
+  approved document need no request**, also in projects that ask for one: switch it off when that check itself stands in the
+  way, and tell those projects' Owners.
+- **What stays**: every request, its effect and its decisions can be read and exported at their address. An accepted request whose
+  phases are approved again is marked as done all the same.
+- **Command and back on**: `kill specs.change_requests` (or `set specs.change_requests --deny-org <slug>` for one organisation),
+  then `set specs.change_requests --enabled true`; requests that wait can be decided again. Guide:
+  [../specs/change-requests.md](../specs/change-requests.md).
+
 ### specs.parity
 
 - **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
@@ -1484,6 +1543,21 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.tracker_sync`, then `set specs.tracker_sync --enabled true`. Each work item gets the values
   its ticket has then, once, with the next change or question of its project. Runbook:
   [specs-trackers.md](specs-trackers.md). Guide: [../specs/jira.md](../specs/jira.md#work-items-that-follow-their-tickets).
+
+### specs.tracker_sending
+
+- **When**: changes that Nexgile sends to Jira (JSY-2) are wrong, go round in circles, or are too many for somebody's Jira.
+- **What stops**: from the next call on, nothing is changed in any Jira, whichever organisation it belongs to. No ticket is made
+  of a work item, and the sending of a project cannot be started (403 `feature_disabled`). An Owner or Admin can still stop it
+  and delete the token that may write.
+- **What people see**: the settings of a Jira project say that sending is turned off and go on listing what waits. The page of a
+  work item says that nothing is sent at the moment; it has no **Try again** and no **Make a ticket**.
+- **What stays**: what Jira says is applied to work items as before (`specs.tracker_sync`), new tickets become work items where a
+  project's rule says so, and tickets are read (`specs.trackers`). Turning `specs.tracker_sync` off stops the sending too.
+- **Command and back on**: `kill specs.tracker_sending`, then `set specs.tracker_sending --enabled true`. Within a minute each ticket
+  gets the values that its work item has by then, once. What was changed in Jira meanwhile in a field that Nexgile sets is put
+  right, with a comment on the ticket: say so to the organisation when it was off for long. Runbook:
+  [specs-trackers.md](specs-trackers.md#changes-that-are-not-sent). Guide: [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira).
 
 ### specs.agent_tracker_items
 

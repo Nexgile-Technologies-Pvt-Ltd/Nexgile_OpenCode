@@ -169,7 +169,7 @@ export interface MappedTicket {
 }
 
 export type Outcome =
-  | { is: 'propose'; type: WorkItemType; startIn: WorkItemStatus }
+  | { is: 'propose'; type: WorkItemType; startIn: Exclude<WorkItemStatus, 'done' | 'canceled'> }
   | { is: 'imported' | 'done' | 'feature' }
   | { is: 'left_out'; why: TrackerLeftOut }
 

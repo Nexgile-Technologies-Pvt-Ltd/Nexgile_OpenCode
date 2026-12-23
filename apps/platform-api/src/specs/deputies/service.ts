@@ -4,7 +4,7 @@
  * - For oneself, or for somebody who is away: the organisation's owners and admins for everybody, a project's Owners and
  *   Admins for the people of their projects, in those projects alone. The routes take a signed-in person only, never a
  *   token or an agent: this hands on the right to approve.
- * - In chosen projects the deputy needs the role with which they could approve for the person there (422
+ * - In chosen projects the deputy needs the role with which they could approve or decide for the person there (422
  *   `deputy_role_missing` names each project and the role); with every project chosen, one such project is enough, and the
  *   answer names the others.
  * - Each action writes one audit row about the person, and tells the deputy, and the person when somebody else did it.
@@ -26,7 +26,8 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { everyRuleOf, policyOf, requireOrgMembers } from '../approval-policy.ts'
-import { deputyNeeds } from '../approvals.ts'
+import { deputyNeeds } from '../approver-rules.ts'
+import { decidingSteps } from '../change-requests/store.ts'
 import { combineRoles, higherRole, lowerRole, type SpecsRole } from '../authz.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -72,7 +73,7 @@ interface Project {
 interface Places {
   projects: Map<string, Project>
   role(projectId: string, userId: string): SpecsRole | null
-  /** The lowest role with which a deputy could approve for a person on a project; null where the person approves nothing. */
+  /** The lowest role with which a deputy could approve a phase or decide a change request (SCP-3) for a person on a project; null where the person does neither. */
   needs(projectId: string, userId: string): SpecsRole | null
 }
 
@@ -81,7 +82,7 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
   const users = uuidArray([...new Set(people)])
   const projects = await tx.named('specs.deputies.projects')<Project>`
     select id::text as id, key, name, visibility from spec_projects
-    where org_id = ${tx.orgId} and kind = 'project' and archived_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) order by name, id`
+    where org_id = ${tx.orgId} and kind <> 'org_knowledge' and archived_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) order by name, id`
   const members = await tx.named('specs.deputies.org_roles')<{ userId: string; role: OrgRole }>`
     select user_id::text as "userId", role from memberships where org_id = ${tx.orgId} and user_id = any(${users}::uuid[])`
   const own = await tx.named('specs.deputies.project_roles')<{ userId: string; projectId: string; role: SpecsRole }>`
@@ -90,6 +91,7 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
   const rules = await tx.named('specs.deputies.policies')<{ projectId: string; policy: unknown; steps: unknown }>`
     select distinct project_id::text as "projectId", approval_policy as policy, approval_steps as steps from specs
     where org_id = ${tx.orgId} and deleted_at is null and (${ids}::uuid[] is null or project_id = any(${ids}::uuid[]))`
+  const requests = await decidingSteps(tx, projectIds)
   const byId = new Map(projects.map((p) => [p.id, p]))
   const orgRoles = new Map(members.map((m) => [m.userId, m.role]))
   const projectRoles = new Map(own.map((m) => [`${m.projectId}:${m.userId}`, m.role]))
@@ -105,7 +107,7 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
     needs(projectId, userId) {
       const person = { userId, role: role(projectId, userId) }
       // a new spec of the project starts with the default rule
-      const steps = [DEFAULT_APPROVAL_POLICY, ...(policies.get(projectId) ?? [])].flatMap((p) => everyRuleOf(p).flat())
+      const steps = [...[DEFAULT_APPROVAL_POLICY, ...(policies.get(projectId) ?? [])].flatMap((p) => everyRuleOf(p).flat()), ...(requests.get(projectId) ?? [])]
       return steps.map((step) => deputyNeeds(step, person)).reduce((low, needs) => (low && needs ? lowerRole(low, needs) : (low ?? needs)), null)
     },
   }

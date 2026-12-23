@@ -52,6 +52,7 @@ import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { codeAreaHandlers } from './code-areas-routes.ts'
+import { codePageHandlers } from './code-page-routes.ts'
 import { codeRuleHandlers } from './code-rules-routes.ts'
 import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
 import { checkElsewhere, missingHere } from './elsewhere.ts'
@@ -98,6 +99,7 @@ export function coverageEnv(deps: AppDeps): CoverageEnv {
     logger: deps.logger,
     enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
     codeRules: (orgId) => deps.flags.isEnabled('specs.code_rules', { orgId }),
+    codeFiles: (orgId) => deps.flags.isEnabled('specs.code_files', { orgId }),
     githubConfigured: deps.git.app !== null,
     gitlabCode: gitlabCode(deps),
     metrics: { treeCache: deps.metrics.specsLinkTreeCache },
@@ -147,6 +149,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
   return {
     ...codeRuleHandlers(deps, () => coverageEnv(deps)),
     ...codeAreaHandlers(deps, () => coverageEnv(deps)),
+    ...codePageHandlers(deps),
 
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },

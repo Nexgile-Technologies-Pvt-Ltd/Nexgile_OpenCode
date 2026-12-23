@@ -9,8 +9,11 @@ import type { Member, PlatformClient } from '@nexgile/platform-client'
 export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
 
-export interface OrgPeople {
-  people: Member[]
+/** Somebody the type-ahead can offer: a member, or a person of another list (RUL-3: who can be asked in a project). */
+export type Pickable = Pick<Member, 'userId' | 'displayName' | 'email'>
+
+export interface OrgPeople<P extends Pickable = Member> {
+  people: P[]
   /** More people exist than were read (2,000). */
   truncated: boolean
 }
@@ -36,14 +39,14 @@ export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnam
   return person.displayName || person.email || unnamed
 }
 
-export interface PickerMatches {
-  shown: Member[]
+export interface PickerMatches<P extends Pickable = Member> {
+  shown: P[]
   /** More people match than are shown: type more letters. */
   more: boolean
 }
 
 /** The people the type-ahead offers for `query`: not already in the project, matching by name or email. */
-export function matchPeople(people: readonly Member[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches {
+export function matchPeople<P extends Pickable>(people: readonly P[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches<P> {
   const needle = folded(query.trim())
   if (needle === '') return { shown: [], more: false }
   const found = people.filter(p => !exclude.has(p.userId) && (folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle)))

@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexes, type IndexAreas } from '@nexgile/shared/codebase-index'
+import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexes, type CodeRules, type IndexAreas } from '@nexgile/shared/codebase-index'
+import { onMainframe } from '../../../../shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { RepoCodeIndexes } from '../code-index'
 import { codebaseStatus, resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
 import { mergeResults, provideHostedCode } from './hosted-code'
@@ -21,6 +22,7 @@ const PARTS = { docs: 'md', [CLAIMS]: 'java', [ORDERS]: 'java', 'systems/payroll
 let base: string
 let clone: string
 let areas: IndexAreas
+let codeRules: CodeRules | undefined
 let indexes: RepoCodeIndexes
 
 function git(cwd: string, ...args: string[]): string {
@@ -51,8 +53,9 @@ beforeEach(async () => {
   git(clone, 'push', '--quiet', 'origin', 'main')
   git(clone, 'fetch', '--quiet', 'origin')
   areas = { first: [CLAIMS], open: [] }
+  codeRules = undefined
   indexes = new RepoCodeIndexes({
-    roots: () => [{ repository: 'acme/large', path: join(base, 'workspace', '.index', 'acme__large'), defaultBranch: 'main', mountPath: clone, areas }],
+    roots: () => [{ repository: 'acme/large', path: join(base, 'workspace', '.index', 'acme__large'), defaultBranch: 'main', mountPath: clone, areas, codeRules }],
     cacheDir: null,
     watch: false,
     room: () => ({ bytes: 0, openBytes: 0, minFiles: 40 }),
@@ -115,13 +118,34 @@ describe('#codebase in a repository with more files than its index takes', () =>
   it("follows a new list of folders, a run's first, and an empty one", async () => {
     const own = async () => (await suggestCodebaseArguments(clone, 'Rule', 50)).map(s => s.detail!.split(' · ')[1]!.split('/').slice(0, 2).join('/'))
     expect((await own()).slice(0, 1)).toEqual(['systems/claims'])
-    provideHostedCode({ firstFolders: f => indexes.firstFolders(f), beside: () => null })
+    provideHostedCode({ firstFolders: f => indexes.firstFolders(f), reading: () => ({}), beside: () => null })
     areas = { first: [CLAIMS], open: ['systems/payroll'] }
     expect(indexes.firstFolders(clone)).toEqual(['systems/payroll', CLAIMS])
     await found('payrollRule01').catch(() => {})
     await until(async () => hits(await found('payrollRule01').catch(() => '')).includes(pathOf('systems/payroll', 1)))
     areas = { first: [], open: [] }
     await until(async () => hits(await found('docsRule01').catch(() => '')).includes(pathOf('docs', 1)))
+  })
+
+  it("reads the session's folder with the repository's code page, also once it was named later, and as before while CIX-9 is off", async () => {
+    const program = 'CREATE TABLE UEBERSTUNDEN (\n  VERGÜTUNG INTEGER\n);\n'
+    mkdirSync(join(clone, CLAIMS, 'host'), { recursive: true })
+    writeFileSync(join(clone, CLAIMS, 'host', 'hours.sql'), onMainframe(program))
+    writeFileSync(join(clone, CLAIMS, 'host', 'Maße.vb'), Buffer.from('Class Maße\n  Dim Größe As Integer\nEnd Class\n', 'latin1'))
+    areas = { first: [`${CLAIMS}/host`], open: [] }
+    const at = (query: string) => found(query).catch((e: Error) => e.message)
+    expect(await at('Größe')).toContain('The file is in Windows-1252, not in UTF-8.')
+    expect(await at('UEBERSTUNDEN')).not.toContain('hours.sql')
+
+    codeRules = { choices: [], codePage: 'ibm273' }
+    expect(indexes.reading(join(clone, 'systems'))).toEqual({ codePage: 'ibm273' })
+    await until(async () => (await at('UEBERSTUNDEN')).includes(`${CLAIMS}/host/hours.sql:1-3`))
+    expect(await at('UEBERSTUNDEN')).toContain('The file is in EBCDIC (IBM-273), not in UTF-8. Keep that when you change it.\n```sql\nCREATE TABLE UEBERSTUNDEN (\n  VERGÜTUNG INTEGER')
+
+    codeRules = { choices: [], codePage: 'ibm273', plainFiles: true }
+    await until(async () => !(await at('UEBERSTUNDEN')).includes('hours.sql'))
+    expect(await at('Größe')).not.toContain('Windows-1252')
+    expect([indexes.reading(clone), indexes.reading(base)]).toEqual([{ codePage: 'ibm273', plainFiles: true }, null])
   })
 
   it("works in a thread's worktree and in a folder of the repository, with paths of that folder", async () => {

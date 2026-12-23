@@ -6,6 +6,7 @@
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check      specs.sources.toCheck   specs.project.view, with a role on the project
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source   specs.sources.without   the same
  * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
  * GET    /api/v1/orgs/:orgId/document-versions/:versionId/sources      specs.sources.version   specs.document.read
  *
@@ -19,6 +20,9 @@
  * TRC-2: a new version of a knowledge file is compared with the passage each source quotes. One whose words changed, or
  * are gone, has a `change` with the passage before and now, until a person says that the place is still right, changes
  * the document, or removes the source. `specs.sources.toCheck` lists them for the project, lines of code included.
+ *
+ * TRC-7: `specs.sources.without` lists the requirements that nobody named a source for, and how many of the project's
+ * requirements have one. A source of a criterion is one of its requirement.
  *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
@@ -92,6 +96,8 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   /** One page of the sources to check, and the names of people who can open one that the reader cannot. */
   toCheckPage: 50,
   openers: 5,
+  /** One page of the requirements without a source. */
+  withoutPage: 100,
   /** Files without evidence that are named for one repository. */
   filesNamed: 100,
   /** Reads of a document's files a minute per person (each may ask the host for the head of the default branch). */
@@ -413,6 +419,42 @@ export const SourcesToCheck = z.strictObject({
 })
 export type SourcesToCheck = z.infer<typeof SourcesToCheck>
 
+export const ListRequirementsWithoutSourceQuery = z.strictObject({
+  /** Only one document. */
+  document: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(L.withoutPage).default(L.withoutPage),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type ListRequirementsWithoutSourceQuery = z.input<typeof ListRequirementsWithoutSourceQuery>
+
+/** How many requirements there are, and how many of them have a source. */
+export const SourceCounts = z.strictObject({ requirements: z.number().int().min(0), withSource: z.number().int().min(0) })
+export type SourceCounts = z.infer<typeof SourceCounts>
+
+/** The requirements without a source: the newest spec first, each document's in the order of its text. */
+export const RequirementsWithoutSource = z.strictObject({
+  /** Of the whole list, not of the page. */
+  counts: SourceCounts,
+  /** The project asks for a source for every requirement (`WritingStandard.sourceRequired`). */
+  required: z.boolean(),
+  /** The documents of the page's items. */
+  documents: z
+    .array(z.strictObject({ id: Id, specId: Id, specSlug: z.string().max(200), specTitle: z.string().max(500), approved: z.boolean(), counts: SourceCounts }))
+    .max(L.withoutPage),
+  items: z
+    .array(
+      z.strictObject({
+        documentId: Id,
+        /** Its place: `3`, `REQ-CHK-003`, `3~2` for the second one with the number 3. */
+        anchor: z.string().max(L.anchorChars),
+        title: z.string().max(1_000),
+      }),
+    )
+    .max(L.withoutPage),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+export type RequirementsWithoutSource = z.infer<typeof RequirementsWithoutSource>
+
 /**
  * RUL-1: how many of the files that a document's code links cover hold evidence of its rules, in each repository it
  * links (information only). `files` and `withEvidence` are null when the repository could not be read (`error`).
@@ -485,6 +527,17 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, projectId: Id }),
     query: ListSourcesToCheckQuery,
     response: SourcesToCheck,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** TRC-7: the project's requirements that nobody named a source for. */
+  'specs.sources.without': defineRoute({
+    id: 'specs.sources.without',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: ListRequirementsWithoutSourceQuery,
+    response: RequirementsWithoutSource,
     auth: 'session',
     scope: 'org',
   }),

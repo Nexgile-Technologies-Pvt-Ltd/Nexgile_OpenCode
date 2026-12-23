@@ -41,7 +41,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
-import { codeFoldersOfWorkspace } from '../../specs/design-docs/code-rules.ts'
+import { codeFoldersOfWorkspace, codePagesOfWorkspace } from '../../specs/design-docs/code-rules.ts'
 import { activityRunnerEventSink, ACTIVITY_RUNNER_EVENT_TYPES } from '../../audit/activity.ts'
 import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink } from '../../audit/runner-event-sink.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -210,6 +210,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     order by wr.position, r.id`
   const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
   const codeAreas = await codeAreasOfWorkspace(tx, workspaceId, now)
+  const codePages = await codePagesOfWorkspace(tx, workspaceId)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
   // DBR-1.2: an imported database is read from this service, at the address where runners reach it; to a runner it is a
   // generic server's repository
@@ -235,6 +236,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       // RPO-6: the same
       ...(codeAreas.get(r.id)?.first.length ? { codeAreas: codeAreas.get(r.id)!.first } : {}),
       ...(codeAreas.get(r.id)?.open.length ? { openAreas: codeAreas.get(r.id)!.open } : {}),
+      // CIX-9: the same
+      ...(codePages.has(r.id) ? { codePage: codePages.get(r.id)! } : {}),
     }))
   const repositories = all.slice(0, main.length)
   const readingRepositories = all.slice(main.length)

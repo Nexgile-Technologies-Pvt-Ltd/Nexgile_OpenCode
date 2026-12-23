@@ -26,7 +26,8 @@ leads to the spec's work items.
   its pending suggestions and open comments, how many of its sources changed since somebody looked at them
   ([sources.md](sources.md#sources-to-check)), and the [open points](open-points.md) that concern the spec. It also says
   how many requirements rest on a draft, on a replaced file or on one that looks like either
-  ([knowledge.md](knowledge.md#draft-valid-or-replaced)); that does not block. When the phase has the approvals
+  ([knowledge.md](knowledge.md#draft-valid-or-replaced)), and, in a project that asks for a source for every requirement, how many
+  have none ([sources.md](sources.md#requirements-without-a-source)); neither blocks. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
@@ -50,6 +51,8 @@ leads to the spec's work items.
   are told.
 - Accepting or rejecting a suggestion on an approved document reopens its phase first, if you may reopen it. The
   Suggestions tab asks before it does, naming the file.
+- A project can ask for more once a version is frozen: a phase of it is then reopened only for an accepted
+  [change request](change-requests.md#reopening-after-a-frozen-version) or an open urgent fix. The history names it.
 
 ## Who may approve
 

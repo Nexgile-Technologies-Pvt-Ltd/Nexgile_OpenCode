@@ -11,7 +11,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
 import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
-import { alsoReopened } from '../ReopenDialog'
+import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -284,6 +284,17 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
   })
 
+  test('TRC-7: requirements without a source are counted in the dialog, and nobody is kept from approving', () => {
+    const steps = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', withoutSource: 26 }), phase('design'), phase('tasks')] }), WORDS)
+    expect(steps.map((s) => s.withoutSource)).toEqual([26, 0, 0])
+    const dialog = (withoutSource: number) => render(<ApproveSummary step={{ ...steps[0]!, withoutSource }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: true, blockOnChangedSources: true }} revision={7} />)
+    expect(textOf(dialog(26))).toContain('26 requirements have no source.')
+    expect(textOf(dialog(26))).toContain('Your approval completes this phase')
+    expect(textOf(dialog(1))).toContain('1 requirement has no source.')
+    // none, or a project that does not ask for one
+    expect(dialog(0)).not.toContain('data-approve-without-source')
+  })
+
   test('TRC-2: sources that changed are counted in the bar, with a link to them, and in the dialog; blocking where the policy says so', () => {
     const value = approvals({ phases: [phase('requirements', { state: 'current', changedSources: 3 }), phase('design'), phase('tasks')] })
     const step = stepsOf(value, WORDS)[0]!
@@ -370,6 +381,24 @@ describe('the Approvals panel', () => {
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY }} />))).toContain('Each phase needs 1 approval. These roles may approve: Owner, Admin.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [ANN, BEN], required: 2 }} />))).toBe('Each phase needs 2 approvals from the people named as approvers. 2 more people are named as approvers.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }} />))).toContain("The spec's last phase can be approved only when every check held")
+  })
+
+  test('the history says what a phase was reopened for (SCP-3); the name the server kept as the reason is not said twice', () => {
+    const reopen = (extra: Partial<SpecApprovals['history']['reopens'][number]>) =>
+      textOf(render(<ApprovalsHistory now={NOW} approvals={approvals({ history: { approvals: [], reviewRequests: [], reopens: [{ id: id(500), phase: 'requirements', reopenedBy: BEN, reopenedByName: 'Ben Admin', source: 'person', cause: 'person', reason: 'x', phases: ['requirements'], createdAt: AT, ...extra }] } })} />))
+    const changeRequest = { number: 4, key: 'CR-4', title: 'Pay later <b>' }
+    const named = reopen({ changeRequest, reason: 'CR-4: Pay later <b>' })
+    expect(named.split('CR-4: Pay later <b>')).toHaveLength(2)
+    expect(named).not.toContain('“')
+    expect(reopen({ changeRequest, reason: 'As agreed on Monday' })).toContain('“As agreed on Monday”')
+    expect(reopen({ urgentFix: { id: id(501), text: 'Card payments fail' }, reason: 'Card payments fail' }).split('Card payments fail')).toHaveLength(2)
+    expect(reopen({ reason: 'Missing the error path' })).toContain('“Missing the error path”')
+  })
+
+  test('a reopen is sent with what it is for, and with a reason only when one is written', () => {
+    expect(reopenBody(' because ', '')).toEqual({ reason: 'because' })
+    expect(reopenBody('', 'request:12')).toEqual({ changeRequest: 12 })
+    expect(reopenBody('see mail', `fix:${id(501)}`)).toEqual({ reason: 'see mail', urgentFixId: id(501) })
   })
 
   test('the history, newest first: approvals with notes and sources, withdrawals, removed approvers, reopens with reasons, review requests', () => {

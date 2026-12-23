@@ -7,11 +7,16 @@
  * Create sends one `Idempotency-Key` per submission, and the same key again when the same values are sent again
  * after a failure (Retry after a 503 or a dropped answer), so a double click or a retry makes one project. The form
  * keeps its values after any failure. The new project opens on its home page.
+ *
+ * SGN-4: with `kind` `programme`, `/o/:orgSlug/specs/new-programme`: the same form makes a programme, a project of its own
+ * kind that several projects are in, and opens the page of its projects.
  */
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
+import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -20,17 +25,26 @@ import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../compone
 import { useKeyCheck } from '../hooks/useKeyCheck'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
-import { projectPath, specsHomePath } from '../paths'
+import { programmePath, projectPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
+import { programmeProblem, PROGRAMMES_FLAG, programmesStore } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 
-export default function NewProjectPage({ client = platform }: { client?: SpecsClient }) {
+const WORDS = {
+  project: { title: 'specs.project.new.title', description: 'specs.project.new.description', notAllowed: 'specs.project.new.notAllowed', create: 'specs.project.new.create' },
+  programme: { title: 'specs.programmes.new.title', description: 'specs.programmes.new.description', notAllowed: 'specs.programmes.new.notAllowed', create: 'specs.programmes.new.create' },
+} as const
+
+export default function NewProjectPage({ client = platform, kind = 'project' }: { client?: SpecsClient; kind?: 'project' | 'programme' }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const programmesOn = useFlag(PROGRAMMES_FLAG, org.orgId)
+  const programme = kind === 'programme'
+  const words = WORDS[kind]
   const [name, setName] = useState('')
   const [keyField, setKeyField] = useState<KeyField>({ value: '', edited: false })
   const [description, setDescription] = useState('')
@@ -42,8 +56,8 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
   const keyRef = useRef<HTMLInputElement>(null)
   const submitter = useMemo(
     () => new Submitter<ReturnType<typeof newProjectBody>, SpecProjectDetail>((body, idempotencyKey) =>
-      client.call('specs.projects.create', { params: { orgId: org.orgId }, body }, { idempotencyKey })),
-    [client, org.orgId],
+      client.call(programme ? 'specs.programmes.create' : 'specs.projects.create', { params: { orgId: org.orgId }, body }, { idempotencyKey })),
+    [client, org.orgId, programme],
   )
   const mayCreate = canCreateProject(org.role)
 
@@ -52,10 +66,11 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
   const keyCheck = useKeyCheck(client, org.orgId, key, mayCreate)
   const search = <SpecsSearchBar embedded />
 
+  if (programme && !programmesOn) return <NotFoundPage />
   if (!mayCreate) {
     return (
-      <SpecsScreen orgSlug={org.slug} title={t('specs.project.new.title')} search={search}>
-        <Notice tone="info">{t('specs.project.new.notAllowed')}</Notice>
+      <SpecsScreen orgSlug={org.slug} title={t(words.title)} search={search}>
+        <Notice tone="info">{t(words.notAllowed)}</Notice>
         <ShellLink href={specsHomePath(org.slug)} className="w-fit text-label-sm underline">{t('specs.project.backToProjects')}</ShellLink>
       </SpecsScreen>
     )
@@ -94,10 +109,11 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
     if (outcome.kind === 'done') {
       const project = outcome.value
       // The home shows it at once when the person goes back
-      projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
-      navigateShell(projectPath(org.slug, project.key))
+      if (programme) programmesStore(org.orgId, client).update(items => [...items.filter(p => p.id !== project.id), { ...project, projectsCount: 0 }])
+      else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
+      navigateShell((programme ? programmePath : projectPath)(org.slug, project.key))
     } else if (outcome.kind === 'failed') {
-      const found = specsProblem(outcome.error)
+      const found = programme ? programmeProblem(outcome.error) : specsProblem(outcome.error)
       setProblem(found)
       if (found.field === 'key') keyRef.current?.focus()
       else if (found.field === 'name') nameRef.current?.focus()
@@ -106,7 +122,7 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
 
   const describedKey = [`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')
   return (
-    <SpecsScreen orgSlug={org.slug} title={t('specs.project.new.title')} description={t('specs.project.new.description')} search={search} data-new-project-page="">
+    <SpecsScreen orgSlug={org.slug} title={t(words.title)} description={t(words.description)} search={search} data-new-project-page="">
       <form noValidate onSubmit={event => void submit(event)} className={`${SPECS_PANEL} flex flex-col`} aria-busy={busy}>
         <div className="flex min-w-0 flex-col gap-4 p-4 sm:gap-5 sm:p-6">
           <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-5">
@@ -176,7 +192,7 @@ export default function NewProjectPage({ client = platform }: { client?: SpecsCl
         </div>
         <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:justify-end sm:px-6">
           <PrimaryButton className={SPECS_CONTROL} type="submit" disabled={busy} aria-disabled={busy} data-create-project="">
-            {busy ? t('specs.project.new.creating') : t('specs.project.new.create')}
+            {busy ? t('specs.project.new.creating') : t(words.create)}
           </PrimaryButton>
           <SecondaryButton className={SPECS_CONTROL} onClick={() => navigateShell(specsHomePath(org.slug))} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
         </div>

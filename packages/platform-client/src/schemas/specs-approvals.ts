@@ -271,6 +271,10 @@ export const SpecPhaseReopen = z.strictObject({
   reason: z.string().max(APPROVAL_LIMITS.reasonChars).nullable(),
   /** The phases whose approval it withdrew. */
   phases: z.array(SpecPhaseSchema).max(4),
+  /** SCP-3: the accepted change request it was reopened for. */
+  changeRequest: z.strictObject({ number: z.number().int().min(1), key: z.string().max(20), title: z.string().max(800) }).optional(),
+  /** The urgent fix (IMP-5) it was reopened for. */
+  urgentFix: z.strictObject({ id: Id, text: z.string().max(1200) }).optional(),
   createdAt: Timestamp,
 })
 export type SpecPhaseReopen = z.infer<typeof SpecPhaseReopen>
@@ -344,6 +348,8 @@ export const SpecPhaseStatus = z.strictObject({
   restsOn: z.strictObject({ draft: z.number().int().min(0), replaced: z.number().int().min(0), likely: z.number().int().min(0) }).optional(),
   /** TRC-2: how many sources of the document (of the contracts too) changed since somebody looked, also those the caller may not open; absent when there are none. */
   changedSources: z.number().int().min(1).optional(),
+  /** TRC-7: how many requirements have no source, where the project wants one for each; absent when there are none. It stops nothing. */
+  withoutSource: z.number().int().min(1).optional(),
   /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
   contracts: z
     .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))
@@ -472,9 +478,16 @@ export const ApprovalCandidates = z.strictObject({
 })
 export type ApprovalCandidates = z.infer<typeof ApprovalCandidates>
 
-export const ReopenPhaseBody = z.strictObject({
-  reason: text(APPROVAL_LIMITS.reasonChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }),
-})
+/** Why the phase is reopened: in words, for an accepted change request (its number, SCP-3), or for an open urgent fix (IMP-5). */
+export const ReopenPhaseBody = z
+  .strictObject({
+    reason: text(APPROVAL_LIMITS.reasonChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }).transform((r) => r.trim()).optional(),
+    changeRequest: z.number().int().min(1).max(999_999_999).optional(),
+    urgentFixId: Id.optional(),
+  })
+  .refine((b) => b.changeRequest === undefined || b.urgentFixId === undefined, { message: 'a request or an urgent fix, not both', path: ['urgentFixId'] })
+  .refine((b) => b.reason !== undefined || b.changeRequest !== undefined || b.urgentFixId !== undefined, { message: 'must not be empty', path: ['reason'] })
+export type ReopenPhaseBody = z.infer<typeof ReopenPhaseBody>
 
 export const RequestReviewBody = z.strictObject({
   userIds: z.array(Id).min(1).max(APPROVAL_LIMITS.reviewRequestPeople).refine((a) => new Set(a).size === a.length, { message: 'must not repeat a person' }),

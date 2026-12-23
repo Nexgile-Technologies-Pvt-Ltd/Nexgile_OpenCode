@@ -1,16 +1,17 @@
 /**
- * **Work items follow the tickets** (JSY-2, docs/specs/jira.md): the page of one copied Jira project on the tab **Jira
+ * **Work items and tickets in step** (JSY-2, docs/specs/jira.md): the page of one copied Jira project on the tab **Jira
  * tickets**, at `?sync=<its id>`, so that Back, a reload and a link lead where they say.
  *
  * - Everyone who sees the project reads it; Owners and Admins of the organisation (`knowledge.connect`) change it.
  * - Turning it on asks first, because the work items that link a ticket get its values at once. It saves what was chosen
  *   on the page too. Turning it off gives every field back.
+ * - What is sent the other way round, to Jira, is started and stopped on its own (`SyncSending.tsx`).
  * - What somebody chose and did not save stays while the browser tab is open, also when they look at another page.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
+import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -26,7 +27,8 @@ import type { SpecsProblem } from '../specs-errors'
 import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { Section } from './parts'
 import { SyncForm } from './SyncForm'
-import { bodyOf, differs, draftOf, syncProblem, type Member, type SyncDraft } from './sync-model'
+import { bodyOf, differs, draftOf, labelsProblem, syncProblem, type Member, type SyncDraft } from './sync-model'
+import { StartSendingDialog, SyncSending } from './SyncSending'
 import { SyncWebhook } from './SyncWebhook'
 
 /** What was chosen and not saved, by the Jira project's id. */
@@ -36,7 +38,7 @@ const FOLLOW_MS = 2 * 60_000
 /** Pages of members that are read: 2,000 people. */
 const MEMBER_PAGES = 20
 
-type Doing = 'save' | 'on' | 'off' | 'webhook'
+type Doing = 'save' | 'on' | 'off' | 'webhook' | 'sending'
 
 export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, onNotAllowed }: { orgId: string; orgSlug: string; project: SpecProjectDetail; trackerId: string; tracker: Tracker | null; client: SpecsClient; onNotAllowed(): void }) {
   const { t, i18n } = useTranslation()
@@ -49,6 +51,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   const [problem, setProblem] = useState<{ of: Doing; words: SpecsProblem } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [secret, setSecret] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [followUntil, setFollowUntil] = useState(0)
@@ -90,10 +93,10 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   usePeriodicRefresh(() => void read(), now < followUntil ? TRACKERS_WORKING_MS : TRACKERS_REFRESH_MS)
 
   useEffect(() => {
-    if (!notice || asking || !tell.current) return
+    if (!notice || asking || starting || !tell.current) return
     tell.current = false
     told.current?.focus()
-  }, [asking, notice])
+  }, [asking, notice, starting])
 
   const manages = view?.canManage ?? false
   useEffect(() => {
@@ -172,6 +175,21 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       show(sync)
       return t('specs.trackers.sync.webhook.removed')
     })
+  const sent = (sync: TrackerSync, words: string) => {
+    show(sync)
+    return t(words)
+  }
+  /** Throws what the server refuses: the question that asked says it. */
+  const start = async (body: TrackerSendingBody) => {
+    turn.current += 1
+    const { sync } = await client.call('specs.trackerSending.start', { params: { orgId, trackerId }, body })
+    tell.current = true
+    setProblem(null)
+    setNotice(sent(sync, 'specs.trackers.sync.sending.started'))
+    setFollowUntil(Date.now() + FOLLOW_MS)
+  }
+  const stop = (forget: boolean) => run('sending', async () => sent((await client.call('specs.trackerSending.stop', { params: { orgId, trackerId }, query: { writer: forget ? 'delete' : 'keep' } })).sync, forget ? 'specs.trackers.sync.sending.forgotten' : 'specs.trackers.sync.sending.stopped'))
+  const retry = () => run('sending', async () => sent((await client.call('specs.trackerSending.retry', { params: { orgId, trackerId } })).sync, 'specs.trackers.sync.sending.retried'))
 
   const title = view?.tracker.name ?? tracker?.name ?? ''
   const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
@@ -234,7 +252,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
               }}
               data-mapping-section="save"
             >
-              <PrimaryButton type="submit" className="min-h-9" disabled={busy !== null || !changed} data-sync-save="">{t(busy === 'save' ? 'specs.trackers.mapping.saving' : 'specs.trackers.mapping.save')}</PrimaryButton>
+              <PrimaryButton type="submit" className="min-h-9" disabled={busy !== null || !changed || labelsProblem(draft.newTickets.labels) !== null} data-sync-save="">{t(busy === 'save' ? 'specs.trackers.mapping.saving' : 'specs.trackers.mapping.save')}</PrimaryButton>
               {changed && (
                 <SecondaryButton
                   className="min-h-9"
@@ -256,10 +274,15 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
           )}
           <p ref={told} tabIndex={-1} role="status" className="text-label-sm outline-none wrap-anywhere" data-sync-notice="">{notice}</p>
 
+          <SyncSending orgId={orgId} orgSlug={orgSlug} projectKey={project.key} view={view} client={client} busy={busy !== null} locale={locale} now={now} readAt={now} onAskStart={() => setStarting(true)} onStop={(forget) => void stop(forget)} onRetry={() => void retry()} />
+          {said('sending')}
+
           <SyncWebhook view={view} secret={secret} busy={busy !== null} locale={locale} now={now} onMake={(by) => void make(by)} onRemove={() => void unmake()} />
           {said('webhook')}
         </>
       )}
+
+      {starting && view && <StartSendingDialog view={view} locale={locale} onStart={start} onClose={() => setStarting(false)} />}
 
       {asking && view && draft && (
         <SettingsDialog

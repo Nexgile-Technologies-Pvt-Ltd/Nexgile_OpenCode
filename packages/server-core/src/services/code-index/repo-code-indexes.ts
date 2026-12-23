@@ -33,7 +33,8 @@
  *   `searchHeld` (RPO-5.2) answers without a job and without waiting, for a repository that is not open too: from the
  *   index in memory, else from its kept copy, which stays when the repository is closed and its clone is removed.
  * - **`#codebase`** (RPO-6) searches the session's own folder; a folder of a repository with more files than that index
- *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job.
+ *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job. The
+ *   session's index reads the files as this one does (`reading`, CIX-9).
  *
  * Every `git` argument is passed as an array, never through a shell; callers check requests first
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
@@ -155,7 +156,7 @@ interface Repo {
   indexPath: string | null
   /** The commit the index answers from ('' before the first build). */
   commit: string
-  /** The folder choices the index follows (`rulesKey`). */
+  /** The folder choices, code page and folders to begin with that the index follows (`rulesKey`). */
   rules: string
   queued: Job | null
   running: Job | null
@@ -177,7 +178,7 @@ const CHANGES_EVERY_MS = 24 * 60 * 60 * 1000
 const HOSTED_LIMITS: Partial<WalkLimits> = { maxFiles: 500_000, maxDirs: 200_000 }
 const NO_AREAS: IndexAreas = { first: [], open: [] }
 
-const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true, root.areas?.first ?? [], root.areas?.open ?? []])
+const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true, root.codeRules?.codePage ?? null, root.codeRules?.plainFiles === true, root.areas?.first ?? [], root.areas?.open ?? []])
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
 /** A commit's file list: about 100 bytes a file, so some 600,000 files. */
 const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
@@ -427,6 +428,14 @@ export class RepoCodeIndexes {
     // A run's folders come before the project's: the session's index has no room beside the 20,000 files
     const folders = [...open, ...first].flatMap(area => (area.startsWith(place.prefix) ? [area.slice(place.prefix.length)] : []))
     return [...new Set(folders)].filter(Boolean)
+  }
+
+  /** For the same: how the session's index reads the files of `folder`. */
+  reading(folder: string): Pick<CodeRules, 'codePage' | 'plainFiles'> | null {
+    const place = this.placeOf(folder)
+    if (!place) return null
+    const { codePage, plainFiles }: Pick<CodeRules, 'codePage' | 'plainFiles'> = place.root.codeRules ?? {}
+    return { ...(codePage ? { codePage } : {}), ...(plainFiles ? { plainFiles } : {}) }
   }
 
   /** For the same: this repository's index, with paths as `folder` has them; null while it is not ready. */

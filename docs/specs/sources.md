@@ -200,6 +200,33 @@ five Owners and Admins of the file's project.
 
 The kill switch `specs.source_changes` turns all of this off for files ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
 
+## Requirements without a source
+
+A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
+place is gone from the text does not count, nor does one that still waits with a suggestion. Counted are the
+requirements of the project's specs, with numbered and with stable IDs. Bug reports are not counted, and a requirement that is still the
+template's, with nothing filled in, is not one yet. For the rules of a feature there is another number
+([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)).
+
+**The project's home** says how many there are: "184 of 210 requirements have a source.", with a link to the rest.
+**Requirements without a source** (`/o/<organisation>/specs/<project key>/requirements-without-source`) lists them for everyone
+who may see the project, by document, the newest spec first, each document with its own number and whether it is approved. A
+requirement leads to its place in the text, with the Sources tab open. The list keeps itself up to date.
+
+**Every requirement needs a source** is a switch of the project's [writing standard](templates.md#writing-standard-for-requirements), off
+at first. While it is off, nothing else says anything. While it is on:
+
+- the **Checks** tab has a warning for each requirement without a source ([checks.md](checks.md)), with **Add source** for people who may
+  edit the document. It goes as soon as a source is added, on every open page, and comes back when the last one is taken away;
+- the **Sources** tab of a requirements document says how many have one. **Show those without** lists the others, each with
+  **Add source**;
+- the Approve dialog says how many have none. Nobody is kept from approving;
+- an agent that reads the document is told which ones (`withoutSource`, [mcp.md](mcp.md#read_spec_document)), and the skills
+  Review requirements and Requirements done name them.
+
+The number is the same in all of these places: they ask the same rule. The kill switch is `specs.source_coverage`
+([kill-switches.md](../runbooks/kill-switches.md#specssource_coverage)).
+
 ## API
 
 | Route | |
@@ -209,6 +236,7 @@ The kill switch `specs.source_changes` turns all of this off for files ([kill-sw
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file or for code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at. 409 `conflict` with `details.reason`: `changed_again`, `no_passage` or `no_lines` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
 | `GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes` | `q` (optional): the sentences of the file a source can quote, in the order of the file, with the headings above each; those that hold every word of `q`. At most 50, `more` says there are others. Needs `knowledge.read` |
 

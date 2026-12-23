@@ -22,9 +22,11 @@ import type {
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
+  SPECS_NEW_CODE_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
+  SPECS_PROGRAMME_ROUTES,
   GUEST_ROUTES,
   SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
@@ -42,6 +44,7 @@ import type {
   SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_OPEN_POINT_ROUTES,
+  SPECS_CHANGE_REQUEST_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
@@ -81,8 +84,10 @@ import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
 import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
+import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
+import { newCodeHandlers } from './new-code/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { ruleConfirmationHandlers } from './rule-confirmations.ts'
@@ -100,6 +105,8 @@ import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
+import { changeRequestHandlers } from './change-requests/routes.ts'
+import { sourceCoverageHandlers } from './source-coverage.ts'
 import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
@@ -131,6 +138,7 @@ export function specsHandlers(
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
+    typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
@@ -170,9 +178,11 @@ export function specsHandlers(
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
+    typeof SPECS_NEW_CODE_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
+    typeof SPECS_PROGRAMME_ROUTES &
     typeof GUEST_ROUTES &
     typeof SPECS_OVERLAP_ROUTES
 > {
@@ -190,8 +200,10 @@ export function specsHandlers(
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
+    ...sourceCoverageHandlers(deps),
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
+    ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
@@ -231,9 +243,11 @@ export function specsHandlers(
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
+    ...newCodeHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),
+    ...programmeHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),
   })

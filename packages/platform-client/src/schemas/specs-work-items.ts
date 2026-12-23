@@ -294,6 +294,21 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
   'text_left_out',
   /** More labels than an item, or the project, can have. */
   'labels_too_many',
+  // the other way round (JSY-2.2): why what the item says is not on its ticket
+  /** Jira refused it; the value is what Jira says. */
+  'refused',
+  /** No status of the Jira project means this. */
+  'no_status',
+  /** The ticket's workflow does not lead to the status from where the ticket is. */
+  'no_transition',
+  /** Jira wants a field filled with the change of the status; the value names it. */
+  'needs_field',
+  /** Nobody said which account of Jira the assignee is. */
+  'no_account',
+  /** No priority of the Jira project means this. */
+  'no_priority',
+  /** It was put right there again and again, and something in Jira changed it back each time. */
+  'changed_back',
 ] as const
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
@@ -306,7 +321,10 @@ export const WorkItemTicket = z.strictObject({
   there: z.boolean(),
   /** The fields that are set there and read-only here. */
   sets: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length),
-  /** What could not be applied, with what the ticket says (a name). */
+  /** JSY-2.2: the fields that are set here and sent to the ticket; `sending` is false while nothing is sent (a test, or stopped). */
+  sends: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length),
+  sending: z.boolean(),
+  /** What could not be applied, with what the ticket says (a name), or not be sent, with what Jira says. */
   problems: z.array(z.strictObject({ field: z.enum(WORK_ITEM_TICKET_FIELDS), code: z.enum(WORK_ITEM_TICKET_PROBLEMS), value: z.string().max(255).nullable() })).max(WORK_ITEM_TICKET_FIELDS.length),
 })
 export type WorkItemTicket = z.infer<typeof WorkItemTicket>

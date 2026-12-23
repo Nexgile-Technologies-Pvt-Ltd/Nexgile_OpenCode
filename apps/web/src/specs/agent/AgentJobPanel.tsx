@@ -20,6 +20,7 @@ import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type Pla
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { SpecDocumentContext } from '../editor/registries'
+import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
@@ -57,6 +58,8 @@ export interface AgentJobPanelViewProps {
   /** What the last decision on the run did, or why it failed (i18n keys). */
   outcome: ReadonlyArray<{ key: string; values: Record<string, unknown> }>
   decideError: string | null
+  /** The way on after it, when there is one (SCP-3's form of a change request). */
+  decideErrorAction?: ReactNode
   onInstruction(text: string): void
   onSubmit(): void
   onCloseComposer(): void
@@ -273,7 +276,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
       )}
       {props.decideError !== null && (
         <div data-agent-run-error={props.decideError}>
-          <Notice>{t(props.decideError)}</Notice>
+          <Notice>{t(props.decideError)} {props.decideErrorAction}</Notice>
         </div>
       )}
       <div className="text-label-sm text-foreground/80" role="status" data-agent-run-outcome="">
@@ -426,6 +429,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       confirming={confirming}
       outcome={outcome}
       decideError={decideError}
+      decideErrorAction={<WriteRequestLink errorKey={decideError} suggestionIds={runPending.map((s) => s.id)} documentId={ctx.documentId} />}
       onInstruction={setInstruction}
       onSubmit={onSubmit}
       onCloseComposer={() => {

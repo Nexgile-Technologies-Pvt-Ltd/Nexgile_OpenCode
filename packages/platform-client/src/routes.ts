@@ -51,10 +51,12 @@ import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
+import { SPECS_NEW_CODE_ROUTES } from './schemas/specs-new-code.ts'
 import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { HANDOVER_ROUTES } from './schemas/handover.ts'
 import { SPECS_DEPUTY_ROUTES } from './schemas/specs-deputies.ts'
 import { SPECS_PROJECT_REQUEST_ROUTES } from './schemas/specs-project-requests.ts'
+import { SPECS_PROGRAMME_ROUTES } from './schemas/specs-programmes.ts'
 import { SPECS_OVERLAP_ROUTES } from './schemas/specs-overlaps.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
@@ -78,6 +80,7 @@ import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
+import { SPECS_TRACKER_SENDING_ROUTES } from './schemas/specs-tracker-sending.ts'
 import { SPECS_TRACKER_SYNC_ROUTES } from './schemas/specs-tracker-sync.ts'
 import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
@@ -94,6 +97,7 @@ import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
+import { SPECS_CHANGE_REQUEST_ROUTES } from './schemas/specs-change-requests.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
 import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
@@ -140,6 +144,7 @@ export const ROUTES = {
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
+  ...SPECS_CHANGE_REQUEST_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_TEMPLATE_ROUTES,
@@ -156,8 +161,10 @@ export const ROUTES = {
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
+  ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
+  ...SPECS_PROGRAMME_ROUTES,
   ...SPECS_OVERLAP_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,
@@ -183,6 +190,7 @@ export const ROUTES = {
   ...SPECS_PAST_VERSION_ROUTES,
   ...SPECS_TRACKER_ROUTES,
   ...SPECS_TRACKER_SYNC_ROUTES,
+  ...SPECS_TRACKER_SENDING_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

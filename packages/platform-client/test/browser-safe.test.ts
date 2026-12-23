@@ -635,6 +635,36 @@
  * list, the point a source names, the notification type), which the open points, the chat, the approvals, the Sources tab
  * and a work item read, adds 4,550 bytes minified and 1,142 gzip (669,151 and 156,116 on Linux with it).
  * The budget is now 655 KB minified and 153 KB gzip (650 and 152 before).
+ *
+ * CIX-9 adds the code page of mainframe files: one route with its schemas, and the list of the nineteen pages add 678
+ * bytes minified and 171 gzip (669,151 and 156,116 on Linux before them; 669,829 and 156,287 with them). The budget
+ * holds.
+ *
+ * SCP-3 (2026-12-23): change requests (the fifteen `specs.changeRequests` routes and the three of a guest with their
+ * bodies and answers, the effect, `CHANGE_REQUEST_LIMITS`, what a phase is reopened for, the audit actions, two error
+ * codes and the kill switch's key), which a project's Changes pages, the dialog that reopens a phase and a guest's page
+ * read, add 14,224 bytes minified and 3,048 gzip (669,829 and 156,287 on Linux before them, with CIX-9; 684,053 and
+ * 159,335 with them). The budget is now 669 KB minified and 156 KB gzip (655 and 153 before).
+ *
+ * TRC-7 (2026-12-23): the requirements without a source (`specs.sources.without` with its list and numbers, which the
+ * project's home and the approvals have too, the project's switch, the finding's place), which these pages and the checks
+ * read, adds 1,188 bytes minified and 179 gzip (684,053 and 159,335 on Linux before it, with SCP-3; 685,241 and 159,514
+ * with it), past 669 KB by 185 bytes. The budget is now 671 KB minified; 156 KB gzip holds.
+ *
+ * RPO-8 (2026-12-23): new code that no document links (the five `specs.newCode` routes with the list, its settings and
+ * their limits, two notices and the kill switch's key), which the Design page and a project's settings read, adds 3,010
+ * bytes minified and 638 gzip (685,241 and 159,514 on Linux before them, with TRC-7; 688,251 and 160,152 with them).
+ * The budget is now 674 KB minified and 157 KB gzip (671 and 156 before).
+ *
+ * JSY-2.2 (2026-12-23): changes of work items that go to their Jira tickets (the four `specs.trackerSending` routes
+ * with their lists, the ticket that is made of a work item, the state of the sending and the rule for new tickets in
+ * the settings, the owner `nexgile`, the problems of a ticket that was refused, and the kill switch) add 3,793 bytes
+ * minified and 975 gzip (688,251 and 160,151 on Linux before them, with RPO-8; 692,044 and 161,126 with them), past 674
+ * KB by 1,868 bytes and past 157 KB gzip by 358. The budget is now 677 KB minified and 158 KB gzip.
+ *
+ * SGN-4 (2026-12-23): the schemas and routes of programmes and of what a project publishes to one
+ * (schemas/specs-programmes.ts) adds 2,651 bytes minified and 528 gzip (692,272 and 161,195 on Linux before it; 694,923
+ * and 161,723 with it). The budget is now 680 KB minified and 159 KB gzip (677 and 158 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -650,7 +680,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 655 * 1024, gzipBytes: 153 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 680 * 1024, gzipBytes: 159 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

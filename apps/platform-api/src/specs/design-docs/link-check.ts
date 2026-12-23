@@ -42,6 +42,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, REPOSITORY_PATH_LIMITS, type DocumentLinkStatus, type RepositoryPathList } from '@nexgile/platform-client'
+import { SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { fuzzyFilter } from '@nexgile/shared/search'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -55,8 +56,8 @@ import { documentRepositoryOf } from './store.ts'
 import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 import { keepsTrees, knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
 
-/** Files larger than this are not read for a line anchor (the anchor stays `unchecked`). */
-export const LINE_ANCHOR_MAX_BYTES = 1024 * 1024
+/** Files larger than this are not read for a line anchor (the anchor stays `unchecked`): the largest that the index reads. */
+export const LINE_ANCHOR_MAX_BYTES = SOURCE_FILE_MAX_BYTES
 
 export type LinkCheckError =
   | 'github_unavailable'
@@ -355,7 +356,9 @@ export async function checkLinksAgainst(
   }
   const tree = await defaultBranchTree(env, host, ref, repo, { call })
   const checked = links.filter((l) => !l.past).slice(0, DESIGN_DOC_LIMITS.linksChecked)
-  const lines = (sha: string) => env.trees.lineCount(sha)
+  // the lines of a mainframe file are others with another code page (CIX-9)
+  const counted = (sha: string) => (repo.codePage ? `${sha}:${repo.codePage}` : sha)
+  const lines = (sha: string) => env.trees.lineCount(counted(sha))
   const toRead = new Set<string>()
   for (const l of checked) {
     if (l.lineFrom !== null && tree.files.get(l.targetPath)?.sha === '') await call(() => knownBlob(host, ref, tree, l.targetPath))
@@ -363,7 +366,7 @@ export async function checkLinksAgainst(
   }
   for (const sha of toRead) {
     const bytes = await call(() => blobUpTo(host, ref, sha, LINE_ANCHOR_MAX_BYTES))
-    env.trees.putLineCount(sha, bytes ? countLines(bytes) : LINES_UNKNOWN)
+    env.trees.putLineCount(counted(sha), bytes ? countLines(bytes, repo.codePage) : LINES_UNKNOWN)
   }
   const statuses = new Map<string, DocumentLinkStatus>()
   for (const l of checked) statuses.set(l.href, linkStatus(l, tree, lines) as DocumentLinkStatus)

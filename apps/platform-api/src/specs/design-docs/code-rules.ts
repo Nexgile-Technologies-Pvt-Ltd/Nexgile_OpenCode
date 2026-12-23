@@ -13,12 +13,14 @@
  *   is asked first, else the workspace that reported last. Before any workspace has indexed the repository those files
  *   still count.
  *
- * `specs.code_rules` (a kill switch) turns all of it off here and, with the heartbeat, on the runners.
+ * `specs.code_rules` (a kill switch) turns all of it off here and, with the heartbeat, on the runners. `specs.code_files`
+ * (CIX-9) does the same with the larger limit for source files.
  *
  * Paths are the organisation's data: they are answered to whoever may see the project, and never logged or audited.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { CodeIndexContentReport } from '@nexgile/platform-client/internal'
+import type { CodePage } from '@nexgile/platform-client'
 import { classifyPath } from '@nexgile/shared/codebase-index/file-rules'
 import {
   contentFactsOf,
@@ -51,6 +53,8 @@ export interface CodeRulesEnv {
   trees: TreeCache
   /** `specs.code_rules` for the organisation. */
   codeRules: (orgId: string) => boolean
+  /** `specs.code_files` for the organisation (CIX-9): source files of up to 4 MB are indexed, others up to 512 KB. */
+  codeFiles: (orgId: string) => boolean
 }
 
 /** What the rules say of the files of one repository at one commit. */
@@ -127,8 +131,8 @@ async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, 
 }
 
 /** What the project says of the repository, with the kill switch. */
-export function codeRulesOf(env: Pick<CodeRulesEnv, 'codeRules'>, orgId: string, repo: Pick<ProjectRepository, 'codeFolders'>): CodeRules {
-  return env.codeRules(orgId) ? { choices: repo.codeFolders } : { choices: [], off: true }
+export function codeRulesOf(env: Pick<CodeRulesEnv, 'codeRules' | 'codeFiles'>, orgId: string, repo: Pick<ProjectRepository, 'codeFolders'>): CodeRules {
+  return { ...(env.codeRules(orgId) ? { choices: repo.codeFolders } : { choices: [], off: true }), ...(env.codeFiles(orgId) ? {} : { plainFiles: true }) }
 }
 
 /** Which report of a runner the rules use; none while the switch is off. */
@@ -217,7 +221,8 @@ export function noLongerCounted(tree: Pick<RepositoryTree, 'files'>, code: Repos
   let files = 0
   for (const f of filesOf(tree)) {
     const v = code.of(f.path, f.size)
-    if (v.verdict !== 'indexed' && v.cause !== 'setting' && classifyPath(f.path, f.size) === 'indexed') files++
+    // a file that is too large was not counted before either
+    if (v.verdict !== 'indexed' && v.verdict !== 'too_large' && v.cause !== 'setting' && classifyPath(f.path, f.size) === 'indexed') files++
   }
   if (files === 0) return null
   const folders = code.folders().filter((r) => r.cause !== 'setting' && r.cause !== 'always' && !r.partial && r.code > 0).length
@@ -248,4 +253,20 @@ export async function codeFoldersOfWorkspace(tx: OrgTx, workspaceId: string): Pr
     if (agreed.length > 0) out.set(repositoryId, agreed)
   }
   return out
+}
+
+/**
+ * The EBCDIC code page each repository of a workspace is read with (CIX-9), by its id. A workspace that is not a
+ * project's own follows a page only when all the projects of the repository that named one named the same.
+ */
+export async function codePagesOfWorkspace(tx: OrgTx, workspaceId: string): Promise<Map<string, CodePage>> {
+  const rows = await tx.named('specs.code_rules.workspace_code_pages')<{ repositoryId: string; pages: CodePage[] }>`
+    select c.git_repository_id as "repositoryId", jsonb_agg(distinct c.code_page) as pages
+    from workspaces w
+    join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = w.id
+    join spec_project_repositories c on c.org_id = w.org_id and c.git_repository_id = wr.repository_id and (w.spec_project_id is null or c.project_id = w.spec_project_id)
+    join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and c.code_page is not null
+    group by c.git_repository_id`
+  return new Map(rows.flatMap((r) => (r.pages.length === 1 && r.pages[0] ? [[r.repositoryId, r.pages[0]] as const] : [])))
 }

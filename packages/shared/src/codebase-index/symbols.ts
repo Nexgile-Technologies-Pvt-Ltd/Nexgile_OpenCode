@@ -240,6 +240,13 @@ export function templateLanguage(relPath: string): string | undefined {
   return language !== undefined && TEMPLATE_LANGUAGES.includes(language) ? language : undefined
 }
 
+/** Whether every line of the file says by itself what it defines, so that a large one can be read in pieces. */
+export function isReadByLine(relPath: string): boolean {
+  const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
+  if (templateLanguage(relPath) !== undefined) return false
+  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES : fileTypeOf('', fileExtension(relPath))?.language === 'Visual Basic'
+}
+
 /** Definitions in a file, in line order. Lines inside fenced code blocks of Markdown are skipped. */
 export function extractSymbols(relPath: string, lines: readonly string[]): CodeSymbol[] {
   const template = templateLanguage(relPath)

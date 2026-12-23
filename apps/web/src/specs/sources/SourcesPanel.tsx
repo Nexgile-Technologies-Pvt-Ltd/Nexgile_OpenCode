@@ -9,6 +9,9 @@
  * lines or words over. Of a feature it also says how many of its files hold evidence (`EvidenceFiles`). DBR-4: under the
  * lines of a rule, **Uses of** its routine says what else uses it.
  *
+ * TRC-7: where the project wants a source for every requirement, how many have one, and those without (`WithoutSource`).
+ * A link to a place without a source leads to the place in the text.
+ *
  * The list lives in the document's store (`store.ts`), which the marks in the text share: a pressed mark opens the tab
  * with the focus on its place, and a place's name leads back to the text.
  */
@@ -31,17 +34,11 @@ import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
 import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
+import { coverageOf, useSourceRequired, type Coverage } from './coverage'
+import { mayConfirmSources, mayEditSources } from './rights'
+import { WithoutSource } from './WithoutSource'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
-import { goToPlace, startAddingSource } from './useRequirementSources'
-
-/**
- * RUL-1.2, TRC-2: whether this person may say that what changed is still right: who may edit the document, also while it is
- * approved (its text stays), and is in the project (nobody else sees the code).
- */
-export const mayConfirmSources = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared'>): boolean => ctx.allowed.includes('document.edit') && ctx.shared !== true
-
-/** Whether this person may add and take away sources here (the server decides each request). */
-export const mayEditSources = (ctx: Pick<SpecDocumentContext, 'allowed' | 'locked'>): boolean => ctx.allowed.includes('document.edit') && ctx.locked !== true
+import { goToPlace, goToPlaceSoon, startAddingSource } from './useRequirementSources'
 
 export interface SourcesPanelViewProps extends Omit<SourceItemProps, 'source'> {
   status: 'loading' | 'ready' | 'error'
@@ -62,11 +59,17 @@ export interface SourcesPanelViewProps extends Omit<SourceItemProps, 'source'> {
   /** Only the sources that have to be looked at are listed. */
   onlyToCheck?: boolean
   onOnlyToCheck?: (only: boolean) => void
+  /** Where the project wants a source for every requirement; null elsewhere, and until the text is read. */
+  coverage?: Coverage | null
+  /** The requirements without a source are listed. */
+  withoutOpen?: boolean
+  onWithoutOpen?: (open: boolean) => void
+  onAddTo?: ((anchor: string) => void) | null
 }
 
 export function SourcesPanelView(props: SourcesPanelViewProps) {
   const { t } = useTranslation()
-  const { groups, waiting, versionName, onAdd, onPlace, onRetry, status, problem, mayEdit, locked, notice, onRemove, onlyToCheck = false, onOnlyToCheck, ...item } = props
+  const { groups, waiting, versionName, onAdd, onPlace, onRetry, status, problem, mayEdit, locked, notice, onRemove, onlyToCheck = false, onOnlyToCheck, coverage = null, withoutOpen = false, onWithoutOpen, onAddTo = null, ...item } = props
   const count = groups.reduce((n, g) => n + g.sources.filter(isSource).length, 0)
   const checks = groups.reduce((n, g) => n + g.sources.filter(toCheck).length, 0)
   const only = onlyToCheck && checks > 0
@@ -85,6 +88,7 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
           {t('specs.sources.add.action')}
         </SecondaryButton>
       )}
+      {coverage && versionName === null && onPlace && onWithoutOpen && <WithoutSource coverage={coverage} open={withoutOpen} onOpen={onWithoutOpen} onPlace={onPlace} onAdd={mayEdit ? onAddTo : null} />}
       {checks > 0 && versionName === null && onOnlyToCheck && (
         <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-info/10 px-2 py-2 text-label-sm" data-sources-to-check={checks}>
           <p className="min-w-0 flex-1 basis-40 font-medium">{t('specs.sources.check.count', { count: checks })}</p>
@@ -133,7 +137,9 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
   const evidence = useFlag('specs.rule_evidence', orgId)
+  const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
   const [onlyToCheck, setOnlyToCheck] = useState(false)
+  const [withoutOpen, setWithoutOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [confirmProblem, setConfirmProblem] = useState<SourceItemProps['confirmProblem']>(null)
 
@@ -156,10 +162,19 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   useEffect(() => {
     if (linked === null) followed.current = null
     else if (snapshot.status === 'ready' && followed.current !== linked) {
-      followed.current = linked
-      store.show(linked)
+      const show = () => {
+        followed.current = linked
+        store.show(linked)
+      }
+      if (snapshot.active.some((s) => s.anchor === linked)) show()
+      // TRC-7: nothing stands in the list for a place without a source: the text is where to go
+      else
+        return goToPlaceSoon(editor, kind, linked, (found) => {
+          if (found) followed.current = linked
+          else show()
+        })
     }
-  }, [linked, snapshot.status, store])
+  }, [editor, kind, linked, snapshot.active, snapshot.status, store])
 
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
@@ -170,6 +185,16 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
       if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
   }, [removing])
+
+  // TRC-7: the same after a source was added from the entry of a requirement, which goes from the list with it
+  const wasAdding = useRef(false)
+  useEffect(() => {
+    if (adding) wasAdding.current = true
+    else if (wasAdding.current) {
+      wasAdding.current = false
+      if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
+    }
+  }, [adding])
 
   const comments = commentStoreFor(client, orgId, documentId)
   const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId && !c.deletedAt))
@@ -242,6 +267,12 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         })}
         onlyToCheck={onlyToCheck}
         onOnlyToCheck={setOnlyToCheck}
+        coverage={required && !version ? coverageOf(snapshot) : null}
+        withoutOpen={withoutOpen}
+        onWithoutOpen={setWithoutOpen}
+        onAddTo={(anchor) => {
+          if (editor) startAddingSource(editor, store, kind, anchor)
+        }}
         onOpenComment={(id) => {
           const thread = threadOf(id)
           if (thread) openThread(comments, thread.id)

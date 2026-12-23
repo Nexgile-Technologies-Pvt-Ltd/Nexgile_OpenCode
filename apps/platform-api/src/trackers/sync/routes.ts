@@ -16,6 +16,7 @@ import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
 import { TRACKERS_FLAG } from '../read.ts'
+import { TRACKER_SENDING_FLAG } from '../send/send.ts'
 import { TRACKER_SYNC_FLAG } from './apply.ts'
 import { makeWebhook, removeWebhook, type HookDeps } from './hooks.ts'
 import { requireTracker, syncView, updateSync } from './settings.ts'
@@ -31,6 +32,9 @@ const trackerResource = (i: { params: { orgId: string; trackerId: string } }): R
 /** Whether anything is applied for the organisation: neither kill switch is off. */
 export const syncEnabled = (deps: Pick<AppDeps, 'flags'>, orgId: string): boolean => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }) && deps.flags.isEnabled(TRACKER_SYNC_FLAG, { orgId })
 
+/** Whether anything is sent for the organisation (JSY-2.2): none of the three kill switches is off. */
+export const sendingEnabled = (deps: Pick<AppDeps, 'flags'>, orgId: string): boolean => syncEnabled(deps, orgId) && deps.flags.isEnabled(TRACKER_SENDING_FLAG, { orgId })
+
 export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_SYNC_ROUTES> {
   const { publicUrl } = deps.config
   const hooks: HookDeps = { db: deps.db, auditSink: deps.auditSink, connections: deps.knowledgeConnections, publicUrl, now: deps.now }
@@ -44,7 +48,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     traceProject(ctx, tracker.projectId)
     await check(tx, actorOf(ctx), 'project.view', { projectId: tracker.projectId })
   }
-  const view = (tx: OrgTx, orgId: string, trackerId: string, canManage: boolean) => syncView(tx, trackerId, { canManage, enabled: syncEnabled(deps, orgId), publicUrl })
+  const view = (tx: OrgTx, orgId: string, trackerId: string, canManage: boolean) => syncView(tx, trackerId, { canManage, enabled: syncEnabled(deps, orgId), sendingEnabled: sendingEnabled(deps, orgId), publicUrl })
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
 
   return {

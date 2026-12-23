@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -130,6 +130,8 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** No document at all: somebody who is no member is not told. */
+const NO_DOCUMENT = '00000000-0000-0000-0000-000000000000'
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
   projectId: Id,
@@ -144,6 +146,19 @@ export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, project
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
 /** REG-4: an assumption nobody confirmed; whose it is. */
 export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
+/**
+ * SCP-3: a change request of a project (`CR-4`), for the link `/o/:orgSlug/specs/:projectKey/changes/:requestKey`, or for
+ * an outside person `/shared/:orgSlug/changes/:requestId`, with a document they were given (null for a member).
+ */
+const ChangeRequestRef = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  requestId: Id,
+  requestKey: z.string().regex(CHANGE_REQUEST_KEY_PATTERN),
+  actorName: z.string().max(200).nullable(),
+})
+export const ChangeRequestWaitingPayload = ChangeRequestRef.extend({ documentId: Id.nullable(), ...StandsInFor })
+export const ChangeRequestDecidedPayload = ChangeRequestRef.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS) })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -191,6 +206,13 @@ export const SpecsProjectRequestPayload = z.strictObject({
   requestKey: z.string().regex(PROJECT_REQUEST_KEY_PATTERN),
   otherProject: z.string().min(1).max(120),
   neededBy: z.iso.date(),
+})
+/** SGN-4: the recipient's own project, and the programme it is in by its id and name. */
+export const SpecsProgrammePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  programmeId: Id,
+  programme: z.string().min(1).max(120),
 })
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
@@ -647,6 +669,24 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // SCP-3: change requests. `waiting`: it is the recipient's turn to decide one (the people of an open step, or the one
+  // outside person who decides, a guest: only while they have a document of the project to approve); `decided`: accepted,
+  // refused or postponed, to who wrote it and who sent it. Never its title, its cost or a reason.
+  'specs.change_request.waiting': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestWaitingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    guests: (p: { documentId: string | null }) => p.documentId ?? NO_DOCUMENT,
+  },
+  'specs.change_request.decided': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
   // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
@@ -804,6 +844,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RPO-8: once a week while files come that no document links, and folders that wait longer than the project set (counts
+  // only, never a folder's name): to the project's Owners and Admins.
+  'specs.new_code.weekly': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fresh: z.number().int().min(1), folders: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.new_code.waiting': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), folders: z.number().int().min(1), files: z.number().int().min(0), days: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
   // the person the project names for requests, else to its Owners and Admins.
   'specs.project_request.received': {
@@ -909,6 +965,15 @@ export const NOTIFICATION_TYPES = {
     owner: 'SGN-8',
     payload: DeputyPayload,
     defaults: { inApp: true, email: true },
+  },
+  // SGN-4: somebody took the recipient's project into a programme: to its Owners and Admins, who decide whether the
+  // programme may read its numbers.
+  'specs.programme.joined': {
+    category: 'specs',
+    owner: 'SGN-4',
+    payload: SpecsProgrammePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each
   // project it is of, and to the organisation's of what belongs to no project (`projectId` null). The one task of a

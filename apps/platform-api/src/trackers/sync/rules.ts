@@ -64,7 +64,14 @@ export interface FromTicket {
   phaseId?: string | null
 }
 
-export type Known = Partial<Record<WorkItemTicketField, { theirs: string | null; ours: string | null }>>
+/** `sent`: a value from here is on its way there, and whether it arrived is not known. `back`: how often the field was put right there, and since when (JSY-2.2). */
+export interface KnownField {
+  theirs: string | null
+  ours: string | null
+  sent?: true
+  back?: { times: number; since: string }
+}
+export type Known = Partial<Record<WorkItemTicketField, KnownField>>
 export interface Settled {
   change: FromTicket
   known: Known
@@ -80,6 +87,8 @@ export const ownersOf = (stored: Record<string, unknown>): TrackerOwners => {
 }
 
 export const setsOf = (owners: TrackerOwners): WorkItemTicketField[] => WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] === 'jira')
+/** The fields that are set here and sent to the ticket. */
+export const sendsOf = (owners: TrackerOwners): WorkItemTicketField[] => WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] === 'nexgile')
 
 // ── texts as an item can hold them ───────────────────────────────────────────
 
@@ -116,8 +125,8 @@ export function labelsHere(labels: readonly string[]): string[] | null {
 
 // ── the rules ────────────────────────────────────────────────────────────────
 
-const short = (text: string) => (text.length <= 255 ? text : createHash('sha256').update(text).digest('hex'))
-const sameLabels = (a: readonly string[], b: readonly string[]) => {
+export const short = (text: string) => (text.length <= 255 ? text : createHash('sha256').update(text).digest('hex'))
+export const sameLabels = (a: readonly string[], b: readonly string[]) => {
   const names = (of: readonly string[]) => of.map((l) => l.toLowerCase()).sort().join('\n')
   return names(a) === names(b)
 }

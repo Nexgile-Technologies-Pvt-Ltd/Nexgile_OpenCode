@@ -1,14 +1,21 @@
 /**
  * JSY-2 (docs/specs/jira.md): a work item that follows a ticket of Jira. Which of its fields the ticket sets, so that no
  * page offers a change that the server refuses; the same sentence everywhere (`set_in_tracker`); and what of the ticket
- * could not be applied. The ticket's words are shown as text.
+ * could not be applied. JSY-2.2: which fields the item sets in its ticket, what Jira refused, and why no ticket was made.
+ * The ticket's words, and Jira's, are shown as text.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
-import { externalUrlHost, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
+import { externalUrlHost, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
 import { formatDate, formatList } from '../../format'
-import { FIELD_KEYS, setInJira, setInJiraWords, type Ticketed, type Words } from './model'
+import { SecondaryButton } from '../../pages/page-parts'
+import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
+import { problemKey } from '../../settings/pages/connection-model'
+import { whenWords } from '../knowledge/sources-model'
+import type { SpecsProblem } from '../specs-errors'
+import { workItemProblem } from './errors'
+import { FIELD_KEYS, setInJira, setInJiraWords, STATUS_KEYS, type Ticketed, type Words } from './model'
 
 const PROBLEM_KEYS: Readonly<Record<WorkItemTicketProblem, string>> = {
   person_unknown: 'specs.workItems.ticket.problem.personUnknown',
@@ -19,11 +26,21 @@ const PROBLEM_KEYS: Readonly<Record<WorkItemTicketProblem, string>> = {
   children_open: 'specs.workItems.ticket.problem.childrenOpen',
   text_left_out: 'specs.workItems.ticket.problem.textLeftOut',
   labels_too_many: 'specs.workItems.ticket.problem.labelsTooMany',
+  refused: 'specs.workItems.ticket.problem.refused',
+  no_status: 'specs.workItems.ticket.problem.noStatus',
+  no_transition: 'specs.workItems.ticket.problem.noTransition',
+  needs_field: 'specs.workItems.ticket.problem.needsField',
+  no_account: 'specs.workItems.ticket.problem.noAccount',
+  no_priority: 'specs.workItems.ticket.problem.noPriority',
+  changed_back: 'specs.workItems.ticket.problem.changedBack',
 }
-/** What of the ticket is not on the item, and why. */
-export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'>, problem: WorkItemTicket['problems'][number], locale: string, t: (key: string) => string): Words {
-  const value = problem.code === 'due_before_start' && problem.value ? formatDate(`${problem.value}T00:00:00Z`, { locale, timeZone: 'UTC' }) : (problem.value ?? '')
-  return { key: PROBLEM_KEYS[problem.code], values: { key: ticket.key, value, field: t(FIELD_KEYS[problem.field] ?? problem.field) } }
+/** The same where the ticket is the side that did not get it. */
+const SENT_KEYS: Partial<Record<WorkItemTicketProblem, string>> = { text_left_out: 'specs.workItems.ticket.problem.textUnread' }
+/** What of the ticket is not on the item, or of the item not on the ticket, and why. */
+export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'> & Partial<Pick<WorkItemTicket, 'sends'>>, problem: WorkItemTicket['problems'][number], locale: string, t: (key: string) => string): Words {
+  const value = problem.code === 'due_before_start' && problem.value ? formatDate(`${problem.value}T00:00:00Z`, { locale, timeZone: 'UTC' }) : problem.code === 'no_status' ? t(STATUS_KEYS[(problem.value ?? 'backlog') as WorkItemStatus] ?? 'specs.workItems.field.status') : (problem.value ?? '')
+  const key = (ticket.sends?.includes(problem.field) ? SENT_KEYS[problem.code] : null) ?? (problem.code === 'refused' && value === '' ? 'specs.workItems.ticket.problem.refusedSilently' : PROBLEM_KEYS[problem.code])
+  return { key, values: { key: ticket.key, value, field: t(FIELD_KEYS[problem.field] ?? problem.field) } }
 }
 
 const LINK = 'inline-flex min-h-6 max-w-full items-center gap-1 rounded underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -48,18 +65,22 @@ export function SetInJira({ item, field, id, inline = false }: { item: Ticketed;
   return inline ? said : <span className="block min-w-0 pt-1">{said}</span>
 }
 
-/** At the top of the item's page: the ticket it follows, whether Jira still shows it, and what could not be applied. */
-export function TicketNotice({ item }: { item: Ticketed }) {
+/** At the top of the item's page: its ticket, whether Jira still shows it, which side sets what, and what did not get through. `on`: the switch of the sending; `onRetry`: for who may change the item. */
+export function TicketNotice({ item, on = true, saving = false, onRetry }: { item: Ticketed; on?: boolean; saving?: boolean; onRetry?: () => void }) {
   const { t, i18n } = useTranslation()
   const { ticket } = item
   if (!ticket) return null
   const locale = i18n.language || 'en'
+  const fields = (names: readonly WorkItemTicketField[]) => formatList(names.map((field) => t(FIELD_KEYS[field] ?? field)), { locale })
+  const sending = ticket.sending && on
+  const again = onRetry && ticket.there && sending && ticket.problems.some((p) => ticket.sends.includes(p.field))
   return (
     <section aria-label={t('specs.workItems.ticket.label')} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-item-ticket={ticket.key} data-item-ticket-there={ticket.there ? 'yes' : 'no'}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2">
-        <TicketLink ticket={ticket}>{t(ticket.there ? 'specs.workItems.ticket.follows' : 'specs.workItems.ticket.gone', { key: ticket.key })}</TicketLink>
+        <TicketLink ticket={ticket}>{t(!ticket.there ? 'specs.workItems.ticket.gone' : ticket.sends.length > 0 ? 'specs.workItems.ticket.inStep' : 'specs.workItems.ticket.follows', { key: ticket.key })}</TicketLink>
       </p>
-      {ticket.sets.length > 0 && <p>{t('specs.workItems.ticket.sets', { fields: formatList(ticket.sets.map((field) => t(FIELD_KEYS[field] ?? field)), { locale }) })}</p>}
+      {ticket.sets.length > 0 && <p>{t('specs.workItems.ticket.sets', { fields: fields(ticket.sets) })}</p>}
+      {ticket.there && ticket.sends.length > 0 && <p data-item-ticket-sends={sending ? 'yes' : 'no'}>{t('specs.workItems.ticket.sends', { fields: fields(ticket.sends) })}{!sending && <> {t('specs.workItems.ticket.notSending')}</>}</p>}
       {ticket.problems.length > 0 && (
         <ul className="flex list-disc flex-col gap-1 ps-5" data-item-ticket-problems="">
           {ticket.problems.map((problem) => {
@@ -68,8 +89,28 @@ export function TicketNotice({ item }: { item: Ticketed }) {
           })}
         </ul>
       )}
+      {again && <SecondaryButton className="h-8 w-fit !px-2.5" disabled={saving} onClick={onRetry} data-item-ticket-retry="">{t('specs.workItems.ticket.tryAgain')}</SecondaryButton>}
     </section>
   )
+}
+
+const MAKE_KEYS: Readonly<Record<string, string>> = {
+  has_ticket: 'specs.workItems.ticket.make.errors.hasTicket',
+  not_sending: 'specs.workItems.ticket.make.errors.notSending',
+  too_many: 'specs.workItems.ticket.make.errors.tooMany',
+  not_answered: 'specs.workItems.ticket.make.errors.notAnswered',
+}
+/** Why no ticket was made, or why nobody knows whether one was; Jira's own words where it refused it. */
+export function ticketMakeProblem(error: unknown, locale: string): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'rate_limited') return { key: 'specs.trackers.errors.tooSoon', values: { count: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) } }
+  const reason = code === 'conflict' ? detailString(error, 'reason') : null
+  if (!reason) return workItemProblem(error)
+  const words = detailString(error, 'words')
+  if (reason === 'refused') return words ? { key: 'specs.workItems.ticket.make.errors.refused', values: { words } } : { key: 'specs.workItems.ticket.make.errors.refusedSilently' }
+  const until = detailString(error, 'until')
+  if (reason === 'being_made' && until) return { key: 'specs.workItems.ticket.make.errors.beingMade', values: { when: whenWords(until, Date.now(), locale) } }
+  return { key: Object.hasOwn(MAKE_KEYS, reason) ? MAKE_KEYS[reason]! : problemKey(reason) }
 }
 
 /** Around a cell or another place without room for the sentence: it is the tooltip, and a screen reader says it. */

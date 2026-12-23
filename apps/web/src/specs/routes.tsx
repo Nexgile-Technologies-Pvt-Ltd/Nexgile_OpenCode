@@ -31,7 +31,12 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import CheckProgressPage from './rule-checks/CheckProgressPage'
+import RuleChecksPage from './rule-checks/RuleChecksPage'
 import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
+import ChangeRequestPage from './change-requests/ChangeRequestPage'
+import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
+import RequirementsWithoutSourcePage from './without-source/RequirementsWithoutSourcePage'
 import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
@@ -63,6 +68,7 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
+import ProgrammePage from './programmes/ProgrammePage'
 import RequestPage from './requests/RequestPage'
 import RequestsPage from './requests/RequestsPage'
 import UrgentFixesPage from './urgent/UrgentFixesPage'
@@ -84,7 +90,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
-  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
+  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
@@ -107,7 +113,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'search':
       return <SearchPage />
     case 'newProject':
-      return <NewProjectPage />
+      return <NewProjectPage key="project" />
+    case 'newProgramme':
+      return <NewProjectPage key="programme" kind="programme" />
+    case 'programme':
+      return <ProgrammePage key={`${route.key}/programme`} projectKey={route.key} />
     case 'myWork':
       return <MyWorkPage />
     case 'connectAgent':
@@ -188,8 +198,14 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
+    case 'ruleChecks':
+      return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
+    case 'ruleCheckProgress':
+      return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
+    case 'requirementsWithoutSource':
+      return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':
@@ -206,6 +222,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
     case 'releaseCompare':
       return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'changes':
+      return <ChangeRequestsPage key={`${route.key}/changes`} projectKey={route.key} />
+    case 'change':
+      return <ChangeRequestPage key={`${route.key}/changes/${route.number ?? 'new'}`} projectKey={route.key} number={route.number} />
     case 'projectRequests':
       return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
     case 'projectRequest':

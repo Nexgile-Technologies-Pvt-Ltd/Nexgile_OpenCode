@@ -47,7 +47,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
+import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AUTOMATION_TRIGGER_TYPES, type Suggestion } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
@@ -299,7 +299,7 @@ test.describe('automations with runner containers', () => {
     await field(page, 'quietMinutes').fill('5')
     await field(page, 'actionType').selectOption('agent_prompt')
     await expect(page.locator('[data-agent-tool]')).toHaveCount(AGENT_PROMPT_READ_TOOL_NAMES.length + AGENT_PROMPT_WRITE_TOOL_NAMES.length)
-    await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length)
+    await expect(page.locator('[data-agent-tools-group="writes"] [data-agent-tool-policy="confirm"]')).toHaveCount(AGENT_PROMPT_WRITE_TOOL_NAMES.length - AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES.length)
     await field(page, 'agentInstructions').fill('Review the design that was edited. Comment on what is missing, and suggest the change it needs.')
     await field(page, 'agentSkill').selectOption('review-design')
     await page.locator('[data-agent-tool="comment_on_document"] [data-agent-tool-option="allow"]').check()

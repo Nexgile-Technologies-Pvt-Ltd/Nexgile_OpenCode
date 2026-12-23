@@ -20,6 +20,8 @@ import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings } from '../placement'
 import { startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
+import { forgetStandards } from '../id-style'
+import { resetSourcesStores, sourcesStoreFor } from '../../sources/store'
 import { forgetProjectTerms } from '../../terms/project-terms'
 import { specTerm } from '../../terms/__tests__/fixtures'
 import { ChecksFailed, createChecksClient, type ChecksReply, type ChecksRequest, type ChecksWorkerLike } from '../worker-client'
@@ -501,6 +503,55 @@ describe('the checks of the open document', () => {
     await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
     expect(checksStore.get(DOCUMENT_ID).findings.some((f) => f.code === 'EARS_FORM')).toBe(true)
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
+  })
+
+  describe('TRC-7: a source for every requirement', () => {
+    const TEXT = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Pay', '', '#### Acceptance Criteria', '', '1. WHEN a buyer pays THE SYSTEM SHALL send a receipt.', '', '### Requirement 2: Refund', '', '#### Acceptance Criteria', '', '1. WHEN a buyer asks THE SYSTEM SHALL pay it back.', ''].join('\n')
+    const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'sources')
+    const start = (sourceRequired: boolean, sources: () => unknown[]) => {
+      forgetStandards()
+      const api = {
+        call: async (route: string) => {
+          if (route === 'specs.sources.list') return { items: sources(), nextCursor: null }
+          if (route === 'specs.writingStandard.get') return { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en', ...(sourceRequired ? { sourceRequired } : {}) }
+          throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+        },
+      } as never
+      stop = startSpecChecks(standIn(TEXT) as never, { orgId: 'o', projectId: 'p', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => undefined, debounceMs: 1 })
+      return sourcesStoreFor(api, 'o', DOCUMENT_ID)
+    }
+    const named = { id: 's', anchor: '1.1', anchorText: 'WHEN a buyer pays THE SYSTEM SHALL send a receipt.', anchorGone: false, state: 'active', kind: 'statement' }
+    afterEach(() => {
+      resetSourcesStores()
+      forgetStandards()
+    })
+
+    test('the finding comes with the project’s switch, goes with a source without a reload, and comes back with its removal', async () => {
+      let sources: unknown[] = [named]
+      const store = start(true, () => sources)
+      await store.refresh()
+      await until(() => found().length === 1)
+      expect(found().map((f) => [f.code, f.severity, f.anchor, f.line, f.text])).toEqual([['SPEC_NO_SOURCE', 'warning', '2', 11, 'Requirement 2 has no source: neither it nor any of its criteria says where it comes from.']])
+      const panel = (ctx: object) => render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, orgId: 'o', kind: 'requirements', editor: {} as never, ...ctx } }))
+      expect(panel({ allowed: ['document.edit'] })).toContain('data-check-add-source="2"')
+      expect(panel({ allowed: ['document.edit'] })).toContain('aria-label="Add source: Requirement 2"')
+      for (const ctx of [{ allowed: ['document.suggest'] }, { allowed: ['document.edit'], locked: true }]) expect(panel(ctx)).not.toContain('data-check-add-source')
+      sources = [named, { ...named, id: 't', anchor: '2', anchorText: 'Refund' }]
+      await store.refresh()
+      await until(() => found().length === 0)
+      sources = []
+      await store.refresh()
+      await until(() => found().length === 2)
+      expect(found().map((f) => f.anchor)).toEqual(['1', '2'])
+    })
+
+    test('with the switch off nothing is said', async () => {
+      const store = start(false, () => [])
+      await store.refresh()
+      await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+      await new Promise((done) => setTimeout(done, 20))
+      expect(found()).toEqual([])
+    })
   })
 
   describe('DSI-4: the project’s terms', () => {

@@ -575,6 +575,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file; fileChangesShown: the sources to check, Still right, the count before an approval and what read_spec_document says), per organisation',
   },
   {
+    key: 'specs.source_coverage',
+    description:
+      'Requirements without a source (TRC-7): while off, the project home says no number, the list of them answers 403 feature_disabled, the setting "Every requirement needs a source" is hidden and asks nothing, and neither the checks, nor the approval, nor the agent names a requirement without one. The setting and the sources stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.sources.without'] },
+    enforcedIn: 'also specs/source-coverage.ts (coverageOn, together with specs.requirement_sources: the home, the checks routes, the approvals, read_spec_document); the web app hides the setting, the finding and the filter',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -672,6 +683,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.trackerSync.makeWebhook'] },
     enforcedIn: 'the route gate above, trackers/sync/routes.ts (a change of the settings other than turning the sync off), and trackers/sync (each application of tickets, each message of a webhook and each look at one, per organisation)',
+  },
+  {
+    key: 'specs.tracker_sending',
+    description:
+      'Sending changes of work items to their Jira tickets (JSY-2): while off, nothing is changed in any Jira, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What Jira says is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket'] },
+    enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
   },
   {
     key: 'specs.agent_tracker_items',
@@ -801,6 +823,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
   },
   {
+    key: 'specs.new_code',
+    description:
+      'New code without a document (RPO-8): the files a push to the default branch adds that no document links, listed by folder on the Design page. While off, no push is looked at, the list is gone from the Design page and from get_code_coverage, its changes answer 403 feature_disabled, nobody is told, and the Recommended automation Document new code is not offered and its runs are skipped. The rows stay; when it is back on, the next push brings in what came meanwhile.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.newCode.leaveOut', 'specs.newCode.putBack', 'specs.newCode.link', 'specs.newCode.settings'] },
+    enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",
@@ -881,6 +914,27 @@ export const FLAGS = [
     enforcedIn: 'also specs/deputies/store.ts (whom somebody stands in for, and who stands in for them), per organisation',
   },
   {
+    key: 'specs.programmes',
+    description:
+      'Programmes (SGN-4): several projects that build one thing, with documents of their own. While off, every route of programmes answers 403 feature_disabled and the pages have none. The programmes, which projects are in them and what these publish stay as they are, and so do the documents of a programme, which its people still open and find by search like those of a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.programmes.list',
+        'specs.programmes.create',
+        'specs.programmes.get',
+        'specs.programmes.addProject',
+        'specs.programmes.removeProject',
+        'specs.programmes.ofProject',
+        'specs.programmes.publish',
+        'specs.programmes.leave',
+      ],
+    },
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',
@@ -888,7 +942,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack'] },
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide'] },
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
@@ -981,6 +1035,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.change_requests',
+    description:
+      'Change requests of a project (SCP-3): while off, nobody writes, sends, decides or finishes one, the settings of them cannot be changed, and reopening an approved phase asks for none, also where a project requires them. The requests there are, their effects and their decisions can still be read and exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.changeRequests.create', 'specs.changeRequests.update', 'specs.changeRequests.delete', 'specs.changeRequests.send', 'specs.changeRequests.takeBack', 'specs.changeRequests.decide', 'specs.changeRequests.finish', 'specs.changeRequests.copy', 'specs.changeRequests.settings', 'guest.changeRequests.decide'] },
+    enforcedIn: 'the route gates above, specs/change-requests/service.ts (requireChangeRequests) and specs/change-requests/gate.ts (reopening a phase)',
   },
   {
     key: 'specs.approval_steps',
@@ -1411,6 +1476,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.codeAreas.set'] },
     enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
+  },
+  {
+    key: 'specs.code_files',
+    description:
+      "Large source files and older character sets (CIX-9): while off, no file over 512 KB is indexed or counted, source code included, every file is read as UTF-8 (one in UTF-16 is left out as no text), a repository's EBCDIC code page is not followed, and choosing one answers 403 feature_disabled (the ones chosen are kept). Runners read the switch with their heartbeat and go through the files it is about again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codePage.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
     key: 'specs.gitlab_code',

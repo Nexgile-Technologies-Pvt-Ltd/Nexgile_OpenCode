@@ -23,9 +23,20 @@ export type CodeIndexState = (typeof CODE_INDEX_STATES)[number]
 export const CODE_INDEX_ERROR_CODES = ['no_checkout', 'worktree_failed', 'fetch_failed', 'commit_not_found', 'checkout_failed', 'index_failed'] as const
 
 /**
+ * The EBCDIC code pages a project can name for the mainframe files of a repository (CIX-9,
+ * `@nexgile/shared/codebase-index/charset` `CODE_PAGES`; a test keeps them the same).
+ */
+export const CODE_PAGES = [
+  'ibm037', 'ibm273', 'ibm277', 'ibm278', 'ibm280', 'ibm284', 'ibm285', 'ibm297', 'ibm500', 'ibm1047',
+  'ibm1140', 'ibm1141', 'ibm1142', 'ibm1143', 'ibm1144', 'ibm1145', 'ibm1146', 'ibm1147', 'ibm1148',
+] as const
+export const CodePageSchema = z.enum(CODE_PAGES)
+export type CodePage = z.infer<typeof CodePageSchema>
+
+/**
  * Why the index did not take a file (CIX-1, `@nexgile/shared/codebase-index/file-rules` `LEFT_OUT_REASONS`; a test
  * compares both): a type it does not read, a folder of downloaded libraries, generated or binary content, a lock file,
- * a file over 512 KB, an ignore file or a tool's own settings, more files than it takes, and the project's setting.
+ * a file over the size limit of its kind, an ignore file or a tool's own settings, more files than it takes, and the project's setting.
  */
 export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit', 'setting'] as const
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number]

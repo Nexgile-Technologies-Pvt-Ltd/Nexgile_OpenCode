@@ -122,6 +122,17 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', count: 12 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.change_request.')) {
+        // SCP-3: the project of the request; a guest only with a document of theirs
+        const projectId = Bun.randomUUIDv7()
+        const documentId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', requestId: Bun.randomUUIDv7(), requestKey: 'CR-1', documentId } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        if (type === 'specs.change_request.waiting') {
+          expect(spec.guests!({ documentId } as never)).toBe(documentId)
+          expect(spec.guests!({ documentId: null } as never)).toBe('00000000-0000-0000-0000-000000000000')
+        } else expect(spec.guests).toBeUndefined()
+        continue
+      }
       if (type.startsWith('specs.theme_case.')) {
         // SCP-8: the project of the theme
         const projectId = Bun.randomUUIDv7()
@@ -146,10 +157,22 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fixId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.new_code.')) {
+        // RPO-8: the project whose documents do not link the code
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.project_request.')) {
         // SGN-5: the recipient's side of the request
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', requestId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type === 'specs.programme.joined') {
+        // SGN-4: the project that is in the programme, not the programme
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', programmeId: Bun.randomUUIDv7(), programme: 'Bank' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
       if (type === 'guest.invitation_accepted') {

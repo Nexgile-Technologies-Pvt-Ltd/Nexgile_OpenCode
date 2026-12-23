@@ -16,7 +16,7 @@
  *
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
-import { FILE_TYPES } from './file-types.ts'
+import { FILE_TYPES, fileTypeOf } from './file-types.ts'
 import { fileExtension } from './symbols.ts'
 import { TEMPLATE_LANGUAGES } from './template-symbols.ts'
 
@@ -31,7 +31,7 @@ export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } f
  *   or by its first lines, or a map or snapshot file;
  * - `binary`: a picture, font, archive, compiled or office file, or text by its name with binary content;
  * - `lock_file`: a package manager's lock file;
- * - `too_large`: a readable type over `INDEXED_FILE_MAX_BYTES`;
+ * - `too_large`: a readable type over its limit (`indexedMaxBytes`);
  * - `ignored`: version control and tool settings, keys, and what an ignore file names;
  * - `over_limit`: more files than the index takes;
  * - `setting`: in a folder the project's setting leaves out (CIX-5).
@@ -151,8 +151,16 @@ export function isAlwaysSkippedDir(name: string): boolean {
   return ALWAYS_SKIPPED_DIRS.has(name)
 }
 
-/** Files larger than this are not indexed. */
+/** Files larger than this are not indexed: data, settings, pages and documents, whose large ones are exports and dumps. */
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
+/** The same for source code (CIX-9), whose largest file is often the most important one of an old system. */
+export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
+
+/** The largest file at `relPath` that the index reads, by its type. PL/SQL is data's language, and its packages are programs. */
+export function indexedMaxBytes(relPath: string): number {
+  const type = fileTypeOf(relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase(), fileExtension(relPath))
+  return type?.group === 'source' || type?.language === 'PL/SQL' ? SOURCE_FILE_MAX_BYTES : INDEXED_FILE_MAX_BYTES
+}
 
 /** The first folder of a path that is never entered; null when none is. */
 export function skippedDirOf(relPath: string): string | null {
@@ -170,7 +178,7 @@ export const skippedDirReason = (dir: string): 'dependency' | 'generated' | 'ign
  * The verdict on the file at `relPath` (forward slashes, relative to the repository root) of `size` bytes, or null when
  * the size is not known: `indexed`, or why it is left out (see the file comment).
  */
-export function classifyPath(relPath: string, size: number | null, maxBytes: number = INDEXED_FILE_MAX_BYTES): PathVerdict {
+export function classifyPath(relPath: string, size: number | null, maxBytes: number = indexedMaxBytes(relPath)): PathVerdict {
   const dir = skippedDirOf(relPath)
   if (dir !== null) return skippedDirReason(dir)
   const verdict = classifyName(relPath)
@@ -179,7 +187,7 @@ export function classifyPath(relPath: string, size: number | null, maxBytes: num
 
 /**
  * Whether the index takes the file at `relPath`: no folder of its path is always skipped and its name is an indexable
- * text file's. Its size is checked apart (`INDEXED_FILE_MAX_BYTES`).
+ * text file's. Its size is checked apart (`indexedMaxBytes`).
  */
 export function isIndexedPath(relPath: string): boolean {
   return classifyPath(relPath, null) === 'indexed'

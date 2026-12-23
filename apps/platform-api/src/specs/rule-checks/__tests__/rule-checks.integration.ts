@@ -26,6 +26,7 @@ import {
   PassedOnRuleChecks,
   RULE_CHECK_LIMITS,
   RuleCheckAreas,
+  ProjectHome,
   RuleCheckProgress,
   SentRuleChecks,
 } from '@nexgile/platform-client'
@@ -356,6 +357,21 @@ describe('sending rules', () => {
 // ── the queue ───────────────────────────────────────────────────────────────
 
 describe('a queue', () => {
+  test('has the rule that somebody reads in front as long as it waits, wherever it is in the queue, and nobody else’s', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.anna, P.ben)] })
+    const [one, , three] = (await mine(project, P.anna)).items
+    const read = async (query: string) => (await mine(project, P.anna, query)).items.map((i) => i.rule.ref)
+    expect(await read(`?limit=2&first=${three!.id}`)).toEqual(['REQ-BIL-003', 'REQ-BIL-001'])
+    expect(await read(`?limit=2&first=${one!.id}`)).toEqual(['REQ-BIL-001', 'REQ-BIL-002'])
+    await sayOf(project, P.anna, 'REQ-BIL-003', { answer: 'unknown' })
+    expect(await read(`?limit=1&first=${three!.id}`)).toEqual(['REQ-BIL-001'])
+    const bens = (await mine(project, P.ben)).items[2]!
+    expect(await read(`?first=${bens.id}`)).toEqual(['REQ-BIL-001', 'REQ-BIL-002'])
+    expect((await w.call(P.anna, 'GET', `${base(project)}/mine?first=x`)).status).toBe(400)
+  })
+
   test('is in the order of the Features page, with the rules next to each, and says what changed while it waited', async () => {
     const project = await aProject()
     const second = await aFeature(project, FEATURE('REQ-ZED-001: The last one.'), 'Zed')
@@ -777,6 +793,56 @@ describe('at the same moment', () => {
     expect((await progress(project)).attention).toEqual({ nobody: 0, wrong: 1, disagree: 1 })
     // the same answer once they are back on makes the point
     expect((await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })).check.openPoint).toBe(1)
+  })
+})
+
+// ── the home of the project ─────────────────────────────────────────────────
+
+describe('the home of the project', () => {
+  const homeOf = async (project: World, who: Person, via: Pick<WorldApp, 'call'> = w) => {
+    const res = await via.call(who, 'GET', `${org()}/spec-projects/${project.id}/home`)
+    expect([res.status, res.body.error]).toEqual([200, undefined])
+    return ProjectHome.parse(res.body).needsAttention.ruleChecks
+  }
+  const NONE = { count: 0, items: [] }
+  test('has one entry for all rules that wait for the person, with who asked last; it goes with the last answer', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    const other = await aFeature(project, FEATURE('REQ-OTH-001: Other one.'), 'Other')
+    expect(await homeOf(project, P.anna)).toEqual(NONE)
+    await sent(project, { areas: [to(doc, P.anna)] })
+    w.clock.now += 5_000
+    await sent(project, { areas: [to(other, P.anna, P.ben)] }, P.owner)
+    const [owner] = (await w.t.admin`select display_name as name from users where id = ${P.owner.userId}`) as [{ name: string }]
+    expect(await homeOf(project, P.anna)).toEqual({ count: 1, items: [{ waiting: 4, sentAt: new Date(w.clock.now).toISOString(), sentByName: owner.name }] })
+    expect((await homeOf(project, P.ben)).items.map((i) => i.waiting)).toEqual([1])
+    // nobody else's, not in another project, and not while the switch is off
+    for (const who of [P.editor, P.cleo, P.viewer]) expect(await homeOf(project, who)).toEqual(NONE)
+    expect(await homeOf(await aProject(), P.anna)).toEqual(NONE)
+    expect(await homeOf(project, P.anna, off)).toEqual(NONE)
+
+    for (const ref of ['REQ-BIL-001', 'REQ-BIL-002', 'REQ-BIL-003']) await sayOf(project, P.anna, ref, { answer: 'unknown' })
+    // the one that is left is Ben's question too: his word confirms it, and it waits for nobody
+    expect(await homeOf(project, P.anna)).toMatchObject({ count: 1, items: [{ waiting: 1 }] })
+    await sayOf(project, P.ben, 'REQ-OTH-001', { answer: 'right' })
+    expect([(await homeOf(project, P.anna)).count, (await mine(project, P.anna)).counts.waiting]).toEqual([0, 0])
+    expect(await homeOf(project, P.ben)).toEqual(NONE)
+  })
+
+  test('counts as the queue does: not rules whose line is gone; and nothing for who may only read by now', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.dora)] })
+    await write(doc, FEATURE(RULES[0]))
+    await ruleIds(doc)
+    expect((await homeOf(project, P.dora)).items.map((i) => i.waiting)).toEqual([(await mine(project, P.dora)).counts.waiting])
+    expect((await mine(project, P.dora)).counts.waiting).toBe(1)
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, person(P.owner), project.id, P.dora.userId, 'viewer'), { userId: P.owner.userId })
+    expect(await homeOf(project, P.dora)).toEqual(NONE)
+    // the document in the trash: nothing waits
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, person(P.owner), project.id, P.dora.userId, 'commenter'), { userId: P.owner.userId })
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${doc}`
+    expect(await homeOf(project, P.dora)).toEqual(NONE)
   })
 })
 

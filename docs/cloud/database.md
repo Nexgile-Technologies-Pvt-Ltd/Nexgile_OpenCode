@@ -1024,6 +1024,35 @@ The base tables:
   `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
   Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
   null with the job). Its kind and states were in 0206's checks already. Expand only.
+- `0239_code_page.sql` (CIX-9, [code-index.md](code-index.md#character-sets)) adds
+  `spec_project_repositories.code_page`, the EBCDIC code page of a repository's mainframe files (nullable, one of
+  nineteen; the check is added `not valid` and then validated). Expand only.
+- `0240_change_requests.sql` (SCP-3, [../specs/change-requests.md](../specs/change-requests.md)) adds `change_requests` (one
+  row per request of a project, with its places, its effect as it was when it was sent, the rule that decides and the
+  decision) and `change_request_decisions` (what each person said, in which step, with their reason), on the tenant
+  convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
+  and that a deleted account, frozen version or original is set to null; rows go with their project.
+  `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
+- `0241_uncovered_code.sql` (RPO-8, [../specs/new-code.md](../specs/new-code.md)) adds `uncovered_code` on the tenant
+  convention: one row for each folder of a connected repository with new files that no document links, or that somebody
+  left out with a reason. The row goes with the project and with the connection. `spec_project_repositories` gets
+  `new_code_commit`, the commit the last look was at; `spec_projects` gets the two notices (`new_code_weekly`,
+  `new_code_alert_files`, `new_code_alert_days`) and `new_code_summary_at`. Expand only.
+- `0242_tracker_sending.sql` (JSY-2, [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira)) adds what sends changes to
+  tickets. `tracker_writers`, on the tenant convention: the token of a connection that may write, encrypted with the
+  organisation's key; it goes with the connection. `tracker_sync` gets whether changes are sent, whose turn it is and until
+  when, the statuses that a person chose, the rule for new tickets, and the tickets that are being made; `tracker_links` which
+  version of the item and which state of the ticket were compared last, and what Jira refused; `tracker_items` when the rule
+  made a work item of a ticket. Every new column is null or has a constant default. Expand only.
+- `0243_change_request_deputies.sql` (SCP-3 with SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds
+  `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
+  for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
+  index concurrently. Expand only.
+- `0245_programmes.sql` (SGN-4, [../specs/programmes.md](../specs/programmes.md)) lets `spec_projects.kind` be `programme`: a
+  space of its own for several projects, with the same members, documents and rights as a project. `programme_projects` on the
+  tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
+  to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
+  either of the two. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

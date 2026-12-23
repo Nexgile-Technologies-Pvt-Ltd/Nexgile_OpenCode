@@ -34,6 +34,11 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('a project taken into a programme opens where its people say what the programme may read (SGN-4)', () => {
+    expect(link('specs.programme.joined', { projectKey: 'NEX', programmeId: 'x', programme: 'Tax' })).toBe('/o/acme-dev/specs/NEX/settings/programmes')
+    expect(link('specs.programme.joined', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+  })
+
   test('a request between projects opens on the side of the project it names; without a usable id, the list (SGN-5)', () => {
     const requestId = '00000000-0000-4000-8000-00000000ABCD'
     for (const type of ['received', 'changed', 'answered', 'warning'].map(k => `specs.project_request.${k}`)) {
@@ -48,6 +53,10 @@ describe('specsNotificationLink', () => {
     for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {
       expect(link(type, { projectKey: 'NEX', fixId })).toBe(`/o/acme-dev/specs/NEX/urgent-fixes/${fixId.toLowerCase()}`)
     }
+    // RPO-8: new code without a document, on the Design page
+    expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
@@ -156,6 +165,15 @@ describe('specsNotificationLink', () => {
     for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {
       expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
       for (const pointKey of ['12', 'OP-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, pointKey })).toBe('/o/acme-dev/specs/NEX/open-points')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test("SCP-3: a change request's notice opens it by its key, or the project's requests without a usable one; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', requestKey: 'CR-12', requestId: 'x', documentId: null }
+    for (const type of ['specs.change_request.waiting', 'specs.change_request.decided']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/changes/CR-12')
+      for (const requestKey of ['12', 'CR-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, requestKey })).toBe('/o/acme-dev/specs/NEX/changes')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
     }
   })

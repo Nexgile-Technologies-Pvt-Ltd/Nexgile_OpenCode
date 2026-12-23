@@ -59,6 +59,12 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "change_request_decisions": {
+    "optional": true
+  },
+  "change_requests": {
+    "optional": true
+  },
   "code_import_comparisons": {
     "optional": true
   },
@@ -360,6 +366,9 @@
     "optional": false
   },
   "platform_settings": {
+    "optional": true
+  },
+  "programme_projects": {
     "optional": true
   },
   "project_requests": {
@@ -745,6 +754,12 @@
     "optional": true
   },
   "tracker_sync": {
+    "optional": true
+  },
+  "uncovered_code": {
+    "optional": true
+  },
+  "tracker_writers": {
     "optional": true
   },
   "urgent_fixes": {

@@ -24332,6 +24332,10 @@
                             "type": "string",
                             "maxLength": 6
                           },
+                          "programme": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
                           "documentId": {
                             "type": "string",
                             "format": "uuid",

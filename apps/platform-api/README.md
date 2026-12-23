@@ -970,7 +970,7 @@ about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All path
 | `GET …/areas` | `specs.ruleChecks.areas` | `specs.document.edit` |
 | `GET …/rules` `?show=&documentId=&personId=&cursor=&limit=` | `specs.ruleChecks.rules` | `specs.document.edit` |
 | `POST …/pass-on` `{ from, to, documentId? }` | `specs.ruleChecks.passOn` | `specs.document.edit` |
-| `GET …/mine` `?show=waiting\|answered&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
+| `GET …/mine` `?show=waiting\|answered&first=&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
 | `PUT …/:checkId/answer` | `specs.ruleChecks.answer` | `specs.document.suggest`, and the check is the caller's |
 
 - **One row for a rule and a person** (`store.ts`, `ask`): sent again it adds nothing, unless the rule has other words since the
@@ -1143,6 +1143,51 @@ stands in for a person from one day to another. People read about it in
 Tests: `src/specs/deputies/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/deputies/__tests__/` and
 `e2e/specs/specs-deputies.e2e.ts`.
 
+**New code without a document (RPO-8, `src/specs/new-code/`, migration `0241_uncovered_code.sql`).** The files a push adds
+to the default branch and that no document links, by folder. People read about it in
+[docs/specs/new-code.md](../../docs/specs/new-code.md); its routes are in the table of the documents below.
+
+- **The look.** `pushes.ts` queues one `specs.new_code.look` job for each project a pushed repository is connected to
+  (both hosts, the worker). `look.ts` starts from the commit of the last look, reads the host's comparison, or both lists
+  of files when it is cut (`changes.ts`, moves told by the files' hashes), and leaves out what needs no document
+  (`@nexgile/shared/codebase-index/worth-documenting`) and what is linked (`isCovered`). `folders.ts` (pure) makes the
+  rows of it. A host that limits calls is asked again later, 12 times.
+- **Reading.** `view.ts` takes away what documents link by now, for the route, the notices and `get_code_coverage`.
+- **Notices.** `specs.new_code.notices`, hourly from 06:00 UTC: the weekly summary on Mondays, and folders that wait long
+  where a project asked for it. The projects are found with the system role `specs.new_code`.
+- **Off.** The kill switch `specs.new_code`; looks also stop with `specs.repo_sync`.
+
+Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
+branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+**Programmes (SGN-4, `src/specs/programmes/`, migration `0245_programmes.sql`).** Several projects that build one thing,
+with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
+
+| Method and path | Route id | Action |
+| --- | --- | --- |
+| `GET /orgs/:orgId/programmes` | `specs.programmes.list` | `org.read`; those the caller may open |
+| `POST /orgs/:orgId/programmes` `{ name, key, description?, visibility? }` (201) | `specs.programmes.create` | `specs.project.create` |
+| `GET /orgs/:orgId/programmes/:programmeId` | `specs.programmes.get` | `specs.project.view` on the programme |
+| `POST /orgs/:orgId/programmes/:programmeId/projects` `{ projectId }` | `specs.programmes.addProject` | `specs.project.manage` on the programme, and any role on the project |
+| `DELETE /orgs/:orgId/programmes/:programmeId/projects/:projectId` (204) | `specs.programmes.removeProject` | `specs.project.manage` on the programme |
+| `GET /orgs/:orgId/spec-projects/:projectId/programmes` | `specs.programmes.ofProject` | `specs.project.manage` on the project |
+| `PATCH /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` `{ publishes }` | `specs.programmes.publish` | the same |
+| `DELETE /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` (204) | `specs.programmes.leave` | the same |
+
+- **A programme is a `spec_projects` row** with `kind` `programme`, made by the same `createProject`: documents, members,
+  search and the rest have no code of their own. What asks for a project takes one too, except `org_knowledge`, which has
+  no members. The web's list of projects leaves programmes out (`listViewableProjects`), MCP's `list_projects` says
+  `kind`.
+- **No right from it.** Nothing outside this folder reads `programme_projects`. A project the caller has no role on is
+  answered with its name, whether it is archived and whether it publishes, without its key.
+- **Adding** a project the caller may not see, an archived one, a programme or one that does not exist is the same 400
+  `validation_failed` (`body.projectId`). Adding twice changes nothing. 422 `limit_reached`: `programmes_per_org`,
+  `projects_per_programme`.
+- **Audit**: `specs.programme.project_added`, `.project_removed`, `.publishing_changed`, one entry on each side (`side`): with
+  the person on their own, without on the other. Notification `specs.programme.joined` to the project's Owners and Admins.
+
+Tests: `src/specs/programmes/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/programmes/__tests__/` and
+`e2e/specs/specs-programme.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
@@ -1276,8 +1321,17 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-rules` | `specs.codeRules.get` (CIX-5: the folders of a repository that are not counted as its own code, with the reason and the project's choices, at most 200; an `error` and the choices alone when it cannot be read; 30 a minute per person) | `specs.project.view` |
 | `PUT /spec-projects/:projectId/repositories/:repositoryId/code-rules` `{ folder, choice: 'count' \| 'leave_out' \| null }` | `specs.codeRules.set` (CIX-5: a choice for one folder, null takes it back; the new list; 409 `conflict` with `details.reason` `folder_not_found`, `never_counted`, `ignore_file` or `repository_removed`, 422 `limit_reached` at 100; audited; kill switch `specs.code_rules`) | `specs.repositories.manage` |
 | `POST /spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen` | `specs.codeRules.noteSeen` (204; CIX-5: puts away the note that the repository's coverage figure changed) | `specs.repositories.manage` |
-| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time;/spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person folders alone when it cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
-| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`)`PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-page` `{ codePage }` | `specs.codePage.set` (CIX-9: the EBCDIC code page of the repository's mainframe files, null for none; the links into the repository are checked again; the same page again changes nothing; audited; kill switch `specs.code_files`) | `specs.repositories.manage` |
+| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
+`Idempotency-Key`)`PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
+| `GET /spec-projects/:projectId/new-code` | `specs.newCode.list` (RPO-8: the folders of new code no document links, those left out, and the notices' settings; `state` `off`, `no_repository`, `no_links` or `ready`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/new-code/:folderId/leave-out` `{ reason }` | `specs.newCode.leaveOut` (the new list; audited `specs.new_code.left_out`, without the folder or the reason) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
+| `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -3163,6 +3217,27 @@ Nobody's words count unless they stand in the section: a quote that is not there
 (`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
 (`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
 
+### Change requests
+
+`src/specs/change-requests/` (SCP-3, #1050; migration `0240_change_requests.sql`; guide
+[docs/specs/change-requests.md](../../docs/specs/change-requests.md)): what somebody wants changed after a version was frozen,
+with its effect, its cost and a decision. Routes `SPECS_CHANGE_REQUEST_ROUTES`; kill switch `specs.change_requests`.
+
+- `effect.ts` works out what a request touches from its places and suggestions; `phases.ts` which phases a change of a document
+  opens again (pure). The effect is stored when the request is sent.
+- `service.ts` has the steps of a request under its row lock: `draft` → `in_review` → `decided` → `done`. Triggers of the
+  migration refuse a change of a decided request, its effect and its decisions, whatever code asks.
+- Who decides comes from `../approver-rules.ts`, which the approvals of phases use too: steps in order or side by side, how many,
+  and whether one person counts in two steps. The rule is stored with the request when it is sent.
+- `gate.ts` is asked by `approvals.ts` (`specs.phases.reopen`) and by the suggestions (accepting one on an approved document):
+  does the project ask for a request, and which one opens this phase. **New code that reopens a phase for a person must ask
+  it too.** `finishRequestsOf` marks a request as done when an approval completes its phases.
+- `outside.ts` is the guest's side: the documents they were given by name, the others as a number. `places.ts` finds
+  requirements and documents by their words; `export.ts` writes the CSV; `notify.ts` tells the people whose turn it is and the
+  writer.
+
+Audit and activity: `specs.change_request.*` (keys, counts, field names; never a title, a reason or a name). Tests: `change-requests.integration.ts`, `effect.test.ts` and the web app's `specs-change-request.e2e.ts`.
+
 ### Parity plans
 
 `src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide
@@ -3721,6 +3796,11 @@ anyone else gets 404, signed out 401.
   (`changedSources`). `specs.sources.confirm` takes the passage of now over (`takePassageOfNow`) under the row's lock and names who was first;
   an accepted suggestion that names the new words closes the entry (`closeTakenOver`). `tellOfChanges` tells the author and the approvers,
   once for a file and day (`specs.source.changed`).
+- **Requirements without a source** (TRC-7, `../specs/source-coverage.ts`): counted when asked, nothing is stored. Which requirements a
+  document has, and which of them have a source, is said by `@nexgile/spec-model/source-coverage`, which the browser asks too. The places of
+  a document's text are kept by its revision (`forgetRequirementPlaces` empties the cache), so a project's home reads the sources
+  only. The list (`specs.sources.without`), the home's number, the checks (`SPEC_NO_SOURCE`), an approval's `withoutSource` and the agent's all read
+  `sourceCoverage`; all but the first two only while the project's writing standard has `sourceRequired`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -4306,6 +4386,32 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     [specs-trackers.md](../../docs/runbooks/specs-trackers.md).
   - Tests: `sync/__tests__/rules.test.ts` (generated orders of changes), `sync.integration.ts`, `webhooks.integration.ts`,
     `ways.integration.ts` (MCP, proposals, `tasks.md`), `alerts.test.ts`, and `apps/web/e2e/specs/specs-jira-sync.e2e.ts`.
+- **Changes that go to tickets** (JSY-2.2, #1091, `send/`, migration `0242_tracker_sending.sql`), for the fields whose owner is
+  `nexgile`:
+  - *What is due* is found by comparing (`rules.ts` `planFor`, without a database): a pair whose item or whose ticket is another
+    than when the two were compared last (`sent_version`, `sent_seen`). There is no list of events, so nothing is lost in a week
+    without a connection, ten changes are one, and nothing goes twice. `trackers.send` runs after each change of such an item
+    (`sendSoon`, in its transaction) and `trackers.send_due` every minute for the rest.
+  - *One job a project* (`takeTurn`: `send_by`, `send_at`) goes from ticket to ticket, 50 at a time read from Jira first.
+    `deliver.ts` sends the fields in one call, the status in another, and a comment when something was put right that somebody
+    changed in Jira. Before each call `keepTurn` asks whether somebody pressed Stop or a switch is off.
+  - *A value on its way* is noted before it is sent (`noteOnItsWay`), so a process that ends in between blames nobody in Jira.
+  - *Refused* is an answer and no error (`jira/writer.ts`): Jira's words are kept on the pair (`send_problems`) and shown as text.
+    It is tried again when one side or the settings change, once a day, or when a person asks. *Limited or away*: as the reading
+    waits. *A fault of ours* with one ticket keeps no other back and counts as `failed`.
+  - *The token that may write* (`tracker_writers`) is another one than the connection's. `specs.trackerSending.start` asks for it,
+    asks Jira for the rights that the chosen fields need, and stores nothing when one is missing. It signs only the calls of
+    `jira/writer.ts`; reading goes on with the first one.
+  - *A ticket of a work item* (`make.ts`, `making.ts`): only when a person asks. The item is noted before Jira is, so an answer that
+    got lost makes no second ticket, and the item finds the one that was made. *Work items of new tickets* (`sync/arrivals.ts`):
+    by a rule of types and labels, once a ticket.
+  - *Texts* (`jira/texts.ts`): Markdown to Atlassian's document format for the cloud, to wiki notation for Data Center.
+  - Routes (`routes.ts`): `specs.trackerSending.{start,stop,changes,retry}` and
+    `specs.workItems.{ticketTargets,makeTicket,retryTicket}`. Kill switch `specs.tracker_sending`; stopping works while it is off.
+    Audit: `specs.tracker.{sending_started,sending_stopped,sending_refused,sending_retried,ticket_made}`. Metric: `tracker_sends_total{result}`.
+  - Tests: `send/__tests__/{rules,deliver}.test.ts`, `jira/__tests__/{text,writer}.test.ts`, `sending.integration.ts` (Stop between two
+    calls, a refusal, a week away, 1,000 changes within Jira's limits), `making.integration.ts`, and
+    `apps/web/e2e/specs/specs-jira-sending.e2e.ts`. The made-up Jira refuses, limits and writes as Atlassian describes it.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),

@@ -2,7 +2,7 @@
 name: review-requirements
 description: "Use when the person asks to review a requirements, bugfix or feature document: reads it, its open comments and the documents around it, and leaves one comment on each passage that would block building or cause rework, labelled Ambiguity, Gap, Conflict or Duplicate, or says Nothing that blocks building."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Review requirements
@@ -15,7 +15,7 @@ This skill is the project's own copy: edit it to review the way your team does.
 
 Before you comment, read:
 
-1. The document. When the chat is on it, its text is in your prompt; otherwise find it (`list_spec_documents`, `search_specs`) and read it whole with `read_spec_document` (read on with `offset` while `truncated` is true). Note its requirements and criteria by number (`2.1`).
+1. The document. When the chat is on it, its text is in your prompt; otherwise find it (`list_spec_documents`, `search_specs`) and read it whole with `read_spec_document` (read on with `offset` while `truncated` is true). Note its requirements and criteria by number (`2.1`). For a spec's requirements, call `read_spec_document` once also when the text is in your prompt: where the project wants a source for every requirement, `withoutSource` says after the text which ones have none.
 2. Its open comment threads: `list_document_comments` on the document. A finding that an open thread already makes is not yours to repeat.
 3. The documents it links to or names (the product document, steering documents, another spec): read each with `read_spec_document`.
 4. The documents that name it, and the project's other requirements, bug reports and feature documents that touch the same terms: `list_spec_documents` for the project's specs, then `search_specs` with the document's main terms (such as `kind:requirements "guest order"`) and with its spec's name. Read with `read_spec_document` each one that says something about what this document requires.
@@ -70,3 +70,5 @@ When you find nothing of the four kinds that would block building or cause rewor
 ## 5. Say what you did
 
 End with one line for each comment: its label, the requirement or criterion it is on, and its thread's link. Then the findings that were already open in a thread (not repeated), and any you named but did not comment on. Say that the team discusses and resolves the comments in the document.
+
+When `read_spec_document` answered `withoutSource`, add one line, also when nothing blocks building: "Without a source: requirements 2 and 5. Nobody has said where they come from." Name each of them by its number or ID, and how many more there are when the list is cut. It is no finding of the four kinds and gets no comment: a requirement may be right and still have no source. Never suggest a source you did not read, and never guess who asked for it. Without `withoutSource`, say nothing about sources.

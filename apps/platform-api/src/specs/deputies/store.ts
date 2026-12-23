@@ -2,7 +2,7 @@
  * Whom somebody stands in for, and who stands in for them (SGN-8, docs/specs/deputies.md): the rows of `person_deputies`
  * that hold at one moment. Each reader asks in the transaction of what it does, with the moment it does it, so a right
  * is gone with its last day although nothing runs then. One step only: the deputy of a deputy stands in for the deputy
- * and for nobody else. Rights are not decided here (approvals.ts: `deputyMayApprove`).
+ * and for nobody else. Rights are not decided here (approver-rules.ts: `deputyMayApprove`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { FlagKey } from '../../flags/registry.ts'

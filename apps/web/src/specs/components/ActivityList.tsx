@@ -6,7 +6,7 @@
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -71,6 +71,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
+  'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
@@ -181,6 +182,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
   'specs.source.changed': 'specs.project.activity.sourceChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
+  'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
+  'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
+  'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
@@ -188,6 +192,17 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.urgent_fix.reopened': 'specs.project.activity.urgentFixReopened',
   'specs.urgent_fix.settings_changed': 'specs.project.activity.urgentFixSettingsChanged',
   'specs.urgent_fix.exported': 'specs.project.activity.urgentFixesExported',
+  // SCP-3: change requests, by their key
+  'specs.change_request.created': 'specs.project.activity.changeCreated',
+  'specs.change_request.updated': 'specs.project.activity.changeUpdated',
+  'specs.change_request.deleted': 'specs.project.activity.changeDeleted',
+  'specs.change_request.sent': 'specs.project.activity.changeSent',
+  'specs.change_request.taken_back': 'specs.project.activity.changeTakenBack',
+  'specs.change_request.approval_given': 'specs.project.activity.changeApprovalGiven',
+  'specs.change_request.decided': 'specs.project.activity.changeDecided',
+  'specs.change_request.done': 'specs.project.activity.changeDone',
+  'specs.change_request.exported': 'specs.project.activity.changesExported',
+  'specs.change_request.settings_changed': 'specs.project.activity.changeSettingsChanged',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -205,6 +220,27 @@ const SOURCE_KEYS: Readonly<Record<string, string>> = {
 
 function isRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && Object.hasOwn(ROLE_KEYS, value)
+}
+
+/**
+ * SGN-4: what happened between a programme and a project, seen from one of them. Who did it is named in their own; the
+ * other reads only what happened.
+ */
+function programmeKey(entry: SpecActivityEntry): string | undefined {
+  const inProgramme = entry.data.side === 'programme'
+  const own = entry.source !== 'system'
+  switch (entry.verb) {
+    case 'specs.programme.project_added':
+      return inProgramme ? 'specs.project.activity.programmeAdded' : 'specs.project.activity.programmeJoined'
+    case 'specs.programme.project_removed':
+      if (inProgramme) return own ? 'specs.project.activity.programmeRemoved' : 'specs.project.activity.programmeOneLeft'
+      return own ? 'specs.project.activity.programmeLeft' : 'specs.project.activity.programmeTakenOut'
+    case 'specs.programme.publishing_changed':
+      if (inProgramme) return entry.data.publishes === true ? 'specs.project.activity.programmeOnePublishes' : 'specs.project.activity.programmeOneStopped'
+      return entry.data.publishes === true ? 'specs.project.activity.programmePublished' : 'specs.project.activity.programmeStopped'
+    default:
+      return undefined
+  }
 }
 
 /** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
@@ -230,8 +266,11 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // REG-1: a point by its key, never its title
   const aboutPoint = entry.verb.startsWith('specs.open_point.')
   if (aboutPoint && typeof entry.data.point === 'string' && OPEN_POINT_KEY_PATTERN.test(entry.data.point)) values.point = entry.data.point
-  const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
+  // SCP-3: a change request by its key, never its title; an accepted one that is done may have nobody who did it
+  const request = entry.verb.startsWith('specs.change_request.') && entry.objectType === 'change_request'
+  if (request && typeof entry.data.request === 'string' && CHANGE_REQUEST_KEY_PATTERN.test(entry.data.request)) values.request = entry.data.request
+  const key = programmeKey(entry) ?? VERB_KEYS[entry.verb]
+  if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }

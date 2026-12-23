@@ -115,7 +115,7 @@ export async function getTemplate(tx: OrgTx, projectId: string | null, type: Tem
 // ---- GRN-9: the writing standard ----
 
 /** The standard with its language (LNG-3), which a project that never chose one has as English. */
-export type SavedStandard = RequirementsStandard & { language: SpecLanguage }
+export type SavedStandard = RequirementsStandard & { language: SpecLanguage; sourceRequired?: true }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -129,6 +129,8 @@ export function writingStandardOf(settings: unknown): SavedStandard {
     terminology: flag('terminology'),
     behaviourRules: flag('behaviourRules'),
     language: isSpecLanguage(saved.language) ? saved.language : DEFAULT_SPEC_LANGUAGE,
+    // TRC-7: only when it is on, so that a page loaded before it reads the answer
+    ...(saved.sourceRequired === true ? { sourceRequired: true as const } : {}),
   }
 }
 
@@ -147,23 +149,23 @@ export async function projectWritingStandard(tx: OrgTx, projectId: string): Prom
   return writingStandardOf((await projectSettings(tx, projectId))?.settings)
 }
 
-const STANDARD_KEYS = ['requirementIds', 'terminology', 'behaviourRules', 'language'] as const
+const STANDARD_KEYS = ['requirementIds', 'terminology', 'behaviourRules', 'language', 'sourceRequired'] as const
 /** Each key as the event's data names it. */
-const EVENT_KEYS = { requirementIds: 'requirement_ids', terminology: 'terminology', behaviourRules: 'behaviour_rules', language: 'language' } as const satisfies Record<(typeof STANDARD_KEYS)[number], string>
+const EVENT_KEYS = { requirementIds: 'requirement_ids', terminology: 'terminology', behaviourRules: 'behaviour_rules', language: 'language', sourceRequired: 'source_required' } as const satisfies Record<(typeof STANDARD_KEYS)[number], string>
 
 /**
  * Save the project's writing standard (404 for a project that is gone). Nothing is written or recorded when nothing
  * changed; documents already written keep their IDs, their sections and their language. A body without a `language`
- * (a page loaded before LNG-3) keeps the one saved.
+ * (a page loaded before LNG-3) or without `sourceRequired` (before TRC-7) keeps the one saved.
  */
 export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, body: PutWritingStandardBody): Promise<WritingStandard> {
   const row = await projectSettings(tx, projectId, true)
   if (!row) throw new ApiError('not_found')
   const current = writingStandardOf(row.settings)
-  const next: WritingStandard = { ...body, language: body.language ?? current.language }
-  const changed = STANDARD_KEYS.filter((k) => next[k] !== current[k])
+  const { requirementIds, terminology, behaviourRules } = body
+  const value: SavedStandard = { requirementIds, terminology, behaviourRules, language: body.language ?? current.language, ...((body.sourceRequired ?? current.sourceRequired) ? { sourceRequired: true } : {}) }
+  const changed = STANDARD_KEYS.filter((k) => value[k] !== current[k])
   if (changed.length === 0) return current
-  const value: SavedStandard = { requirementIds: next.requirementIds, terminology: next.terminology, behaviourRules: next.behaviourRules, language: next.language }
   const at = new Date(ctx.now())
   await tx.named('specs.writing_standard.update')`
     update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', ${JSON.stringify(value)}::text::jsonb), updated_at = greatest(updated_at, ${at})
@@ -181,6 +183,7 @@ export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: Sp
       terminology: value.terminology,
       behaviour_rules: value.behaviourRules,
       language: value.language,
+      source_required: value.sourceRequired === true,
     },
     meta: actor.meta,
   })

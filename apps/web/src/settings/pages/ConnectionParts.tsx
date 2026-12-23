@@ -388,7 +388,8 @@ export function ClientIdField(props: FormFieldsProps) {
 }
 
 /** The secret, the certificate with its key, or the token; what is typed is never shown again. */
-export function CredentialFields(props: FormFieldsProps) {
+/** `tokenHint` and `endsHint`: other words under the two, where the token is not the one that reads (JSY-2.2). */
+export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string }) {
   const { t } = useTranslation()
   const field = useField(props)
   const { form, busy, onChange } = props
@@ -409,7 +410,7 @@ export function CredentialFields(props: FormFieldsProps) {
         />
       )}
       {form.kind !== 'sharepoint'
-        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: t(tokenHint(form.kind)) })
+        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })
         : !certificate && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {certificate && (
         <>
@@ -417,7 +418,7 @@ export function CredentialFields(props: FormFieldsProps) {
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: t('web.settings.connections.form.endsHint'), min: firstExpiryDay(new Date()) })}
+      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t('web.settings.connections.form.endsHint'), min: firstExpiryDay(new Date()) })}
     </>
   )
 }

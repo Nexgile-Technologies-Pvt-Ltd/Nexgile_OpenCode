@@ -28,7 +28,8 @@ A token of Jira Cloud also says which kinds of calls it is good for. These are a
 | `read:jira-user` | Jira Cloud, as a scope of the token | Reads the names of people, so that a mention in a ticket reads as a name. |
 
 Nexgile asks for nothing else. Please do not add scopes that start with `write:` or `manage:`. When the account can do more
-than read, Nexgile shows a warning that names what is too much.
+than read, Nexgile shows a warning that names what is too much. When changes are to go to Jira later, that needs
+[a second account](#a-second-account-that-may-write), and this one stays as it is.
 
 ## Jira Cloud
 
@@ -101,6 +102,37 @@ the webhook by hand.
 Your colleague enters them in Nexgile under **Settings, Connections**. Nexgile tries them at once and says what does not
 work, for example that it has no access to one of the projects.
 
+## A second account that may write
+
+Only when your colleague asks for one. With it, a change that is made in Nexgile gets to the ticket: its status, the assignee,
+the title, the description, the priority, the due date or the labels, as your colleague chose. The first account stays as it is
+and goes on reading.
+
+Make it like the first one, with these differences:
+
+1. **A name that says what it is**, such as `Nexgile Specs (writes)`. Everybody in Jira sees the changes under this name.
+2. **Its rights**, only in the projects that your colleague names, and in each through a role whose permission scheme gives:
+
+   | Right | What for |
+   | --- | --- |
+   | **Browse projects** | Without it Jira does not show the account the project |
+   | **Edit issues** | Title, description, priority and labels |
+   | **Transition issues** | The status |
+   | **Assign issues** | The assignee |
+   | **Schedule issues** | The due date |
+   | **Add comments** | It says in a comment when it puts a field right that somebody changed in Jira |
+   | **Create issues** | Only when tickets are to be made of work items |
+
+   It needs no right to delete, and it must not administer the project.
+3. **The token of Jira Cloud** gets two scopes: `read:jira-work` and `write:jira-work`. A token of Data Center has no scopes.
+
+Your workflow counts for this account too: a step that it does not allow is not done, and your colleague reads why. If a rule
+sends a mail for each change, consider leaving out this account.
+
+Nexgile asks Jira for these rights before it stores the token, and names each one that is missing. It sends at most one
+change at a time for a project and waits as long as Jira tells it. **To stop it**, revoke this token or take the account out of
+the project; reading goes on. Your colleague can also press **Stop** at any time.
+
 ## What the check does
 
 When a connection is made, and each time somebody presses **Check now**, Nexgile
@@ -130,7 +162,11 @@ A ticket in whose text something looks like a password or a key is copied withou
 not taken over, and neither are its security levels. So choose only projects whose tickets all of these people may read,
 and give the account no security level that is meant for few.
 
-Nexgile never writes to your Jira.
+- **The second token**, when your colleague gave one that may write, in the same way. It is used only to change tickets, and is
+  deleted when your colleague deletes it or removes the connection.
+
+Nexgile writes to your Jira only with this second token, and only after your colleague pressed **Start**. Without it Nexgile
+changes nothing there.
 
 ## How to stop it
 
@@ -149,5 +185,6 @@ stay or are deleted too.
   own address. All calls use HTTPS.
 - With a webhook, your Jira calls the address of Nexgile that your colleague sent you, with HTTPS.
 - It reads a project once completely, 100 tickets or fewer in a call, one call after the other, and later only what changed:
-  every hour, or every 5 minutes while your colleagues let their work items follow the tickets. When your Jira answers that it is asked too often, Nexgile waits as long as it is told.
+  every hour, or every 5 minutes while your colleagues keep work items and tickets in step. When your Jira answers that it is
+  asked too often, Nexgile waits as long as it is told.
 - Its requests carry a `User-Agent` that starts with `ISV|Nexgile|Specs/`.

@@ -71,10 +71,13 @@ const offBranch = (fullName: string, paths: readonly string[]): string =>
 
 const AGAIN = 'and propose the design again under the same name in this answer, telling the person to create only the later one.'
 
+/** RPO-8: how a design that was refused for its links is proposed again (nothing was proposed yet). */
+export const REFUSED_AGAIN = 'and call propose_document again.'
+
 /** What the answer of a design proposal adds when some of its links are off the default branch of `fullName`. */
-export function offBranchLinksNote(fullName: string, paths: readonly string[]): string {
+export function offBranchLinksNote(fullName: string, paths: readonly string[], again = AGAIN): string {
   if (paths.length === 0) return ''
-  return ` Note: ${offBranch(fullName, paths)} A link's path is from the repository's root exactly as your file tools list it in the checkout: not behind the repository's name or the checkout's folder, and not a path a README or another text names from a larger repository. Correct or drop each of them (only paths you have seen), ${AGAIN}`
+  return ` Note: ${offBranch(fullName, paths)} A link's path is from the repository's root exactly as your file tools list it in the checkout: not behind the repository's name or the checkout's folder, and not a path a README or another text names from a larger repository. Correct or drop each of them (only paths you have seen), ${again}`
 }
 
 /** RPO-1: the repositories a text's links name that the project does not connect, and the ones it connects. */
@@ -107,10 +110,10 @@ export interface DesignLinkProblems {
   unconnected: UnconnectedNames | null
 }
 
-/** What the answer of a design proposal adds for its links; with one repository, `offBranchLinksNote`. */
-export function designLinksNote(problems: DesignLinkProblems): string {
+/** What the answer of a design proposal adds for its links; with one repository, `offBranchLinksNote`. `again`: what to do then. */
+export function designLinksNote(problems: DesignLinkProblems, again = AGAIN): string {
   const { own, others, elsewhere, unconnected } = problems
-  if (others.length === 0 && elsewhere.length === 0 && !unconnected) return own ? offBranchLinksNote(own.fullName, own.paths) : ''
+  if (others.length === 0 && elsewhere.length === 0 && !unconnected) return own ? offBranchLinksNote(own.fullName, own.paths, again) : ''
   const found = elsewhere.slice(0, OFF_BRANCH_NAMED).map((e) => `\`${e.path}\` is in ${e.repository}: write ${e.reference}.`)
   return [
     ' Note:',
@@ -118,7 +121,7 @@ export function designLinksNote(problems: DesignLinkProblems): string {
     ...found,
     ...others.map((o) => offBranch(o.fullName, o.paths)),
     ...(unconnected ? [unconnectedSentence(unconnected)] : []),
-    `A link without a repository's name is into the document's own repository, from its root exactly as your file tools list it in the checkout. ${FORM} Correct or drop each of them (only paths you have seen), ${AGAIN}`,
+    `A link without a repository's name is into the document's own repository, from its root exactly as your file tools list it in the checkout. ${FORM} Correct or drop each of them (only paths you have seen), ${again}`,
   ].join(' ')
 }
 

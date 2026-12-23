@@ -381,7 +381,9 @@ reads it from the project's list. **Review with agent** in the document's toolba
    that starts with the label; a finding that needs a decision gets the comment alone, with the question. It never
    writes a second comment to correct one;
 4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
-   with one line per comment (label, criterion, link) and the findings that were already open.
+   with one line per comment (label, criterion, link) and the findings that were already open. In a project that wants a
+   source for every requirement (TRC-7, [sources.md](sources.md#requirements-without-a-source)) it also names the requirements
+   without one, in one line and never as a finding.
 
 - **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
   threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage
@@ -428,7 +430,8 @@ Press its chip above the question box on a requirements or feature document (bel
    and the need in a few words: what customers asked for (with how many), why the document does not settle it, what
    would (a requirement, or a line under Out of scope; it does not write the requirement), and the citation: `Research:`
    with the passage quoted word for word and the file's name and section. With nothing missing, the summary says
-   `Missing: 0` and is the only comment;
+   `Missing: 0` and is the only comment. In a project that wants a source for every requirement (TRC-7,
+   [sources.md](sources.md#requirements-without-a-source)) the summary's last line names those without one;
 5. ends with the counts, each comment and its link, the needs left to other features, and the research it read.
 
 - **At the top.** The Comments tab lists the threads on passages first, then those on the whole document in the order

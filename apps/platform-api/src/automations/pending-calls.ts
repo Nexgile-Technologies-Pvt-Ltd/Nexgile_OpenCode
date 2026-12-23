@@ -70,11 +70,11 @@ const CALL_COLUMNS = (tx: OrgTx) =>
     note, decided_by as "decidedBy", created_at as "createdAt", expires_at as "expiresAt", decided_at as "decidedAt"`
 
 /**
- * The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status) or, for FB-3's feedback
- * writes, its `reason`, cut to 4,000 characters.
+ * The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status), for FB-3's feedback writes
+ * its `reason`, or for RPO-8's new document its `summary`, cut to 4,000 characters.
  */
 export function reasonOf(args: Record<string, unknown>): string | null {
-  const said = [args.note, args.reason].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  const said = [args.note, args.reason, args.summary].find((v): v is string => typeof v === 'string' && v.trim() !== '')
   return said ? [...said].slice(0, 4000).join('') : null
 }
 

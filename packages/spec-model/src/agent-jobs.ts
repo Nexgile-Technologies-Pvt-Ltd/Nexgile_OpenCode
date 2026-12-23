@@ -169,6 +169,8 @@ export interface SpecAgentCodeSnippet {
    * specification and the body of an Oracle package (CIX-4), a .NET page and its code (CIX-2) are kept apart.
    */
   related?: readonly string[];
+  /** The character set of the file, as `Windows-1252`; absent for UTF-8 (CIX-9). The passage is converted. */
+  charset?: string;
 }
 
 /** A design target gets at most this many code snippets, of at most this many characters of text in all (SAG-07). */
@@ -654,6 +656,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     if (code.some((s) => s.related?.length)) {
       lines.push('Some code is kept in two halves: the specification and the body of an Oracle package, a .NET page and its code file. other-half says in which file and line the half that a passage does not show is.');
     }
+    if (code.some((s) => s.charset)) lines.push('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
   }
   lines.push('');
 
@@ -731,7 +734,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   }
   for (const snippet of code) {
     lines.push(
-      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}>`,
+      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}>`,
       escapeUntrustedData(snippet.text),
       '</untrusted_code>',
       '',

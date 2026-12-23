@@ -60,8 +60,10 @@ import {
   KNOWLEDGE_SOURCES_PER_PLACE,
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
+  NEW_CODE_LIMITS,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
+  CHANGE_REQUEST_LIMITS,
   OPEN_POINT_LIMITS,
   RULE_CHECK_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
@@ -100,6 +102,7 @@ import {
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
   GUEST_LIMITS,
+  PROGRAMME_LIMITS,
   AGENT_WORKSPACE_REPOSITORIES,
   CODE_REPOSITORIES_OPENED_MAX,
   CODE_SEARCH_NAMED_MAX,
@@ -109,6 +112,7 @@ import {
   OVERLAP_LIMITS,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
+  TRACKER_SENDING_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
@@ -130,9 +134,11 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
+import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
+import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -140,6 +146,7 @@ import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, t
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
+import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
@@ -253,6 +260,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.suggestions.pendingDocuments', 'EDT-2'],
   ['specs.sources.*', 'TRC-1'],
   ['specs.openPoints.*', 'REG-1'],
+  ['specs.changeRequests.*', 'SCP-3'],
   ['specs.sources.confirm', 'RUL-1'],
   ['specs.sources.codeFiles', 'RUL-1'],
   ['specs.projectDocs.*', 'SPC-08'],
@@ -262,6 +270,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codeRules.*', 'CIX-5'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeAreas.*', 'RPO-6'],
+  ['specs.codePage.*', 'CIX-9'],
+  ['specs.newCode.*', 'RPO-8'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -298,6 +308,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.workItems.move', 'SPC-11'],
   ['specs.workItems.export', 'WI-6'],
   ['specs.workItems.myWork', 'SPC-11'],
+  ['specs.workItems.ticketTargets', 'JSY-2'],
+  ['specs.workItems.makeTicket', 'JSY-2'],
+  ['specs.workItems.retryTicket', 'JSY-2'],
   ['specs.views.*', 'SPC-11'],
   ['specs.phases.list', 'SPC-11'],
   ['specs.phases.create', 'SPC-11'],
@@ -333,10 +346,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.deputies.*', 'SGN-8'],
+  ['specs.programmes.*', 'SGN-4'],
   ['specs.guests.*', 'SGN-2'],
   ['guests.*', 'SGN-2'],
   ['guest.*', 'SGN-2'],
   ['handover.*', 'SGN-9'],
+  ['guest.changeRequests.*', 'SCP-3'],
   ['specs.skills.*', 'SSK-1'],
   ['specs.skills.builtinList', 'SSK-3.1'],
   ['specs.skills.addBuiltin', 'SSK-3.1'],
@@ -365,6 +380,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.pastVersions.*', 'JSY-5'],
   ['specs.trackers.*', 'JSY-1'],
   ['specs.trackerSync.*', 'JSY-2'],
+  ['specs.trackerSending.*', 'JSY-2'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.parity.*', 'RPL-1'],
@@ -891,6 +907,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Requirements, designs and work items listed of those that rest on an assumption', key: 'point, each', limit: num(OPEN_POINT_LIMITS.restsOnIt), window: '—', over: 'the rest is not listed', owner: 'REG-4' },
       { what: 'Specs, documents and places an open point concerns', key: 'point', limit: num(OPEN_POINT_LIMITS.links), window: '—', over: reached('open_point_links'), owner: 'REG-1' },
       { what: 'Lines of the history of an open point, comments among them', key: 'point', limit: num(OPEN_POINT_LIMITS.events), window: '—', over: reached('open_point_history'), owner: 'REG-1' },
+      { what: 'Change requests, decided ones too', key: 'project', limit: num(CHANGE_REQUEST_LIMITS.perProject), window: '—', over: reached('change_requests'), owner: 'SCP-3' },
+      { what: 'Places, and suggestions, one change request names', key: 'request', limit: `${num(CHANGE_REQUEST_LIMITS.places)}; ${num(CHANGE_REQUEST_LIMITS.suggestions)}`, window: '—', over: '400 `validation_failed`', owner: 'SCP-3' },
+      { what: 'Entries of each kind the effect of a change request names', key: 'request', limit: num(CHANGE_REQUEST_LIMITS.effectEntries), window: '—', over: 'the rest are counted, not named', owner: 'SCP-3' },
       { what: 'Open points in one answer', key: 'request', limit: num(OPEN_POINT_LIMITS.page), window: '—', over: '400 `validation_failed`', owner: 'REG-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
@@ -911,6 +930,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Invitations of guests, made or sent again', key: 'organisation', limit: `${num(GUEST_INVITATIONS_PER_ORG_HOUR)} an hour, ${num(GUEST_INVITATIONS_PER_ORG_DAY)} a day`, window: '1 h, 1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'SGN-2' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
+      { what: 'Programmes not archived', key: 'organisation', limit: num(PROGRAMME_LIMITS.perOrg), window: '—', over: reached('programmes_per_org'), owner: 'SGN-4' },
+      { what: 'Projects of a programme', key: 'programme', limit: num(PROGRAMME_LIMITS.projects), window: '—', over: reached('projects_per_programme'), owner: 'SGN-4' },
       { what: 'Deputies set, current and coming ones', key: 'person', limit: num(DEPUTY_LIMITS.perPerson), window: '—', over: reached('deputies_per_person'), owner: 'SGN-8' },
       { what: 'Projects one deputy is set for by name', key: 'deputy', limit: num(DEPUTY_LIMITS.projects), window: '—', over: '400 `validation_failed`', owner: 'SGN-8' },
       { what: 'Days somebody stands in', key: 'deputy', limit: `${num(DEPUTY_LIMITS.days)} days, from at most ${num(DEPUTY_LIMITS.aheadDays)} days away`, window: '—', over: '400 `validation_failed`', owner: 'SGN-8' },
@@ -960,6 +981,12 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Things of one kind passed on from a person', key: 'action', limit: num(HANDOVER_LIMITS.perKind), window: '—', over: 'the answer says `more: true`; the same again passes on the rest', owner: 'SGN-9' },
       { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
       { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
+      { what: 'A file of source code, of a database or of page templates in the code index', key: 'file', limit: bytes(SOURCE_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
+      { what: 'Any other file in the code index', key: 'file', limit: bytes(INDEXED_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
+      { what: 'Folders of new code listed; folders left out listed', key: 'project', limit: `${num(NEW_CODE_LIMITS.folders)}; ${num(NEW_CODE_LIMITS.folders)}`, window: '—', over: 'the ones that wait longest first, and the last left out; the answer says how many more wait', owner: 'RPO-8' },
+      { what: 'Folders of new code kept', key: 'repository of a project', limit: num(FOLDERS_KEPT), window: '—', over: 'the ones with the most files stay', owner: 'RPO-8' },
+      { what: 'Files named; files kept', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.files)}; ${num(FILES_KEPT)}`, window: '—', over: 'the first by path; the rest are counted', owner: 'RPO-8' },
+      { what: 'Why a folder was left out', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-8' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
@@ -1307,6 +1334,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'People and priorities of a Jira that the page lists, the most used first', key: 'Jira project', limit: `${num(TRACKER_SYNC_LIMITS.people)} and ${num(TRACKER_SYNC_LIMITS.priorities)}`, window: '—', over: 'the others are not listed', owner: 'JSY-2' },
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
+    { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
+    { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
+    { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
+    { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
     { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]
@@ -1645,6 +1676,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     // TRC-1: what each requirement the agent wrote rests on
     { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
     { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
+    { what: 'Folders of new code in `get_code_coverage`; files named for each', key: 'call', limit: `${num(SPECS_MCP_LIMITS.newCodeFolders)}; ${num(SPECS_MCP_LIMITS.newCodeNames)}`, window: '—', over: 'the ones that wait longest first; `newCode.more` counts the rest', owner: 'RPO-8' },
     { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     { what: 'Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all', key: 'call', limit: `${num(SPECS_MCP_LIMITS.evidencePerCall)}; ${num(SPECS_MCP_LIMITS.evidenceChars)}`, window: '—', over: '`invalid_input`; nothing is written', owner: 'RUL-1' },

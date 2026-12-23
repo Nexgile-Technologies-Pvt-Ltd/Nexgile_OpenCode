@@ -114,6 +114,8 @@ export const MyRuleChecksQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(L.page).default(20),
   /** For `answered`: the page after this one (`nextCursor`). */
   cursor: z.string().max(200).optional(),
+  /** For `waiting`: the check a person is reading comes first while it waits, wherever it is in the queue. When it is not in the answer, it waits no more. */
+  first: Id.optional(),
 })
 /** `waiting`: the first ones in the order of the Features page; `answered`: the newest first. */
 export const MyRuleChecks = z.strictObject({ items: z.array(RuleCheck).max(L.page), nextCursor: z.string().max(200).nullable(), counts: QueueCounts })
@@ -215,6 +217,7 @@ export const RuleCheckArea = z.strictObject({
   /** Who may know: checked rules of it before, reviewed a spec that changed it, or decided its suggestions. */
   proposed: z.array(Id).max(L.proposed),
 })
+export type RuleCheckArea = z.infer<typeof RuleCheckArea>
 export const RuleCheckAreas = z.strictObject({ areas: z.array(RuleCheckArea).max(5_000), people: z.array(RuleCheckPerson).max(10_000) })
 export type RuleCheckAreas = z.infer<typeof RuleCheckAreas>
 

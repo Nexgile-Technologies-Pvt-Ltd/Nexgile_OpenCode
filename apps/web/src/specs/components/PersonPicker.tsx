@@ -8,11 +8,11 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, t
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
-import { matchPeople, personLabel, type OrgPeople } from '../org-people'
+import { matchPeople, personLabel, type OrgPeople, type Pickable } from '../org-people'
 import { specsProblem } from '../specs-errors'
 import { SpecsProblemNotice } from './parts'
 
-export type PeopleLoad = { status: 'loading' } | { status: 'ready'; value: OrgPeople } | { status: 'error'; error: unknown }
+export type PeopleLoad<P extends Pickable = Member> = { status: 'loading' } | { status: 'ready'; value: OrgPeople<P> } | { status: 'error'; error: unknown }
 
 export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: Member): Promise<boolean> }) {
   const [chosen, setChosen] = useState<Member | null>(null)
@@ -26,19 +26,19 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
   }
 
   return (
-    <PersonInput people={people} exclude={exclude} busy={busy} label={label} value={chosen} onChange={setChosen} onEnter={() => void submit()} inputRef={input}>
+    <PersonInput<Member> people={people} exclude={exclude} busy={busy} label={label} value={chosen} onChange={setChosen} onEnter={() => void submit()} inputRef={input}>
       <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
     </PersonInput>
   )
 }
 
-export interface PersonInputProps {
-  people: PeopleLoad
+export interface PersonInputProps<P extends Pickable = Member> {
+  people: PeopleLoad<P>
   exclude: ReadonlySet<string>
   busy: boolean
   label: string
-  value: Member | null
-  onChange(person: Member | null): void
+  value: P | null
+  onChange(person: P | null): void
   /** Enter while no list is open. */
   onEnter?(): void
   /** What is wrong with it, under the field. */
@@ -49,14 +49,14 @@ export interface PersonInputProps {
 }
 
 /** The type-ahead: `value` is the person chosen, null while something else is typed. */
-export function PersonInput({ people, exclude, busy, label, value, onChange, onEnter, problem, inputRef, children }: PersonInputProps) {
+export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, problem, inputRef, children }: PersonInputProps<P>) {
   const { t } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
   const [query, setQuery] = useState(() => (value ? personLabel(value, unnamed) : ''))
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const matches = useMemo(() => matchPeople<P>(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
   const expanded = open && query.trim() !== '' && value === null
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
 
@@ -68,7 +68,7 @@ export function PersonInput({ people, exclude, busy, label, value, onChange, onE
     else if (!open) setQuery('')
   }
 
-  function choose(person: Member) {
+  function choose(person: P) {
     onChange(person)
     setOpen(false)
   }

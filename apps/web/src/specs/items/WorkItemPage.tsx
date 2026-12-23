@@ -69,6 +69,7 @@ import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
 import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
+import { MakeTicket } from './MakeTicket'
 import { SetInJira, TicketNotice } from './ticket'
 import { useProjectStatuses } from './use-statuses'
 import {
@@ -122,6 +123,12 @@ export interface WorkItemViewProps {
   /** Unlink a pull request (SPC-10's link route; its mentions never link it again) or an external address. */
   onUnlink(linkId: string): void
   onComment(body: string): void
+  /** JSY-2.2: tries again to send to the ticket what Jira refused. */
+  onRetryTicket?: () => void
+  /** Whether anything is sent to tickets at all (the switch `specs.tracker_sending`). */
+  ticketsSent?: boolean
+  /** JSY-2.2: makes a ticket in Jira of an item that has none, shown at the end of the links. */
+  makeTicket?: ReactNode
   /** SPC-17: the Attachments section, shown after the links. */
   attachments?: ReactNode
   /** WI-3: the Context section (documents, knowledge files, feedback and themes), shown before the links. */
@@ -348,7 +355,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         </p>
       )}
 
-      <TicketNotice item={item} />
+      <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(edit && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
 
       <section aria-label={t('specs.workItems.page.fields')} className="flex flex-col gap-3">
         <Row id={id('title')} name={t('specs.workItems.field.title')}>
@@ -579,6 +586,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
           </form>
         )}
+        {edit && !item.ticket && props.makeTicket}
       </section>
 
       {props.attachments}
@@ -751,6 +759,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const item = state.item
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  // JSY-2: with one of the two switches off, what is changed here waits
+  const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
   // AGT-1: the agent drawer's chip names this item
   useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}`, itemKey: item.key } : null)
   // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
@@ -918,6 +928,23 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
             return load()
           })}
+          ticketsSent={syncOn && sendingOn}
+          onRetryTicket={() => void run(async () => {
+            await client.call('specs.workItems.retryTicket', { params })
+            return load()
+          })}
+          makeTicket={
+            <MakeTicket
+              key={item.key}
+              orgId={org.orgId}
+              itemKey={item.key}
+              client={client}
+              onMade={() => {
+                void load()
+                void eventList.refresh()
+              }}
+            />
+          }
           onComment={body => void run(async () => {
             await client.call('specs.workItems.comment', { params, body: { body } })
             await commentList.refresh()

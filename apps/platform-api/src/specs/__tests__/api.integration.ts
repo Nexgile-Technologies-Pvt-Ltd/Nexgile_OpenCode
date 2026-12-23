@@ -148,6 +148,7 @@ interface Scene {
   codeImportId: string | null
   /** REG-1: an open point of the project about the spec, the owner's, when asked for one. */
   openPoint: { number: number; updatedAt: string; linkId: string } | null
+  changeRequest: { number: number; version: number } | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -188,7 +189,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -266,6 +267,7 @@ async function scene(
         contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
         codeImportId: null as string | null,
         openPoint: null as Scene['openPoint'],
+        changeRequest: null as Scene['changeRequest'],
       }
     },
     { userId: P.owner.userId },
@@ -285,6 +287,7 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.changeRequest) result = { ...result, changeRequest: await changeRequestOf(made.projectId, made.requirementsId, opts.changeRequest) }
   if (opts.openPoint) result = { ...result, openPoint: await openPointOf(made.projectId, made.specId) }
   if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
   if (opts.codeImport) result = { ...result, codeImportId: (await importExport(w.deps, { orgId: A, projectId: made.projectId, userId: P.owner.userId, name: made.key })).importId }
@@ -466,6 +469,15 @@ async function openPointOf(projectId: string, specId: string): Promise<NonNullab
 }
 const pointPath = (s: Scene) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/open-points/${s.openPoint!.number}`
 
+const changePath = (projectId: string, number?: number) => `/api/v1/orgs/${A}/spec-projects/${projectId}/change-requests${number ? `/${number}` : ''}`
+async function changeRequestOf(projectId: string, documentId: string, state: 'draft' | 'sent' | 'accepted'): Promise<NonNullable<Scene['changeRequest']>> {
+  let { request } = (await api(P.owner, 'POST', changePath(projectId), { title: 'Refunds in two days', askedBy: 'The customer', why: 'Their law changed', what: 'Two days', places: [{ documentId, anchor: null, change: 'changed' }], effortDays: 3, dateStays: true })).body as { request: { number: number; version: number } }
+  if (state !== 'draft') ({ request } = (await api(P.owner, 'POST', `${changePath(projectId, request.number)}/send`, { version: request.version })).body as { request: { number: number; version: number } })
+  if (state === 'accepted') ({ request } = (await api(P.owner, 'POST', `${changePath(projectId, request.number)}/decisions`, { decision: 'accepted', reason: 'Agreed', version: request.version })).body as { request: { number: number; version: number } })
+  return { number: request.number, version: request.version }
+}
+const changeOf = (s: Scene) => changePath(s.projectId, s.changeRequest!.number)
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -474,7 +486,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -595,10 +607,27 @@ const MATRIX: Record<string, RouteCase> = {
   // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
   'specs.sources.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources`) },
   'specs.sources.toCheck': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/sources-to-check`) },
+  'specs.sources.without': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/requirements-without-source`) },
   'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
   'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
   'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
   // REG-1: a person who may only comment changes and unlinks their own points: open-points.integration.ts
+  // SCP-3: who edits writes, sends, takes back and copies; Standard's Owners and Admins decide and say that one is done
+  'specs.changeRequests.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', changePath(s.projectId)) },
+  'specs.changeRequests.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', changePath(s.projectId), { title: 'Refunds in two days' }) },
+  'specs.changeRequests.get': { action: 'project.view', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'GET', changeOf(s)) },
+  'specs.changeRequests.update': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'PATCH', changeOf(s), { title: 'Another title', version: s.changeRequest!.version }) },
+  'specs.changeRequests.delete': { action: 'document.edit', ok: 204, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'DELETE', changeOf(s)) },
+  'specs.changeRequests.effect': { action: 'project.view', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'GET', `${changeOf(s)}/effect`) },
+  'specs.changeRequests.send': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/send`, { version: s.changeRequest!.version }) },
+  'specs.changeRequests.takeBack': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'sent' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/take-back`, { version: s.changeRequest!.version }) },
+  'specs.changeRequests.decide': { action: 'project.manage', ok: 200, fresh: { changeRequest: 'sent' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/decisions`, { decision: 'refused', reason: 'Too late', version: s.changeRequest!.version }) },
+  'specs.changeRequests.finish': { action: 'project.manage', ok: 200, fresh: { changeRequest: 'accepted' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/done`) },
+  'specs.changeRequests.copy': { action: 'document.edit', ok: 201, fresh: { changeRequest: 'accepted' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/copies`) },
+  'specs.changeRequests.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/change-requests.csv`) },
+  'specs.changeRequests.places': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/change-request-places?q=login`) },
+  'specs.changeRequests.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/change-request-settings`, { required: true, templateId: null }) },
+  'specs.changeRequests.ofPhase': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/phases/requirements/change-requests`) },
   'specs.openPoints.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points`) },
   'specs.openPoints.get': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', pointPath(s)) },
   'specs.openPoints.create': { action: 'document.comment', ok: 201, fresh: {}, call: (s, who) => addPointAs(who, s.projectId, s.specId) },
@@ -720,6 +749,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.codeRules.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`, { folder: 'vendor', choice: 'count' }) },
   'specs.codeAreas.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`) },
   'specs.codeAreas.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`, { folders: ['src'], previous: [] }) },
+  'specs.codePage.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-page`, { codePage: 'ibm273' }) },
   'specs.codeRules.noteSeen': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules/note-seen`) },
   // DBR-4 what uses a name: this project has no repository (the rest: src/specs/code-uses/__tests__/code-uses.integration.ts)
   'specs.codeUses.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-uses?repository=${crypto.randomUUID()}&symbol=orders`) },
@@ -764,6 +794,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
   'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
   'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
+  // RPO-8: new code without a document (a scene has none, so a change of a folder answers 404 to whoever may make it)
+  'specs.newCode.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/new-code`) },
+  'specs.newCode.leaveOut': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/leave-out`, { reason: 'Copied from another product' }) },
+  'specs.newCode.putBack': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/put-back`) },
+  'specs.newCode.link': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/link`, { documentId: crypto.randomUUID() }) },
+  'specs.newCode.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/new-code/settings`, { weekly: false, alert: { files: 10, days: 14 } }) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },
@@ -1362,7 +1398,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1403,6 +1439,9 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackers.') &&
             // JSY-2.1: and so is keeping one in step (src/trackers/sync/__tests__/sync.integration.ts)
             !id.startsWith('specs.trackerSync.') &&
+            // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
+            !id.startsWith('specs.trackerSending.') &&
+            !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
@@ -1424,6 +1463,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in GUEST_ROUTES) &&
             // SGN-8: whose deputy somebody may set depends on the person who is away, with its own (src/specs/deputies/__tests__/deputies.integration.ts)
             !(id in SPECS_DEPUTY_ROUTES) &&
+            // SGN-4: programmes, whose people and whose projects' people have different rights, with their own table (src/specs/programmes/__tests__/programmes.integration.ts)
+            !(id in SPECS_PROGRAMME_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)

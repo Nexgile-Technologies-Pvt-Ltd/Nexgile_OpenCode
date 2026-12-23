@@ -16,6 +16,7 @@ guests, and for developers. Why guests are built the way they are is in
 | Read its comments, with the names of who wrote them | yes | yes | yes |
 | Comment, answer, correct and delete their own, close a thread they began | | yes | yes |
 | Approve the phase of the document, take the approval back, send it back where the phase has steps | | | yes |
+| Decide a [change request](change-requests.md#who-decides) they were asked to decide | | | yes |
 
 A guest never changes the text, and never sees the project, the other documents of a spec they were given one document
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's

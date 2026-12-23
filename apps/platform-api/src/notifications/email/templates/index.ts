@@ -348,6 +348,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
+  'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
@@ -381,6 +383,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
@@ -391,6 +395,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
+  'specs.programme.joined': programmeJoinedEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
@@ -512,6 +517,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-3: a change request that waits for the recipient, or what was decided on theirs. Never its title, its cost or a reason; an outside person's link is their own page. */
+function changeRequestEmail(kind: 'waiting' | 'accepted' | 'refused' | 'postponed', data: { projectKey: string; requestId: string; requestKey: string; actorName: string | null; standsInFor?: string | null }, ctx: RenderContext): EmailBody {
+  const params = { requestKey: data.requestKey, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.change_request.someone`)) }
+  const subject: Msg = { key: `${P}.specs.change_request.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.change_request.${kind === 'waiting' && ctx.guest ? 'waiting_guest' : kind}.body`, params }],
+    action: { label: { key: `${P}.specs.change_request.action` }, href: ctx.guest ? `${guestPath(ctx)}/changes/${enc(data.requestId)}` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/changes/${enc(data.requestKey)}` },
     reason: reason(ctx),
   }
 }
@@ -644,6 +662,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
   }
 }
 
+/** RPO-8: how much new code no document links (counts only), with the way to the list on the Design page. */
+function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Record<string, number>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, ...counts }
+  const subject: Msg = { key: `${P}.specs.new_code.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
+    reason: reason(ctx),
+  }
+}
+
 /** SGN-5: which request, by its key, and its dates; the other project's name in full emails only, and never what is needed or why it was refused. */
 function projectRequestEmail(
   kind: 'received' | NotificationPayload<'specs.project_request.changed'>['kind'] | NotificationPayload<'specs.project_request.answered'>['kind'] | NotificationPayload<'specs.project_request.warning'>['kind'],
@@ -658,6 +689,19 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-4: the programme's name in full emails only. */
+function programmeJoinedEmail(data: NotificationPayload<'specs.programme.joined'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.programme.joined.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.joined.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.joined.body`, params }],
+    action: { label: { key: `${P}.specs.programme.joined.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/programmes` },
     reason: reason(ctx),
   }
 }

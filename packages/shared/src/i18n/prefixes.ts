@@ -278,11 +278,14 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   guests: 'specs',
   handover: 'specs',
   deputies: 'specs',
+  programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
   security: 'specs',
   urgentFixes: 'specs',
   overlaps: 'specs',
+  // Specs product: RPO epic (new code that no document links, RPO-8).
+  newCode: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).
@@ -293,6 +296,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeAreas: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  // CIX-9: the code page of a repository's mainframe files, in the project's settings
+  codePage: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: JSY-5 (the history a document had before Nexgile).
@@ -307,10 +312,14 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   quality: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
   demands: 'specs',
+  // Specs product: SCP-3 (the change requests of a project).
+  changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
   rules: 'specs',
+  // RUL-3: rules sent to the people who know them.
+  ruleChecks: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

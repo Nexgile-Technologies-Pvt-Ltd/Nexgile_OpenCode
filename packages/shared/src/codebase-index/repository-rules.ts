@@ -25,7 +25,8 @@
  *
  * Browser-safe and free of Node imports.
  */
-import { classifyName, INDEXED_FILE_MAX_BYTES, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
+import type { CodePage } from './charset.ts'
+import { classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
@@ -130,6 +131,10 @@ export interface FolderChoice {
 export interface CodeRules {
   choices: readonly FolderChoice[]
   off?: boolean
+  /** The character set of the repository's mainframe files, where the project named one (CIX-9). */
+  codePage?: CodePage
+  /** CIX-9 is switched off: no file over 512 KB is read, and every file is read as UTF-8. */
+  plainFiles?: boolean
 }
 
 export const NO_CODE_RULES: CodeRules = { choices: [] }
@@ -338,6 +343,7 @@ export interface RepositoryRulesInput {
   rules?: CodeRules
   /** What the runner found in the files. */
   content?: ContentFacts
+  /** Tests: one limit for the size of every file, instead of its type's. */
   maxBytes?: number
 }
 
@@ -389,7 +395,7 @@ export interface RuleFolder {
  * The rules of one repository, made from its whole list of files. Asking for a verdict reads nothing.
  */
 export class RepositoryRules {
-  private readonly maxBytes: number
+  private readonly maxBytes: number | null
   private readonly off: boolean
   private readonly content: ContentFacts | undefined
   private readonly choices: ReadonlyMap<string, FolderChoice>
@@ -400,7 +406,7 @@ export class RepositoryRules {
   private readonly signs = new Map<string, { kind: FolderFacts['kind']; sign: FolderSign }>()
 
   constructor(input: RepositoryRulesInput) {
-    this.maxBytes = input.maxBytes ?? INDEXED_FILE_MAX_BYTES
+    this.maxBytes = input.maxBytes ?? (input.rules?.plainFiles ? INDEXED_FILE_MAX_BYTES : null)
     this.off = input.rules?.off === true
     this.content = this.off ? undefined : input.content
     this.choices = new Map(this.off ? [] : (input.rules?.choices ?? []).map(c => [c.folder, c]))
@@ -554,6 +560,11 @@ export class RepositoryRules {
     return [...rows.values()].sort((a, b) => b.files - a.files || (a.path < b.path ? -1 : a.path > b.path ? 1 : a.cause < b.cause ? -1 : 1))
   }
 
+  /** The largest file at `path` that is read. */
+  maxBytesOf(path: string): number {
+    return this.maxBytes ?? indexedMaxBytes(path)
+  }
+
   private byType(path: string, size: number | null, names: 'all' | 'minified' | 'none'): RuleVerdict {
     const verdict = classifyName(path, names)
     if (verdict === 'generated' && names === 'all' && classifyName(path, 'none') !== 'generated') return { verdict, label: null, cause: 'file_name' }
@@ -561,7 +572,7 @@ export class RepositoryRules {
     const found = this.content?.reasonOf(path)
     if (isEncodedBy(path, found)) return { verdict: 'generated', label: WRAPPED_LABEL, cause: 'type' }
     if (found === 'unknown_type') return { verdict: found, label: leftOutLabel(path, found), cause: 'type' }
-    if ((size !== null && size > this.maxBytes) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
+    if ((size !== null && size > this.maxBytesOf(path)) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
     return found === 'binary' ? { verdict: 'binary', label: null, cause: 'type' } : { verdict, label: null, cause: null }
   }
 

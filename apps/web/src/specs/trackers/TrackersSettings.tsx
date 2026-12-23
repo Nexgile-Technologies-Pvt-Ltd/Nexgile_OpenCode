@@ -4,7 +4,7 @@
  * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and remove.
  *
  * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`), with
- * `?sync=<id>` the page **Work items follow the tickets** (JSY-2, `SyncPage.tsx`).
+ * `?sync=<id>` the page **Work items and tickets in step** (JSY-2, `SyncPage.tsx`).
  *
  * The list is read again every 5 seconds while a project is being read, every 30 seconds otherwise, and when the person
  * comes back to the tab. How a reading ended is read out in a polite live region.

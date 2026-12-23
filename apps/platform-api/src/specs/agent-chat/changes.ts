@@ -263,8 +263,9 @@ export async function decideChatChanges(env: ChatChangesEnv, input: DecideChatCh
     } catch (err) {
       const code = err instanceof ApiError ? err.code : null
       // SPC-07's check on an approved document answers 403 to a person who may not reopen its phase: the person's
-      // own right to decide passed above, so here it is the lock that refuses, as the list's `locked` said
-      if (code === 'document_locked' || code === 'forbidden') documents.push(refused(documentId, 'document_locked'))
+      // own right to decide passed above, so here it is the lock that refuses, as the list's `locked` said; after a
+      // frozen version it is the change request that is missing (SCP-3), which the document's own page says
+      if (code === 'document_locked' || code === 'change_request_required' || code === 'forbidden') documents.push(refused(documentId, 'document_locked'))
       else if (code === 'not_found') documents.push(refused(documentId, 'not_found'))
       else {
         // the document's change was not stored (all or nothing): its suggestions stay pending; the others go on

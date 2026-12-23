@@ -129,9 +129,10 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     const end = async (state: RunEnd, code: string | null, checked = false): Promise<TurnOutcome> => {
       await inTx('end', async (tx) => {
         await endRun(tx, step, { state, code, checked }, ctx.now())
-        // JSY-2.1: what could not be applied is tried again, and new pairs are made, whether a ticket changed or not
+        // JSY-2.1: what could not be applied is tried again, and new pairs are made, whether a ticket changed or not; what
+        // Jira refused (JSY-2.2) once a day, with the run that reads everything
         if (state !== 'done') return
-        await lookAgain(tx, tracker.id, 'problems')
+        await lookAgain(tx, tracker.id, step.kind === 'full' ? 'refused' : 'problems')
         await applySoon(tx, tracker.id)
       })
       deps.metrics?.runs.inc({ state })

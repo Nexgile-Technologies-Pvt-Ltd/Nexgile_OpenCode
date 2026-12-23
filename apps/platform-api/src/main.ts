@@ -130,6 +130,7 @@ import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
+import { registerNewCode, startNewCodePushes } from './specs/new-code/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -159,8 +160,9 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
+import { registerTrackerSendingJobs } from './trackers/send/jobs.ts'
 import { registerTrackerSyncJobs } from './trackers/sync/jobs.ts'
-import { syncEnabled } from './trackers/sync/routes.ts'
+import { sendingEnabled, syncEnabled } from './trackers/sync/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
@@ -766,6 +768,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       metrics: trackerMetrics,
       syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
     })
+    // JSY-2.2: what a person or an agent changed in a work item is sent to its ticket
+    registerTrackerSendingJobs(registry, {
+      connections: deps.knowledgeConnections,
+      auditSink: deps.auditSink,
+      publicUrl: config.publicUrl,
+      enabled: (orgId) => sendingEnabled(deps, orgId),
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      sends: metrics.trackerSends,
+    })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service
@@ -895,6 +906,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
+    // RPO-8: the files a push to the default branch added that no document links, and the notices about them
+    registerNewCode(registry, deps)
+    const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

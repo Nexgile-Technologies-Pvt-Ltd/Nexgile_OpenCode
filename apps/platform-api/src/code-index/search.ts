@@ -31,6 +31,8 @@ export interface CodeSnippet {
   text: string
   /** The other half of the passage's Oracle package (CIX-4), .NET page or code file (CIX-2), as `body hr/pay.pkb:1`. */
   related?: string[]
+  /** The character set of a file that is not in UTF-8, as `Windows-1252` (CIX-9). */
+  charset?: string
 }
 
 export type CodeSearchResult = 'hits' | 'empty' | 'asleep' | 'indexing' | 'disabled' | 'error'
@@ -117,11 +119,13 @@ export function snippetsOf(repository: string, answer: Partial<CodeIndexSearchRe
     if (!h || typeof h.path !== 'string' || !h.path || h.path.length > PATH_MAX || typeof h.text !== 'string') continue
     if (!Number.isInteger(h.startLine) || !Number.isInteger(h.endLine) || h.startLine < 1 || h.endLine < h.startLine) continue
     const related = relatedOf(h.related)
-    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}) })
+    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}), ...(typeof h.charset === 'string' && CHARSET_NAME.test(h.charset) ? { charset: h.charset } : {}) })
   }
   return out
 }
 
+/** What a runner may say of a file's character set: the names of `charsetLabel`, and those of later ones. */
+const CHARSET_NAME = /^[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}$/
 const HALF_WORDS = new Map([['body', 'body'], ['spec', 'specification'], ['page', 'page'], ['code', 'code file']])
 
 /** The other halves a hit names; malformed ones are dropped. */

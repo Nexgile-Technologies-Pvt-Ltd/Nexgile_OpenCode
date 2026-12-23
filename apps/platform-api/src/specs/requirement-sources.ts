@@ -1029,7 +1029,7 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
 // ── the routes ──────────────────────────────────────────────────────────────
 
 /** `specs.sources.toCheck` is in source-changes/to-check.ts. */
-type R = Omit<typeof SPECS_SOURCES_ROUTES, 'specs.sources.toCheck'>
+type R = Omit<typeof SPECS_SOURCES_ROUTES, 'specs.sources.toCheck' | 'specs.sources.without'>
 
 /** One rule only: two with the same key and window share one bucket, so each read would count twice. */
 const FILE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: L.filesPerMinute, windowSeconds: 60 }]

@@ -98,6 +98,7 @@ and the traceability counts them the same way. A document whose sections follow 
 | Front matter that names a language the checks do not know ([below](#languages)) | requirements, bugfix | `SPEC_LANGUAGE_UNKNOWN` | warning |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>` and those of the other languages (`<Auslöser>`, `<déclencheur>`), outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
 | The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
+| Requirements without a source (TRC-7, [sources.md](sources.md#requirements-without-a-source)), only where the project's writing standard says **Every requirement needs a source** | requirements | `SPEC_NO_SOURCE` | warning |
 | Quality targets without a proof (SCP-5, [quality-targets.md](quality-targets.md#proof)): neither an Active test case for the criterion nor `Measured by:` in its note | requirements, product | `SPEC_QUALITY_NO_PROOF` | info |
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |

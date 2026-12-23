@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureCodebaseIndexes, disposeAllCodebaseIndexes } from '@nexgile/shared/codebase-index'
+import { largeSource } from '../../../../shared/src/codebase-index/__tests__/made-up-large-file.ts'
 import {
   chatContextStatus,
   codebaseFolder,
@@ -89,6 +90,22 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect((await suggestCodebaseArguments(SHOP, 'btnSave_Click')).map(s => s.detail).sort()).toEqual([
       'handler of btnSave · Shop.Web/Orders/Order.aspx:39', 'method · Shop.Web/Orders/Order.aspx.vb:16',
     ])
+  })
+
+  it('says that a file is not in UTF-8, and finds what lies deep in a large one (CIX-9)', async () => {
+    const old = join(base, 'old-forms')
+    mkdirSync(old, { recursive: true })
+    writeFileSync(join(old, 'Maße.vb'), Buffer.from('Public Class Maße\r\n  Public Function Größe() As Integer\r\n    Return 1\r\n  End Function\r\nEnd Class\r\n', 'latin1'))
+    writeFileSync(join(old, 'Plain.vb'), 'Public Class Plain\n  Public Function Weight() As Integer\n    Return 1\n  End Function\nEnd Class\n')
+    const large = largeSource('java', 900_000, 300)
+    writeFileSync(join(old, 'Large.java'), large)
+    const { body } = await resolveCodebaseContext('Größe', undefined, old)
+    expect(body).toContain('### Maße.vb:1-5 (Maße, Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\nPublic Class Maße')
+    expect((await resolveCodebaseContext('Weight', undefined, old)).body).not.toContain('UTF-8')
+    const line = large.split('\n').findIndex(l => l.includes('premiumOfTariff291x(')) + 1
+    expect(line).toBeGreaterThan(5_000)
+    const found = (await resolveCodebaseContext('premiumOfTariff291x', undefined, old)).body
+    expect(found).toMatch(new RegExp(`### Large\\.java:${line}-\\d+ \\(premiumOfTariff291x\\)\\n`))
   })
 
   it('does not name a half that the ignore rules hide', async () => {

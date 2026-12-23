@@ -535,6 +535,17 @@ export async function openConnection(deps: ConnectionDeps, orgId: string, connec
   return sessionFor(deps, found, signal)
 }
 
+/**
+ * A session at the connection's address that is signed with another credential than its own: the one that may write
+ * (JSY-2.2), which is kept apart and handed over by whoever keeps it. The connection's own rules on addresses hold.
+ */
+export async function openConnectionWith(deps: ConnectionDeps, orgId: string, connectionId: string, given: { credential: ConnectionCredential; expiresAt: Date | null }, signal?: AbortSignal): Promise<ConnectionSession> {
+  if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
+  const row = await deps.db.withOrg(orgId, (tx) => findConnection(tx, connectionId), { name: 'knowledge.connections.with' })
+  if (!row || row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to write with.')
+  return sessionFor(deps, { row: { ...row, credentialExpiresAt: given.expiresAt }, credential: given.credential }, signal)
+}
+
 function sessionFor(deps: ConnectionDeps, { row, credential }: { row: ConnectionRow; credential: ConnectionCredential }, signal?: AbortSignal): ConnectionSession {
   if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
   return sessionOf(deps, row.kind, row.config, credential, signal)

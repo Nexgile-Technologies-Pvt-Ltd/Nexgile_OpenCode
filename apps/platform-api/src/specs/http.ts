@@ -90,6 +90,7 @@ export function projectJson(p: SpecProjectRow) {
     name: p.name,
     description: p.description,
     visibility: p.visibility,
+    ...(p.kind === 'programme' ? { kind: p.kind } : {}),
     createdBy: p.createdBy,
     createdAt: iso(p.createdAt),
     updatedAt: iso(p.updatedAt),
@@ -122,6 +123,7 @@ export function repositoryJson(r: RepositoryView) {
     agentReadsChosen: r.agentReadsChosen,
     workspaceId: r.workspaceId,
     connectedBy: r.connectedBy,
+    codePage: r.codePage,
     connectedAt: iso(r.connectedAt),
   }
 }

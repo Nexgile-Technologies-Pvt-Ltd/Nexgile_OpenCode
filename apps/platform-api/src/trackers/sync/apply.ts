@@ -9,14 +9,17 @@
  * - **One transaction a pair**, which holds the item's row: a person who changes the item waits a moment, and an item that
  *   cannot be changed for a reason nobody thought of holds up no other.
  * - **A ticket that Jira does not show any more** changes nothing: the pair says so, and the fields are the item's own again.
+ * - **New tickets** become work items by the rule that a person turned on (arrivals.ts), before anything else is applied.
  *
  * Nothing here calls Jira. Kill switch `specs.tracker_sync`: while off nothing is applied; the fields stay read-only.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
+import { TRACKER_SENDING_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
+import { findLiveProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { ticketAddress } from '../client.ts'
@@ -24,17 +27,21 @@ import { TrackerError } from '../errors.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { stateOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { finishMade, isBeingMade } from '../send/making.ts'
+import { sendSoon } from '../send/queue.ts'
 import { findTracker, isUuid, type TrackerRow } from '../store.ts'
+import { becomes, makeItem, type Into } from './arrivals.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
-import { settle, setsOf, type FromTicket } from './rules.ts'
-import { addPairs, dropUnlinked, duePairs, linksWithoutPair, meaningOfPriority, noteChange, pairGone, personOf, settlePair, syncOf, takePair, type DuePair, type SyncRow } from './store.ts'
+import type { FromTicket } from './rules.ts'
+import { saidBy } from './said.ts'
+import { addPairs, arrivals, dropUnlinked, duePairs, linksWithoutPair, noteChange, pairGone, settlePair, syncOf, takePair, type Arrival, type DuePair, type SyncRow } from './store.ts'
 
 export const TRACKER_SYNC_FLAG = 'specs.tracker_sync'
 const APPLY_TURN_MS = 20_000
 const PAIRS_AT_ONCE = 100
 
-/** `changed`: the item was; `unchanged`: it has the ticket's values already; `gone`: Jira does not show the ticket any more. */
-export type PairResult = 'changed' | 'unchanged' | 'gone' | 'failed'
+/** `changed`: the item was; `unchanged`: it has the ticket's values already; `gone`: Jira does not show the ticket any more; `made`: a new ticket became an item (JSY-2.2). */
+export type PairResult = 'changed' | 'unchanged' | 'gone' | 'made' | 'failed'
 
 export interface ApplyDeps {
   /** Both kill switches, `specs.trackers` and `specs.tracker_sync`, for the organisation. */
@@ -46,6 +53,8 @@ export interface ApplyDeps {
 }
 
 type ApplyContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now'>
+
+const contextOf = (deps: Pick<ApplyDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<ApplyContext, 'log' | 'now'>): WorkItemsContext => ({ audit: deps.auditSink, now: () => ctx.now().getTime(), ...(deps.onActivityJob ? { onActivityJob: deps.onActivityJob } : {}), logger: ctx.log })
 
 export interface Applied {
   results: Record<PairResult, number>
@@ -73,7 +82,7 @@ export async function pairUp(tx: OrgTx, tracker: TrackerRow, now: Date): Promise
 
 /** Applies what is due of a project, until the turn is over. */
 export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId: string }, trackerId: string, turnMs = APPLY_TURN_MS): Promise<Applied> {
-  const applied: Applied = { results: { changed: 0, unchanged: 0, gone: 0, failed: 0 }, more: false }
+  const applied: Applied = { results: { changed: 0, unchanged: 0, gone: 0, made: 0, failed: 0 }, more: false }
   const { orgId } = ctx
   if (!deps.enabled(orgId)) return applied
   const until = performance.now() + turnMs
@@ -82,10 +91,15 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
     async (tx) => {
       const kept = await keptInStep(tx, trackerId)
       if (!kept) return null
-      await pairUp(tx, kept.tracker, ctx.now())
+      const { tracker, sync } = kept
+      if ((await finishMade(tx, contextOf(deps, ctx), tracker)) > 0) await sendSoon(tx, trackerId)
+      await pairUp(tx, tracker, ctx.now())
+      const arrived = sync.newTickets.on && sync.newSince ? await arrivals(tx, trackerId, sync) : []
       // the mapping's counts read every ticket: only when there is something to apply
-      const due = (await duePairs(tx, trackerId, 1)).length > 0
-      return due ? { stateIn: stateOf((await mappingOf(tx, kept.tracker)).mapping) } : null
+      if (arrived.length === 0 && (await duePairs(tx, trackerId, 1)).length === 0) return null
+      const { mapping } = await mappingOf(tx, tracker)
+      const into = becomes(mapping)
+      return { stateIn: stateOf(mapping), arrived: arrived.flatMap((ticket) => (into(ticket) ? [{ ticket, into: into(ticket)! }] : [])) }
     },
     { name: 'trackers.pair_up' },
   )
@@ -93,11 +107,36 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
   /** Pairs of this turn that are due still: one that failed, or whose project is not kept in step any more. */
   const passed = new Set<string>()
   let failure: string | undefined
+  const over = () => ctx.signal.aborted || performance.now() >= until
+  const failed = (err: unknown): 'failed' => {
+    failure = `${err instanceof Error ? err.name : 'error'} ${sqlState(err) ?? ''}`.trim()
+    return 'failed'
+  }
+  for (const [i, { ticket, into }] of prepared.arrived.entries()) {
+    if (i >= TRACKER_SENDING_LIMITS.newAtOnce || over()) {
+      applied.more = true
+      break
+    }
+    let result: 'made' | 'failed' | 'full' | null
+    try {
+      result = await ctx.db.withOrg(orgId, (tx) => makeOne(tx, deps, ctx, trackerId, ticket, into), { name: 'trackers.make_item' })
+    } catch (err) {
+      // the project has all the work items it can have: the ticket waits, and is tried again when there is room
+      result = err instanceof ApiError && err.code === 'limit_reached' ? 'full' : failed(err)
+    }
+    if (result === 'full') {
+      ctx.log.warn('New tickets make no work items: the project is full', { event: 'trackers.items_full', org_id: orgId, tracker_id: trackerId })
+      break
+    }
+    if (result === null) continue
+    applied.results[result]++
+    deps.changes?.inc({ result })
+  }
   rounds: for (;;) {
     const due = (await ctx.db.withOrg(orgId, (tx) => duePairs(tx, trackerId, PAIRS_AT_ONCE + passed.size), { name: 'trackers.pairs_due' })).filter((p) => !passed.has(p.id))
     if (due.length === 0) break
     for (const pair of due) {
-      if (ctx.signal.aborted || performance.now() >= until) {
+      if (over()) {
         applied.more = true
         break rounds
       }
@@ -105,8 +144,7 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
       try {
         result = await ctx.db.withOrg(orgId, (tx) => applyOne(tx, deps, ctx, trackerId, pair, prepared.stateIn), { name: 'trackers.apply' })
       } catch (err) {
-        failure = `${err instanceof Error ? err.name : 'error'} ${sqlState(err) ?? ''}`.trim()
-        result = 'failed'
+        result = failed(err)
       }
       if (result === null || result === 'failed') passed.add(pair.id)
       if (result === null) continue
@@ -118,14 +156,22 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
   await ctx.db.withOrg(
     orgId,
     async (tx) => {
-      if (results.changed > 0) await noteChange(tx, trackerId, ctx.now())
+      if (results.changed + results.made > 0) await noteChange(tx, trackerId, ctx.now())
       if (applied.more) await applySoon(tx, trackerId)
+      // a ticket that changed may have lost what is set here, and a new pair may never have had it (JSY-2.2)
+      if (results.changed + results.unchanged + results.made > 0) await sendSoon(tx, trackerId)
     },
     { name: 'trackers.applied' },
   )
   if (results.failed > 0) ctx.log.warn('Tickets could not be applied to their work items', { event: 'trackers.apply_failed', tracker_id: trackerId, pairs: results.failed, error: failure })
   if (Object.values(results).some((n) => n > 0)) ctx.log.info('Tickets applied to their work items', { event: 'trackers.applied', org_id: orgId, tracker_id: trackerId, ...results, more: applied.more })
   return applied
+}
+
+async function makeOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, ticket: Arrival, into: Into): Promise<'made' | null> {
+  const kept = await keptInStep(tx, trackerId)
+  if (!kept?.sync.newTickets.on || (await isBeingMade(tx, trackerId, ticket.externalId))) return null
+  return (await makeItem(tx, contextOf(deps, ctx), kept.tracker, kept.sync, ticket, into)) ? 'made' : null
 }
 
 /** Applies one ticket; null when another job did it meanwhile, or the pair is none any more. */
@@ -135,32 +181,18 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
   // what a person changed or stopped since the turn began counts
   const kept = ticket && (await keptInStep(tx, trackerId))
   if (!item || !ticket || !kept) return null
-  const context: WorkItemsContext = { audit: deps.auditSink, now: () => ctx.now().getTime(), ...(deps.onActivityJob ? { onActivityJob: deps.onActivityJob } : {}), logger: ctx.log }
+  const context = contextOf(deps, ctx)
   if (ticket.state === 'gone') {
     await pairGone(tx, pair.id)
     await recordTicketChange(tx, context, item, { there: false, problems: [] })
     return 'gone'
   }
   const { tracker, sync } = kept
-  const sets = new Set(setsOf(sync.owners))
-  const { facts } = ticket
-  const who = sets.has('assignee') && facts.assigneeId ? await memberOf(tx, tracker, facts.assigneeId, item.projectId) : null
-  const phaseId = sets.has('phase') && facts.sprint ? await phaseNamed(tx, item.projectId, facts.sprint) : null
-  const settled = settle(
-    sync.owners,
-    {
-      key: ticket.key,
-      title: ticket.title,
-      status: stateIn({ statusId: ticket.statusId, status: ticket.status, category: ticket.category, resolution: facts.resolution ?? null }),
-      statusName: ticket.status,
-      priority: facts.priority ?? null,
-      assignee: facts.assignee ? { accountId: facts.assigneeId ?? null, name: facts.assignee } : null,
-      dueDate: ticket.dueOn,
-      labels: facts.labels ?? [],
-      body: ticket.body,
-      leftOut: ticket.leftOut !== null,
-      sprint: facts.sprint ?? null,
-    },
+  const settled = await saidBy(
+    tx,
+    tracker,
+    ticket,
+    stateIn({ statusId: ticket.statusId, status: ticket.status, category: ticket.category, resolution: ticket.facts.resolution ?? null }),
     {
       title: item.title,
       status: item.status,
@@ -173,7 +205,8 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
       phaseId: item.phaseId,
       hasTaskLine: hasTaskLine(item),
     },
-    { priority: meaningOfPriority(sync.priorities), person: () => who, phase: () => phaseId },
+    sync.owners,
+    sync,
   )
   const { problems, known } = settled
   let change: FromTicket = settled.change
@@ -192,19 +225,6 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
   // an open page of the item learns it, also when the item itself has the ticket's values already
   if (!changed && (ticket.before.state !== 'linked' || !Bun.deepEquals(ticket.before.problems, problems))) await recordTicketChange(tx, context, item, { there: true, problems: problems.map((p) => p.field) })
   return changed ? 'changed' : 'unchanged'
-}
-
-/** Who an account is, by what a person said; `no_access` for one who may not edit the project's work items. */
-async function memberOf(tx: OrgTx, tracker: Pick<TrackerRow, 'address'>, accountId: string, projectId: string): Promise<{ userId: string } | 'no_access' | null> {
-  const userId = await personOf(tx, tracker.address, accountId)
-  if (!userId) return null
-  const project = await findLiveProject(tx, projectId)
-  return project && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('workItem.write') ? { userId } : 'no_access'
-}
-
-async function phaseNamed(tx: OrgTx, projectId: string, sprint: string): Promise<string | null> {
-  const [phase] = await tx.named('trackers.pairs.phase')<{ id: string }>`select id from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId} and lower(name) = lower(${sprint}) order by id limit 1`
-  return phase?.id ?? null
 }
 
 /** `trackers.apply`. It fails when a pair does, so that the queue tries again and says when it gives up. */

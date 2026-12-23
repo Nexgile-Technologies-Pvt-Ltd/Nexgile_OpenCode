@@ -26,6 +26,9 @@
  * DBR-3.1: in a chat of the workspace the agent's `code_history` finds the commit that set a limit in the runner's clone,
  * which has no old contents, though a later commit moved and formatted the file.
  *
+ * CIX-9: a source file of 900 KB, one in Windows-1252, one in UTF-16 and one from a mainframe. The last is read once the
+ * project names its code page in the settings; then `#codebase` attaches the asked line of each.
+ *
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
@@ -38,6 +41,8 @@ import { expect, test, type InstalledApp, type TestOrg } from './support/fixture
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { asOwner, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
+import { largeSource } from '../../../packages/shared/src/codebase-index/__tests__/made-up-large-file.ts'
+import { onMainframe } from '../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 
 const settings = (org: TestOrg) => `/o/${org.slug}/settings/workspaces`
 const row = (page: Page, id: string) => page.locator(`[data-settings-table="workspaces"] [data-row-key="${id}"]`)
@@ -405,6 +410,74 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve/)
     expect(sent()).toContain('```html\n')
     expect(sent()).not.toContain('push constant')
+  })
+
+  test('CIX-9: a routine deep in a 900 KB file and files that are not in UTF-8 are found; a mainframe file once the project named its code page; too large ones are listed', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const repository = installed.repositories[0]!
+    const engine = largeSource('java', 900_000, 300)
+    const at = engine.slice(0, engine.indexOf('premiumOfTariff291x(')).split('\n').length
+    await fakeGithub.pushCommit(repository.fullName, {
+      'engine/PremiumEngine.java': engine,
+      'engine/Generated.java': largeSource('java', 4_300_000),
+      'forms/Maße.vb': Buffer.from('Public Class Maße\r\n  Public Function Größe() As Integer\r\n    Return 47\r\n  End Function\r\nEnd Class\r\n', 'latin1'),
+      'forms/Lager.vb': Buffer.from('\ufeffPublic Class Lager\r\n  Public Function Lagerhöhe() As Integer\r\n    Return 11\r\n  End Function\r\nEnd Class\r\n', 'utf16le'),
+      'host/ueberstunden.sql': onMainframe('CREATE TABLE UEBERSTUNDEN (\n  PERSONALNR INTEGER,\n  VERGÜTUNG INTEGER\n);\n'),
+      'data/tariffs.json': `[${'{"tariff":1,"rate":12},'.repeat(130_000)}{}]\n`,
+    }, 'An insurer with old files', { replace: true })
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Insurer', key: 'INS', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: repository.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    const ws = await createWorkspace(org, installed, 'insurer')
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    // nobody can read the mainframe file yet
+    const before = await indexed()
+    expect([before.fileCount, before.leftOut]).toEqual([3, { files: 3, groups: [{ reason: 'too_large', label: null, files: 2 }, { reason: 'binary', label: null, files: 1 }] }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(3)
+
+    // the project names the page; the index follows without a push
+    await page.goto(specsPaths.settings(org.slug, 'INS', 'repositories'))
+    const setting = page.locator(`[data-code-page-of="${repository.fullName}"]`)
+    await setting.locator('[data-code-page-select]').selectOption('ibm273')
+    await setting.locator('[data-code-page-save]').click()
+    await expect(setting.locator('[data-code-page-notice]')).toContainText('Saved.')
+    await expect.poll(async () => (await indexed()).fileCount, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe(4)
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(4)
+    expect((await coverage()).leftOut).toEqual({ ...(await indexed()).leftOut!, manyUnknown: false })
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, repository.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 4 files, at /)
+    await expect(line(page, repository.fullName).locator('[data-left-out-row]')).toHaveText(['2 over the size limit (4 MB for source code, 512 KB for other files)'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-large-files.png')
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX9 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('compare Größe, Lagerhöhe, premiumOfTariff291x and UEBERSTUNDEN')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Public Function Größe() As Integer')
+    expect(sent()).toMatch(/### forms\/Maße\.vb:1-\d+ [^\n]*\nThe file is in Windows-1252, not in UTF-8\. Keep that when you change it\.\n```vb\n/)
+    expect(sent()).toMatch(/### forms\/Lager\.vb:1-\d+ [^\n]*\nThe file is in UTF-16[^\n]*, not in UTF-8\./)
+    expect(sent()).toContain('Public Function Lagerhöhe() As Integer')
+    expect(sent()).toMatch(/### host\/ueberstunden\.sql:1-\d+ [^\n]*\nThe file is in [^\n]*IBM-273[^\n]*, not in UTF-8\./)
+    expect(sent()).toContain('VERGÜTUNG INTEGER')
+    expect(at).toBeGreaterThan(5_000)
+    expect(sent()).toMatch(new RegExp(`### engine/PremiumEngine\\.java:${at}-\\d+ \\(premiumOfTariff291x\\)\\n`))
   })
 
   test('an editor of the workspace reads the code index and is not offered Rebuild index', async ({ page, org, addMember, signInAs }) => {

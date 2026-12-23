@@ -69,7 +69,9 @@ function formatHit(hit: CodebaseSearchHit): string {
   const fence = fenceFor(hit.text)
   // A package's specification and body, a page and its code are two halves: where the one that was not found is
   const related = (hit.related ?? []).map(r => `The ${HALF_WORDS[r.half]} of ${r.name}: ${r.path}:${r.line}\n`).join('')
-  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+  // The passage is shown converted; who changes the file has to write its character set again (CIX-9)
+  const charset = hit.charset ? `The file is in ${hit.charset}, not in UTF-8. Keep that when you change it.\n` : ''
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
 }
 
 function plural(count: number, word: string): string {
@@ -92,12 +94,14 @@ export function codebaseQueryFromMessage(message: string | undefined): string {
   return (message ?? '').replace(/(^|[\s(])#[a-z][\w-]*/gi, '$1').replace(/\s+/g, ' ').trim()
 }
 
-/** The index of the session's folder, with the folders that come first in its repository. */
+/** The index of the session's folder, with the folders that come first in its repository and its code page. */
 function indexOf(folder: string): CodebaseIndex {
   const index = getCodebaseIndex(folder)
   const first = hostedCode()?.firstFolders(folder)
+  const reading = hostedCode()?.reading(folder)
+  const isNew = [first && index.setAreas({ first, open: [] }), reading && index.setCodeRules({ choices: [], ...reading })].includes(true)
   // An index that is built moves files in and out for them: until then it answers from what it has
-  if (first && index.setAreas({ first, open: [] }) && index.status().state === 'ready') void index.refresh().catch(() => {})
+  if (isNew && index.status().state === 'ready') void index.refresh().catch(() => {})
   return index
 }
 

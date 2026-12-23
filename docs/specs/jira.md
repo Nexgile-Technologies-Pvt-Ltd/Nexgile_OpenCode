@@ -3,7 +3,8 @@
 A company that has worked for years has its requirements, bugs and decisions in Jira. This page is how Nexgile Specs reads
 them from there: a Jira project is copied into a Specs project, the copy follows what changes in Jira, and the agent makes
 features, requirements and work items from it, group by group. When you want it, work items then
-[follow their tickets](#work-items-that-follow-their-tickets). Nexgile **only reads** tickets. It never changes one.
+[follow their tickets](#work-items-that-follow-their-tickets), and tickets follow their work items in the fields that you
+choose. Nexgile **only reads** tickets until an Owner or Admin presses [**Start**](#start) and gives it a token that may write.
 
 The service is the "Tickets from Jira" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#tickets-from-jira). Importing a Jira **file** (CSV, XML
@@ -131,9 +132,10 @@ works.
 
 ## Work items that follow their tickets
 
-While both systems are in use, a change should not have to be made twice. **Work items follow the tickets**, on the project's
-card, lets a change in Jira arrive in the work item that links the ticket. It is off until an Owner or Admin of the
-organisation turns it on for this Jira project. Everybody who can open the Specs project reads the page.
+While both systems are in use, a change should not have to be made twice. **Work items and tickets in step**, on the project's
+card, lets a change in Jira arrive in the work item that links the ticket, and a change of the work item
+[in the ticket](#changes-that-go-to-jira). It is off until an Owner or Admin of the organisation turns it on for this Jira
+project. Everybody who can open the Specs project reads the page.
 
 **Which work items.** Every work item of this project that has a link to one of the copied tickets, made by the import or
 added by hand under the item's links. One ticket has one work item: when two link it, the older one follows it. A work item
@@ -141,9 +143,10 @@ with several tickets follows the first of its links.
 
 ### Who sets which field
 
-Each field has one side that sets it, so the two never fight. You choose it for the whole Jira project:
+Each field has one side that sets it, so the two never fight. You choose it for the whole Jira project: **Jira sets it**,
+**Nexgile sets it**, or **Each side has its own**. Every field but the phase can be set by Nexgile.
 
-| Field | At first | What comes from the ticket |
+| Field | At first | What comes from the ticket when Jira sets it |
 |---|---|---|
 | **Status** | Jira sets it | What the ticket's status means under [What the tickets become](#what-the-tickets-become). A ticket closed without being built cancels the work item, and one that is opened again restores it |
 | **Assignee** | Jira sets it | The member that you said this person is (below) |
@@ -156,7 +159,8 @@ Each field has one side that sets it, so the two never fight. You choose it for 
 
 **A field that Jira sets is read-only in Nexgile**, on every page, in the API, for tools that are connected with MCP and for
 agents. All of them say the same: "Jira sets this field. Change it in SHOP-12." Every other field, the acceptance criteria,
-the dependencies, comments and links are yours. Of [statuses of your own](work-items.md#your-projects-own-statuses) you
+the dependencies, comments and links are yours. **A field that Nexgile sets goes to the ticket**, whoever changes it: a person,
+an agent, a line of `tasks.md` or a merged pull request. Of [statuses of your own](work-items.md#your-projects-own-statuses) you
 can choose between those of the same kind: whether an item that is in progress is in "Coding" or in "Testing" is not known to
 Jira.
 
@@ -219,6 +223,93 @@ An operator can turn it off for everybody (`specs.tracker_sync`,
 [kill switches](../runbooks/kill-switches.md#specstracker_sync)). Then nothing arrives, and the fields stay read-only, so that
 both sides are not changed at the same time. Turning a project off still works.
 
+## Changes that go to Jira
+
+For a field that Nexgile sets, the ticket follows the work item. The section **Send changes to Jira** of the same page turns
+this on.
+
+### Test first
+
+Before you press **Start**, nothing is sent. The section says **Test: nothing is sent** and lists what would be: each work item
+and ticket, the field, what the ticket says now and what it would become. Save who sets which field, look at the list, change
+your mind and save again, as often as you like. The list has the first 100 changes.
+
+### Start
+
+**Start** asks for the token of an account that may **write** in this Jira project. Nexgile asks for it here and nowhere before,
+because the token of the connection only reads. The person who runs your Jira makes the account:
+[A second account that may write](connect-jira.md#a-second-account-that-may-write). Nexgile asks Jira at once whether the
+account may do what is needed, and names each right that is missing. Everybody in Jira sees the changes under the name of this
+account, so give it one that says what it is, such as `Nexgile Specs`.
+
+The token belongs to the connection. Another project of the same connection starts without asking for it again.
+
+### What a ticket gets
+
+- **The work item as it is.** Ten changes in a minute are one change of the ticket. A change is there within seconds.
+- **The status**: the ticket goes to a status that has this meaning under
+  [What the tickets become](#what-the-tickets-become). **Statuses in Jira** on the page lets you choose one for each; without a
+  choice Nexgile takes the one that fits, and says which. When the project has no status for "In review" or "Blocked", the
+  ticket stays in progress. The workflow of your Jira decides whether the ticket can go there.
+- **The assignee**: the account that you said this member is, under **People**.
+- **The title** in one line of at most 255 characters. **The purpose** as the description, with its headings, lists, tables,
+  code and links. A picture becomes a link with its description.
+- **The labels**, with a "-" for each space, which a label in Jira cannot have.
+- **The due date** and **the priority**. The priority **None** is not sent: Jira has no word for it that is sure.
+
+An empty field does not empty the ticket when the two are compared for the first time. So turning it on for items without
+labels takes no label away.
+
+**When somebody changes such a field in Jira,** Nexgile puts it right, and says so in a comment on the ticket: what the value
+was, what it is again, and a link to the work item. The history of the work item has the value from Jira too. If the field is
+changed back five times within an hour, a rule of your Jira probably does it. Nexgile then lets it be and says so on the work
+item. Comments of Nexgile in Jira are in English.
+
+### When Jira refuses a change
+
+A workflow may not allow a step, want a field filled in, or not let the account do it. The work item then says at its top what
+did not get through and what Jira says about it, in Jira's own words. The page of the Jira project lists all of them. The
+change stays in the work item, and the other fields still get to the ticket.
+
+| It says | What to do |
+|---|---|
+| Jira's own words | What they say. Then **Try again** |
+| The workflow does not lead there from where the ticket is | Move the ticket in Jira, or choose another status under **Statuses in Jira** |
+| Jira wants a field filled in | Fill it in in the ticket, or move the ticket there |
+| Nobody has said which account that is | Choose the member under **People** |
+| No status, or no priority, of the project means it | Choose one on the page |
+| Something in Jira changed the field back again and again | Look for a rule in Jira that sets it |
+
+**Try again** on the work item is for everybody who may change it; **Try all again** on the page is for an Owner or Admin.
+Nexgile also tries by itself when the work item, its ticket or the settings change, and once a day.
+
+### Stop, and when Jira is away
+
+- **Stop** counts before the next change is sent. Work items and tickets stay as they are, and the page is a test again.
+  **Start** goes on with the stored token.
+- **Stop and delete the token** also deletes the token. The other projects of the connection send nothing any more either.
+- **When Jira asks Nexgile to wait, or does not answer**, the page says until when. Nothing is lost: each ticket gets what its
+  work item says once Jira answers again, also after a week.
+- **When the token ends** or a right is taken away, the changes wait and the page asks for a new token.
+
+An operator can turn the sending off for everybody (`specs.tracker_sending`,
+[kill switches](../runbooks/kill-switches.md#specstracker_sending)). **Stop** still works then.
+
+### A ticket for a work item
+
+A work item without a ticket stays in Nexgile until somebody makes one. **Make a ticket** stands under the links of such a work
+item, while changes are sent to a Jira project. Choose the type and press it. The ticket gets the title, the purpose and the
+other fields that Nexgile knows, and from then on the two are in step. When Jira does not say whether it made the ticket, the
+work item finds it by itself, and you cannot make a second one for ten minutes.
+
+### New tickets
+
+With **Make a work item of each new ticket**, a ticket that is made in Jira from then on becomes a work item by itself. You can
+take only some types, and only tickets with one of up to 20 labels. The work item has everything that the ticket says, with the
+type and status under [What the tickets become](#what-the-tickets-become). Types that you left out there, epics and tickets that
+are done make none. A work item that you delete or cancel does not come back. This needs no token that may write. It does not
+fill in fields of your own, such as acceptance criteria; for those, [import](#the-import) the ticket.
+
 ## Is it complete?
 
 The card of each project says two numbers: the tickets that are copied here, and **"The account sees 38,412 tickets. Compare
@@ -232,7 +323,7 @@ says it), and the last ten readings.
 
 - The **first reading** takes every ticket. 40,000 tickets take minutes, or longer when Jira slows Nexgile down.
 - After it, Nexgile reads **every hour** what changed, and every 5 minutes while
-  [work items follow the tickets](#how-fast). **Read now** does it at once, at most every 5 minutes.
+  [work items and tickets are kept in step](#how-fast). **Read now** does it at once, at most every 5 minutes.
 - Once a day, after **Read now**, and whenever the number is not the same as in Jira, it compares all tickets: one that is
   missing here is read, and one that is not in this Jira project any more stays in the copy and is counted as gone.
 - When **Jira asks Nexgile to wait**, the card says until when. The reading goes on by itself after that, where it stopped.
@@ -261,7 +352,7 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 | **Not read**, "This project is not in Jira any more, or the account cannot see it" | Ask whether the account is still in the project. |
 | **Not read**, "more than 100,000 tickets" | One Jira project can have at most 100,000 tickets. |
 | Fewer tickets than in Jira | The account does not see all of them; ask about security levels. |
-| A work item does not change with its ticket | Open the project's card, **Work items follow the tickets**: is it **On**, does Jira set this field, and does the work item link the ticket? The top of the work item's page says what could not be taken over. |
+| A work item does not change with its ticket | Open the project's card, **Work items and tickets in step**: is it **On**, does Jira set this field, and does the work item link the ticket? The top of the work item's page says what could not be taken over. |
 | No button **Import with the agent** | You need to be an Editor, Admin or Owner of the project, and tickets must be copied. |
 | "This project has no copy of the skill" | Somebody deleted it. Add **Import from Jira or old documents** on the project's **Skills** page. |
 

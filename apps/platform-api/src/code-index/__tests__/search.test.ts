@@ -78,6 +78,13 @@ describe('snippetsOf', () => {
     ])
   })
 
+  test("names the file's character set (CIX-9), and drops what is no such name", () => {
+    const names = ['Windows-1252', 'Shift JIS', 'IBM-273 (EBCDIC)', undefined, '', '"> x', 'x'.repeat(41), 'a\nb', 7, null]
+    const out = snippetsOf('acme/app', { hits: names.map((charset) => ({ ...hit('a.vb', 'Größe'), charset })) } as never)
+    expect(out.map((s) => s.charset)).toEqual(['Windows-1252', 'Shift JIS', 'IBM-273 (EBCDIC)', ...names.slice(3).map(() => undefined)])
+    expect(out[3]).not.toHaveProperty('charset')
+  })
+
   test('an answer without hits gives none', () => {
     expect(snippetsOf('acme/app', null)).toEqual([])
     expect(snippetsOf('acme/app', {})).toEqual([])

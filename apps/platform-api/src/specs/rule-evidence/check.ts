@@ -16,7 +16,8 @@
  * Nothing of a file is logged, and no more of it is kept than the lines named.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceProblem } from '@nexgile/platform-client'
+import { REQUIREMENT_SOURCE_LIMITS, type CodePage, type RequirementSourceProblem } from '@nexgile/platform-client'
+import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { ApiError } from '../../http/errors.ts'
@@ -94,16 +95,9 @@ export function hostFailure(err: unknown, now: number): TryLater {
   return 'backoff'
 }
 
-/** A file's text; null for one that is not text. Text that is not UTF-8 is read as Windows-1252, as old sources are. */
-export function codeFileText(bytes: Uint8Array): string | null {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
-  if (bytes.subarray(0, 8000).includes(0)) return null
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
+/** A file's text, read as the code index reads it (CIX-9), EBCDIC with the repository's code page; null for one that is not text. */
+export function codeFileText(bytes: Uint8Array, codePage?: CodePage | null): string | null {
+  return decodeSource(bytes, codePage)?.text ?? null
 }
 
 export interface CodeRepository extends ConnectedRepository {
@@ -115,7 +109,8 @@ export interface CodeRepository extends ConnectedRepository {
 export async function codeRepositories(tx: OrgTx, projectId: string): Promise<CodeRepository[]> {
   const rows = await tx.named('specs.rule_evidence.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName",
-           r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed
+           r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed,
+           c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by (r.provider = 'import'), c.created_at, c.id limit ${REPOSITORIES_MAX}`
   return rows.map((r) => {
@@ -227,7 +222,7 @@ class CodeFiles {
       return { refused: { problem: there ? 'file_not_found' : 'commit_not_found' } }
     }
     if (!got.value.bytes) return { refused: { problem: 'file_too_large' } }
-    const text = codeFileText(got.value.bytes)
+    const text = codeFileText(got.value.bytes, repo.codePage)
     return text === null ? { refused: { problem: 'no_text' } } : { lines: codeLinesOf(text), sha: got.value.sha }
   }
 }

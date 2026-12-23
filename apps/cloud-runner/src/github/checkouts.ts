@@ -33,6 +33,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import type { CodePage } from '@nexgile/platform-client'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudRepositoryErrorCode, CloudRepositoryStatus, CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { isInside } from '../config.ts'
@@ -149,6 +150,8 @@ export interface ConnectedCheckout {
   /** RPO-6: the folders the index starts with, and those a run works on now. */
   codeAreas: string[]
   openAreas: string[]
+  /** CIX-9: the EBCDIC code page of its mainframe files. */
+  codePage?: CodePage
   /** RPO-5.1: opened on demand: nobody works in its files, and they go again when the space is needed. */
   reading?: true
 }
@@ -417,7 +420,8 @@ export class Checkouts {
 
   /**
    * The valid connected repositories, their checkout paths and default branches (and, RUN-19, provider, host and clone
-   * URL; CIX-5, the platform's id and the folders a project counts or leaves out; RPO-6, those the index starts with).
+   * URL; CIX-5, the platform's id and the folders a project counts or leaves out; RPO-6, those the index starts with;
+   * CIX-9, the code page of its mainframe files).
    * RPO-5.1: then those open on demand (`reading`), unless `synced` asks for the list's own.
    */
   connected(which: 'all' | 'synced' = 'all'): ConnectedCheckout[] {
@@ -426,6 +430,7 @@ export class Checkouts {
       codeFolders: e.repo.codeFolders ?? [],
       codeAreas: e.repo.codeAreas ?? [],
       openAreas: e.repo.openAreas ?? [],
+      ...(e.repo.codePage ? { codePage: e.repo.codePage } : {}),
       nameWithOwner: e.repo.fullName,
       path: e.status.path,
       defaultBranch: e.repo.defaultBranch,

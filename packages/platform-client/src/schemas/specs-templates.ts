@@ -112,10 +112,12 @@ export const WritingStandard = z.strictObject({
   terminology: z.boolean(),
   behaviourRules: z.boolean(),
   language: z.enum(SPEC_LANGUAGES),
+  /** TRC-7: the checks and the approval say which requirements have no source. Sent only when it is on. */
+  sourceRequired: z.boolean().optional(),
 })
 export type WritingStandard = z.infer<typeof WritingStandard>
 
-/** The whole standard, as the settings tab saves it; without `language` the saved one stays. */
+/** The whole standard, as the settings tab saves it; without `language` or `sourceRequired` the saved one stays. */
 export const PutWritingStandardBody = WritingStandard.partial({ language: true })
 export type PutWritingStandardBody = z.infer<typeof PutWritingStandardBody>
 

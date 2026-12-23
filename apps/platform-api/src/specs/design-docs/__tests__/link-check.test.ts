@@ -8,10 +8,11 @@ import { cpus } from 'node:os'
 import { GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError } from '../../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError } from '../../../modules/git/github/tokens.ts'
 import type { RepoRef } from '../../repo-sync/git-host.ts'
+import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import type { ConnectedRepository } from '../../repo-sync/store.ts'
 import { InMemoryGitHostClient } from '../../repo-sync/__tests__/memory-host.ts'
 import { checkLinksAgainst, failureOf, LINE_ANCHOR_MAX_BYTES, linkStatus, pickerFit, searchPaths, type CheckedLink } from '../link-check.ts'
-import { countLines, TREE_TTL_MS, TreeCache, treeOf } from '../tree-cache.ts'
+import { countLines, LINES_UNKNOWN, TREE_TTL_MS, TreeCache, treeOf } from '../tree-cache.ts'
 
 const REPO: ConnectedRepository = {
   id: '00000000-0000-4000-8000-0000000000a1',
@@ -52,9 +53,21 @@ describe('the tree', () => {
     expect(linkStatus(link('vendor/lib', 3), tree, () => undefined)).toBe('unchecked')
   })
 
+  const enc = (s: string) => new TextEncoder().encode(s)
   test('lines are counted as an editor numbers them', () => {
-    const enc = (s: string) => new TextEncoder().encode(s)
     expect([countLines(enc('')), countLines(enc('a')), countLines(enc('a\n')), countLines(enc('a\nb')), countLines(enc('a\n\n'))]).toEqual([0, 1, 1, 2, 2])
+  })
+
+  test('in other character sets too: UTF-16 has the byte of a newline in other characters, EBCDIC has another one (CIX-9)', () => {
+    // each `ਊ` is the byte of a newline twice
+    const wide = (s: string) => new Uint8Array(Buffer.from(s, 'utf16le'))
+    expect([countLines(wide('\ufeffa\nਊਊ\nb')), countLines(wide('int a;\nint b;\n'))]).toEqual([3, 2])
+    expect(countLines(Uint8Array.from([0x47, 0xf6, 10, 0x66]))).toBe(2)
+    // two lines of a mainframe file, whose lines end with 0x15; without its code page nobody knows
+    const host = onMainframe('Größe der Mühle\nMühle\n'.repeat(8))
+    expect([countLines(host, 'ibm273'), countLines(host)]).toEqual([16, LINES_UNKNOWN])
+    expect(countLines(enc('a\nb'), 'ibm273')).toBe(2)
+    expect(countLines(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 10, 0, 0, 1, 2]))).toBe(LINES_UNKNOWN)
   })
 
   test('the cache keeps a tree 10 minutes per head commit, and the picker keeps a head 30 seconds', () => {
