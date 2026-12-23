@@ -101,6 +101,7 @@ import {
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   PARITY_DECISIONS,
+  TRANSITION_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
@@ -112,6 +113,7 @@ import {
   WORK_ITEM_LINK_KINDS,
   WORK_ITEM_LINK_ORIGINS,
   WORK_ITEM_STATUSES,
+  WORK_ITEM_TICKET_FIELDS,
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
@@ -574,6 +576,12 @@ export const AUDIT_ACTIONS = {
     description: 'The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8).',
     sample: { enabled: true },
   },
+  'org.refuse_secret_files_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9).',
+    sample: { enabled: true },
+  },
   'org.personal_data_policy_changed': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
@@ -875,9 +883,9 @@ export const AUDIT_ACTIONS = {
   },
   'workspace.repositories_changed': {
     targetType: 'workspace',
-    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), repositories: Count }),
-    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now.",
-    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 1 },
+    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200), repositories: Count, on_demand: Count.optional() }),
+    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, how many it has now, and how many of them it opens on demand (RPO-5.1).",
+    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 12, on_demand: 7 },
   },
   // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
   // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
@@ -1244,6 +1252,12 @@ export const AUDIT_ACTIONS = {
     description: 'A repository of the organisation (PLT-05) was connected to a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  'specs.repository.reading_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, agent_reads: z.enum(['kept_open', 'when_needed']) }),
+    description: 'A project admin chose whether the agent keeps a connected repository checked out (`kept_open`) or opens it when it needs it (`when_needed`; RPO-5.1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', agent_reads: 'when_needed' },
+  },
   'specs.repository.disconnected': {
     targetType: 'spec_project_repository',
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
@@ -1321,6 +1335,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, items: z.number().int().min(1) }),
     description: 'What one earlier request paired and decided in a parity plan was taken back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', items: 20 },
+  },
+  'specs.transition.changed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(TRANSITION_CHANGES), steps: Count.optional(), features: Count.optional(), records: Count.optional() }),
+    description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
   },
   'specs.parity.exported': {
     targetType: 'parity_plan',
@@ -1405,6 +1425,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
     description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
+  'specs.rule.confirmed': {
+    targetType: 'feature_rule',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, imported: z.literal(true).optional() }),
+    description: "A person said that a rule of a feature document is right (RUL-2); `imported`: an import of the repository brought the confirmation back. Never the rule's words.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.rule.unconfirmed': {
+    targetType: 'feature_rule',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid }),
+    description: 'A person took back the confirmation of a rule of a feature document (RUL-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
@@ -2301,6 +2333,12 @@ export const AUDIT_ACTIONS = {
     description: "A link was removed from a work item's Context.",
     sample: { item: 'NEX-12', fields: ['context'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', contextKind: 'theme', targetId: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
+  'specs.work_item.ticket_changed': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, there: z.boolean(), problems: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length) }),
+    description: 'JSY-2: the ticket that a work item follows was found (`there`), is not in its Jira project any more, or has other values than before that cannot be applied (the fields in `problems`). The item itself did not change.',
+    sample: { item: 'NEX-12', there: false, problems: [] },
+  },
   'specs.work_item.commented': {
     targetType: 'work_item',
     details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
@@ -3137,6 +3175,31 @@ export const AUDIT_ACTIONS = {
     description: 'JSY-1: such a set was removed. The projects that started from it keep their mapping.',
     sample: {},
   },
+  // JSY-2.1: keeping work items and tickets in step (fields, ids and counts; never the name of a person or a priority).
+  'specs.tracker.sync_changed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, on: z.boolean(), set_by_jira: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length), priorities: Count, people: Count }),
+    description: 'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that Jira sets, how many names of priorities got a meaning, and for how many accounts of Jira it was said who they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['status', 'assignee'], priorities: 1, people: 12 },
+  },
+  'specs.tracker.webhook_made': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']), again: z.boolean() }),
+    description: 'JSY-2: a webhook was made by which Jira tells of changed tickets: by a `person` in Jira, with the address and secret of the answer, or by `nexgile` through the connection. `again`: it replaced one.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'person', again: false },
+  },
+  'specs.tracker.webhook_removed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']) }),
+    description: 'JSY-2: the webhook was taken away; its messages are refused from then on. `by`: who had made it in Jira.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'nexgile' },
+  },
+  'specs.tracker.webhook_refused': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
+    description: "JSY-2: a message of a project's Jira webhook was refused with 401, because its signature is missing or not made with the webhook's secret (at most one row per webhook a minute).",
+    sample: { reason: 'invalid' },
+  },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {
     targetType: 'spec_document',
@@ -3297,6 +3360,12 @@ export const AUDIT_ACTIONS = {
     description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
   },
+  'specs.knowledge.file_changed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
+    description: "The text of a new version of a project's knowledge file was read and takes the place of the one before (TRC-2): once for each version, uploaded, pushed or copied from a source. Automations that wait for a changed file start with it.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, kind: 'file', content_type: 'application/pdf' },
+  },
   'specs.knowledge.file_renamed': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable() }),
@@ -3356,7 +3425,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.ingest_retried': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count }),
-    description: 'A person asked to convert a failed knowledge file again.',
+    description: 'A person asked to convert a knowledge file again that had failed or was refused for a secret.',
     sample: { version: 2 },
   },
   'specs.knowledge.password_entered': {
@@ -3376,6 +3445,16 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, rule: Code, line: Count, page: Count.optional() }),
     description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable. `page` is the scanned page whose recognised text has that line (DRD-5).',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  'specs.knowledge.lines_hidden': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({
+      version: Count,
+      hidden: z.array(z.strictObject({ rules: z.array(Code).min(1).max(20), line: Count, to: Count.optional(), page: Count.optional() })).max(20),
+    }),
+    description:
+      'Lines of a version that look like a secret were hidden and the rest of the file was read (DRD-9): what the secret check found in each and where (`line`, up to `to` for a private key, on `page` of a PDF), never the value.',
+    sample: { version: 1, hidden: [{ rules: ['secret.aws-access-key'], line: 88 }] },
   },
   // DSI-6: personal data in knowledge files: kinds and counts, never a value.
   'specs.knowledge.personal_data_found': {

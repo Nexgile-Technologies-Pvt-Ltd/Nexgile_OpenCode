@@ -24,6 +24,7 @@ import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { repoSyncHost } from './hosts.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
+import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
 import { specRepoStatus } from './status.ts'
 import { connectedRepository, exportJson, exportResource, getExport, getImport, importJson, importResource } from './store.ts'
@@ -36,8 +37,14 @@ const ARCHIVES: readonly RateLimitRule[] = [READS, { key: 'user', limit: 60, win
 /** DSI-4: `specs.terms`, for the `glossary.md` of an export or a download. */
 const termsEnv = (deps: AppDeps): TermsEnv => ({ flagEnabled: (key, who) => deps.flags.isEnabled(key, who) })
 
-/** TRC-1: `specs.requirement_sources`, for the `sources.json` of an export, a download or an import. */
-const sourcesEnv = (deps: AppDeps): SourcesFileEnv => ({ flagEnabled: (who) => deps.flags.isEnabled('specs.requirement_sources', who) })
+/** TRC-1: `specs.requirement_sources`, for the `sources.json` of an export, a download or an import; RUL-2: and the keys that seal confirmed rules in it. */
+const sourcesEnv = (deps: AppDeps): SourcesFileEnv => ({
+  flagEnabled: (who) => deps.flags.isEnabled('specs.requirement_sources', who),
+  confirmations: {
+    keys: [deps.config.notifications.unsubscribeKey, ...deps.config.notifications.previousUnsubscribeKeys],
+    taken: (who) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, who),
+  },
+})
 
 /** The export's environment: GitHub through PLT-05's installation tokens (`spec_export`: contents and pull requests), GitLab through PLT-06's. */
 export function exportEnv(deps: AppDeps): ExportEnv {

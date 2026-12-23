@@ -49,7 +49,9 @@ import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
 import type { Logger } from '../observability/logger.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import type { FlagService } from '../flags/flags.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
+import { opensOnDemand } from '../specs/agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
 
@@ -108,6 +110,7 @@ export interface TestAccountsFileDeps {
   logger: Logger
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
   runners: Pick<RunnerServices, 'setAgentWorkspaceRepositories'>
+  flags: Pick<FlagService, 'isEnabled'>
 }
 
 /**
@@ -117,7 +120,7 @@ export interface TestAccountsFileDeps {
 export async function readTestAccountsFile(deps: TestAccountsFileDeps, orgId: string, projectId: string, userId: string): Promise<TestAccountsFileAnswer> {
   const { facts, approval } = await deps.db.withOrg(
     orgId,
-    async (tx) => ({ facts: await projectRunnerFacts(tx, projectId), approval: await readTestAccountsApproval(tx, projectId) }),
+    async (tx) => ({ facts: await projectRunnerFacts(tx, projectId, opensOnDemand((key, scope) => deps.flags.isEnabled(key, scope), orgId)), approval: await readTestAccountsApproval(tx, projectId) }),
     { userId, name: 'tests.accounts.file_facts' },
   )
   if (facts.repositoryIds.length === 0) return { state: 'no_repositories', file: null, approval }

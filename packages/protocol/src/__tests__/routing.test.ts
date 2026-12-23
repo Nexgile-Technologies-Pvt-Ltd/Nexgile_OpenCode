@@ -180,6 +180,18 @@ describe('hosted code index channels (SAG-07)', () => {
   })
 })
 
+describe('channels of the repositories an agent opens on demand (RPO-5.1)', () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const channels = [RPC_CHANNELS.codeReading.OPEN, RPC_CHANNELS.codeReading.STATUS]
+    expect(channels).toEqual(['codeReading:open', 'codeReading:status'])
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+      expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
 describe('work item thread channel (HND-02)', () => {
   // platform-api's handoff service starts a work item's thread on the workspace's runner through PLT-15's callRunner;
   // in the threads group, it is remote-eligible like the rest

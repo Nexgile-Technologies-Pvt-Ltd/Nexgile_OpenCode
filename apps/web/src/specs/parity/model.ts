@@ -15,6 +15,8 @@ export interface ParityQuery {
   q: string
   /** The feature that is open, by its item. */
   item: string | null
+  /** RPL-3: the transition steps instead of the list. */
+  view: 'steps' | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -31,13 +33,14 @@ export function readParityQuery(search: string): ParityQuery {
     show: oneOf(PARITY_SHOWS, params.get('show')),
     q: (params.get('q') ?? '').slice(0, SEARCH_CHARS),
     item: idOf(params.get('item')),
+    view: params.get('view') === 'steps' ? 'steps' : null,
   }
 }
 
 /** The query of the page's address: what is as usual is left out, and what is not this page's (`?chat=`) stays. */
 export function paritySearch(q: Partial<ParityQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  const values = { plan: q.plan, level: q.level === 'rule' ? 'rule' : null, show: q.show, q: q.q, item: q.item }
+  const values = { plan: q.plan, view: q.view, level: q.level === 'rule' ? 'rule' : null, show: q.show, q: q.q, item: q.item }
   for (const [name, value] of Object.entries(values)) {
     if (value) params.set(name, value)
     else params.delete(name)

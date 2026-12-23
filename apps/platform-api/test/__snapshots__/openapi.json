@@ -1878,6 +1878,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -2673,6 +2674,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -7209,6 +7211,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -8177,6 +8180,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -9168,6 +9172,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -10139,6 +10144,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -13377,6 +13383,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -14182,6 +14189,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",
@@ -16389,6 +16397,7 @@
                               "code": {
                                 "type": "string",
                                 "enum": [
+                                  "hidden_lines",
                                   "no_text",
                                   "little_text",
                                   "pages_left_out",
@@ -17141,6 +17150,7 @@
                                 "code": {
                                   "type": "string",
                                   "enum": [
+                                    "hidden_lines",
                                     "no_text",
                                     "little_text",
                                     "pages_left_out",

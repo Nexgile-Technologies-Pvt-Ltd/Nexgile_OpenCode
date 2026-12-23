@@ -26,6 +26,7 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'work_item_created',
   'work_item_status',
   'knowledge_file_added',
+  'knowledge_file_changed',
   'feedback_created',
   'test_case_created',
   'test_case_edited',
@@ -232,6 +233,8 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
     to: z.array(z.enum(AUTOMATION_WORK_ITEM_STATUSES)).min(1).max(7),
   }),
   z.strictObject({ type: z.literal('knowledge_file_added') }),
+  // TRC-2: once for each later version, when its text was read
+  z.strictObject({ type: z.literal('knowledge_file_changed') }),
   z.strictObject({ type: z.literal('feedback_created'), themeId: Uuid.optional() }),
   // TST-6: no filters; a case's edits wait for a quiet period, as a document's do
   z.strictObject({ type: z.literal('test_case_created') }),
@@ -350,6 +353,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_test_case',
   'get_code_coverage',
   'get_code_index_status',
+  'open_repository',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',

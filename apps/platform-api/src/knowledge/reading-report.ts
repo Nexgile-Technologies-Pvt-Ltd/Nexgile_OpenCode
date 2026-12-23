@@ -106,6 +106,7 @@ export function parseConverterVersion(value: unknown): number | null {
 
 /** What each note says to an agent, in plain words: what it must not assume about the file. */
 const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
+  hidden_lines: 'Lines of this file that look like a password or a key are hidden, each as [line hidden: looks like a secret]. Do not guess what they say and do not ask for it: say that the line is hidden, and that the secret belongs in a password manager.',
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
   pages_left_out: 'These pages or parts of the file are missing here: they could not be read, or the file is longer than what is kept of one. Do not say that something is not in the file, and do not guess what they say: name them.',
   struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',

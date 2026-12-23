@@ -17,6 +17,8 @@ import type { ConnectionCaller } from '../knowledge/connections/service.ts'
 import { groupsOf, linkedTickets, ticketCounts, type GroupQuery } from './groups.ts'
 import { keptOf, resolveMapping, type Found, type ResolvedMapping } from './mapping.ts'
 import { copiedFieldsOf, findTracker, isUuid, lockTracker, type TrackerRow } from './store.ts'
+import { applySoon } from './sync/queue.ts'
+import { lookAgain } from './sync/store.ts'
 
 /** One of `typeId`, `statusId` and `resolution` is set: the row counts the tickets that have it. */
 interface UsedName {
@@ -62,10 +64,15 @@ async function keptMapping(tx: OrgTx, trackerId: string): Promise<KeptRow | null
   return row ? { mapping: TrackerMapping.parse(row.mapping), savedAt: row.savedAt } : null
 }
 
+/** What the tickets of the project become: as a person kept it, or Nexgile's proposal. */
+export async function mappingOf(tx: OrgTx, tracker: TrackerRow): Promise<{ mapping: ResolvedMapping; savedAt: Date | null }> {
+  const [{ found }, kept] = [await foundOf(tx, tracker), await keptMapping(tx, tracker.id)]
+  return { mapping: resolveMapping(found, kept?.mapping ?? null), savedAt: kept?.savedAt ?? null }
+}
+
 /** How an import sees the project: its mapping, and the tickets that work items link. */
 export async function importQuery(tx: OrgTx, tracker: TrackerRow): Promise<GroupQuery & { savedAt: Date | null }> {
-  const [{ found }, kept] = [await foundOf(tx, tracker), await keptMapping(tx, tracker.id)]
-  return { trackerId: tracker.id, mapping: resolveMapping(found, kept?.mapping ?? null), linked: await linkedTickets(tx, tracker.projectId, tracker.address), savedAt: kept?.savedAt ?? null }
+  return { trackerId: tracker.id, ...(await mappingOf(tx, tracker)), linked: await linkedTickets(tx, tracker.projectId, tracker.address) }
 }
 
 interface SetRow {
@@ -158,6 +165,9 @@ export async function saveMapping(tx: OrgTx, deps: MappingDeps, caller: Connecti
     by_age: body.mapping.notChangedSince !== null,
     group_by: body.mapping.groupBy,
   })
+  // JSY-2.1: what a status means now is applied to the work items that are kept in step
+  await lookAgain(tx, trackerId)
+  await applySoon(tx, trackerId)
   if (body.saveAs !== undefined) await saveSet(tx, deps, caller, body.saveAs, mapping, now, by)
 }
 

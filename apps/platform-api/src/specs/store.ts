@@ -16,7 +16,7 @@ import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/tem
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
@@ -58,6 +58,8 @@ export type SpecsLimitName =
   | 'document_bytes'
   | 'title_chars'
   | 'project_documents_per_project'
+  // RPO-5.1: the repositories connected to a project (`PROJECT_REPOSITORIES_MAX`)
+  | 'repositories_per_project'
   | 'design_documents_per_project'
   // DOC-5: a template's Markdown (`MAX_TEMPLATE_BYTES`)
   | 'template_bytes'
@@ -69,6 +71,10 @@ export type SpecsLimitName =
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
+  // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
+  | 'transition_steps'
+  | 'transition_records'
+  | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
   | 'demand_lists_per_project'
   | 'demands_per_list'
@@ -737,13 +743,18 @@ export interface ConnectRepositoryInput {
 
 /**
  * Connect one of the organisation's repositories (PLT-05) to the project. 404 for a repository the organisation does
- * not have (or that left its installation); 409 `conflict` (`repository_connected`) when it is connected already.
+ * not have (or that left its installation); 409 `conflict` (`repository_connected`) when it is connected already; 422
+ * `limit_reached` for the 201st.
  */
 export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: ConnectRepositoryInput): Promise<SpecProjectRepositoryRow> {
   await requireProject(tx, projectId)
   const repo = await tx.named('specs.repository.find')`
     select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null and (provider = 'import') = ${input.imported ?? false}`
   if (repo.length === 0) throw new ApiError('not_found', 'The organisation has no such repository.')
+  const [held] = await tx.named('specs.repository.count')<{ n: number; here: boolean }>`
+    select count(*)::int as n, coalesce(bool_or(git_repository_id = ${input.gitRepositoryId}), false) as here
+    from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}`
+  if ((held?.n ?? 0) >= PROJECT_REPOSITORIES_MAX && !held?.here) throw limitReached(ctx, 'repositories_per_project', PROJECT_REPOSITORIES_MAX)
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
   const rows = await tx.named('specs.repository.insert')<SpecProjectRepositoryRow>`
@@ -764,6 +775,40 @@ export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: Spe
   })
   await touchProject(tx, projectId, at)
   return row
+}
+
+/**
+ * RPO-5.1: whether the agent keeps a connected repository checked out, or opens it when it needs it. 404 when it is not
+ * connected; 409 `five_kept_open` when people chose `AGENT_WORKSPACE_REPOSITORIES` others to keep open already. The same
+ * choice again changes nothing.
+ */
+export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string, input: { agentReads: AgentReads }): Promise<void> {
+  await requireProject(tx, projectId)
+  const at = new Date(ctx.now())
+  const [row] = await tx.named('specs.repository.lock')<{ gitRepositoryId: string; agentReads: AgentReads | null }>`
+    select git_repository_id as "gitRepositoryId", agent_reads as "agentReads" from spec_project_repositories
+    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for update`
+  if (!row) throw new ApiError('not_found')
+  if (row.agentReads === input.agentReads) return
+  if (input.agentReads === 'kept_open') {
+    const [kept] = await tx.named('specs.repository.kept_open')<{ count: number }>`
+      select count(*)::int as count from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      where c.project_id = ${projectId} and c.org_id = ${tx.orgId} and c.agent_reads = 'kept_open' and r.removed_at is null`
+    if ((kept?.count ?? 0) >= AGENT_WORKSPACE_REPOSITORIES)
+      throw new ApiError('conflict', `The agent keeps at most ${AGENT_WORKSPACE_REPOSITORIES} repositories open, and ${AGENT_WORKSPACE_REPOSITORIES} others were chosen for that: set one of them to be opened when it is needed first.`, { details: { reason: 'five_kept_open' } })
+  }
+  await tx.named('specs.repository.agent_reads')`
+    update spec_project_repositories set agent_reads = ${input.agentReads}, updated_at = ${at} where id = ${connectionId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.repository.reading_changed',
+    objectType: 'spec_project_repository',
+    objectId: connectionId,
+    ...eventActor(actor),
+    data: { project_id: projectId, git_repository_id: row.gitRepositoryId, agent_reads: input.agentReads },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, at)
 }
 
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */

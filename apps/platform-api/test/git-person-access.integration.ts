@@ -296,11 +296,22 @@ describe('which repositories a person may have the agent read', () => {
   })
 
   test('narrowFacts: all readable keeps the project workspace; fewer gives the access key of exactly those; the setting off is null', async () => {
-    const facts = { workspaceId: 'w' as string | null, repositoryIds: [repo.alpha, repo.beta], repositoryNames: ['octo-org/alpha', 'octo-org/beta'], workspaceRepositoryIds: [repo.alpha] }
+    const facts = { workspaceId: 'w' as string | null, repositoryIds: [repo.alpha, repo.beta], repositoryNames: ['octo-org/alpha', 'octo-org/beta'], readingIds: [] as string[], readingNames: [] as string[], workspaceRepositoryIds: [repo.alpha], workspaceReadingIds: [] as string[] }
     expect(narrowFacts(facts, null)).toEqual({ ...facts, accessKey: null, notRead: [] })
     expect(narrowFacts(facts, { readable: new Set([repo.alpha, repo.beta]), notRead: [] })).toEqual({ ...facts, accessKey: null, notRead: [] })
     const some = narrowFacts(facts, { readable: new Set([repo.beta]), notRead: [{ id: repo.alpha, fullName: 'octo-org/alpha', reason: 'no_access' }] })
-    expect(some).toEqual({ workspaceId: null, repositoryIds: [repo.beta], repositoryNames: ['octo-org/beta'], workspaceRepositoryIds: [repo.beta], accessKey: accessKeyOf([repo.beta]), notRead: [{ id: repo.alpha, fullName: 'octo-org/alpha', reason: 'no_access' }] })
+    expect(some).toEqual({ workspaceId: null, repositoryIds: [repo.beta], repositoryNames: ['octo-org/beta'], readingIds: [], readingNames: [], workspaceRepositoryIds: [repo.beta], workspaceReadingIds: [], accessKey: accessKeyOf([repo.beta]), notRead: [{ id: repo.alpha, fullName: 'octo-org/alpha', reason: 'no_access' }] })
+    // RPO-5.1: a repository that is opened on demand counts too: a workspace that could open it would keep its clone
+    const onDemand = { ...facts, readingIds: [repo.gamma], readingNames: ['octo-org/gamma'] }
+    const without = narrowFacts(onDemand, { readable: new Set([repo.alpha, repo.beta]), notRead: [] })
+    expect(without).toMatchObject({ workspaceId: null, repositoryIds: [repo.alpha, repo.beta], readingIds: [], readingNames: [], workspaceReadingIds: [], notRead: [{ id: repo.gamma, reason: 'no_access' }] })
+    expect(without.accessKey).toBe(accessKeyOf([repo.alpha, repo.beta]))
+    const moved = narrowFacts(onDemand, { readable: new Set([repo.beta, repo.gamma]), notRead: [] })
+    expect(moved).toMatchObject({ repositoryIds: [repo.beta], readingIds: [repo.gamma], readingNames: ['octo-org/gamma'], workspaceReadingIds: [repo.gamma] })
+    // the same repositories, but another one kept checked out: another workspace
+    expect(moved.accessKey).toBe(accessKeyOf([repo.beta], [repo.gamma]))
+    expect(new Set([moved.accessKey, accessKeyOf([repo.beta, repo.gamma]), accessKeyOf([repo.gamma], [repo.beta])]).size).toBe(3)
+    expect(narrowFacts(onDemand, { readable: new Set([repo.alpha, repo.beta, repo.gamma]), notRead: [] })).toEqual({ ...onDemand, accessKey: null, notRead: [] })
     // a repository connected after the check is in neither list: not read
     const later = narrowFacts({ ...facts, repositoryIds: [...facts.repositoryIds, repo.gamma], repositoryNames: [...facts.repositoryNames, 'octo-org/gamma'] }, { readable: new Set([repo.alpha, repo.beta]), notRead: [] })
     expect(later.notRead).toEqual([{ id: repo.gamma, fullName: 'octo-org/gamma', reason: 'no_access' }])

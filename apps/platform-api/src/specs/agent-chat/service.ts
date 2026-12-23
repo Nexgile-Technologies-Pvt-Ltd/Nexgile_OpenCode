@@ -115,6 +115,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
+import { finalCodeRead } from './code-read.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -174,7 +175,7 @@ export interface AgentChatEnv {
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
    * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
    * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document, and RUL-1's
-   * `specs.rule_evidence` for its evidence.
+   * `specs.rule_evidence` for its evidence, and `specs.rule_certainty` for the rules it says it concluded (RUL-2).
    */
   flagEnabled: (
     key:
@@ -196,7 +197,9 @@ export interface AgentChatEnv {
       | 'specs.agent_plan_first'
       | 'specs.contracts'
       | 'specs.requirement_sources'
-      | 'specs.rule_evidence',
+      | 'specs.rule_evidence'
+      | 'specs.rule_certainty'
+      | 'specs.open_repository',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -808,6 +811,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const proposals = input.status === 'done' ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
+  // RPO-5.1: with the repositories an earlier question opened and this answer read too
+  const codeRead = message.codeRead ? JSON.stringify(await finalCodeRead(tx, message.id, message.codeRead, input.commits)) : null
   const at = new Date(env.now())
   const u = input.usage
   const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
@@ -818,7 +823,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     update spec_agent_chat_messages set
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
-      questions = case when ${input.status}::text = 'done' then questions end,
+      questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
@@ -1295,7 +1300,7 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
     // TRC-1: the sources the agent named for its text, checked again as the person, go with the section they are for
     const { proposal } = rest
     const who = { orgId: input.orgId, userId: input.actor.userId }
-    const kept = env.flagEnabled('specs.requirement_sources', who) ? (proposal.sources ?? []).filter((s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'specs.knowledge', who)) : []
+    const kept = env.flagEnabled('specs.requirement_sources', who) ? (proposal.sources ?? []).filter((s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'concluded' in s ? 'specs.rule_certainty' : 'specs.knowledge', who)) : []
     const named = kept.length > 0 ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, { ...proposal, sources: kept }), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
     const out = await suggestSections(
       env.suggestions,

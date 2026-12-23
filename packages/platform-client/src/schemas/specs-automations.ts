@@ -335,6 +335,7 @@ export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger
     case 'feedback_created':
       return 'feedback'
     case 'knowledge_file_added':
+    case 'knowledge_file_changed':
       return 'knowledge_file'
     case 'code_push':
       return 'push'

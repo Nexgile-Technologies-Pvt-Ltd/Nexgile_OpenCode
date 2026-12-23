@@ -13,7 +13,7 @@
  * - The answer (`parseCheckAgainstCodeReply`, the keys sent): no verdict ends the job `no_verdict`; each `done` and
  *   `partial` key is one proposal, its evidence masked and cut to 500 characters.
  */
-import { AGENT_JOB_LIMITS, isFinalAgentJobStatus } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, isFinalAgentJobStatus, PROJECT_REPOSITORIES_MAX, type AgentReads } from '@nexgile/platform-client'
 import { buildCheckAgainstCodePrompt, parseCheckAgainstCodeReply, type CheckItem } from '@nexgile/spec-model'
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -23,12 +23,11 @@ import { authorizeSpecs } from '../../authz.ts'
 import { findItem, keyOf, readItemsByIds, type WorkItemRow } from '../../work-items/records.ts'
 import { OPEN_STATUSES } from '../../work-items/rules.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec } from '../document-kinds.ts'
+import { readingSplit } from '../project-repositories.ts'
 import { invalid, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
 import type { AgentJobRow } from '../store.ts'
 import { refuseOtherFields, saveReport } from './report.ts'
 
-/** The project's agent workspace has at most this many repositories (the dispatcher's `AGENT_WORKSPACE_REPOSITORIES`). */
-const WORKSPACE_REPOSITORIES = 5
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 interface CheckContext {
@@ -42,16 +41,17 @@ export interface CheckRepository {
 }
 
 /**
- * The repository a check reads: the spec's own (when it is one of the agent workspace's), else the project's first
- * connected one; null when the project has none.
+ * The repository a check reads: the spec's own (`onDemand`: also one the agent workspace opens on demand, RPO-5.1), else
+ * the project's first main one, else its first; null when the project has none.
  */
-export async function checkRepository(tx: OrgTx, projectId: string, specRepositoryId: string | null): Promise<CheckRepository | null> {
-  const rows = await tx.named('specs.agent_jobs.check_repositories')<{ linkId: string; fullName: string; defaultBranch: string | null }>`
-    select c.id as "linkId", r.full_name as "fullName", r.default_branch as "defaultBranch"
+export async function checkRepository(tx: OrgTx, projectId: string, specRepositoryId: string | null, onDemand = false): Promise<CheckRepository | null> {
+  const connected = await tx.named('specs.agent_jobs.check_repositories')<{ linkId: string; fullName: string; defaultBranch: string | null; agentReads: AgentReads | null }>`
+    select c.id as "linkId", r.full_name as "fullName", r.default_branch as "defaultBranch", c.agent_reads as "agentReads"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-    order by (r.provider = 'import'), c.created_at, c.id limit ${WORKSPACE_REPOSITORIES}`
-  const pick = rows.find((r) => r.linkId === specRepositoryId) ?? rows[0]
+    order by (r.provider = 'import'), c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
+  const { main } = readingSplit(connected)
+  const pick = (onDemand ? connected : main).find((r) => r.linkId === specRepositoryId) ?? main[0] ?? connected[0]
   return pick ? { fullName: pick.fullName, defaultBranch: pick.defaultBranch || 'main' } : null
 }
 
@@ -142,10 +142,10 @@ export const checkKind: AgentJobKind = {
     }
   },
 
-  async buildRequest(tx, job, _ctx) {
+  async buildRequest(tx, job, ctx) {
     const spec = job.specId ? await readSpec(tx, job.projectId, job.specId) : null
     if (!spec) throw new AgentJobTargetGone('spec_deleted')
-    const repository = await checkRepository(tx, job.projectId, await specRepositoryId(tx, spec.id))
+    const repository = await checkRepository(tx, job.projectId, await specRepositoryId(tx, spec.id), ctx.openOnDemand === true)
     if (!repository) throw new AgentJobTargetGone('no_repository', 'no_repository')
     const report = (job.result ?? {}) as { itemIds?: unknown }
     const itemIds = Array.isArray(report.itemIds) ? report.itemIds.filter((x): x is string => typeof x === 'string') : []

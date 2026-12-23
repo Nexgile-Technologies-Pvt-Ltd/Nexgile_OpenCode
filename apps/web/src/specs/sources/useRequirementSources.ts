@@ -18,7 +18,7 @@ import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { badgeOf } from '../knowledge/state-model'
-import { doubtOf, groupSources, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
+import { doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -67,7 +67,9 @@ export function placedMarks<G extends { anchor: string; sources: readonly unknow
 
 /** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3). */
 export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
-  return placedMarks(groups, placed, (group, place) => {
+  // why the agent concluded a rule (RUL-2) is no source: a place with nothing else has no mark
+  const sourced = groups.map((g) => ({ ...g, sources: g.sources.filter(isSource) })).filter((g) => g.sources.length > 0)
+  return placedMarks(sourced, placed, (group, place) => {
     const checks = group.sources.filter(toCheck).length
     const doubt = doubtOf(group.sources)
     const counted = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })

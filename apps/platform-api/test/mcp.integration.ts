@@ -690,8 +690,8 @@ describe('clients and instances', () => {
 
   test("a token of the nexgile-specs-agent client lists only the read tools; its writes answer forbidden", async () => {
     await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
-      // without a turn, not GRN-2's Questions card either (a turn's own)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
+      // without a turn, not GRN-2's Questions card nor RPO-5.1's open_repository either (a turn's own)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && t !== 'open_repository').sort())
       expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
       for (const [name, args] of [
         ['update_work_item_status', { item: K[1]!, status: 'in_review' }],
@@ -710,7 +710,8 @@ describe('clients and instances', () => {
 
 describe('knowledge (SAG-02)', () => {
   /** A word no other test file writes, so organisation A's other notes never match. */
-  const WORD = `quokkaflume${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6)}`
+  // fixed: the pretended meaning of a text is a number made from it, and two texts with one number are found together
+  const WORD = 'quokkaflumezeb'
   const ingest = createIngestHandler(() => ({
     objects: w.deps.objects,
     extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),

@@ -592,7 +592,8 @@ servers; no page leaves them.
 - English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
   lines of text.
 - At most 300 scanned pages of a file are read; the file says which ones are missing, and you can type their text.
-- What is read is checked like any text: a secret on a page refuses the file and names the page, and personal data on it is
+- What is read is checked like any text: a line that looks like a secret is hidden
+  ([Lines that look like a secret](#lines-that-look-like-a-secret)), and personal data on a page is
   treated by your organisation's rules ([personal-data.md](personal-data.md)).
 
 ### Check and correct what was read
@@ -630,6 +631,34 @@ or plain text in parts, which begin at its headings.
 - A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
   interrupted, since nothing of it is stored before it is done.
 
+## Lines that look like a secret
+
+A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
+
+- **What is hidden**: a line with something shaped like a key, a token, or a password in an address, and a private key from its
+  first line to its last. The text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding
+  agents get the text without the line; so do the audit log and our own logs.
+- **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
+  names each place and what it looks like, such as `line 88: an AWS access key`, or `page 4, line 3` for a PDF. It never says
+  the secret.
+- **What is not hidden**: the file itself. Its preview and its download still show the line to everyone who can see the file. So
+  remove the secret where the file comes from, change it if it is still in use, and upload the file again. The new version
+  has no note, and you can delete the file to remove the versions before it.
+- **Too many**: a file with more than 20 such places, or with more than 5 % of its lines hidden, is a list of secrets and is
+  refused. Empty lines do not count. In a PDF with scanned pages the lines are counted when the last page was read.
+- **Always refused**: an image, because the agent looks at the image itself; and what you type yourself, such as a note, a
+  description or the corrected text of a page, because you can take the secret out.
+- Files that a [connected source](#files-a-source-keeps) copies are read in the same way.
+
+**Refuse files with secrets**, on the organisation's **Knowledge** settings page under **Secrets in files**, refuses a file as soon as
+one line looks like a secret. It is off at first; Owners and Admins can turn it on. It counts for the files that are read from then on:
+files that are here stay. After it was turned off, **Retry** on a refused file reads the file again. A change is in the audit log
+(`org.refuse_secret_files_changed`), and so is each file with hidden lines (`specs.knowledge.lines_hidden`: the kind of secret and the
+line, never the value).
+
+The check looks for known shapes. It does not find a password that stands in a sentence like any other word, nor the middle page of
+a private key that covers three scanned pages, and it can hide a made-up example.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -640,6 +669,7 @@ to a chat with the agent, show the same words.
 | What you see | Why | What to do |
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | If text is still being read, wait some minutes ([Scanned pages](#scanned-pages)). Otherwise upload a version with real text, for example one that a scanner has made searchable. |
+| Places in this file that look like a secret are hidden (1). | That many lines, or private keys, look like a secret; the note names each and what it looks like. | Remove the secret where the file comes from and upload the file again ([above](#lines-that-look-like-a-secret)). |
 | Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
 | Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
@@ -795,7 +825,7 @@ and not written. Files from before December 2026 are read for their state one af
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Refused: line N looks like a secret (rule) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
@@ -810,7 +840,7 @@ and not written. Files from before December 2026 are read for their state one af
 | A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
-| Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
+| Refused: line N looks like a secret (an image) | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |
 | This folder still holds files or folders | Only an empty folder is deleted. | Move or delete what is in it first. |

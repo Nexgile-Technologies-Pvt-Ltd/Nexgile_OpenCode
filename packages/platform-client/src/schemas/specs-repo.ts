@@ -261,6 +261,8 @@ export const SpecImportFile = z.strictObject({
   approvals: z.array(z.enum(SPEC_PHASES)),
   /** For `sources.json` (TRC-1): how many of its sources are not here yet. */
   sources: z.number().int().min(0).optional(),
+  /** For the features' `sources.json` (RUL-2): how many rules it says a person confirmed, that are not confirmed here. */
+  confirmations: z.number().int().min(1).optional(),
   /**
    * `kind_from_export`: the file's front matter no longer says `kind: system-design` (the desktop's steering editor
    * rewrites it with its own keys), and it stays the system design document it was exported from (SPC-09).

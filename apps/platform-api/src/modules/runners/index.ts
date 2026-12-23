@@ -138,7 +138,7 @@ export interface RunnerServices {
   /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
-  setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
+  setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds?: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
   /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
   retireAccessWorkspaces(orgId: string, by: { userId: string; requestId?: string | null }): Promise<number>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
@@ -441,8 +441,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     transferAgentWorkspace(orgId, workspaceId, newOwnerUserId) {
       return transferAgentWorkspace(agentDeps, orgId, workspaceId, newOwnerUserId)
     },
-    setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds) {
-      return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds)
+    setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds, readingIds) {
+      return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)
     },
     retireAccessWorkspaces(orgId, by) {
       return retireAccessWorkspaces(agentDeps, orgId, by)

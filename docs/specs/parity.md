@@ -113,6 +113,11 @@ rules are proved.
 Starting a plan therefore shows the names of the old features to everyone who can read the new project. Reasons are part
 of the plan, and everyone who sees the plan reads them.
 
+## Old and new side by side
+
+While both systems run, **Transition steps** beside the plan's list say where people use each feature and which system owns
+each kind of record, step by step: [transition.md](transition.md).
+
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they

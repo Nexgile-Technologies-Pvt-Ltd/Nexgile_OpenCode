@@ -3,7 +3,8 @@
  * on: the Jira projects whose tickets are copied here. Everyone who can see the project reads what each is doing; Owners
  * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and remove.
  *
- * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`).
+ * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`), with
+ * `?sync=<id>` the page **Work items follow the tickets** (JSY-2, `SyncPage.tsx`).
  *
  * The list is read again every 5 seconds while a project is being read, every 30 seconds otherwise, and when the person
  * comes back to the tab. How a reading ended is read out in a polite live region.
@@ -23,6 +24,8 @@ import type { SpecsProblem } from '../specs-errors'
 import { ImportButton } from './ImportButton'
 import { mappingAsked, mappingPath } from './mapping-model'
 import { MappingPage } from './MappingPage'
+import { syncAsked, syncPath } from './sync-model'
+import { SyncPage } from './SyncPage'
 import { isWorking, PHASE_WORDS, phaseOf, trackerProblem, TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { TrackerCard, type TrackerAction } from './TrackerCard'
 import { AddTrackersDialog, FieldsDialog, RemoveTrackerDialog } from './TrackerDialogs'
@@ -128,16 +131,17 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
     if (acted && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-tracker="${acted.id}"] [data-tracker-name]`)?.focus()
   }, [acted])
 
-  // back from the page What the tickets become: its link takes the focus, not the top of the page
-  const mapping = mappingAsked(useShellSearch())
+  // back from a page of one project: the link to it takes the focus, not the top of the page
+  const search = useShellSearch()
+  const [mapping, sync] = [mappingAsked(search), syncAsked(search)]
   const left = useRef<string | null>(null)
   useEffect(() => {
-    if (mapping) left.current = mapping
+    if (mapping || sync) left.current = mapping ? `[data-tracker="${CSS.escape(mapping)}"] [data-tracker-mapping-link]` : `[data-tracker="${CSS.escape(sync!)}"] [data-tracker-sync-link]`
     else if (left.current && list) {
-      document.querySelector<HTMLElement>(`[data-tracker="${CSS.escape(left.current)}"] [data-tracker-mapping-link]`)?.focus()
+      document.querySelector<HTMLElement>(left.current)?.focus()
       left.current = null
     }
-  }, [list, mapping])
+  }, [list, mapping, sync])
 
   /** The answer of a change is what is true now. */
   function keep(detail: TrackerDetail) {
@@ -188,7 +192,9 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
     } else void run(tracker, action)
   }
 
-  if (mapping) return <MappingPage key={mapping} orgId={orgId} orgSlug={org.slug} project={project} trackerId={mapping} tracker={list?.trackers.find((x) => x.id === mapping) ?? null} client={client} onNotAllowed={onNotAllowed} />
+  const page = (trackerId: string) => ({ orgId, orgSlug: org.slug, project, trackerId, tracker: list?.trackers.find((x) => x.id === trackerId) ?? null, client, onNotAllowed })
+  if (mapping) return <MappingPage key={mapping} {...page(mapping)} />
+  if (sync) return <SyncPage key={sync} {...page(sync)} />
 
   return (
     <div className="flex min-w-0 flex-col gap-5" data-trackers={list ? (list.enabled ? 'on' : 'off') : ''}>
@@ -222,6 +228,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
                 problem={card.problem ?? null}
                 detail={card.detail ?? null}
                 mappingHref={mappingPath(org.slug, project.key, tracker.id)}
+                syncHref={syncPath(org.slug, project.key, tracker.id)}
                 importButton={<ImportButton orgId={orgId} project={project} tracker={tracker} />}
                 onAction={(action) => act(tracker, action)}
                 onToggleDetail={() => toggleDetail(tracker)}

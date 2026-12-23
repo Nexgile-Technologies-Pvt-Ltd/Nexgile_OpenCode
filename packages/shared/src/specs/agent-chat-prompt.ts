@@ -647,6 +647,16 @@ export interface AgentChatPromptInput {
    * the agent read only what the person can open on GitHub). Absent or empty: every connected repository is read.
    */
   repositoriesNotRead?: string[];
+  /**
+   * RPO-5.1: `<owner>/<repo>` of the project's repositories that are not in the working folder yet: the agent opens one
+   * with `open_repository` when it needs its code. Absent or empty: none.
+   */
+  repositoriesOnDemand?: string[];
+  /**
+   * RPO-5.1: `<owner>/<repo>` of the project's repositories the agent cannot read (more than are kept checked out, while
+   * opening more is switched off). Absent or empty: none.
+   */
+  repositoriesUnread?: string[];
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
   /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
@@ -874,7 +884,7 @@ export const AGENT_CHAT_TERMS_TOOL_LINE =
 
 /** RPL-1: the lines of the instructions on a parity plan, where the project has one: what people decided, and what the agent proposes. */
 export const AGENT_CHAT_PARITY_READ_LINE =
-  '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are.';
+  '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
@@ -1104,6 +1114,15 @@ export function agentChatNamedSourcesLine(attachments: boolean): string {
   return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
 }
 
+/** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
+export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
+
+/** Repository names for the prompt, one line each, with how many more there are. */
+export function agentChatRepositoryNames(names: readonly string[]): string {
+  const rest = names.length - AGENT_CHAT_PROMPT_REPOSITORIES;
+  return names.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES).map((r) => oneLine(r)).join(', ') + (rest > 0 ? ` and ${rest} more (get_code_index_status names them)` : '');
+}
+
 /** The instructions of a chat's turns: who the agent is, what it may read, how it cites and proposes, and the data. */
 export function buildAgentChatInstructions(input: AgentChatPromptInput): string {
   const { project } = input;
@@ -1111,7 +1130,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '# Ask the agent',
     '',
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
-    'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length > 0 ? ' and the code of its repositories' : '') + '.',
+    'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
     ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (UTC).`] : []),
     '',
@@ -1139,15 +1158,28 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
   }
+  const onDemand = input.repositoriesOnDemand ?? [];
+  const unread = input.repositoriesUnread ?? [];
+  if (onDemand.length > 0) {
+    // the tool is the turn's own: without the Specs tools these repositories cannot be opened
+    lines.push(
+      input.toolsAvailable
+        ? `- The code of ${agentChatRepositoryNames(onDemand)}: connected too, but not in your working folder yet. When the question is about one of them, or may be answered there, open it first with open_repository (its name as written here); then its files are in the folder of its name. Opening can take a minute or two: call it again while it answers that it is being opened. Several can be open at once (at most 5; the one you used longest ago is closed), so open only what you need. Never describe the code of a repository that you did not open: when you could not open one that matters for the answer, say so and name it.`
+        : `- Not for this answer: the code of ${agentChatRepositoryNames(onDemand)}. These repositories are opened with a tool that is not reachable now. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`,
+    );
+  }
+  if (unread.length > 0) {
+    lines.push(`- Not read: the code of ${agentChatRepositoryNames(unread)}. These repositories are connected to the project, but you read only its first ones here. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`);
+  }
   // RPO-1: with several repositories, a path alone does not say whose file it is
-  if (input.repositories.length > 0 && input.repositories.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
-    const example = oneLine(input.repositories[0]!);
+  const example = oneLine(input.repositories[0] ?? onDemand[0] ?? '');
+  if (example && input.repositories.length + onDemand.length + unread.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
     lines.push(
       `- The project has more than one repository, each checked out in the folder of its name. In a document, a code link names the repository of its file: \`#[[file:<owner>/<repo>//<path>]]\` or \`#[[folder:<owner>/<repo>//<path>]]\`, with the name as written above, two slashes, then the path from that repository's root, such as \`#[[folder:${example}//src]]\`. A link without a name points into the document's own repository.`,
     );
   }
   if ((input.repositoriesNotRead?.length ?? 0) > 0) {
-    lines.push(`- Not for this person: ${input.repositoriesNotRead!.map((r) => oneLine(r)).join(', ')}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
+    lines.push(`- Not for this person: ${agentChatRepositoryNames(input.repositoriesNotRead!)}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
   }
   const writes = input.toolsAvailable && input.writesAvailable === true;
   const limits = input.writeLimits ?? AGENT_CHAT_WRITE_LIMITS;
@@ -1212,9 +1244,10 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
-  if (input.repositories.length > 0) {
+  const readable = [...input.repositories, ...onDemand];
+  if (readable.length > 0) {
     // RPO-2: a GitLab project in subgroups has a longer name than `<owner>/<repo>`
-    const nested = input.repositories.find((r) => r.split('/').length > 2);
+    const nested = readable.find((r) => r.split('/').length > 2);
     lines.push(
       '- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.' +
         (nested ? ` Write a repository's whole name, also a longer one: \`[code:${oneLine(nested)}/<path>:<line>]\`.` : ''),

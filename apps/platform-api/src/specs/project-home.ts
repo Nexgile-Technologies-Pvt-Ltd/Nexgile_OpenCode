@@ -38,7 +38,10 @@
  * - `areas` (RPL-4, people with `document.suggest`, while `specs.agent_workflows` is on): the next step of each area of
  *   such a product (area-steps.ts); null when Get started asked about none.
  *
- * Nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
+ * - `rules` (RUL-2, while `specs.rule_certainty` is on): how many rules the project's features have, and how many of
+ *   them were read in the code, concluded or confirmed; null while nobody said any of this.
+ *
+ * But for the rows of a feature's rules, which are read up to its text when they are behind it, nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
  * opened last is kept by their browser (step 3).
  */
@@ -63,7 +66,9 @@ import { roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
+import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
+import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 
@@ -472,6 +477,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
           areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
+          rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
         }
       },
     },

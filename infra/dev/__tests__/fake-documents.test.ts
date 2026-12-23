@@ -39,7 +39,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)
@@ -85,6 +85,34 @@ describe('Jira', () => {
       expect((await jira(product, '/project/MINE', undefined, 'mine')).status).toBe(404)
       await own('/_dev/token', { product, of: 'jira', token: 'mine', revoke: true })
       expect((await jira(product, '/project', undefined, 'mine')).status).toBe(401)
+    }
+  })
+
+  it('a webhook brings each change to an address of this machine, signed, until it is turned off or taken out', async () => {
+    const heard: Array<{ signature: string | null; body: any }> = []
+    const listener = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (heard.push({ signature: request.headers.get('x-hub-signature'), body: await request.json() }), new Response(null, { status: 202 })) })
+    const hook = { product: 'cloud', url: `http://127.0.0.1:${listener.port}/hook` }
+    const change = async (body: object) => {
+      const before = heard.length
+      await own('/_dev/ticket', { product: 'cloud', key, ...body })
+      for (let i = 0; i < 40 && heard.length === before; i++) await Bun.sleep(5)
+      return heard.slice(before)
+    }
+    await own('/_dev/jira', { product: 'cloud', project: 'HOOK' })
+    const { body: { key } } = await own('/_dev/ticket', { product: 'cloud', project: 'HOOK', title: 'One' })
+    try {
+      await own('/_dev/webhook', { ...hook, secret: 'made-up', project: 'HOOK' })
+      const [message] = await change({ priority: 'High', due: '2027-01-31', sprint: 'Sprint 1', assignee: { name: 'Eddie Editor', email: 'editor@acme.test' } })
+      expect(message!.signature).toStartWith('sha256=')
+      expect(message!.body.issue.fields).toMatchObject({ priority: { name: 'High' }, duedate: '2027-01-31', assignee: { displayName: 'Eddie Editor' }, customfield_10020: [{ name: 'Sprint 1' }] })
+      await own('/_dev/webhook', { ...hook, enabled: false })
+      expect(await change({ title: 'Two' })).toEqual([])
+      await own('/_dev/webhook', { ...hook, enabled: true })
+      expect(await change({ title: 'Three', assignee: null })).toHaveLength(1)
+      await own('/_dev/webhook', { ...hook, remove: true })
+      expect(await change({ title: 'Four' })).toEqual([])
+    } finally {
+      await listener.stop(true)
     }
   })
 })

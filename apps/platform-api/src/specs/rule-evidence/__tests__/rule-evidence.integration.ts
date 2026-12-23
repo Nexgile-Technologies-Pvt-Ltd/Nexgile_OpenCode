@@ -9,14 +9,16 @@
  * - `suggest_spec_change`: evidence of the rule it changes, an id that was given, an id left out, the switch off;
  * - **Number the rules**: one suggestion, ids once in a project although many number at once, a rejected suggestion
  *   that gives no number back, a rule whose id waits, roles, another kind of document;
- * - a document without ids, which is as it was before.
+ * - a document without ids, which is as it was before;
+ * - RUL-2: how far each rule can be relied on: what the agent may say, who confirms, which change of words counts, and
+ *   the same numbers in the document, on the project's home and in the agents' tools.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { NumberedRules, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
+import { ConfirmedRule, FeatureRuleList, NumberedRules, ProjectHome, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -26,10 +28,12 @@ import { loadSkillFixture, repositoryFileText } from '../../../../test/skill-har
 import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/skill-harness/reverse-engineering.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { confirmRule } from '../../rule-confirmations.ts'
 import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
 
 setDefaultTimeout(60_000)
@@ -552,5 +556,267 @@ describe('Number the rules', () => {
     expect((await number(product.body.id)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'not_feature' } })
     const empty = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'feature', name: `empty-${++n}`, title: 'Empty' })
     expect(NumberedRules.parse((await number(empty.body.id)).body)).toEqual({ suggestion: null, numbered: 0, waiting: 0 })
+  })
+})
+
+// ── how far a rule can be relied on ─────────────────────────────────────────
+
+describe('RUL-2: read, concluded, confirmed', () => {
+  const LIMITS = 'Refunds over 500 need approval.'
+  const THREE = FEATURE(`REQ-BIL-001: ${LIMITS}`, 'REQ-BIL-002: Every other refund is paid at once.', 'REQ-BIL-003: The limit is there because of the bank.')
+  const WHY = 'The names of the constant and of the function, and no comment.'
+  const rulesPath = (documentId: string, orgId = A) => `/api/v1/orgs/${orgId}/documents/${documentId}/rules`
+  async function rules(documentId: string, who = P.viewer) {
+    const res = await w.call(who, 'GET', rulesPath(documentId))
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    return FeatureRuleList.parse(res.body)
+  }
+  const states = async (documentId: string) => (await rules(documentId)).items.filter((r) => r.inText).map((r) => [r.ref ?? r.text, r.certainty!.state])
+  const rule = async (documentId: string, ref: string) => (await rules(documentId)).items.find((r) => r.ref === ref)!
+  const confirm = (documentId: string, r: { id: string; text: string }, who: Person | null = P.editor, text = r.text) => w.call(who, 'PUT', `${rulesPath(documentId)}/${r.id}/confirmation`, { text })
+  const takeBack = (documentId: string, ruleId: string, who: Person | null = P.editor) => w.call(who, 'DELETE', `${rulesPath(documentId)}/${ruleId}/confirmation`)
+  const change = async (documentId: string, from: string, to: string) => {
+    const text = await markdownOf(documentId)
+    expect(text).toContain(from)
+    await write(documentId, text.replace(from, () => to))
+  }
+  /** A feature with a rule that was read, one that was concluded and one of which nobody said anything, as the agent's proposal makes it. */
+  async function threeRules(projectId: string): Promise<string> {
+    const turn = await aTurn(projectId)
+    const made = await tool(turn, 'propose_document', {
+      type: 'feature',
+      title: 'Billing',
+      summary: 'From the code',
+      markdown: THREE.slice(THREE.indexOf('## Requirements')),
+      evidence: [evidence('REQ-BIL-001')],
+      states: [{ rule: 'REQ-BIL-001', state: 'read' }, { rule: 'REQ-BIL-002', state: 'concluded', reason: WHY }],
+    })
+    expect([made.isError, said(made)]).toEqual([undefined, expect.stringContaining('One rule is marked as concluded, with your reason. 1 of its 3 rules has no evidence (REQ-BIL-003).')])
+    expect((await proposalsOf(turn))[0]).toMatchObject({ evidenceCount: 1, concludedCount: 1 })
+    const { documentId, suggestionIds } = await create(turn, 'p1')
+    expect((await rules(documentId)).items.filter((r) => r.certainty!.state !== 'without_evidence')).toEqual([])
+    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+    return documentId
+  }
+
+  test('what the agent proposes: read by its lines, concluded with its reason, the rest without evidence; the same numbers everywhere', async () => {
+    const projectId = await aProject()
+    const documentId = await threeRules(projectId)
+    const list = await rules(documentId)
+    expect(list.items.map((r) => [r.ref, r.certainty])).toEqual([
+      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0 } }],
+      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0 } }],
+      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0 } }],
+    ])
+    expect((await confirm(documentId, list.items[2]!)).status).toBe(200)
+    const counts = { read: 1, concluded: 1, confirmed: 1, withoutEvidence: 0 }
+    expect((await rules(documentId)).certainty).toEqual(counts)
+    // the project's home, the report's tool and the document's text say the same
+    const home = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)
+    expect(ProjectHome.parse(home.body).rules).toEqual({ features: 1, counts })
+    const turn = await aTurn(projectId)
+    const [key] = (await w.t.admin`select key from spec_projects where id = ${projectId}`) as Array<{ key: string }>
+    const coverage = await tool(turn, 'get_code_coverage', { project: key!.key })
+    expect(coverage.structuredContent.rules).toEqual({ features: 1, counts })
+    expect(said(coverage)).toContain('Rules of 1 feature document: 3 rules: 1 read, 1 concluded, 1 confirmed.')
+    const text = await tool(turn, 'read_spec_document', { document: documentId })
+    expect(text.structuredContent.ruleCertainty).toEqual({ counts, rules: [{ ref: 'REQ-BIL-002', state: 'concluded', reason: WHY }, { ref: 'REQ-BIL-003', state: 'confirmed' }], total: 2 })
+    expect(said(text)).toContain('3 rules: 1 read, 1 concluded, 1 confirmed._')
+    expect(said(text)).toContain(`- REQ-BIL-002: ${WHY}\nConfirmed by a person: REQ-BIL-003.\nThe others were read in the code.`)
+    expect(text.structuredContent.markdown).not.toContain('concluded')
+    // the conclusion is among the sources, and who can edit takes it away
+    const [conclusion] = (await list_(documentId)).filter((s) => s.kind === 'conclusion')
+    expect(conclusion).toMatchObject({ anchor: 'REQ-BIL-002', quote: WHY, readable: true, source: 'agent' })
+    expect((await w.call(P.editor, 'DELETE', `${sources(documentId)}/${conclusion!.id}`)).status).toBe(204)
+    expect((await rule(documentId, 'REQ-BIL-002')).certainty!.state).toBe('without_evidence')
+  })
+  const list_ = (documentId: string) => list(P.viewer, documentId, '?state=active')
+
+  test('an agent cannot call a rule read without its lines, cannot confirm one, and must say why it concluded one', async () => {
+    const projectId = await aProject()
+    const documentId = await aFeature(projectId, THREE)
+    const turn = await aTurn(projectId)
+    const to = 'REQ-BIL-003: The limit is there because of the law.'
+    const suggest = (over: Record<string, unknown>) => tool(turn, 'suggest_spec_change', { document: documentId, kind: 'replace', quote: { exact: 'REQ-BIL-003: The limit is there because of the bank.' }, text: to, note: 'As the code says', ...over })
+    const why = async (over: Record<string, unknown>) => {
+      const r = refusal(await suggest(over))
+      return [r.code, r.message] as const
+    }
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'confirmed' }] })).toEqual(['invalid_input', expect.stringContaining('only a person confirms a rule')])
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'read' }] })).toEqual(['invalid_input', expect.stringContaining('no evidence in this call is for REQ-BIL-003')])
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'read' }], evidence: [evidence('REQ-BIL-001')] })).toEqual(['invalid_input', expect.stringContaining('no evidence in this call is for REQ-BIL-003')])
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'concluded' }] })).toEqual(['invalid_input', expect.stringContaining('needs the reason in one sentence')])
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: 'x'.repeat(301) }] })).toEqual(['invalid_input', expect.any(String)])
+    expect(await why({ states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: WHY }, { rule: 'req-bil-003', state: 'concluded', reason: WHY }] })).toEqual(['invalid_input', expect.stringContaining('has a state in this call already')])
+    const elsewhere = refusal(await suggest({ states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: WHY }, { rule: 'REQ-BIL-001', state: 'concluded', reason: WHY }] }))
+    expect(elsewhere.details).toEqual({ states: [{ index: 1, problem: 'anchor_unchanged' }] })
+    expect(elsewhere.message).toContain('states[1] (REQ-BIL-001): Your text leaves this place as it was')
+    // rules are a feature's
+    const product = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'product', name: `product-${++n}`, title: 'Product' })
+    await write(product.body.id, '# Product\n\nWe sell shoes.\n')
+    expect(refusal(await tool(turn, 'suggest_spec_change', { document: product.body.id, kind: 'replace', quote: { exact: 'We sell shoes.' }, text: 'We sell boots.', note: 'n', states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: WHY }] })).message).toContain('only the rules of a feature document have one')
+    expect((await w.t.admin`select 1 from spec_suggestions where document_id in (${documentId}, ${product.body.id})`).length).toBe(0)
+    // a right one waits with its suggestion, and counts once a person accepts it
+    const right = await suggest({ states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: `  ${WHY}  ` }] })
+    expect(said(right)).toContain('One rule is marked as concluded, with your reason.')
+    expect((await states(documentId)).map((s) => s[1])).toEqual(['without_evidence', 'without_evidence', 'without_evidence'])
+    expect((await accept(right.structuredContent.suggestion.id)).status).toBe(200)
+    expect((await rule(documentId, 'REQ-BIL-003')).certainty).toMatchObject({ state: 'concluded', reason: WHY })
+  })
+
+  test('who may confirm: a person who edits the document, also while it is approved; no token, no other role, nobody else', async () => {
+    const documentId = await aFeature(await aProject(), THREE)
+    const [one] = (await rules(documentId)).items
+    for (const [who, status] of [[P.viewer, 403], [P.commenter, 403], [P.stranger, 404], [P.outsider, 404], [null, 401]] as const) {
+      expect([who?.email, (await confirm(documentId, one!, who)).status]).toEqual([who?.email, status])
+      expect((await takeBack(documentId, one!.id, who)).status).toBe(status)
+    }
+    // every kind of token: a person's own with every scope, and an agent's turn
+    const minted = async (kind: 'personal' | 'service') => {
+      const token = { kind, userId: kind === 'personal' ? P.owner.userId : null, name: 'All of it', scopes: ['org:read', 'specs:read', 'specs:write', 'specs:approve'], serviceRole: kind === 'service' ? ('admin' as const) : null, createdBy: P.owner.userId, createdAt: new Date(w.clock.now), expiresAt: new Date(w.clock.now + 86_400_000) }
+      return (await w.t.db.withOrg(A, (tx) => insertToken(tx, token), { userId: P.owner.userId })).token
+    }
+    for (const token of [(await aTurn(await aProject())).token, await minted('personal'), await minted('service')]) {
+      for (const [method, body] of [['PUT', { text: one!.text }], ['DELETE', undefined]] as const) {
+        const res = await w.fetch(`${BASE}${rulesPath(documentId)}/${one!.id}/confirmation`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+        expect(res.status).toBe(401)
+      }
+    }
+    // and whatever reaches the service without being a person
+    for (const source of ['api', 'agent', 'automation', 'mcp'] as const) {
+      const actor = { userId: P.owner.userId, source } as Parameters<typeof confirmRule>[3]
+      const principal = { kind: 'user', userId: P.owner.userId } as unknown as Parameters<typeof confirmRule>[2]
+      expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
+    }
+    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, confirmed: 0, withoutEvidence: 3 })
+    for (const who of [P.editor, P.admin, P.owner]) {
+      const res = await confirm(documentId, one!, who)
+      expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+      // the first one stays
+      expect(ConfirmedRule.parse(res.body)).toMatchObject({ ruleId: one!.id, certainty: { state: 'confirmed', confirmation: { by: P.editor.userId, text: LIMITS, current: true } }, counts: { confirmed: 1, withoutEvidence: 2 } })
+    }
+    const verbs = (await w.t.admin`select action, details from audit_events where target_id = ${one!.id} order by id`) as Array<{ action: string; details: unknown }>
+    expect(verbs.map((v) => v.action)).toEqual(['specs.rule.confirmed'])
+    expect(JSON.stringify(verbs)).not.toContain('approval')
+    expect((await takeBack(documentId, one!.id, P.admin)).body).toMatchObject({ certainty: { state: 'without_evidence', confirmation: null } })
+    expect((await takeBack(documentId, one!.id, P.admin)).status).toBe(200)
+    expect((await w.t.admin`select action from audit_events where target_id = ${one!.id} order by id`).map((v: unknown) => (v as { action: string }).action)).toEqual(['specs.rule.confirmed', 'specs.rule.unconfirmed'])
+  })
+
+  test('a confirmation is of words: spaces and capital letters keep it, 5 to 7 does not, and the old words back bring it back', async () => {
+    const documentId = await aFeature(await aProject(), FEATURE('REQ-BIL-001: A buyer has at most 5 of an article.', 'REQ-BIL-002: ONLY An Owner pays.'))
+    const [one, two] = (await rules(documentId)).items
+    await confirm(documentId, one!)
+    await confirm(documentId, two!)
+    await change(documentId, 'A buyer has at most 5 of an article.', 'a Buyer has  at most 5 of an Article.')
+    await change(documentId, 'ONLY An Owner pays.', 'Only an owner pays.')
+    expect((await rules(documentId)).certainty!.confirmed).toBe(2)
+    await change(documentId, 'at most 5', 'at most 7')
+    const after = await rule(documentId, 'REQ-BIL-001')
+    expect(after.id).toBe(one!.id)
+    expect(after.certainty).toMatchObject({ state: 'without_evidence', confirmation: { by: P.editor.userId, text: 'A buyer has at most 5 of an article.', current: false } })
+    // whoever looks at a page that still shows the old words confirms nothing
+    expect((await confirm(documentId, one!)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'reworded' } })
+    await change(documentId, 'at most 7', 'at most 5')
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'confirmed', confirmation: { current: true } })
+    await change(documentId, 'at most 5', 'at most 7')
+    expect((await confirm(documentId, await rule(documentId, 'REQ-BIL-001'), P.admin)).body).toMatchObject({ certainty: { state: 'confirmed', confirmation: { by: P.admin.userId } } })
+    // a rule that left the text, one of another document, and one that never was
+    await change(documentId, '- REQ-BIL-002: Only an owner pays.\n', '')
+    expect((await confirm(documentId, two!)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'not_in_text' } })
+    const other = await aFeature(await aProject(), THREE)
+    expect((await confirm(other, one!)).status).toBe(404)
+    expect((await confirm(documentId, { id: Bun.randomUUIDv7(), text: 'x' })).status).toBe(404)
+    expect((await confirm(documentId, one!, P.editor, 'x'.repeat(4001))).body.error.code).toBe('validation_failed')
+    expect((await confirm(documentId, one!, P.editor, '')).status).toBeGreaterThanOrEqual(400)
+  })
+
+  test('lines and conclusions are of words too: a reworded rule is no longer read, and named again it is, with nothing twice', async () => {
+    const projectId = await aProject()
+    const documentId = await threeRules(projectId)
+    await change(documentId, LIMITS, 'Refunds over 700 need approval.')
+    await change(documentId, 'Every other refund is paid at once.', 'Every other refund is paid in a week.')
+    expect(await states(documentId)).toEqual([['REQ-BIL-001', 'without_evidence'], ['REQ-BIL-002', 'without_evidence'], ['REQ-BIL-003', 'without_evidence']])
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1 })
+    // the agent corrects the first with the same lines, and concludes the second for the same reason
+    const turn = await aTurn(projectId)
+    for (const [from, to, over, answer] of [
+      ['REQ-BIL-001: Refunds over 700 need approval.', 'REQ-BIL-001: Refunds over 500 euros need approval.', { evidence: [evidence('REQ-BIL-001')], states: [{ rule: 'REQ-BIL-001', state: 'read' }] }, 'It '],
+      ['REQ-BIL-002: Every other refund is paid in a week.', 'REQ-BIL-002: Every other refund is paid at night.', { states: [{ rule: 'REQ-BIL-002', state: 'concluded', reason: WHY }] }, ' One rule is marked as concluded, with your reason.'],
+    ] as const) {
+      const res = await tool(turn, 'suggest_spec_change', { document: documentId, kind: 'replace', quote: { exact: from }, text: to, note: 'As the code says', ...over })
+      expect([res.isError, said(res)]).toEqual([undefined, expect.stringContaining(answer)])
+      expect((await accept(res.structuredContent.suggestion.id)).status).toBe(200)
+    }
+    expect((await states(documentId)).map((s) => s[1])).toEqual(['read', 'concluded', 'without_evidence'])
+    expect((await list_(documentId)).map((s) => [s.anchor, s.kind])).toEqual([['REQ-BIL-001', 'code'], ['REQ-BIL-002', 'conclusion']])
+    // somebody finds the lines of the concluded one: it is read from now on
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ ...PAID, lineTo: 6 }, 'REQ-BIL-002'))).status).toBe(201)
+    expect((await states(documentId)).map((s) => s[1])).toEqual(['read', 'read', 'without_evidence'])
+  })
+
+  test('lines nobody has compared yet read nothing, and lines a push changed leave the rule read, with a mark', async () => {
+    const documentId = await aFeature(await aProject(), THREE)
+    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody())).status).toBe(201)
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'without_evidence', evidence: { pieces: 1, unchecked: 1 } })
+    const set = (state: string) => w.t.admin`update requirement_source_code x set state = ${state}, checked_at = now(), commit_sha = ${head}, changed_at = ${state === 'gone' ? new Date() : null} from requirement_sources s where s.id = x.source_id and s.document_id = ${documentId}`
+    await set('checked')
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'read', evidence: { changed: 0 } })
+    await set('gone')
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'read', evidence: { pieces: 1, changed: 1 } })
+  })
+
+  test.each([['had been read before', true], ['had never been read', false]])('evidence from before the words were kept with it is of the words the rule has when it is read first (the rules %s)', async (_, seen) => {
+    const documentId = await aFeature(await aProject(), THREE)
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody())).status).toBe(201)
+    if (seen) await rules(documentId)
+    await w.t.admin`update requirement_sources set wording_key = null where document_id = ${documentId}`
+    await w.t.admin`update feature_rules set text_key = null where document_id = ${documentId}`
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.state).toBe('read')
+    await change(documentId, LIMITS, 'Refunds over 9 need approval.')
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'without_evidence', evidence: { earlierWording: 1 } })
+  })
+
+  test('two people confirm one rule at once: one confirmation, one event', async () => {
+    const documentId = await aFeature(await aProject(), THREE)
+    const [one] = (await rules(documentId)).items
+    const all = await Promise.all([P.editor, P.owner, P.admin, P.editor].map((who) => confirm(documentId, one!, who)))
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200])
+    expect(new Set(all.map((r) => r.body.certainty.confirmation.by)).size).toBe(1)
+    expect((await w.t.admin`select 1 from audit_events where target_id = ${one!.id} and action = 'specs.rule.confirmed'`).length).toBe(1)
+  })
+
+  test('the kill switch off: nobody confirms, no states anywhere, and what an agent concluded is left out with a word', async () => {
+    const projectId = await aProject()
+    const documentId = await threeRules(projectId)
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_certainty', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const without = w.app({ deps: { flags } })
+    const [one] = (await rules(documentId)).items
+    for (const [method, body] of [['PUT', { text: one!.text }], ['DELETE', undefined]] as const) {
+      expect((await without.call(P.editor, method, `${rulesPath(documentId)}/${one!.id}/confirmation`, body)).body.error).toMatchObject({ code: 'feature_disabled', details: { flag: 'specs.rule_certainty' } })
+    }
+    const seen = FeatureRuleList.parse((await without.call(P.viewer, 'GET', rulesPath(documentId))).body)
+    expect([seen.certainty, seen.items.map((r) => r.certainty)]).toEqual([null, [null, null, null]])
+    expect((await without.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body.rules).toBeNull()
+    const turn = await aTurn(projectId)
+    expect((await tool(turn, 'read_spec_document', { document: documentId }, without)).structuredContent.ruleCertainty).toBeUndefined()
+    const res = await tool(turn, 'suggest_spec_change', { document: documentId, kind: 'replace', quote: { exact: 'because of the bank.' }, text: 'because of the law.', note: 'n', states: [{ rule: 'REQ-BIL-003', state: 'concluded', reason: WHY }] }, without)
+    expect(said(res)).toContain('The states of its rules were not kept: they are turned off for now.')
+    expect((await list(P.viewer, documentId, '?state=proposed')).length).toBe(0)
+  })
+
+  test('a team that writes its features by hand sees no numbers', async () => {
+    const projectId = await aProject()
+    const documentId = await aFeature(projectId, FEATURE('A rule without an id.', 'Another.'))
+    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, confirmed: 0, withoutEvidence: 2 })
+    expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body.rules).toBeNull()
+    const turn = await aTurn(projectId)
+    expect((await tool(turn, 'read_spec_document', { document: documentId })).structuredContent.ruleCertainty).toBeUndefined()
+    // and may still confirm a rule that has no id
+    const [one] = (await rules(documentId)).items
+    expect((await confirm(documentId, one!)).status).toBe(200)
+    expect(said(await tool(turn, 'read_spec_document', { document: documentId }))).toContain('Confirmed by a person: "A rule without an id.".')
   })
 })

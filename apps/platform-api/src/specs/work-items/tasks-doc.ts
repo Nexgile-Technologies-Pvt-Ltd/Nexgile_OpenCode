@@ -52,6 +52,8 @@ export interface PlanItem {
   detached: boolean
   /** SGN-5: the keys of its requests to other projects that stand, by number (`NEX-R4`). */
   requests?: string[]
+  /** JSY-2: its ticket in Jira sets the status; the box follows it. */
+  statusInTicket?: boolean
 }
 
 // ---- reading lines ----
@@ -262,7 +264,11 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
         if (!sameList(requirements, item.requirementIds)) change(item.id, { requirementIds: requirements })
         if (item.detached) change(item.id, { detached: false })
         const stored = item.taskRef?.mark
-        if (stored === undefined || task.state !== stored) {
+        if (item.statusInTicket && task.state !== stored) {
+          // its ticket in Jira sets the status (JSY-2): a box that was changed here is put back
+          if (!keepsMark(item.status, task.state)) plan.docOps.push({ kind: 'mark', key: item.key, mark: markForStatus(item.status) })
+          ref.mark = task.state
+        } else if (stored === undefined || task.state !== stored) {
           // the document changed the box (or the sync has not seen this line before): the status follows it
           const status = statusFromMark(task.state, item.status)
           if (status) change(item.id, { status })

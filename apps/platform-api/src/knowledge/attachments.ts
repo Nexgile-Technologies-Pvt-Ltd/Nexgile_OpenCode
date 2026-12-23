@@ -164,7 +164,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
             const name = existing ? existing.name : await freeName(tx, now.projectId, wanted, null)
             const next = await nextVersion(tx, actor, now.projectId, name, 'file', existing, null, now.folderId)
             await tx.named('knowledge.attachments.owner')`update objects set owner_ref = ${ownerRefOf(next.fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
-            await insertVersion(tx, { fileId: next.fileId, version: next.version, objectId: object.id, contentType: file.contentType, sizeBytes, sha256, uploadedBy: now.uploadedBy, ask: now.ask })
+            await insertVersion(tx, actor, { fileId: next.fileId, version: next.version, objectId: object.id, contentType: file.contentType, sizeBytes, sha256, uploadedBy: now.uploadedBy, ask: now.ask })
             // the server wrote the bytes, so the file goes straight to the ingest job
             await tx.named('knowledge.attachments.attached')`
               update knowledge_files set attached_to = ${fileId as string}, status = 'processing', updated_at = now() where id = ${next.fileId} and org_id = ${tx.orgId}`

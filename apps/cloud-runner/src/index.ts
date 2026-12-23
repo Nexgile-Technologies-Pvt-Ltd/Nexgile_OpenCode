@@ -858,12 +858,22 @@ if (github) {
     commitOf: repository => index.indexes.commitOf(repository),
   })
   codeGraph = graph
+  // RPO-5.1: what the agent opens on demand is indexed too, and its code graph goes with it
+  g.setReadingIndex({
+    open: repository => index.indexes.open(repository),
+    close: async repository => {
+      await index.indexes.close(repository)
+      graph?.synced()
+    },
+  })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()
     // DBR-1.2: a deleted import leaves no files and no index behind; what fails now is tried again after the next sync
     for (const copy of g.checkouts.removedCopies()) {
+      // RPO-5.1: one the agent opens on demand now keeps its files, and goes with that list
+      if (g.reading.owns(copy.path)) continue
       void index.removeFiles(copy.nameWithOwner).then(() => { g.checkouts.forgetCopy(copy) }, error => logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
     }
     void reporter?.flush()
@@ -1205,6 +1215,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
           refresh: () => github?.refreshRepositories() ?? Promise.resolve(),
           gitConfigArgs: () => github?.gitTransportArgs() ?? [],
         },
+        codeReading: {
+          openAt: async (path, session) => {
+            const reading = github?.reading
+            const id = reading?.idAt(path)
+            return reading && id ? { ok: (await reading.openAndWait(id, session)).state === 'open' } : null
+          },
+          openOf: session => github?.reading.openOf(session) ?? [],
+          release: session => github?.reading.release(session),
+        },
       }
       : {}),
     threads: {
@@ -1242,6 +1261,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         uses: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.uses(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
       }
       : null,
+    // RPO-5.1: codeReading:open and status, the repositories the agent opens on demand
+    codeReading: github?.reading ?? null,
     webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
@@ -1405,7 +1426,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.setSources({
     threadsWorking: () => threadsNow().threadsWorking,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
-    cloning: () => github?.checkouts.syncing() ?? false,
+    cloning: () => (github?.checkouts.syncing() ?? false) || (github?.reading.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes

@@ -19,7 +19,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
-import { connected, order, ownJira, type Jira } from './support/own-jira.ts'
+import { connected, copied, order, ownJira } from './support/own-jira.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -38,16 +38,6 @@ async function shopTickets() {
   await add({ title: 'Search is slow', type: 'Bug' })
   await add({ title: 'Print an order', type: 'Anforderung' })
   return { jira, epic, share, total }
-}
-
-/** Copies the tickets into the project and waits until they are there. */
-async function copied(team: SpecsTeam, projectId: string, connectionId: string, jira: Jira, tickets: number): Promise<string> {
-  const { tracker } = await clientOf(team).call('specs.trackers.add', { params: { orgId: team.orgId, projectId }, body: { connectionId, externalId: jira.id } }, { idempotencyKey: randomUUID() })
-  await expect(async () => {
-    const { tracker: now } = await clientOf(team).call('specs.trackers.get', { params: { orgId: team.orgId, trackerId: tracker.id } })
-    expect([now.run?.state, now.tickets]).toEqual(['done', tickets])
-  }).toPass({ timeout: 45_000 })
-  return tracker.id
 }
 
 const tab = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/tickets`

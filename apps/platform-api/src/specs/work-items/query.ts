@@ -328,6 +328,8 @@ export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pul
     out.statusId = item.statusId
     out.statusName = item.statusName ?? null
   }
+  // JSY-2: which of the columns a Jira ticket sets, so that a table or a board offers no change of them
+  if (item.ticket) out.ticket = item.ticket
   return out as WorkItemListItem
 }
 

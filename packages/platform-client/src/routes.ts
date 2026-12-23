@@ -41,6 +41,7 @@ import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
+import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
@@ -61,6 +62,7 @@ import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
+import { CODE_REPOSITORIES_ROUTES } from './schemas/specs-code-repositories.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
@@ -72,6 +74,7 @@ import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
+import { SPECS_TRACKER_SYNC_ROUTES } from './schemas/specs-tracker-sync.ts'
 import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
@@ -115,6 +118,7 @@ export const ROUTES = {
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
   ...CODE_INDEX_ROUTES,
+  ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,
   ...SPECS_HOME_ROUTES,
   ...SPECS_WORKFLOW_ROUTES,
@@ -136,6 +140,7 @@ export const ROUTES = {
   ...SPECS_TEMPLATE_ROUTES,
   ...SPECS_REPOSITORY_TEMPLATE_ROUTES,
   ...SPECS_PARITY_ROUTES,
+  ...SPECS_TRANSITION_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
@@ -167,6 +172,7 @@ export const ROUTES = {
   ...SPECS_VERSIONS_ROUTES,
   ...SPECS_PAST_VERSION_ROUTES,
   ...SPECS_TRACKER_ROUTES,
+  ...SPECS_TRACKER_SYNC_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

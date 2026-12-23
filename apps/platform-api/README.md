@@ -930,6 +930,32 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
   `repo-sync/__tests__/sources-file.integration.ts`.
 
+**Read, concluded, confirmed (RUL-2, `src/specs/rule-certainty.ts`, `src/specs/rule-confirmations.ts`, migrations
+`0224_rule_certainty.sql`, `0225_rule_certainty_index.sql`).** What people read about it:
+[docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#read-concluded-or-confirmed).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `PUT /documents/:documentId/rules/:ruleId/confirmation` | `specs.featureRules.confirm` | `specs.document.edit`, or on an approved document `specs.suggestion.decide` |
+| `DELETE /documents/:documentId/rules/:ruleId/confirmation` | `specs.featureRules.unconfirm` | the same |
+
+- **One place says the state.** `rulesOfFeature` and `certaintyOf` (`rule-certainty.ts`) work it out from the evidence, the
+  conclusions and the confirmation; it is stored nowhere. The document, the Rules tab, the project's home
+  (`markedRules`), `read_spec_document`, `get_code_coverage` and the drafting prompts read it there.
+- **Of which words.** `wordingKey` is the hash of a rule's words where neither spaces nor case count. `feature_rules.text_key`
+  is that of the words now; evidence and conclusions (`requirement_sources.wording_key`) and the confirmation
+  (`confirmed_key`) have that of the words they were said of, and count only while both are equal. Evidence from before
+  0224 gets the key of its rule's words the first time the rules are read (`keyOldEvidence`).
+- **Only a person confirms.** The routes are `auth: 'session'`, `confirmRule` refuses every actor whose `source` is not
+  `person`, and `states` of the agents' tools has no word for it.
+- **In a repository** `sealConfirmation` signs each confirmation for the organisation, the feature's name and the words
+  with the key of the unsubscribe links (`config.notifications`); `importConfirmations` takes over only what the seal shows was confirmed here, for the words the
+  rule has, unless `unconfirmed_at` is later.
+- **Events** `specs.rule.confirmed` (`imported` for one from an import), `specs.rule.unconfirmed`: ids only. Kill switch
+  `specs.rule_certainty`. Tests: "RUL-2" in `rule-evidence/__tests__/rule-evidence.integration.ts`,
+  `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
+  `repo-sync/__tests__/sources-file.integration.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -2537,6 +2563,26 @@ Each workspace's runner indexes the default branch of its repositories; platform
   repository connected to a project, `not_indexed` for one the agent workspace does not check out yet, `ready` when
   at least one is connected and all are ready, `paused` while `specs.code_index` is off (no runner call).
 
+**Repositories opened on demand** (RPO-5.1, [docs/cloud/code-index.md](../../docs/cloud/code-index.md#repositories-opened-on-demand)). A
+project may have 200 repositories; its agent workspace checks five out and opens the others when a question needs them.
+
+- `specs/agent-jobs/project-repositories.ts`: `readingSplit` decides which are the five main ones (chosen `kept_open` first, then the ones
+  nobody chose for, in the order they were connected; `spec_project_repositories.agent_reads`). `specs/reads.ts` has the same rule
+  in SQL for the settings page's list; a test keeps the two equal.
+- `modules/runners/agent-workspace.ts` (`setAgentWorkspaceRepositories`): the main ones and the reading ones
+  (`workspace_repositories.reading`) of an agent workspace; the runner gets the second kind as `readingRepositories`.
+- `code-index/reading.ts`: the runner's `codeReading:open` and `codeReading:status`, and what is kept of them
+  (`reading_state`, cleaned by `keptReading`: codes, numbers and the commit). A stopped workspace's `open` and `opening` read as `kept`.
+- `mcp/tools/open-repository.ts`: the tool of the project agent's answers. It waits 20 seconds a call; each step is written on the answer
+  (`specs/agent-chat/code-read.ts`, `spec_agent_chat_messages.code_read`), and the answer's stream sends it.
+- `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), what the chat
+  panel says before a question; every project role, 60 a minute, never starts a workspace.
+- `PATCH /spec-projects/:projectId/repositories/:repositoryId` `{ agentReads }` (`specs.repositories.update`): project
+  admins; 409 `five_kept_open` for a sixth; audited as `specs.repository.reading_changed`.
+
+Kill switch `specs.open_repository`. Tests: `specs/__tests__/open-repository.integration.ts` (12 repositories, a fake
+runner and agent, every role), `test/workspaces.integration.ts` ("RPO-5.1").
+
 Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
 `code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
 
@@ -3023,6 +3069,24 @@ folders and pages, `alike.ts` ranks the new features by the words they share, `c
 stores it. The rows of `parity_proposals` are the run: the next one begins with the features that have none. `proposals.ts` has
 the people's answers and the undo, which puts back what the events of the request had before.
 
+**Old and new side by side (RPL-3, #1039; migration `0221_parity_transition.sql`; guide
+[docs/specs/transition.md](../../docs/specs/transition.md)).** `src/specs/parity/transition/`: the steps of a plan, where people
+use each feature in them, and which system owns each kind of record.
+
+| Route below `…/parity/:planId/transition` | Who | |
+| --- | --- | --- |
+| `GET` | `specs.document.read` | The whole table, as every other route answers it too |
+| `POST /steps`, `PATCH /steps/:stepId`, `DELETE /steps/:stepId` | `specs.document.edit` | A step; its place (`after`), days and conditions |
+| `PUT /steps/:stepId/cells` | `specs.document.edit` | What the step says about up to 500 features or kinds of record; `null` takes it back |
+| `POST /steps/:stepId/spec` | `specs.spec.create` | A spec with one requirement for each kind of record that is copied while the step holds |
+| `POST /records`, `PATCH /records/:recordId`, `DELETE /records/:recordId` | `specs.document.edit` | A kind of record, and the features that change it |
+
+A step stores only what changes with it; `@nexgile/spec-model/transition` works out the rest and what does not fit together,
+for the page, the API's tests and `list_parity` (`steps: true`, `agent.ts`) alike. Every change holds the plan's row. Refusals
+(409): `transition_later_steps` (a planned day moves while later steps have one: ask, then send `later`),
+`transition_record_exists`, `transition_no_copies`. At most 30 steps and 100 kinds of record a plan (422 `limit_reached`).
+Kill switch `specs.transition`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
@@ -3452,8 +3516,7 @@ anyone else gets 404, signed out 401.
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
   version as `readingReport` in the list, the detail and the search's hits (there only when it has a note); agents read
   it in plain words as `readingNotes` (`readingNoteTexts`) in the Specs tools and inside a file's tag in the prompts of
-  drafts and chats. The Markdown is checked with `findSecretsInContent` (`refused` with the
-  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
+  drafts and chats. Lines that look like a secret are hidden (below), then the Markdown is chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
@@ -3484,6 +3547,25 @@ anyone else gets 404, signed out 401.
   and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
   gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
   (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
+- **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
+  `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
+  first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and
+  `knowledge.pictures` all do it, and a part of a long file is kept in `knowledge_parts` without its secrets (`keptPart`); the
+  places of pages and pictures move with the text. A sheet or heading that looks like a secret is not named in a note. The note `hidden_lines` names the lines and the
+  kind of secret, `knowledge_pages.hidden_lines` keeps them for each page (migration `0220_knowledge_hidden_lines.sql`), and
+  `specs.knowledge.lines_hidden` is audited. The file is `refused` with the rule and the line (never the value) when more than
+  20 places or 5 % of the lines would be hidden, when the check still finds one afterwards, when it is an image, or when the
+  organisation wants that (`orgs.refuseSecretFiles`, `settings.specs.refuseSecretFiles`, off at first). `specs.knowledge.retry` takes
+  a file that was refused for a secret as well as a failed one. `view_knowledge_image` does not show a refused image
+  (`notShown: refused`).
+- **What a changed file does to requirements** (TRC-2, `version-texts.ts` and `../specs/source-changes/`, migrations `0222_source_changes.sql` and
+  `0223_source_changes_index.sql`). `replaceChunks` keeps the text it replaces (`keepText`) and marks the file (`sourcesDue`); naming a source and
+  choosing the file that counts mark it too. The job `knowledge.source_changed` (`job.ts`) follows the passage of each source from the version it
+  was named at to the text of today (`passages.ts`, pure: the blocks of both texts, their diff, and the words they share) and writes `same`,
+  `changed` or `gone` into `requirement_source_files`; a source that is `same` moves on to the new version. It compares outside of a
+  transaction and writes only while `sources_due_at` is what it was, so a version that comes meanwhile wins. `tellChanged` records
+  `specs.knowledge.file_changed` once for each new version of a project's file, when its text was read: the automation trigger
+  `knowledge_file_changed`. Kill switch: `specs.source_changes`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3496,8 +3578,8 @@ anyone else gets 404, signed out 401.
   in `knowledge_pages` (`page-store.ts`, migration `0186_knowledge_pages.sql`), marks the file `ready` with its warning and
   queues `knowledge.recognise` (`recognise-job.ts`). An image is one such page. The job reads for 60 seconds a run, stores each page
   in a transaction of its own and puts the file's text and report together from the pages (`file-pages.ts`), with a heading for
-  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A secret on a page refuses the file
-  (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
+  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A line with a secret on a page is hidden
+  before the page is stored; personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
   whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
   are read.
   **Corrections** (DRD-5.3, `page-routes.ts`, `page-corrections.ts`, migration `0198_knowledge_page_corrections.sql`), session
@@ -3977,7 +4059,7 @@ secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, th
 ## Tickets from Jira
 
 JSY-1.1 (#1087): `src/trackers`, migration `0204_trackers.sql`. A project of the organisation's Jira is copied into a spec
-project and kept up to date. Nothing is written to Jira. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
+project and kept up to date, and work items can follow its tickets (JSY-2.1). No ticket is ever changed. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
 
 - **One interface, two clients** (`client.ts`, `jira/client.ts`): `TrackerClient` answers projects, a project's shape (types,
   statuses with their category, fields, links), how many tickets there are, a page of tickets after an id, a page of ids, and
@@ -4026,6 +4108,33 @@ project and kept up to date. Nothing is written to Jira. For people: [docs/specs
   mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
 - **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **Work items that follow** (JSY-2.1, #1090, `sync/`, migration `0226_tracker_sync.sql`). Whatever tells of a change only
+  brings the ticket into the copy; from there on there is one way:
+  - *The question*: while the sync is on, `trackers.due` reads the project every 5 minutes (`everyMinutes`) and compares all
+    ids every hour.
+  - *The message*: `POST /api/v1/webhooks/jira/:hookId` (`webhook.ts`) finds the project by the address, checks the HMAC of the
+    raw body (`X-Hub-Signature: sha256=…`) with the secret, and notes the ticket's id in `tracker_hints`. Nothing else of the
+    message is used. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
+    cloud, because its search is behind. An older answer never replaces a newer ticket.
+  - *A pair* (`tracker_links`) is a work item and the ticket that its link names. `trackers.apply` (`apply.ts`) takes the pairs
+    whose ticket has another digest than the one applied last (`seen`) and sets the fields, one transaction a pair, with the
+    item's row locked first. So a change is applied once, whoever told of it and however often.
+  - *The rules* (`rules.ts`) are functions without a database: from the owners, the ticket and the item to the change, the
+    problems and what is known on both sides. `src/specs/work-items/service.ts` `applyFromTicket` writes it: the only
+    way to change a field that a ticket sets. Every other way (page, bulk, API, MCP, a proposal, a claim, `tasks.md`) goes
+    through `refuseTicketOwned` and gets 409 `set_in_tracker` with the sentence and the key.
+  - *Settings* (`settings.ts`, `routes.ts`): `specs.trackerSync.{get,update,makeWebhook,removeWebhook}`; `knowledge.connect`
+    changes them. `tracker_people` says who an account is, for all projects of one Jira address; nothing is guessed from a name.
+  - *The webhook* (`hooks.ts`, `jira/webhooks.ts`): by a person, with an address and a secret told once, or by Nexgile through
+    `/rest/webhooks/1.0` in Jira Cloud, which needs an account that administers Jira. `trackers.webhooks` looks every day
+    whether one that Nexgile made is there and makes it again. Webhooks that end after 30 days (`/rest/api/3/webhook`) are for
+    apps only, and Nexgile has none ([ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)).
+  - Kill switch `specs.tracker_sync`: nothing is applied and nothing set, the fields stay read-only, turning off works. Audit:
+    `specs.tracker.{sync_changed,webhook_made,webhook_removed,webhook_refused}` and `specs.work_item.ticket_changed`. Metrics:
+    `tracker_changes_total{result}`, `tracker_webhooks_total{result}`, `tracker_webhook_checks_total{result}`. Runbook:
+    [specs-trackers.md](../../docs/runbooks/specs-trackers.md).
+  - Tests: `sync/__tests__/rules.test.ts` (generated orders of changes), `sync.integration.ts`, `webhooks.integration.ts`,
+    `ways.integration.ts` (MCP, proposals, `tasks.md`), `alerts.test.ts`, and `apps/web/e2e/specs/specs-jira-sync.e2e.ts`.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),

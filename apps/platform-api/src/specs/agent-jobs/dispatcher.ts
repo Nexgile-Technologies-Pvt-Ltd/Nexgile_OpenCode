@@ -73,7 +73,9 @@ import {
   type AgentJobsEnv,
   type FinishInput,
 } from './service.ts'
+import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { promptTerms } from '../terms.ts'
+import { connectedRepositories, opensOnDemand, readingSplit } from './project-repositories.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
@@ -93,8 +95,6 @@ export const RESULT_RETENTION_DAYS = 90
 export const CHECKOUT_CALL_TIMEOUT_MS = 300_000
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const RETENTION_BATCH = 500
-/** The project's agent workspace gets at most this many repositories (PLT-07's limit). */
-const AGENT_WORKSPACE_REPOSITORIES = 5
 
 const PUSH = 'specs:agentJobFinished'
 
@@ -174,8 +174,12 @@ interface Prepared {
   /** `owner/name` of the project's repositories (SAG-07's code search). */
   repositoryNames: string[]
   repositoryIds: string[]
+  /** RPO-5.1: the project's other repositories, which the agent opens on demand. */
+  readingIds: string[]
+  readingNames: string[]
   /** The repositories the project's agent workspace has now (empty without one). */
   workspaceRepositoryIds: string[]
+  workspaceReadingIds: string[]
   /** BRN-4: the agent workspace of only the repositories the person who asked may read (null: the project's own). */
   accessKey: string | null
   /** BRN-4: the project's repositories not read for that person. */
@@ -186,10 +190,24 @@ interface Prepared {
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
 
-export async function projectRunnerFacts(
-  tx: OrgTx,
-  projectId: string,
-): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[]; workspaceRepositoryIds: string[] }> {
+/** What a project's agent work runs on: its agent workspace, whose it is, and the repositories it reads. */
+export interface ProjectRunnerFacts {
+  workspaceId: string | null
+  ownerUserId: string | null
+  /** The main repositories, which the workspace checks out: the first five connected that are not set to be opened on demand. */
+  repositoryIds: string[]
+  repositoryNames: string[]
+  /** RPO-5.1: the others, opened when a chat or a job needs one (empty while `specs.open_repository` is off). */
+  readingIds: string[]
+  readingNames: string[]
+  /** The connected repositories the agent cannot read at all: the others while `specs.open_repository` is off. */
+  unreadNames: string[]
+  /** What the workspace has now, by the same two kinds. */
+  workspaceRepositoryIds: string[]
+  workspaceReadingIds: string[]
+}
+
+export async function projectRunnerFacts(tx: OrgTx, projectId: string, onDemand: boolean): Promise<ProjectRunnerFacts> {
   const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null; kind: string }>`
     select agent_workspace_id as "workspaceId", created_by as "createdBy", kind from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
@@ -198,15 +216,24 @@ export async function projectRunnerFacts(
     select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
     select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
-  const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
-    select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by (r.provider = 'import'), c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
+  const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const workspaceId = project?.workspaceId ?? null
   const held = workspaceId
-    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string }>`
-        select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position`
+    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string; reading: boolean }>`
+        select repository_id::text as id, reading from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position, repository_id`
     : []
-  return { workspaceId, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName), workspaceRepositoryIds: held.map((r) => r.id) }
+  const opened = onDemand ? reading : []
+  return {
+    workspaceId,
+    ownerUserId,
+    repositoryIds: main.map((r) => r.id),
+    repositoryNames: main.map((r) => r.fullName),
+    readingIds: opened.map((r) => r.id),
+    readingNames: opened.map((r) => r.fullName),
+    unreadNames: onDemand ? [] : reading.map((r) => r.fullName),
+    workspaceRepositoryIds: held.filter((r) => !r.reading).map((r) => r.id),
+    workspaceReadingIds: held.filter((r) => r.reading).map((r) => r.id),
+  }
 }
 
 /**
@@ -226,11 +253,17 @@ export function notReadNote(notRead: readonly RepositoryNotRead[]): string {
   return `\n\nNot read for the person who asked: ${names}. The organisation lets you read only the repositories that person can open on GitHub, so their code is not in your working folder. Never guess or describe their code.`
 }
 
-/** Whether the project's agent workspace holds other repositories than the project's connected ones. */
-export function agentWorkspaceRepositoriesDiffer(facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] }): boolean {
-  const want = new Set(facts.repositoryIds.map((id) => id.toLowerCase()))
-  const held = new Set(facts.workspaceRepositoryIds.map((id) => id.toLowerCase()))
-  return want.size !== held.size || [...want].some((id) => !held.has(id))
+/** What `followProjectRepositories` compares: the project's repositories and the workspace's, by kind. */
+export type FollowedRepositories = Pick<ProjectRunnerFacts, 'repositoryIds' | 'readingIds' | 'workspaceRepositoryIds' | 'workspaceReadingIds'>
+
+/** Whether the project's agent workspace holds other repositories than the project's connected ones (of either kind). */
+export function agentWorkspaceRepositoriesDiffer(facts: FollowedRepositories): boolean {
+  const differ = (wanted: readonly string[], has: readonly string[]) => {
+    const want = new Set(wanted.map((id) => id.toLowerCase()))
+    const held = new Set(has.map((id) => id.toLowerCase()))
+    return want.size !== held.size || [...want].some((id) => !held.has(id))
+  }
+  return differ(facts.repositoryIds, facts.workspaceRepositoryIds) || differ(facts.readingIds, facts.workspaceReadingIds)
 }
 
 /**
@@ -243,12 +276,12 @@ export async function followProjectRepositories(
   logger: Logger,
   orgId: string,
   workspaceId: string,
-  facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] },
+  facts: FollowedRepositories,
   ids: Record<string, string>,
 ): Promise<void> {
   if (!agentWorkspaceRepositoriesDiffer(facts)) return
   try {
-    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds)
+    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds, facts.readingIds)
     logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
   } catch (err) {
     logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
@@ -291,7 +324,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         )
         return { kind: 'requeued' }
       }
-      const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId), job.source === 'person' ? scope : null)
+      const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId, opensOnDemand(env.flagEnabled, orgId)), job.source === 'person' ? scope : null)
       let plan: AgentJobRequestPlan
       try {
         const specsTools = await specsToolsOf(env, tx, job)
@@ -299,6 +332,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
         plan = await kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
+          openOnDemand: facts.unreadNames.length === 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
           drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
@@ -310,8 +344,8 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
           terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }),
-          // IMP-3: which rules of its features the spec changes
-          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now() } : null,
+          // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
+          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: job.requestedBy }) } : null,
         })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
@@ -535,14 +569,14 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   if (p.accessKey) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
-      workspaceId = (await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+      workspaceId = (await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds, accessKey: p.accessKey })).id
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
   } else if (!workspaceId) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
-      const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds })
+      const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
       workspaceId = ws.id
       await env.db.withOrg(
         job.orgId,

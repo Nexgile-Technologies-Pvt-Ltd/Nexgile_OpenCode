@@ -254,6 +254,23 @@ describe('items that ask for a line', () => {
   })
 })
 
+test('JSY-2: the status of an item whose ticket in Jira sets it: the box follows the item, and one that was changed is put back once', () => {
+  const w = new World()
+  const item = w.item('NEX-1')
+  item.statusInTicket = true
+  w.type((md) => md.replace('- [ ] 1. Set up', '- [x] 1. Set up'))
+  expect(w.settle()).toBe(1)
+  expect([item.status, boxOf(w.md, 'NEX-1'), w.history]).toEqual(['ready', ' ', []])
+  w.setStatus('NEX-1', 'done')
+  expect(w.settle()).toBe(1)
+  expect(boxOf(w.md, 'NEX-1')).toBe('x')
+  // a person who writes what the ticket says already changes nothing
+  w.setStatus('NEX-1', 'in_progress')
+  w.type((md) => md.replace('- [x] 1. Set up', '- [-] 1. Set up'))
+  expect(w.settle()).toBe(0)
+  expect([boxOf(w.md, 'NEX-1'), w.history]).toEqual(['-', []])
+})
+
 describe('requests to other projects (SGN-5)', () => {
   const linesUnder = (md: string, key: string) => {
     const lines = md.split('\n')

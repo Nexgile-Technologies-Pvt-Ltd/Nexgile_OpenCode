@@ -368,6 +368,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.open_repository',
+    description:
+      "Repositories the agent opens on demand (RPO-5): while off, a project's agent reads its five main repositories only, open_repository is not listed and answers feature_disabled, and the chat, the prompt and each answer name the repositories that are not read. The agent workspaces give up the clones of the others at their next chat turn or job.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/agent-jobs/project-repositories.ts (what a turn, a job or a test run takes to its agent workspace), mcp/tools/open-repository.ts, mcp/tools/index.ts (its listing) and specs/code-repositories.ts (what the chat shows)',
+  },
+  {
     key: 'specs.agent_chat_queue',
     description:
       'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',
@@ -534,6 +544,16 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.source_changes',
+    description:
+      "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -620,6 +640,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.trackers.choices', 'specs.trackers.add', 'specs.trackers.update', 'specs.trackers.read'] },
     enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
+  },
+  {
+    key: 'specs.tracker_sync',
+    description:
+      "Keeping work items and Jira tickets in step (JSY-2): while off, no change of a ticket is applied to its work item, what Jira's webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that Jira sets stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackerSync.makeWebhook'] },
+    enforcedIn: 'the route gate above, trackers/sync/routes.ts (a change of the settings other than turning the sync off), and trackers/sync (each application of tickets, each message of a webhook and each look at one, per organisation)',
   },
   {
     key: 'specs.agent_tracker_items',
@@ -714,6 +745,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
+  },
+  {
+    key: 'specs.rule_certainty',
+    description:
+      'How far a rule can be relied on (RUL-2): each rule of a feature says whether it was read in the code, concluded by the agent or confirmed by a person, with the numbers on the document, the project home and in the answers of the Specs MCP server. While off, the routes that confirm a rule and take that back answer 403 feature_disabled, the pages show no states, agents are told none and what they conclude is left out, and an import takes over no confirmations. Conclusions and confirmations are kept, follow their rules and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.featureRules.confirm', 'specs.featureRules.unconfirm'] },
+    enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -947,6 +989,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second', 'specs.parity.proposals', 'specs.parity.undo'] },
     enforcedIn: 'the route gates above, specs/parity/routes.ts (the answers say that nothing may be changed), mcp/tools (read_parity_folder, propose_parity) and the prompt of Ask the agent',
+  },
+  {
+    key: 'specs.transition',
+    description:
+      'Transition steps of a parity plan (RPL-3): in which step a feature is used in the old or in the new system, and which of them owns each kind of record. While off, the table answers enabled: false and can be read, and nobody adds, changes or deletes a step or a kind of record or makes a spec from a step (403 feature_disabled); list_parity goes on naming the steps. Turning it on again brings everything back as it was.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.transition.addStep', 'specs.transition.updateStep', 'specs.transition.deleteStep', 'specs.transition.set', 'specs.transition.makeSpec', 'specs.transition.addRecord', 'specs.transition.updateRecord', 'specs.transition.deleteRecord'] },
+    enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
   },
   {
     key: 'specs.terms',

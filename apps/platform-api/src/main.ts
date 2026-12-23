@@ -155,6 +155,8 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
+import { registerTrackerSyncJobs } from './trackers/sync/jobs.ts'
+import { syncEnabled } from './trackers/sync/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
@@ -166,6 +168,7 @@ import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
+import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -700,6 +703,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
       long: longFilesOf(deps),
       auditSink: deps.auditSink,
+      onActivityJob: (subscriber: string) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
@@ -731,12 +735,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
-    registerTrackerJobs(registry, {
-      connections: deps.knowledgeConnections,
-      enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }),
-      metrics: { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns },
-    })
+    const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
+    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), metrics: trackerMetrics })
     registerTrackerRemovalJob(registry)
+    // JSY-2.1: what a ticket says is applied to its work item, the tickets that a webhook named are read, and the webhooks looked after
+    registerTrackerSyncJobs(registry, {
+      connections: deps.knowledgeConnections,
+      auditSink: deps.auditSink,
+      publicUrl: config.publicUrl,
+      enabled: (orgId) => syncEnabled(deps, orgId),
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      metrics: trackerMetrics,
+      syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
+    })
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service
@@ -749,6 +760,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // REG-2: files whose texts say nearly the same, every 15 seconds
     registerCompareJob(registry)
     registerStatesJob(registry)
+    registerSourceChangesJob(registry)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

@@ -490,6 +490,49 @@ describe('check against code', () => {
     expect([res.status, res.body.error.code]).toEqual([409, 'no_repository'])
   })
 
+  test("RPO-5.1: a spec of the project's sixth repository is checked in that repository, which the runner opens for the job; with the switch off in the first one, as before", async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const project = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createProject(tx, sctx, actor, { name: 'Six services', key: 'SIX', description: 'RPO-5.1', visibility: 'private' })
+        await putMember(tx, sctx, actor, made.id, P.editor.userId, 'editor')
+        return made.id
+      },
+      { userId: P.owner.userId },
+    )
+    const names: string[] = []
+    for (let i = 1; i <= 6; i++) {
+      const id = Bun.randomUUIDv7()
+      names.push(`${repoFullName.split('/')[0]}/service-${i}`)
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+        select ${id}, org_id, installation_id, 'github', ${`six-${i}-${id}`}, ${names[i - 1]!}, ${i === 6 ? 'develop' : 'main'}, true, ${`https://github.com/${names[i - 1]}`}, ${`https://github.com/${names[i - 1]}.git`}, synced_at, synced_at
+        from repositories where full_name = ${repoFullName}`
+      const res = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/repositories`, { gitRepositoryId: id })
+      expect(res.status, res.text).toBe(201)
+    }
+    const sixth = await newSpec({ project })
+    await w.t.admin`update specs set repository_id = (select c.id from spec_project_repositories c join repositories r on r.id = c.git_repository_id where c.project_id = ${project} and r.full_name = ${names[5]!}) where id = ${sixth.specId}`
+    const [item] = await newItems(sixth.specId, 1, { project })
+    script = () => ({ reply: fenced({ done: [], partial: [], notes: { [item!.key]: 'not done' } }) })
+    const checkedIn = async () => {
+      const res = await create(P.editor, { kind: 'check_against_code', specId: sixth.specId }, project)
+      expect(res.status, res.text).toBe(202)
+      expect((await dispatchAll()).filter(Boolean).map((e) => e!.message)).toEqual([])
+      expect((await jobRow(res.body.job.id))!.status).toBe('succeeded')
+      return requestOf(res.body.job.id)!.checkout
+    }
+    expect(await checkedIn()).toEqual({ repositoryPath: `/data/workspace/${names[5]}`, ref: 'refs/heads/develop' })
+    const all = env.flagEnabled
+    env.flagEnabled = (key, who) => key !== 'specs.open_repository' && all(key, who)
+    try {
+      expect(await checkedIn()).toEqual({ repositoryPath: `/data/workspace/${names[0]}`, ref: 'refs/heads/main' })
+    } finally {
+      env.flagEnabled = all
+    }
+  })
+
   test('A3: 5 open items, verdict 2 done and 1 partial: 3 proposals, no status changed; the request reads a checkout of the default branch', async () => {
     spec = await newSpec()
     items = await newItems(spec.specId, 5)

@@ -22,7 +22,7 @@ export async function aRuleChange(
 ): Promise<{ ruleId: string; changeId: string }> {
   await writeMarkdown(tx, ids.featureId, RULE_FEATURE(words.rule))
   await writeMarkdown(tx, ids.requirementsId, RULE_REQUIREMENTS(words.criterion))
-  const { list } = await featureRules(tx, ids.featureId, new Date(ctx.now()))
+  const { list } = await featureRules(tx, ids.featureId, new Date(ctx.now()), { certainty: true })
   const ruleId = list.items[0]!.id
   const { change } = await createRuleChange(tx, ctx, actor, ids.specId, { criterionId: '1.1', ruleId, action: 'change', reason: null })
   return { ruleId, changeId: change.id }

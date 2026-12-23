@@ -151,6 +151,11 @@ export function quoteKey(text: string): string {
   return signsOf([trimQuote(text)]).text;
 }
 
+/** The same for a whole paragraph, whose own quotation marks count: what a file's text is compared by. */
+export function textKey(text: string): string {
+  return signsOf([text]).text;
+}
+
 /** What is wrong with a quote before it is looked for; null when nothing is. */
 export function quoteProblem(quote: string, maxChars = SOURCE_QUOTE_MAX_CHARS): Exclude<QuoteProblem, 'not_found'> | null {
   const q = trimQuote(quote);

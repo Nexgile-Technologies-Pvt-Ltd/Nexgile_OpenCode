@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TrackerConnectionKind } from '@nexgile/platform-client'
-import { createFakeJira, EPIC_LINK, jiraText, type FakeJira } from '../../../../test/fakes/fake-jira.ts'
+import { createFakeJira, EPIC_LINK, jiraText, SPRINT, type FakeJira } from '../../../../test/fakes/fake-jira.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { openSession } from '../../../knowledge/connections/session.ts'
@@ -44,7 +44,7 @@ async function all(client: TrackerClient, query: Partial<TicketQuery> & { projec
   const out: ReadTicket[] = []
   let from: TicketCursor | null = null
   do {
-    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, size: 100, from, ...query })
+    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, sprintField: null, size: 100, from, ...query })
     out.push(...page.tickets)
     from = page.next && (onPage?.(page.next) ?? page.next)
   } while (from)
@@ -94,24 +94,26 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       const epic = project.addTicket({ title: 'Shop', type: 'Epic', at: clock - 86_400_000 })
       const other = project.addTicket({ title: 'Pay later' })
       const key = project.addTicket({
-        title: '  Refunds\nwithin 14 days ', type: 'Anforderung', parent: epic, text: jiraText('Within 14 days & no later.'), labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], versions: ['1.9'], priority: 'High', due: '2026-12-24', by: mia, assignee: mia,
+        title: '  Refunds\nwithin 14 days ', type: 'Anforderung', parent: epic, text: jiraText('Within 14 days & no later.'), labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], versions: ['1.9'], priority: 'High', due: '2026-12-24', by: mia, assignee: mia, sprints: [{ name: 'Sprint 6', state: 'closed' }, { name: 'Sprint 7, the\nlong one' }, { name: 'Sprint 8', state: 'future' }],
         fields: { [POINTS.id]: 5, [CRITERIA.id]: jiraText('One', 'Two') }, at: clock - 3_600_000,
       })
       jira.link(key, 'Blocks', other)
       jira.change(key, { status: 'Erledigt', by: mia })
-      const { epicField } = await client.shape(await idOfProject(client, 'ONE'))
-      const tickets = await all(client, { project: await idOfProject(client, 'ONE'), fields: [POINTS.id, CRITERIA.id, 'customfield_1'], epicField })
+      const { epicField, sprintField } = await client.shape(await idOfProject(client, 'ONE'))
+      expect(sprintField).toBe(SPRINT)
+      const tickets = await all(client, { project: await idOfProject(client, 'ONE'), fields: [POINTS.id, CRITERIA.id, 'customfield_1'], epicField, sprintField })
       const ticket = tickets.find((t) => t.key === key)!
       const { externalId, typeId, statusId, ...said } = ticket
       expect(said).toEqual({
         key, title: 'Refunds within 14 days', type: 'Anforderung', status: 'Erledigt', category: 'done', resolution: 'Done', priority: 'High', body: 'Within 14 days & no later.', parentKey: epic, links: [{ type: 'Blocks', words: 'blocks', key: other }],
-        labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], affectsVersions: ['1.9'], reporter: 'Mia Member', assignee: 'Mia Member', dueOn: '2026-12-24', createdAt: new Date(clock - 3_600_000), changedAt: new Date(clock), resolvedAt: new Date(clock),
+        labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], affectsVersions: ['1.9'], reporter: 'Mia Member', assignee: 'Mia Member', assigneeId: kind === 'jira_cloud' ? mia.accountId : mia.key, sprint: 'Sprint 7, the long one', dueOn: '2026-12-24', createdAt: new Date(clock - 3_600_000), changedAt: new Date(clock), resolvedAt: new Date(clock),
         fields: { [POINTS.id]: 5, [CRITERIA.id]: 'One\n\nTwo' },
         history: [{ at: new Date(clock).toISOString(), what: 'status', from: 'To Do', to: 'Erledigt' }, { at: new Date(clock).toISOString(), what: 'resolution', from: null, to: 'Done' }],
       })
       expect([externalId, typeId, statusId].every((id) => /^\d+$/.test(id))).toBe(true)
       expect(tickets.find((t) => t.key === other)!.links).toEqual([{ type: 'Blocks', words: 'is blocked by', key }])
-      expect(JSON.stringify(tickets)).not.toMatch(/@fabrikam|712020|JIRAUSER/)
+      expect(tickets.find((t) => t.key === other)).toMatchObject({ assignee: null, assigneeId: null, sprint: null })
+      expect(JSON.stringify(tickets)).not.toMatch(/@fabrikam/)
     })
 
     test('250 tickets in three pages, each once, in the order of their ids; the count and the ids say the same', async () => {
@@ -160,9 +162,9 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       jira.remove(keys[2]!)
       jira.project('ELSE', 'Else')
       jira.move(keys[5]!, 'ELSE')
-      const found = await client.some(ids, { project, fields: [], epicField: null })
+      const found = await client.some(ids, { project, fields: [], epicField: null, sprintField: null })
       expect(found.map((t) => t.key)).toEqual(keys.filter((_, i) => i !== 2 && i !== 5))
-      expect(await client.some([], { project, fields: [], epicField: null })).toEqual([])
+      expect(await client.some([], { project, fields: [], epicField: null, sprintField: null })).toEqual([])
     })
 
     test('a project that is hidden while it is read, an answer that is none, and one that is too long', async () => {

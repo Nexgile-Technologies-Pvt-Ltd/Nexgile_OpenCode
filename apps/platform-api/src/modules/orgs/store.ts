@@ -21,6 +21,7 @@ import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditS
 import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
@@ -433,6 +434,24 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('describePictures', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.describe_pictures_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */
+  async refuseSecretFiles(tx: OrgTx): Promise<boolean> {
+    return refusesSecretFiles(tx)
+  }
+
+  /** DRD-9: ask for that or not, for the files read from now on; `org.refuse_secret_files_changed` when it changed. */
+  async setRefuseSecretFiles(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.refuse_secret_files_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await refusesSecretFiles(tx)) === enabled) return enabled
+    await tx.named('orgs.refuse_secret_files_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('refuseSecretFiles', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.refuse_secret_files_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 

@@ -561,6 +561,29 @@
  * answers with `CODE_USES_LIMITS`, the kinds of use and the reasons there is no graph), which a project's Uses page and
  * the panel of a rule read, adds 3,009 bytes minified and 779 gzip (614,778 and 142,903 on Linux before them, with RPO-6;
  * 617,787 and 143,682 with them), past 601 KB by 2,363 bytes. The budget is now 604 KB minified; 141 KB gzip holds.
+ *
+ * RPL-3 (2026-12-23): the transition steps of a parity plan (the nine `specs.transition` routes with their answers and
+ * bodies, `TRANSITION_LIMITS`, the words for uses, owners and copies, the audit action and the kill switch's key), which the
+ * parity page reads, add 5,862 bytes minified and 1,320 gzip (617,787 and 143,682 on Linux before them, with DBR-4;
+ * 623,649 and 145,002 with them), past 604 KB by 5,153 bytes. The budget is now 610 KB minified and 143 KB gzip.
+ *
+ * RUL-2 (2026-12-23): how far a rule of a feature can be relied on (the state of each rule with its counts, the routes
+ * `specs.featureRules.confirm` and `unconfirm`, the counts on a project's home, the source kind `conclusion`, the audit
+ * actions and the kill switch's key), which the document, its Rules tab and the home read, adds 1,718 bytes minified and
+ * 523 gzip (624,251 and 145,105 on Linux before them, with TRC-2.1; 625,969 and 145,628 with them), past 610 KB by 1,329
+ * bytes. The budget is now 613 KB minified; 143 KB gzip holds.
+ *
+ * JSY-2.1 (2026-12-23): work items that follow their Jira tickets (the four `specs.trackerSync` routes with their
+ * settings, the route of Jira's webhook, the ticket of a work item with its fields and problems, the `tracker` source
+ * of its history, the code `set_in_tracker` and the kill switch) add 3,765 bytes minified and 1,003 gzip (625,969 and
+ * 145,628 on Linux before them, with RUL-2; 629,734 and 146,631 with them), past 613 KB by 2,022 bytes and past 143 KB
+ * gzip by 199. The budget is now 616 KB minified and 144 KB gzip.
+ *
+ * RPO-5.1 (2026-12-23): the repositories the agent can read (`specs.codeRepositories.get` and
+ * `specs.repositories.update` with their answers, the steps and errors of an opening, `AGENT_WORKSPACE_REPOSITORIES`,
+ * the notes under an answer, an audit action and the kill switch's key), which the chat and a project's settings read,
+ * add 2,470 bytes minified and 617 gzip (629,734 and 146,631 on Linux before them, with JSY-2.1; 632,204 and 147,248
+ * with them). The budget is now 620 KB minified and 144 KB gzip (616 and 144 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -576,7 +599,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 604 * 1024, gzipBytes: 141 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 620 * 1024, gzipBytes: 144 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

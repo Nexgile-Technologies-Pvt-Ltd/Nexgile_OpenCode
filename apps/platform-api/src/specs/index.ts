@@ -4,6 +4,7 @@
  * (`registerSpecsResolvers`).
  */
 import type {
+  CODE_REPOSITORIES_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -42,6 +43,7 @@ import type {
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
   SPECS_PARITY_ROUTES,
+  SPECS_TRANSITION_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
@@ -77,6 +79,7 @@ import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
+import { ruleConfirmationHandlers } from './rule-confirmations.ts'
 import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
@@ -85,6 +88,7 @@ import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
+import { codeRepositoriesHandlers } from './code-repositories.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
@@ -97,6 +101,7 @@ import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
 import { parityHandlers } from './parity/routes.ts'
+import { transitionHandlers } from './parity/transition/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
@@ -110,6 +115,7 @@ export function specsHandlers(
   deps: AppDeps,
 ): Handlers<
   typeof SPECS_ROUTES &
+    typeof CODE_REPOSITORIES_ROUTES &
     typeof SPECS_HOME_ROUTES &
     typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
@@ -145,6 +151,7 @@ export function specsHandlers(
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
     typeof SPECS_PARITY_ROUTES &
+    typeof SPECS_TRANSITION_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_DEMAND_ROUTES &
@@ -162,6 +169,7 @@ export function specsHandlers(
     ...workflowRunHandlers(deps),
     ...memberHandlers(deps),
     ...repositoryHandlers(deps),
+    ...codeRepositoriesHandlers(deps),
     ...specHandlers(deps),
     ...documentHandlers(deps),
     ...activityHandlers(),
@@ -176,6 +184,7 @@ export function specsHandlers(
     ...featureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleConfirmationHandlers(deps),
     ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
@@ -198,6 +207,7 @@ export function specsHandlers(
     ...templateHandlers(deps),
     ...repositoryTemplateHandlers(deps),
     ...parityHandlers(deps),
+    ...transitionHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...demandHandlers(deps),

@@ -20,6 +20,7 @@ import {
   type WorkItemListItem,
   type WorkItemQueryField,
 } from '@nexgile/platform-client'
+import { setInJira } from '../../items/model'
 import { isStatusId, type StatusChoice } from '../../items/statuses'
 import type { Lanes } from './query-url'
 import { NONE, type Section } from './sections'
@@ -161,6 +162,14 @@ export function dropNeeds(field: BoardField, value: string | null, statuses: rea
   if (category === 'blocked') return 'reason'
   if (category === 'canceled') return 'confirm'
   return null
+}
+
+/**
+ * JSY-2: whether a card may go to a column of this value. When its ticket in Jira sets the field it may not; of a
+ * project's own statuses it may go to those of the category it has, which are Nexgile's matter.
+ */
+export function mayMoveTo(item: Pick<WorkItemListItem, 'status' | 'ticket'>, field: BoardField, value: string | null, statuses: readonly StatusChoice[] = []): boolean {
+  return !setInJira(item, field) || (field === 'status' && statuses.find((s) => s.value === value)?.category === item.status)
 }
 
 /**

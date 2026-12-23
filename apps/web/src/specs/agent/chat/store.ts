@@ -300,6 +300,8 @@ interface DeltaData {
   seq: number
   offset: number
   text: string
+  /** RPO-5.1: what the answer read of the code, when that changed. */
+  codeRead?: AgentChatMessage['codeRead']
 }
 
 function parse(data: string): unknown {
@@ -474,7 +476,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         connect(chatId)
         return
       }
-      replaceMessage({ ...m, text, seq: data.seq })
+      replaceMessage({ ...m, text, seq: data.seq, ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}) })
       return
     }
     if (e.event === 'done') {

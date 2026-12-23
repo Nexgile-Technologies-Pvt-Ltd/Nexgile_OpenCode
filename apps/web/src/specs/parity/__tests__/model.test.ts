@@ -9,14 +9,14 @@ const en = locale as Record<string, string>
 
 describe('the address', () => {
   test('is read back as it was written, and what is as usual is left out', () => {
-    const query = { plan: uid(1), level: 'rule', show: 'look_again', q: 'gift & code', item: uid(9) } as const
+    const query = { plan: uid(1), level: 'rule', show: 'look_again', q: 'gift & code', item: uid(9), view: 'steps' } as const
     expect(readParityQuery(paritySearch(query))).toEqual({ ...query })
-    expect(paritySearch({ plan: null, level: 'feature', show: null, q: '', item: null })).toBe('')
-    expect(readParityQuery('')).toEqual({ plan: null, level: 'feature', show: null, q: '', item: null })
+    expect(paritySearch({ plan: null, level: 'feature', show: null, q: '', item: null, view: null })).toBe('')
+    expect(readParityQuery('')).toEqual({ plan: null, level: 'feature', show: null, q: '', item: null, view: null })
   })
   test('what is not this page\'s stays, and values nobody offers are as if they were not there', () => {
     expect(paritySearch({ show: 'open' }, '?chat=c1&show=kept&item=x')).toBe('?chat=c1&show=open')
-    expect(readParityQuery('?plan=1&level=chapter&show=everything&item=../x')).toEqual({ plan: null, level: 'feature', show: null, q: '', item: null })
+    expect(readParityQuery('?plan=1&level=chapter&show=everything&item=../x')).toEqual({ plan: null, level: 'feature', show: null, q: '', item: null, view: null })
     expect(readParityQuery(`?plan=${uid(1).toUpperCase()}`).plan).toBe(uid(1))
     expect(readParityQuery(`?q=${'x'.repeat(500)}`).q).toHaveLength(200)
   })

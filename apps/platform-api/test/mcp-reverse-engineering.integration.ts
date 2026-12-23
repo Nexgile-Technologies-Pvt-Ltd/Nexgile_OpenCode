@@ -231,8 +231,8 @@ describe('get_code_index_status', () => {
     const half = await statusOf(f.people.viewer, indexed.key)
     expect(half.structuredContent).toMatchObject({ ready: false, cached: true, paused: false })
     expect(half.structuredContent.repositories).toEqual([
-      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
-      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, onDemand: false, state: 'ready', filesIndexed: 1234, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, onDemand: false, state: 'indexing', filesIndexed: 40, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
     ])
     expect(textOf(half)).toContain(`- \`${api.fullName}\`: ready, 1,234 files indexed at ccccccc.`)
     expect(textOf(half)).toContain(`- \`${web.fullName}\`: still indexing (40 files so far).`)

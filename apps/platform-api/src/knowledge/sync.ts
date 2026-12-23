@@ -1157,7 +1157,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
   const { fileId, version } = await nextVersion(tx, SYNC, projectId, name, 'file', row, null, folder, { sourceId, externalId, url: item.url })
   await tx.named('knowledge.sync.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.objectId} and org_id = ${tx.orgId}`
-  await insertVersion(tx, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null, sourceModifiedBy: item.by ?? null })
+  await insertVersion(tx, SYNC, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null, sourceModifiedBy: item.by ?? null })
   if (row) await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: true })
   await storeSourceWords(tx, fileId, item.stateWords)
   await noteListed(tx, fileId, item)

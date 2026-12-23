@@ -109,6 +109,7 @@ import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NO
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
+import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
@@ -181,6 +182,8 @@ export const AGENT_CHAT_LIMITS = {
   /** RUL-1: the pieces of code it names as evidence for its rules, and the characters of their lines in all. */
   evidencePerDocument: 200,
   evidenceChars: 200_000,
+  /** RUL-2: the rules whose state it gives: read, or concluded with a reason. */
+  ruleStatesPerDocument: 200,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
@@ -436,7 +439,7 @@ export const AgentChatApplied = z.strictObject({
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
-  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
+  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -580,6 +583,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
     /** RUL-1: how many pieces of code it named as evidence; they go with the suggestions as its sources do. */
     evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
+    /** RUL-2: how many of its rules the agent concluded: no line of code says them, so they are looked at first. */
+    concludedCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
@@ -964,7 +969,12 @@ export const AgentChatMessage = z.strictObject({
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
    */
-  repositoriesNotRead: z.array(RepositoryNotRead).max(20).optional(),
+  repositoriesNotRead: z.array(RepositoryNotRead).max(1000).optional(),
+  /**
+   * RPO-5.1: an answer of a project with repositories that are opened on demand: how many were in the agent's folder,
+   * how many it could open, and the ones it opened. Absent for a project without any (and on questions).
+   */
+  codeRead: AgentChatCodeRead.optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).
@@ -1187,6 +1197,8 @@ export const AgentChatDeltaEvent = z.strictObject({
   /** Where `text` starts in the answer (0 after a reconnect: the whole text so far). */
   offset: z.number().int().min(0),
   text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+  /** RPO-5.1: what the answer read of the code so far, when that changed (the text may then be ''). */
+  codeRead: AgentChatCodeRead.optional(),
 })
 export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
 export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })

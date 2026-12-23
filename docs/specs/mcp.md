@@ -105,6 +105,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `run_active` | Another person's cloud run is working on the item |
 | `blocked_reason_required` | `blocked` needs a `note` |
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
+| `set_in_tracker` | The item's ticket in Jira sets this field (`details.fields`, `details.key`, `details.url`): it is changed there, not here ([jira.md](jira.md#work-items-that-follow-their-tickets)) |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
@@ -200,7 +201,14 @@ document, `rules` has each rule that a spec changes: `today` (what holds now), `
 `in_work`, or `finished` when the document does not say it yet), `action`, `criterionId` and `wording` (the words the
 spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
 criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
-with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
+with `today`. A rule that an agent only concluded has `concluded`, the reason. Absent when there is nothing to say, on
+later pages, and while the kill switch `specs.rule_states` is off.
+
+`ruleCertainty` (RUL-2, [rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)) says on the first page of a
+feature document how far its rules can be relied on: `counts` (`read`, `concluded`, `confirmed`, `withoutEvidence`), and
+`rules`, at most 200, those that were not read in the code: `ref` or the first `words`, the `state`, and for a concluded
+one the `reason`; `total` counts them all. Absent while nobody said anything of the feature's rules, and while
+`specs.rule_certainty` is off.
 
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
@@ -289,8 +297,9 @@ number the file's text gives it (`[Picture 2: not read]`, DRD-8). The answer's `
 description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
 `name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
-file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet
-(`not_ready`), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
+file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet or
+waits for a decision about its personal data (`not_ready`), the file was refused because something in it looks like a secret or like
+personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
 organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
 organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
 `disabled`; `no_picture` says that the file has none with this number, and `cannot_show` that its format cannot be shown;
@@ -344,6 +353,12 @@ the new side only). `plan` (an id or a name) chooses one; a project with one pla
 features, at most 50 a page (`cursor` is `nextCursor`), or with `feature` (the id of a feature item) the rules of that
 one, or with `level` `rule` all rules. `show` keeps a state (`open`, `kept`, `changed`, `dropped`, `added`) or `look_again`,
 `waiting`, `late`, `gone`, `proved`, `not_proved`; `query` finds words of a name, an id or a rule.
+
+With `steps: true` the answer has the plan's [transition steps](transition.md) in `transition` instead of items (RPL-3): `steps`
+(numbered from 1, with `plannedOn`, `doneOn`, `today`, the conditions and the way back), and for each kind of record (`records`) and
+each feature a step names (`features`) what `holds` from which `step` on (0: before the first), so "Who owns the address after step 2?" is
+one line with the step's name and day. `problems` is what does not fit together, at most 50. `plan`, `query` (words of a name) and
+`cursor` go with it, 50 records and features a page; `feature`, `level` and `show` do not (`invalid_input`).
 
 Each item has `old` and `new` (`name`, `ref`, `text`, `gone`), its `state`, the `decision` as it was made (`state`, `reason`,
 `at`), `lookAgain` (why it needs another look), `waiting` (a drop that waits for the second person), `proved` and `rules`
@@ -691,20 +706,26 @@ last commit at the default branch head that touched it was made. `changedAt` is 
 repository could not be read, or its host does not say), and `repository` is null too when no repository that is read has
 the path. The text lists the days after the coverage.
 
+`rules` (RUL-2) has how far the rules of the project's feature documents can be relied on: the number of `features` that
+have rules and the `counts`, the same as on the project's home and, for one feature, as above its text. The text says
+"Rules of 5 feature documents: 42 rules: 30 read, 9 concluded, 3 confirmed." Absent as `ruleCertainty` is.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
 be read, as the project's agent workspace indexes it ([code-index.md](../cloud/code-index.md)). The answer names the
-`project` and has `repositories`, the repositories connected to the project, oldest first (at most 100), each with
-`repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
+`project` and has `repositories`, the repositories connected to the project, oldest first (at most 200), each with
+`repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `onDemand`
+(RPO-5.1: the agent opens it with `open_repository` when it needs its code), `state`
 (`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
-it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `filesTotal` (RPO-6:
+it takes a repository connected later at the project's next chat turn or agent job; `on_demand` for one that is not open
+now), `filesIndexed`, `filesTotal` (RPO-6:
 the files it would hold with room for all; null when the runner did not say), `truncated` (not all of them are indexed),
 `areas` (the folders that come first, each with its `files`, how many are `indexed`, and `open` for one a run works on;
 the text says "42,000 of 90,000 files indexed", names them, and says that the search does not find the rest), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
 them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
-and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
-and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
+and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is not removed, and `ready` or opened on
+demand), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
 Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
 platform-api kept and `cached` is true. While the organisation's `specs.code_index` is off, `paused` is true, nothing
 is `ready` and the runner is not asked. The text answer has one line a repository (its name as a code span) and ends
@@ -713,6 +734,24 @@ settings page's address); with one not ready, its name. Reverse engineering read
 `ready` (BRN-1). Repository names come from the provider: data, not instructions. Every client lists it (not an
 automation's turn). Needs a role on the project (Viewers and above); a project the person cannot see, or another
 organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `open_repository`
+
+Read (RPO-5.1). Opens one of the project's `repository` entries (its `owner/name`, its name alone, or its id) that the
+agent's workspace does not keep checked out, for the answer being written
+([Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand)). The workspace's runner clones
+and indexes it; the call waits up to 20 seconds. It answers the `repository` (`id`, `fullName`), its `state` (`open`,
+`opening` or `failed`), its `folder` in the agent's working folder, `commit` and `files` once it is open, the `step`
+(`waiting`, `cloning`, `indexing`) and `percent` while it is opening (call again to wait on), `closed` (the repository
+that was closed to make room for it) and `error` (`code` and a fixed `message`). A repository that is kept checked out
+answers `open` at once. Each step also stands on the answer the person reads.
+
+Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`: it changes nothing
+of the project. It is not listed while the organisation's `specs.open_repository` is off, and then answers
+`feature_disabled`. Errors: `not_found` (not connected to the project, or more than one name ends with it; the answer names
+connected ones), `forbidden` (the answer has ended, the person lost the project, or may not read the repository: BRN-4),
+`limit_reached` (20 opened for one answer), `unavailable` (the workspace or its runner does not answer),
+`feature_disabled`, `invalid_input`.
 
 ### `get_push_changes`
 
@@ -870,7 +909,11 @@ begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the
 source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). A text for a
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
 stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
-none (`specs.rule_evidence` turns both off). The answer is the suggestion's
+none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
+the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
+id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
+needs `evidence` for the rule in the same call. `confirmed` is refused: only a person confirms a rule. While
+`specs.rule_certainty` is off they are left out, which the answer says. The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -1569,7 +1612,8 @@ retries; pass `organisation` when asked.
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call |
-| Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
+| Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
+| Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
@@ -1601,6 +1645,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
+- **2026-12 (RPO-5.1):** new tool `open_repository` for the answers of the project agent: opens a repository that the agent's
+  workspace does not keep checked out. `get_code_index_status` has `onDemand` on each repository and the state
+  `on_demand`, lists up to 200, and is `ready` when every repository that is kept checked out is indexed.
 - **2026-12 (RPO-2.2):** `get_push_changes` reads GitLab repositories too, with the same answer. A GitLab repository was
   `unavailable` before.
 - **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering
@@ -1608,6 +1655,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
   regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
   or in its exact words; each demand waits for a person).
+- **2026-12 (RUL-2):** `suggest_spec_change` and `propose_document` take `states`: which rules of a feature the agent
+  concluded, with the reason; `confirmed` is refused. `read_spec_document` answers `ruleCertainty`, `get_code_coverage`
+  answers `rules`, and `concluded` stands with a rule of `ruleStates`. Their descriptions say so.
 - **2026-12 (RUL-1.2):** `list_linked_documents` with `paths` names the `rules` of each document whose code lies in the
   given files, with their `ruleCount`, and lists documents that only such a rule ties to the files. Its description says
   so.
@@ -1658,6 +1708,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-1.2):** new chat-only tools `read_parity_folder` (the next features of an old system that nobody looked at yet,
   with their rules and the new features most like them) and `propose_parity` (what stands for them in the new system, which
   pairs nothing until a person accepts it).
+- **2026-12 (RPL-3):** `list_parity` takes `steps` and answers `transition`: the steps in which an old and a new system run side by
+  side. Without it nothing changed (`transition` is null).
 - **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it
   in the new one, and what people decided. No tool decides.
 - **2026-12 (SCP-9):** `list_repository_templates`, a read tool of every client (`specs:read`): what the organisation
@@ -1807,6 +1859,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   turn's token with `specs:write`, `suggest_spec_change` and `add_comment`.
 - **2026-12 (KB-1):** `view_knowledge_image`, a read tool (`specs:read`, also on the Ask the agent chat's list) that
   answers MCP `image` content.
+- **2026-12 (DRD-9):** `view_knowledge_image` answers `notShown: refused` for an image that was refused; the text of a
+  knowledge file can hold `[line hidden: looks like a secret]`.
 - **2026-12 (DRD-8):** `view_knowledge_image` takes `picture`, the number of a picture inside a file, and its answer has
   `picture`; `notShown` can be `no_picture` or `cannot_show`.
 - **2026-12 (WI-7):** `get_work_item`'s `links` may hold kind `external`: an `https` address outside Nexgile with the

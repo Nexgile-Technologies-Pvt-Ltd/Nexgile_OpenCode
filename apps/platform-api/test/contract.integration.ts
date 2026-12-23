@@ -503,6 +503,22 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const g = await attached()
     return s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: g.alpha, specsRoot: 'docs/specs' } })
   },
+  'specs.repositories.update': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    const listed = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    const beta = listed.items.find((r) => r.fullName === 'octo-org/beta')?.id as string
+    const connected = await s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: beta } })
+    const params = { orgId: s.orgId, projectId: s.projectId, repositoryId: connected.id }
+    const out = await s.c.call('specs.repositories.update', { params, body: { agentReads: 'when_needed' } })
+    expect(out).toMatchObject({ id: connected.id, agentReads: 'when_needed' })
+    await s.c.call('specs.repositories.disconnect', { params })
+    return out
+  },
+  'specs.codeRepositories.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.codeRepositories.get', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
   'specs.repositories.disconnect': async () => {
     const s = await specsScene()
     const g = await attached()

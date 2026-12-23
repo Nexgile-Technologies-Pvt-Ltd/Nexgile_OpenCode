@@ -4,10 +4,13 @@
  * platform-api (beyond PLT-05's in-memory token cache), is sent with `Cache-Control: no-store`, and is audited:
  *
  * - `git-credentials`: one GitHub installation token per installation of the workspace's repositories (or of the
- *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called), narrowed to
+ *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called; one that is opened
+ *   on demand, RPO-5.1, only when it is asked for), narrowed to
  *   those repositories and to PLT-05's `runner` permission set; and one entry per GitLab or generic connection of
  *   them (PLT-06's `tokenCredential`). A connection whose token is not valid is listed in `unavailable` with PLT-06's
  *   message instead (RUN-19: before, the whole answer was a 409 `credential_invalid`, which stopped GitHub too).
+ *   With several GitHub installations, one that gives no token (suspended, removed) is left out and logged; the answer
+ *   is its refusal only when no installation gave one (RPO-5.1).
  *   `host` and `apiUrl` are `GITHUB_WEB_URL` and `GITHUB_API_URL` as the runner reaches them (the provider's
  *   `reachableFromRunner`), so the host always matches the `cloneUrl` of `register`; so are a GitLab or generic
  *   entry's `host` and `baseUrl`. Audited by PLT-05's token service: `git.token.issued` with purpose `runner` and the
@@ -27,6 +30,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../git/github/tokens.ts'
 import { githubUnavailable } from '../git/handlers.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
@@ -69,6 +73,8 @@ interface WorkspaceRepository {
   installationId: string | null
   provider: string
   cloneUrl: string
+  /** RPO-5.1: opened on demand. */
+  reading: boolean
 }
 
 /** The workspace's connected repositories (not removed), with their installation. */
@@ -76,12 +82,12 @@ async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<Wo
   const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and state <> 'deleted'`
   if (ws.length === 0) return null
-  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string }>`
-    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url
+  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string; reading: boolean }>`
+    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url, wr.reading
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
-  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url }))
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url, reading: r.reading }))
 }
 
 /** `host[:port]` of a URL as Git's credential protocol sends it (the port only when the URL has one). */
@@ -96,7 +102,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
   async function gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse> {
     const repos = await o.db.withOrg(p.orgId, (tx) => workspaceRepositories(tx, p.workspaceId), { name: 'runners.git_credentials' })
     if (!repos) throw new ApiError('not_found')
-    let chosen = repos
+    let chosen = repos.filter((r) => !r.reading)
     if (body.repositoryIds !== undefined) {
       const own = new Map(repos.map((r) => [r.id.toLowerCase(), r]))
       const asked = [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))]
@@ -180,6 +186,9 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const host = gitHostOf(reachable(o.config.github.webUrl))
     const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
+    // RPO-5.1: one GitHub account that suspended or removed the App does not stop the repositories of the others
+    let refused: unknown = null
+    let minted = 0
     for (const [installationId, list] of byInstallation) {
       let token
       try {
@@ -193,8 +202,12 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           requestId: meta.requestId,
         })
       } catch (err) {
-        githubUnavailable(err, git.now())
+        if (!(err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError)) githubUnavailable(err, git.now())
+        refused = err
+        meta.log.warn('A runner got no token for a GitHub installation', { event: 'runner_git_credentials_refused_by_github', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId, installation_id: installationId, reason: err.reason })
+        continue
       }
+      minted++
       credentials.push({
         provider: 'github',
         host,
@@ -207,6 +220,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         commitIdentity: { name: bot.commitName, email: bot.commitEmail },
       })
     }
+    if (minted === 0) githubUnavailable(refused, git.now())
     return answer()
   }
 

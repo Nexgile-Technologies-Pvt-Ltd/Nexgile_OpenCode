@@ -951,6 +951,33 @@ The base tables:
   empty by default; the check is added `not valid` and then validated), and `workspace_repositories.index_changes`, how
   often the files of each folder changed in the last year (nullable). `index_status` may be 256 KB instead of 4 KB: it
   names those folders with their numbers. Expand only.
+- `0220_knowledge_hidden_lines.sql` (DRD-9, [../specs/knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)) adds
+  `hidden_lines` to `knowledge_pages`: which lines of a page's text were hidden because they look like a secret, as rules and line
+  numbers, so that the file's note can be made again whenever its text is put together from its pages. Never a value. Expand only.
+- `0221_parity_transition.sql` (RPL-3, [../specs/transition.md](../specs/transition.md)) adds two tables on the tenant
+  convention for the time in which an old and a new system run side by side. `parity_steps`: the steps of a parity plan with
+  their days, conditions and way back, and as JSON only what changes with each: where people use a feature, and which system
+  owns a kind of record. `parity_records`: the kinds of record, with the features that change them. Both go with the plan.
+- `0222_source_changes.sql` and `0223_source_changes_index.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#when-a-source-file-changes)) add
+  two tables on the tenant convention. `knowledge_version_texts` holds the text of a version that a later one replaced, as its passages
+  were (`passages`: `h` the headings, `t` the text), and goes with the row of its version. `requirement_source_files` has a row for each
+  source that quotes a knowledge file: the passage and its digest, `state` (`same`, `changed`, `gone`), the passage before (`was`), what stands there now
+  (`now_*`) in which file and version, and since when (`changed_at`). `knowledge_files.sources_due_at` says since when the job
+  `knowledge.source_changed` has to look at a file; the migration sets it for the files that requirements quote already.
+  `knowledge_versions.change_untold` holds what added a new version until automations were told of it, and
+  `automations_trigger_check` accepts `knowledge_file_changed`. Expand only.
+- `0224_rule_certainty.sql` (RUL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed)) adds
+  to `feature_rules` the key of a rule's words (`text_key`) and its last confirmation (`confirmed_at`, `confirmed_by`,
+  `confirmed_text`, `confirmed_key`, `unconfirmed_at`), and to `requirement_sources` the words a source was named for
+  (`wording_key`) and the kind `conclusion`. The state of a rule is stored nowhere: `specs/rule-certainty.ts` works it out.
+  `0225_rule_certainty_index.sql` indexes `confirmed_by` for the deletion of an account. Expand only.
+- `0226_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
+  `tracker_sync`: for each copied project whether it is on, which side sets each field, what Jira's priorities mean, and its
+  webhook (the secret encrypted with the organisation's key; the index `tracker_sync_hook` finds the project of a message).
+  `tracker_links`: a work item and its ticket, one to one, with what was applied last. `tracker_people`: which member an
+  account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
+  read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
+  `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

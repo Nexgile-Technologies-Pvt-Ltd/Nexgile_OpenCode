@@ -266,8 +266,9 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   cases: 'specs',
   // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
   newRepository: 'specs',
-  // Specs product: RPL epic (does the new system do everything the old one did, RPL-1).
+  // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3).
   parity: 'specs',
+  transition: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2).
   docFiles: 'specs',
   projectRequests: 'specs',

@@ -23,6 +23,7 @@
  * RUL-1: `evidence` names the lines of code a rule rests on, compared with the file at its commit before anything is
  * written (`source_refused` with where the words stand); it is stored as a source is. On a feature document an id that
  * another rule had, and a text that leaves out the id of a rule that stays, answer `invalid_input` (rule-ids.ts).
+ * RUL-2: `states` says which of the rules it concluded, with the reason, on a feature document (`namedConclusions`).
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
  */
@@ -38,7 +39,7 @@ import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
-import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, uncheckedNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
@@ -65,6 +66,8 @@ export const suggestSpecChangeTool = defineSpecsTool(
     // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
     if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
     const answers = input.answersThread
+    // RUL-2: the rules it concluded, on a feature document
+    const states = namedConclusions(deps, ctx, found.org.id, input.states, found.hit.kind === 'feature')
     // TRC-1: the files and words of its sources are checked before anything is written
     const named = input.sources ?? []
     const sourcesKept = named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)
@@ -73,9 +76,9 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const evidence = input.evidence ?? []
     const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, found.org.id)
     const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, evidence) : { checked: [], unchecked: 0 }
-    const items = [...checked.map((c, i) => ({ anchor: named[i]!.anchor, checked: c })), ...lines.checked.map((c, i) => ({ anchor: evidence[i]!.rule, checked: c }))]
+    const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
+    const items = namedItems(kept, checked, lines.checked)
     const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
-    const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [] }
     const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
     const make = <T>(run: () => Promise<T>) =>
       refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
@@ -112,10 +115,11 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const what = input.quote === undefined ? 'an addition at the end' : `a change (${input.kind})`
     const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
     const said = [
-      sources ? sourcesNote(made.sources, kept.sources.length) : '',
+      sources ? sourcesNote(made.sources, kept) : '',
       uncheckedNote(lines.unchecked),
       named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
       evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
+      states.kept ? '' : STATES_OFF_NOTE,
     ].join('')
     return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
   },

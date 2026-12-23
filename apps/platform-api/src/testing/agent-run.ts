@@ -109,6 +109,7 @@ import { recordSpecsEvent } from '../specs/activity.ts'
 import { shippedSkillOf } from '../specs/builtin-skills.ts'
 import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
+import { opensOnDemand } from '../specs/agent-jobs/project-repositories.ts'
 import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck } from '../specs/agent-jobs/person-scope.ts'
 import type { PersonAccessDeps } from '../modules/git/person-access.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
@@ -158,7 +159,7 @@ export interface TestAgentEnv {
   now: () => number
   logger: Logger
   /** `specs.tests_agent` and `specs.tests` for the organisation and the person who started the agent run. */
-  flagEnabled: (key: 'specs.tests_agent' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: RunnerCallDeps
   /** PLT-07's project agent workspace. */
@@ -566,6 +567,9 @@ interface Turn {
   workspaceId: string | null
   ownerUserId: string | null
   repositoryIds: string[]
+  /** RPO-5.1: the project's repositories that are opened on demand. */
+  readingIds: string[]
+  workspaceReadingIds: string[]
   workspaceRepositoryIds: string[]
   /** BRN-4: the agent workspace of only the repositories the person who started the run may read (null: the project's). */
   accessKey: string | null
@@ -643,7 +647,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       row = (await readAgentRun(tx, agentRunId)) as AgentRunRow
       const [names] = await tx.named('tests.agent_run_names')<{ orgSlug: string; projectKey: string }>`
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
-      const facts = narrowFacts(await projectRunnerFacts(tx, row.projectId), scope?.startedBy === row.startedBy ? scope.scope : null)
+      const facts = narrowFacts(await projectRunnerFacts(tx, row.projectId, opensOnDemand(env.flagEnabled, orgId)), scope?.startedBy === row.startedBy ? scope.scope : null)
       const skill = await runTestsInstructions(tx, row.projectId)
       const testAccounts = await testAccountsForTurn(tx, env.keys, row.projectId)
       return {
@@ -657,6 +661,8 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        readingIds: facts.readingIds,
+        workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
         maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
         skill,
@@ -710,14 +716,14 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
     // BRN-4: the agent workspace of only the repositories the person who started the run may read
     if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
     try {
-      workspaceId = (await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, accessKey: turn.accessKey })).id
+      workspaceId = (await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds, accessKey: turn.accessKey })).id
     } catch (err) {
       return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
     }
   } else if (!workspaceId) {
     if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
     try {
-      const ws = await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds })
+      const ws = await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds })
       workspaceId = ws.id
       await env.db.withOrg(
         row.orgId,
@@ -1265,7 +1271,7 @@ export function testAgentEnvOf(deps: {
   config: { specsTestAgent: SpecsTestAgentConfig; specsAgent: { mcpUrl: string } }
   now: () => number
   logger: Logger
-  flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests', ctx: { orgId: string; userId?: string }): boolean }
+  flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository', ctx: { orgId: string; userId?: string }): boolean }
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>

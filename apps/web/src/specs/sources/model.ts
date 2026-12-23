@@ -113,6 +113,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
+  conclusion: 'specs.sources.kind.conclusion',
 }
 /** The kinds a form asks for, a document of the project among them (REG-1). */
 export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const
@@ -125,6 +126,9 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
   changed: 'specs.sources.code.changed',
   gone: 'specs.sources.code.gone',
 }
+
+/** RUL-2: why the agent concluded a rule stands with the sources of its place and is none: it is listed, not counted. */
+export const isSource = (source: Pick<RequirementSource, 'kind'>): boolean => source.kind !== 'conclusion'
 
 /** Whether a source has to be looked at: what it rested on is not there any more, or is not what it was. */
 export const toCheck = (source: RequirementSource): boolean => source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')

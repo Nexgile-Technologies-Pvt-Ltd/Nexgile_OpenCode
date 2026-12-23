@@ -62,6 +62,8 @@ export interface IndexedCheckout {
   codeFolders?: readonly FolderChoice[]
   codeAreas?: readonly string[]
   openAreas?: readonly string[]
+  /** RPO-5.1: opened on demand: its clone is indexed where it is, without a worktree of its own. */
+  reading?: boolean
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -78,9 +80,10 @@ export function codeIndexRootsOf(
 ): CodeIndexRoot[] {
   return connected.map(c => ({
     repository: c.nameWithOwner,
-    path: codeIndexPath(workspaceRoot, c.nameWithOwner),
+    path: c.reading ? c.path : codeIndexPath(workspaceRoot, c.nameWithOwner),
     defaultBranch: c.defaultBranch,
     mountPath: c.path,
+    ...(c.reading ? { ownClone: true } : {}),
     codeRules: { choices: c.codeFolders ?? [], ...(rulesOff ? { off: true } : {}) },
     areas: areasOff ? { first: [], open: [] } : { first: c.codeAreas ?? [], open: c.openAreas ?? [] },
   }))

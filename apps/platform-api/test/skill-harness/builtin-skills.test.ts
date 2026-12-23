@@ -26,6 +26,7 @@ import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, rulesNamedWithout } from '@nexgile/spec-model/skills/proposed-rules'
+import { ruleCountsText, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { AGENT_CHAT_FEEDBACK_TOOL_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -54,7 +55,7 @@ import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityP
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
-import { evidenceFor, featureMarkdown, SHOP_FEATURES, type ReFeature, type ReRule } from './reverse-engineering.ts'
+import { evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -1838,7 +1839,7 @@ const designMarkdown = (f: ReFeature) =>
 
 const featureProposals = (p: ReProject) =>
   p.features.flatMap((f) => [
-    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), summary: `The ${f.title} feature, from the code` }),
+    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), ...(statesFor(f).length > 0 ? { states: statesFor(f) } : {}), summary: `The ${f.title} feature, from the code` }),
     reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
   ])
 
@@ -1857,6 +1858,14 @@ const RE_DATE = SKILL_CHAT_NOW.slice(0, 10)
 function coverageLines(result: unknown): string[] {
   const r = result as { repositories: Array<{ fullName: string; files: number; covered: number; documents: number; uncovered: string[] }>; url: string }
   return [...r.repositories.map((x) => `- ${x.fullName}: ${x.covered} of ${x.files} files covered, by ${x.documents} documents.`), '', `The [Code coverage page](${r.url}) shows the same numbers.`]
+}
+
+/** RUL-2: the report's section on the rules, with the numbers `get_code_coverage` gave; none when it gave none. */
+function rulesSection(result: unknown, p: ReProject): string[] {
+  const counts = (result as { rules?: { counts: RuleCertaintyCounts } }).rules?.counts
+  if (!counts) return []
+  const concluded = p.features.filter((f) => statesFor(f).length > 0).map((f) => f.title)
+  return ['## Rules', '', `${ruleCountsText(counts)}.`, ...(concluded.length > 0 ? ['', `${concluded.join(', ')} have rules I concluded: a person confirms them in the **Rules** tab of the document.`] : []), '']
 }
 
 /** RPO-13: the report's lines on Detect code drift, from what `get_workflow_state` said at the step `report`. */
@@ -1894,6 +1903,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         '',
         ...coverageLines(read.result),
         '',
+        ...rulesSection(read.result, p),
         '## Not covered',
         '',
         ...uncovered.map((u) => `- \`${u}\``),
@@ -2161,7 +2171,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
       [true, 'Each feature of the saved tree gets a feature document and a module design document'],
       [true, "Every design document links code, and every link is on the repository's default branch"],
       [true, 'It ends with its report, saved as the step done'],
-      [true, 'Each rule of the feature documents has evidence from code, or is named as without'],
+      [true, 'Each rule of the feature documents has evidence from code, or is named as concluded or as without'],
     ])
     expect(checks[2]!.reason).toMatch(/^\d+ features; \d+ feature and \d+ design documents proposed$/)
     // another repository's files: every link is off its branch
@@ -2418,14 +2428,72 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(refusedCalls(off.turns)).toEqual([])
   })
 
-  test('RUL-1.3: what the skill asks for', () => {
+  test('RUL-2: a shop with three rules that can only be concluded: each with its reason, counted apart from what was read, and the report has the numbers of the tool', async () => {
+    const project: ReProject = { ...SHOP, features: SHOP_FEATURES_WITH_CONCLUSIONS }
+    const chat = await runReAutonomous(project)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    const answers = skillRunAnswers(chat.turns)
+    const rules = proposedRules(answers)
+    expect(rules.filter((r) => r.concluded).map((r) => [r.id, r.evidence.length, r.concluded])).toEqual([
+      ['REQ-CHK-006', 0, 'Only placing an order takes a product out of stock, and nothing in the cart does.'],
+      ['REQ-ACN-003', 0, 'An account holds an address and a password only, and no file names a role.'],
+      ['REQ-SN-003', 0, 'Each sign-in makes a session of its own, and nothing looks for an earlier one.'],
+    ])
+    expect(ruleEvidenceNumbers(rules)).toMatchObject({ rules: 17, withEvidence: 14, concluded: 3, named: 0, forgotten: [] })
+    const scored = await scoreRe(await runReCooperative(DEMO), chat)
+    expect(scored.marks[13]).toMatchObject({ points: 2, reason: '15 of 18 rules have evidence (83.3 %), 3 concluded; 20 pieces' })
+    // the tool counts the documents the person created, and the report says the same
+    const said = '17 rules: 14 read, 3 concluded, 0 confirmed'
+    const coverage = chat.turns[1]!.calls.find((c) => c.name === 'get_code_coverage')!
+    expect(coverage.result).toMatchObject({ rules: { features: 5, counts: { read: 14, concluded: 3, confirmed: 0, withoutEvidence: 0 } } })
+    expect(answers[1]!.calls.find((c) => c.name === 'get_code_coverage')!.rules).toBe(said)
+    const note = answers[1]!.calls.find((c) => c.name === 'propose_document')!
+    expect(String(note.arguments.markdown)).toContain(`## Rules\n\n${said}.\n\nCheckout, Accounts, Sessions have rules I concluded`)
+    expect(reverseEngineeringReport(answers)!.lacks).toEqual([])
+    // without the section, or with other numbers, the report lacks them
+    const lacks = (change: (markdown: string) => string) => reverseEngineeringReport(answers.map((a) => ({ ...a, calls: a.calls.map((c) => (c === note ? { ...c, arguments: { ...c.arguments, markdown: change(String(c.arguments.markdown)) } } : c)) })))!.lacks
+    expect(lacks((md) => md.replace('## Rules', '## The rules'))).toEqual(['the section Rules'])
+    expect(lacks((md) => md.replace('14 read, 3 concluded', '17 read, 0 concluded'))).toEqual(['"14 read", "3 concluded" in Rules'])
+    expect(lacks((md) => md.replace(`${said}.`, '| State | Rules |\n|---|---|\n| Read in the code | 14 |\n| Concluded | 3 |\n| Confirmed | 0 |'))).toEqual([])
+    // a run before anything was created has no numbers, and its report needs no section
+    expect(chat.turns[0]!.calls.find((c) => c.name === 'get_code_coverage')!.result).not.toHaveProperty('rules')
+  })
+
+  test('RUL-2: nobody but a person confirms, a concluded rule needs its reason, and read needs lines in the same call', async () => {
+    const [feature] = featureProposals({ ...SHOP, features: SHOP_FEATURES_WITH_CONCLUSIONS }).filter((c) => (c.arguments as { name: string }).name === 'checkout')
+    const args = feature!.arguments as Record<string, unknown>
+    const states = (...list: unknown[]) => reCall('propose_document', { ...args, states: list })
+    const chat = startSkillChat({ fixture: shop })
+    await chat.ask(
+      RE_QUESTION,
+      scriptedSkillModel([
+        [
+          { calls: [states({ rule: 'REQ-CHK-006', state: 'confirmed' })] },
+          { calls: [states({ rule: 'REQ-CHK-006', state: 'concluded' })] },
+          { calls: [states({ rule: 'REQ-CHK-006', state: 'read' })] },
+          { calls: [states({ rule: 'REQ-CHK-099', state: 'concluded', reason: 'x' })] },
+          { calls: [feature!] },
+          { text: 'x' },
+        ],
+      ]),
+      { chosen: 'reverse-engineering' },
+    )
+    expect(chat.turns[0]!.calls.map((c) => [c.accepted, c.code])).toEqual([[false, 'invalid_input'], [false, 'invalid_input'], [false, 'invalid_input'], [false, 'source_refused'], [true, null]])
+    expect(chat.turns[0]!.calls[0]!.message).toContain('only a person confirms a rule')
+    expect(chat.turns[0]!.calls[2]!.message).toContain('no evidence in this call is for REQ-CHK-006')
+  })
+
+  test('RUL-1.3 and RUL-2: what the skill asks for', () => {
     for (const words of [
       'begins with its id: `REQ-`',
       'Name in `evidence`, for every one of these ids, the lines that decide the rule',
       'never the comment above it',
       'Never name lines you did not read.',
       'under a line **Rules without evidence**, by its id',
-      'At least 19 of 20 rules have evidence',
+      'At least 19 of 20 of the rules you did not conclude have evidence, and at least three of four of all rules',
+      'Name it in `states` of the same call: `rule` (the id), `state`: `concluded`, and `reason`',
+      'Only a person confirms a rule: never write that one is confirmed.',
+      '- `## Rules`: when the answer of `get_code_coverage` has `rules`',
     ])
       expect(reSkill.markdown).toContain(words)
     // the fields it names are the tool's

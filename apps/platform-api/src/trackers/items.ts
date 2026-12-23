@@ -69,6 +69,8 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null) {
       priority: ticket.priority,
       reporter: ticket.reporter,
       assignee: ticket.assignee,
+      assigneeId: ticket.assigneeId,
+      sprint: ticket.sprint,
       labels: ticket.labels,
       components: ticket.components,
       fixVersions: ticket.fixVersions,
@@ -94,7 +96,13 @@ export interface StoredCounts {
   refused: number
 }
 
-/** Stores tickets of one page: one that is there already is written over, and only when something of it changed. */
+/** No answer of a tracker is older than this when it is stored. */
+const ANSWER_MAX_MS = 10 * 60_000
+
+/**
+ * Stores tickets of one page: one that is there already is written over, and only when something of it changed. A page
+ * may have been asked for before a webhook brought a newer state of a ticket (JSY-2.1): the newer one stays.
+ */
 export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly TicketRow[], now: Date): Promise<StoredCounts> {
   // a page may name a ticket twice when it changed while the page was made: the last one counts
   const given = [...new Map(rows.map((r) => [r.external_id, r])).values()]
@@ -117,7 +125,7 @@ export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly 
         status_id = excluded.status_id, type = excluded.type, status = excluded.status, category = excluded.category, parent_key = excluded.parent_key, body = excluded.body,
         left_out = excluded.left_out, facts = excluded.facts, fields = excluded.fields, history = excluded.history, due_on = excluded.due_on, created_on = excluded.created_on,
         changed_on = excluded.changed_on, resolved_on = excluded.resolved_on, digest = excluded.digest, state = 'here', read_at = excluded.read_at
-      where i.digest <> excluded.digest or i.state <> 'here'
+      where (i.digest <> excluded.digest or i.state <> 'here') and (excluded.changed_on >= i.changed_on or i.read_at < ${new Date(now.getTime() - ANSWER_MAX_MS)})
       returning i.external_id
     )
     select count(*) filter (where b.external_id is null)::int as added, count(*) filter (where b.external_id is not null)::int as changed from stored s left join before b on b.external_id = s.external_id`
@@ -136,13 +144,20 @@ export async function missingOf(tx: OrgTx, trackerId: string, ids: readonly stri
   return rows.map((r) => r.id)
 }
 
-/** Marks the tickets between `after` and `until` that are not in `ids`: the tracker does not show them in this project any more. */
-export async function markGone(tx: OrgTx, trackerId: string, range: { after: string | null; until: string | null; ids: readonly string[] }, now: Date): Promise<number> {
+/** Marks the tickets between `after` and `until` that are not in `ids`, which was `asked` for then: the tracker does not show them in this project any more. */
+export async function markGone(tx: OrgTx, trackerId: string, range: { after: string | null; until: string | null; ids: readonly string[]; asked: Date }, now: Date): Promise<number> {
   const rows = await tx.named('trackers.gone')`
     update tracker_items set state = 'gone', read_at = ${now}
-    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and (${range.after}::bigint is null or external_id > ${range.after}::bigint)
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and read_at <= ${range.asked} and (${range.after}::bigint is null or external_id > ${range.after}::bigint)
       and (${range.until}::bigint is null or external_id <= ${range.until}::bigint)
       and not exists (select 1 from unnest(${bigints(range.ids)}::bigint[]) as g (id) where g.id = external_id)`
+  return rows.count ?? 0
+}
+
+/** Marks these tickets: the tracker did not show them when it was `asked` for them. */
+export async function markTheseGone(tx: OrgTx, trackerId: string, ids: readonly string[], asked: Date, now: Date): Promise<number> {
+  const rows = await tx.named('trackers.these_gone')`
+    update tracker_items set state = 'gone', read_at = ${now} where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and read_at <= ${asked} and external_id = any(${bigints(ids)}::bigint[])`
   return rows.count ?? 0
 }
 

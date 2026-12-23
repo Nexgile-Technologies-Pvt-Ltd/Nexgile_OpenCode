@@ -13,7 +13,12 @@
  * `allows(owner/name)` answers from the workspace's connected list (PLT-15's `register` and `workspace` answers),
  * case-insensitive: the credential socket gives a token only for those, even when the token would allow more.
  * A new list naming a repository the cached token does not cover makes the next `get()` ask for a new token (an
- * installation token covers the repositories it was minted for), keeping the cached one if that fails.
+ * installation token covers the repositories it was minted for), keeping the cached one if that fails. While repositories
+ * are open on demand (RPO-5.1) the list has their ids too, and the token is asked for exactly those.
+ *
+ * A project's repositories can be of several GitHub accounts: the platform answers one token for each installation of
+ * the App. All are kept and refreshed together, and Git gets the one of the repository it asks for
+ * (`tokenForRepository`); what names no repository (`gh`, the PR watcher) gets the first.
  */
 import { GitCredentialsResponse, WorkspaceInfo, type GitCredential, type GitHubCredential } from '@nexgile/platform-client/internal'
 import { logEvent, registerSecretValue } from '../log.ts'
@@ -29,15 +34,24 @@ export const MIN_BACKOFF_MS = 1_000
 export const MAX_BACKOFF_MS = 60_000
 
 export interface GitHubAccess {
+  /** The first installation's token: what is asked for without naming a repository (`gh`) gets this one. */
   token: string
-  /** Milliseconds since the epoch. */
+  /** Milliseconds since the epoch: when the first of the tokens ends. */
   expiresAt: number
-  /** `owner/name` values the token covers. */
+  /** `owner/name` values the tokens cover together. */
   repositories: string[]
+  /** One token for each installation of the App (RPO-5.1: a project's repositories can be of several GitHub accounts). */
+  installations: Array<{ token: string; repositories: string[] }>
   botLogin: string
   commitIdentity: { name: string; email: string }
 }
 
+
+/** The token of `owner/name`'s own installation (case-insensitive); the first one when no installation names it. */
+export function tokenForRepository(access: Pick<GitHubAccess, 'token' | 'installations'>, nameWithOwner: string): string {
+  const wanted = nameWithOwner.toLowerCase()
+  return access.installations.find(i => i.repositories.some(r => r.toLowerCase() === wanted))?.token ?? access.token
+}
 
 /** A GitHub entry of `git-credentials` (the others are GitLab's and generic hosts', PLT-06). */
 export function isGitHubCredential(c: GitCredential): c is GitHubCredential {
@@ -71,6 +85,8 @@ export class GitHubTokenBroker {
   private nextTryAt = 0
   private lastError = new GitHubAccessError(UNAVAILABLE_MESSAGE, 'platform_unavailable')
   private connected = new Set<string>()
+  /** RPO-5.1: the ids a token is asked for while repositories are open on demand; null: all the platform lists. */
+  private repositoryIds: string[] | null = null
   /** The connected list changed to one the cached token does not cover. */
   private stale = false
   private readonly now: () => number
@@ -106,8 +122,9 @@ export class GitHubTokenBroker {
     return this.connected.has(nameWithOwner.toLowerCase())
   }
 
-  /** Sets the connected list (from `register`, or a `workspace` answer). */
-  setConnected(names: Iterable<string>): void {
+  /** Sets the connected list (from `register`, or a `workspace` answer); with ids while some are open on demand. */
+  setConnected(names: Iterable<string>, repositoryIds: string[] | null = null): void {
+    this.repositoryIds = repositoryIds
     const next = new Set([...names].map(n => n.toLowerCase()))
     const changed = next.size !== this.connected.size || [...next].some(n => !this.connected.has(n))
     this.connected = next
@@ -120,31 +137,34 @@ export class GitHubTokenBroker {
   /** `GET /internal/v1/runner/workspace` (PLT-15): the workspace's repositories now; updates the connected list. */
   async refreshRepositories(): Promise<WorkspaceInfo> {
     const info = await this.opts.api.call({ method: 'GET', route: 'workspace', token: this.opts.sessionToken(), schema: WorkspaceInfo })
-    this.setConnected(info.repositories.map(r => r.fullName))
+    // With repositories open on demand the checkouts, which know them, set the list
+    if (this.repositoryIds === null) this.setConnected(info.repositories.map(r => r.fullName))
     return info
   }
 
   private async refresh(): Promise<GitHubAccess> {
     const started = this.now()
-    let entry: GitHubCredential | undefined
+    let entries: GitHubCredential[]
     try {
-      const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: {}, schema: GitCredentialsResponse })
+      const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}, schema: GitCredentialsResponse })
       for (const c of answer.credentials) registerSecretValue(c.token)
       // RUN-19: GitLab's and generic hosts' entries go to GitHostTokens; this broker serves GitHub's host only
       try {
         this.opts.onAnswer?.(answer)
       } catch { /* the GitHub entry is still used */ }
-      entry = answer.credentials.find((c): c is GitHubCredential => isGitHubCredential(c) && c.host.toLowerCase() === this.opts.host.host)
+      entries = answer.credentials.filter((c): c is GitHubCredential => isGitHubCredential(c) && c.host.toLowerCase() === this.opts.host.host)
     } catch (error) {
       return this.failed(error instanceof PlatformApiError ? (error.status ?? error.code ?? 'error') : 'error')
     }
+    const [entry] = entries
     if (!entry) return this.failed('no_entry_for_host', new GitHubAccessError(NO_CREDENTIALS_MESSAGE, 'no_credentials'))
-    const expiresAt = Date.parse(entry.expiresAt)
+    const expiresAt = Math.min(...entries.map(c => Date.parse(c.expiresAt)))
     if (!(expiresAt > this.now())) return this.failed('expired_on_arrival')
     const access: GitHubAccess = {
       token: entry.token,
       expiresAt,
-      repositories: entry.repositories,
+      repositories: entries.flatMap(c => c.repositories),
+      installations: entries.map(c => ({ token: c.token, repositories: c.repositories })),
       botLogin: entry.botLogin,
       commitIdentity: entry.commitIdentity,
     }
@@ -152,7 +172,7 @@ export class GitHubTokenBroker {
     this.stale = false
     this.failures = 0
     this.nextTryAt = 0
-    logEvent('github.token_refresh', { result: 'ok', expiresAt: new Date(expiresAt).toISOString(), repositoryCount: access.repositories.length, ms: this.now() - started })
+    logEvent('github.token_refresh', { result: 'ok', expiresAt: new Date(expiresAt).toISOString(), repositoryCount: access.repositories.length, installationCount: access.installations.length, ms: this.now() - started })
     try {
       this.opts.onAccess?.(access)
     } catch (error) {

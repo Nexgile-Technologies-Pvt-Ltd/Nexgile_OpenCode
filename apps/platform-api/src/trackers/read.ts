@@ -17,7 +17,8 @@
  * - **What only a person can mend** (a refused token, a project that is closed or gone) ends the run at once with its reason,
  *   and the connection says so too. The next run goes on at the bookmark.
  * - **A project that is not there marks no ticket as gone**: a lost right looks the same as a deleted project.
- * - **Schedule** (`trackers.due`, every minute): each active project once an hour, at a minute of its own.
+ * - **Schedule** (`trackers.due`, every minute): each active project once an hour, at a minute of its own, or every five
+ *   minutes while its work items are kept in step with it (sync/, JSY-2.1), which each page that changes a ticket starts.
  *
  * Kill switch `specs.trackers`: while off no run starts and an open one waits. Logs and audit rows hold ids, kinds, counts
  * and codes, never a key, a name or a ticket's words.
@@ -39,6 +40,8 @@ import { countHere, markGone, missingOf, rowOf, storeTickets, type StoredCounts 
 import { jiraClient } from './jira/client.ts'
 import { mayReadProject } from './places.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB } from './queue.ts'
+import { applySoon } from './sync/queue.ts'
+import { lookAgain } from './sync/store.ts'
 import { endLost, endRun, goOn, hold, isUuid, moveTo, setNextRead, startRun, StepLost, storeShape, takeStep, type RunEnd, type Step } from './store.ts'
 
 export const TRACKERS_FLAG = 'specs.trackers'
@@ -85,9 +88,9 @@ export interface ReadOptions {
 export type TurnOutcome = 'went_on' | 'waiting' | 'lost' | 'skipped' | RunEnd
 
 /** What waiting can mend; everything else needs a person. */
-const PASSES: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['too_many_requests', 'unreachable'])
+export const PASSES: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['too_many_requests', 'unreachable'])
 /** A closed or missing project says nothing about the connection. */
-const OF_THE_PROJECT: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['places_closed', 'place_invalid'])
+export const NOT_THE_CONNECTION: ReadonlySet<string> = new Set<KnowledgeConnectionProblem>(['places_closed', 'place_invalid'])
 
 type ReadContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 'jobId' | 'attempt' | 'maxAttempts'>
 
@@ -124,7 +127,13 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     const { tracker } = step
 
     const end = async (state: RunEnd, code: string | null, checked = false): Promise<TurnOutcome> => {
-      await inTx('end', (tx) => endRun(tx, step, { state, code, checked }, ctx.now()))
+      await inTx('end', async (tx) => {
+        await endRun(tx, step, { state, code, checked }, ctx.now())
+        // JSY-2.1: what could not be applied is tried again, and new pairs are made, whether a ticket changed or not
+        if (state !== 'done') return
+        await lookAgain(tx, tracker.id, 'problems')
+        await applySoon(tx, tracker.id)
+      })
       deps.metrics?.runs.inc({ state })
       ctx.log.info('Tracker run ended', { event: 'trackers.run_ended', org_id: orgId, tracker_id: tracker.id, run_id: runId, run: step.kind, state, code })
       return state
@@ -167,7 +176,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         const failures = await inTx('failures', (tx) => failuresOf(tx, runId))
         if (failures + 1 < FAILURES_MAX) return await wait(problem.code, waitUntil(problem, failures, ctx.now(), random), true)
       }
-      if (problem instanceof ConnectionProblem && !OF_THE_PROJECT.has(problem.code)) await noteConnection(deps.connections, orgId, tracker.connectionId!, problem.code)
+      if (problem instanceof ConnectionProblem && !NOT_THE_CONNECTION.has(problem.code)) await noteConnection(deps.connections, orgId, tracker.connectionId!, problem.code)
       return await end('failed', problem.code)
     }
   }
@@ -186,7 +195,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     await client.open()
     let { phase, after } = step
     let size = pageSize
-    let epicField = tracker.shape.epicField ?? null
+    let special = { epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null }
     /** The same page with fewer tickets while the answer is too long. */
     const fitting = async <T>(ask: (size: number) => Promise<T>): Promise<T> => {
       for (;;) {
@@ -214,7 +223,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       })
       step.expected = expected
       phase = 'reading'
-      epicField = shape.epicField
+      special = { epicField: shape.epicField, sprintField: shape.sprintField }
       if (over()) return 'more'
     }
     const fields = tracker.config.fields ?? []
@@ -223,7 +232,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       let from = after === null ? null : { after, token: step.phase === 'reading' ? step.pageToken : null }
       let read = step.read
       for (;;) {
-        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, epicField, size: n }))
+        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, size: n }))
         const { next } = page
         if (next && BigInt(next.after) <= BigInt(from?.after ?? -1)) throw new TrackerError('not_understood')
         const rows = page.tickets.map((t) => rowOf(t, policy))
@@ -233,6 +242,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         const { stored, checks } = await inTx('page', async (tx) => {
           const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
           await hold(tx, step, stored)
+          if (stored.changed > 0) await applySoon(tx, tracker.id)
           if (next) await moveTo(tx, step, { phase: 'reading', after: next.after, pageToken: next.token })
           const look = !next && (step.checks || (step.expected !== null && step.expected !== (await countHere(tx, tracker.id))))
           if (look) await moveTo(tx, step, { phase: 'checking', after: null })
@@ -251,6 +261,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     }
 
     for (;;) {
+      const asked = ctx.now()
       const page = await client.ids(tracker.externalId, after)
       const { ids, next } = page
       if (next !== null && BigInt(next) <= BigInt(after ?? -1)) throw new TrackerError('not_understood')
@@ -260,7 +271,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         const some = missing.slice(i, i + size)
         const tickets = await fitting(async (n) => {
           const all = []
-          for (let j = 0; j < some.length; j += n) all.push(...(await client.some(some.slice(j, j + n), { project: tracker.externalId, fields, epicField })))
+          for (let j = 0; j < some.length; j += n) all.push(...(await client.some(some.slice(j, j + n), { project: tracker.externalId, fields, ...special })))
           return all
         })
         const rows = tickets.map((t) => rowOf(t, policy))
@@ -269,6 +280,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
           await inTx('some', async (tx) => {
             const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
             await hold(tx, step, stored)
+            if (stored.changed > 0) await applySoon(tx, tracker.id)
             return stored
           }),
         )
@@ -278,7 +290,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       }
       lost()
       const gone = await inTx('gone', async (tx) => {
-        const n = await markGone(tx, tracker.id, { after, until: next, ids }, ctx.now())
+        const n = await markGone(tx, tracker.id, { after, until: next, ids, asked }, ctx.now())
         await hold(tx, step, { gone: n, counted: ids.length })
         if (next !== null) await moveTo(tx, step, { phase: 'checking', after: next })
         return n
@@ -303,7 +315,7 @@ const stillOurs = (inTx: InTx, step: Step): Promise<boolean> =>
   )
 
 /** The error as a problem of the connection; null when it is something else, such as our database. */
-function connectionProblem(err: unknown): ConnectionProblem | null {
+export function connectionProblem(err: unknown): ConnectionProblem | null {
   try {
     return problemOf(err)
   } catch {

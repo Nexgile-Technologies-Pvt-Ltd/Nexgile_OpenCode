@@ -446,6 +446,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_web_search --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
+### specs.open_repository
+
+- **When**: opening repositories on demand (RPO-5, [code-index.md](../cloud/code-index.md#repositories-opened-on-demand))
+  misbehaves: agent workspaces that run out of disk, a flood of clones that the Git host slows down, or an agent that
+  opens repository after repository without need.
+- **What people see**: a project's agent reads the five repositories it keeps open only (the first five connected, or the
+  ones a project admin chose). The chat's list says of the others that opening more is turned off, a new question's prompt names
+  them as not read, so the agent says it could not read one, and `open_repository` is not listed and answers
+  `feature_disabled`. The workspaces give up the clones of the others at their next question or job. **Keeps working**:
+  the chat, the main repositories, the links into the others that people opened before, and the setting per repository.
+- **Command and back on**: `kill specs.open_repository` (or `set specs.open_repository --deny-org <slug>` for one
+  organisation), then `set specs.open_repository --enabled true`. Nothing is lost: a repository is cloned again when it
+  is needed.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
@@ -904,6 +918,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
+### specs.rule_certainty
+
+- **When**: the states of a feature's rules (RUL-2: read, concluded, confirmed, no evidence) are wrong or mislead people,
+  confirming fails, or counting them makes feature documents or the project's home slow.
+- **What people see**: no marks of a state in the text, no line with the numbers above it, none on the project's home;
+  the Rules tab lists the rules without a state and without **Confirm** (`PUT` and `DELETE
+  .../documents/:id/rules/:ruleId/confirmation` answer 403 `feature_disabled`). What agents say they concluded is left
+  out, which their answer says, and drafting prompts call no rule uncertain. An import takes over no confirmation.
+  **Keeps working**: the rules, their ids, evidence and pushes; confirmations and reasons that are stored stay, and an
+  export still writes them.
+- **Command and back on**: `kill specs.rule_certainty`, then `set specs.rule_certainty --enabled true`; the states are
+  worked out from what is stored at the next look. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -955,6 +983,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (`specs.knowledge_copies`). What people said stays stored.
 - **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
   once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
+
+### specs.source_changes
+
+- **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
+  changed passage that is the same, the job takes the database's time, or automations start by mistake for changed files.
+- **What people see**: nothing new is found when a file changes, and no automation starts with "A knowledge file has a new version".
+  **Keeps working**: the files, their versions, and the sources of requirements. What was found before stays.
+- **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
+  then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
+  alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
 
 ### specs.knowledge_previews
 
@@ -1299,6 +1337,17 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
 
+### specs.transition
+
+- **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it
+  should not.
+- **What stops**: nobody adds, changes or deletes a step or a kind of record, and no spec is made from a step (403
+  `feature_disabled`); the page offers none of it.
+- **What stays**: the table can be read and printed, and the agent's `list_parity` goes on naming the steps. Parity plans have
+  their own switch (`specs.parity`).
+- **Command and back on**: `kill specs.transition`, then `set specs.transition --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/transition.md](../specs/transition.md).
+
 ### specs.repository_templates
 
 - **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name
@@ -1335,6 +1384,19 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
   calls to Jira too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+
+### specs.tracker_sync
+
+- **When**: work items that follow their Jira tickets (JSY-2) get wrong values, or applying tickets loads the database.
+- **What stops**: no ticket changes a work item any more, whether Jira tells it or Nexgile asks, and no webhook is made in a Jira.
+  Messages of webhooks are still answered and change nothing. A Jira project can be told not to set fields any more, and
+  nothing else about it can be changed (403 `feature_disabled`).
+- **What people see**: the settings of a Jira project say that it is turned off. The fields that Jira sets stay read-only in work
+  items, so that nothing is typed that Jira would replace later.
+- **What stays**: reading tickets (`specs.trackers`), the import, and what tickets changed before.
+- **Command and back on**: `kill specs.tracker_sync`, then `set specs.tracker_sync --enabled true`. Each work item gets the values
+  its ticket has then, once, with the next change or question of its project. Runbook:
+  [specs-trackers.md](specs-trackers.md). Guide: [../specs/jira.md](../specs/jira.md#work-items-that-follow-their-tickets).
 
 ### specs.agent_tracker_items
 

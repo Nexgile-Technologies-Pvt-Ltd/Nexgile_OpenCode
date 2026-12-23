@@ -436,7 +436,7 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
     select w.*, u.display_name as owner_display_name, '0' as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
-         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
+         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role
     from workspaces w left join users u on u.id = w.owner_user_id
     where w.id = ${workspaceId} and w.state <> 'deleted'`
@@ -457,7 +457,7 @@ export async function listWorkspaceViews(
     select w.*, u.display_name as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
-         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id) as repositories,
+         from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       a.role as my_role
     from workspaces w
       left join users u on u.id = w.owner_user_id

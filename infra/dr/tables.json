@@ -246,6 +246,9 @@
   "knowledge_sync_runs": {
     "optional": true
   },
+  "knowledge_version_texts": {
+    "optional": true
+  },
   "knowledge_versions": {
     "optional": true
   },
@@ -390,6 +393,12 @@
   "parity_proposals": {
     "optional": true
   },
+  "parity_records": {
+    "optional": true
+  },
+  "parity_steps": {
+    "optional": true
+  },
   "parity_targets": {
     "optional": true
   },
@@ -403,6 +412,9 @@
     "optional": true
   },
   "requirement_source_code": {
+    "optional": true
+  },
+  "requirement_source_files": {
     "optional": true
   },
   "requirement_sources": {
@@ -681,16 +693,28 @@
   "theme_proposals": {
     "optional": true
   },
+  "tracker_hints": {
+    "optional": true
+  },
   "tracker_items": {
     "optional": true
   },
+  "tracker_links": {
+    "optional": true
+  },
   "tracker_mappings": {
+    "optional": true
+  },
+  "tracker_people": {
     "optional": true
   },
   "tracker_projects": {
     "optional": true
   },
   "tracker_runs": {
+    "optional": true
+  },
+  "tracker_sync": {
     "optional": true
   },
   "urgent_fixes": {

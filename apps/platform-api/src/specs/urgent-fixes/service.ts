@@ -30,7 +30,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { readItem, type WorkItemRow } from '../work-items/records.ts'
-import { addLink, createWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { addLink, createWorkItem, setByTicket, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { mayOwn, projectActionsOf } from './access.ts'
 import { countFixes, dayOf, isBlocked, lockFix, lockProjectFixes, readSettings, reportOf, urgentFixSettingsOf, type PullRequestState, type UrgentFixRow } from './store.ts'
 
@@ -156,7 +156,14 @@ async function markWorkItem(tx: OrgTx, items: WorkItemsContext, actor: WorkItemA
   if (!item) throw new ApiError('not_found')
   const names = item.labels.map((l) => l.name)
   const labelled = names.some((n) => n.toLowerCase() === URGENT_LABEL) || names.length >= WORK_ITEM_LIMITS.labelsPerItem
-  return updateWorkItem(tx, items, actor, itemId, { priority: 'urgent', ...(labelled ? {} : { labels: [...names, URGENT_LABEL] }), ...(item.assigneeId ? {} : { assigneeId: ownerId }) }, { ignoreVersion: true })
+  // what its ticket in Jira sets stays as it is there
+  const inTicket = setByTicket(item)
+  const patch = {
+    ...(inTicket.has('priority') ? {} : { priority: 'urgent' as const }),
+    ...(labelled || inTicket.has('labels') ? {} : { labels: [...names, URGENT_LABEL] }),
+    ...(item.assigneeId || inTicket.has('assignee') ? {} : { assigneeId: ownerId }),
+  }
+  return updateWorkItem(tx, items, actor, itemId, patch, { ignoreVersion: true })
 }
 
 async function linkPullRequest(tx: OrgTx, items: WorkItemsContext, actor: WorkItemActor, itemId: string, pr: { repo: FixRepository; number: number }): Promise<void> {

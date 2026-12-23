@@ -71,13 +71,15 @@ the file it rests on is reviewed and kept with the requirement:
 }
 ```
 
-- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement` or `code`. `anchorText` finds the place
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code` or `conclusion`. `anchorText` finds the place
   again when the text was renumbered.
 - **Lines of code** ([rule-evidence.md](rule-evidence.md)) are written as `"code": { "repository": "acme/shop", "path":
   "src/billing/refund.ts", "lines": { "from": 41, "to": 43 }, "commit": "c0ff…" }`, with `routine` and `part` when they
   were given, and never the code itself: it is in the repository already.
 - **The features** have one file, `.nexgile/features/sources.json`, written only when one of them has a source. In place of
-  `documents` it has `features`: the entries by the feature's file name.
+  `documents` it has `features`: the entries by the feature's file name. A line of code and a conclusion of a feature have
+  `wording`, a hash of the words they were named for, and `confirmed` lists by feature the rules a person confirmed, each
+  with a seal ([rule-evidence.md](rule-evidence.md#in-a-repository)).
 - **A file that not everyone who reads the project may read** is written as `"restricted": true`, with its id, version
   and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
 - Sources that wait with a suggestion are not written, as the suggestion's text is not.

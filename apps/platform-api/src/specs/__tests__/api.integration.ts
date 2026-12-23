@@ -529,6 +529,13 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: (await aRepository()).id }),
   },
+  'specs.repositories.update': {
+    action: 'repositories.manage',
+    ok: 200,
+    fresh: { repository: true },
+    call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}`, { agentReads: 'when_needed' }),
+  },
+  'specs.codeRepositories.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-repositories`) },
   'specs.repositories.disconnect': {
     action: 'repositories.manage',
     ok: 204,
@@ -714,6 +721,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
+  // RUL-2: a person says that a rule is right (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
+  'specs.featureRules.confirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`, { text: 'The system shall take cards up to 100 euros.' }) },
+  'specs.featureRules.unconfirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`) },
   // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
   'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },
@@ -1318,7 +1328,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1380,6 +1390,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_REPOSITORY_TEMPLATE_ROUTES) &&
             // RPL-1: a parity plan is between two projects, and the roles on both decide (src/specs/__tests__/parity.integration.ts)
             !(id in SPECS_PARITY_ROUTES) &&
+            // RPL-3's have their own role test (transition.integration.ts)
+            !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&

@@ -46,9 +46,14 @@ describe('repositories an answer did not read for the person (BRN-4)', () => {
   test('several, other scripts in a name: all named in order; a not_linked reason links to Git accounts', () => {
     const many = [notRead('octo-org/alpha', 'no_access', 1), notRead('octo-org/ドキュメント', 'not_linked', 2), notRead('acme/platform/api', 'not_github', 3)]
     const html = view([answer({ repositoriesNotRead: many })])
-    expect(textOf(html)).toContain('Not read for you: octo-org/alpha, octo-org/ドキュメント, acme/platform/api.')
+    expect(textOf(html)).toContain('Not read for you: octo-org/alpha, octo-org/ドキュメント, and acme/platform/api.')
     expect(html).toContain('href="/account/git-accounts"')
     expect(textOf(html)).toContain(en('specs.agent.chat.notReadLink'))
+  })
+
+  test('RPO-5.1: of many, three are named and the others counted (the line above the question box lists them all)', () => {
+    const many = Array.from({ length: 40 }, (_, i) => notRead(`octo-org/service-${i + 1}`, 'no_access', 1))
+    expect(textOf(view([answer({ repositoriesNotRead: many })]))).toContain('Not read for you: octo-org/service-1, octo-org/service-2, octo-org/service-3, and 37 more.')
   })
 
   test('an answer that read everything, an empty list, and a person\'s message say nothing', () => {

@@ -23,6 +23,9 @@ export const indexedFiles = (p: IndexedPart) => `${number(p.files)}${p.total ===
 
 const area = (a: CodeIndexArea) => `${codeSpan(a.folder)} (${a.indexed < a.files ? `${number(a.indexed)} of ${number(a.files)} files` : `${number(a.files)} file${a.files === 1 ? '' : 's'}, all indexed`}${a.open ? '; open for the run that works on it' : ''})`
 
+/** What it means for the work that some files are not in the index. */
+export const NOT_FOUND_BY_SEARCH = 'The search does not find the other files: read them by path with the file tools, and never take a search without a result as proof that something is not there.'
+
 /** What an index that holds a part of its repository means for the work, in sentences. */
 export function indexedPartText(p: IndexedPart): string {
   const named = p.areas.slice(0, TEXT_AREAS).map(area)
@@ -32,5 +35,5 @@ export function indexedPartText(p: IndexedPart): string {
     named.length > 0
       ? `Chosen by area: ${named.join(', ')}, then the files nearest the repository's root.`
       : "There is not room for all of them: the files nearest the repository's root are indexed. A project admin can choose the folders that come first under Settings, Repositories."
-  return `${which} The search does not find the other files: read them by path with the file tools, and never take a search without a result as proof that something is not there.`
+  return `${which} ${NOT_FOUND_BY_SEARCH}`
 }

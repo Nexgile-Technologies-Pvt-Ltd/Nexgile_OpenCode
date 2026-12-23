@@ -8,8 +8,10 @@
  * `corrected by a person`.
  */
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
 import { PICTURE_WORDS, UNREAD_PICTURES } from './convert/pictures.ts'
 import { isKnowledgeImageType } from './limits.ts'
+import { hiddenNote, type HiddenLines } from './hidden-lines.ts'
 import { HARD_TO_READ_BELOW } from './recognise/pages.ts'
 
 /** Pages of a PDF whose scans are read; a longer file keeps the warning that it has little text. */
@@ -37,12 +39,14 @@ export function parseFilePages(value: unknown, markdown: string): FilePages | nu
 export interface OwnPage {
   text: string
   scanned: boolean
+  /** DRD-9: the lines of `text` that were hidden. */
+  hidden?: HiddenLines[]
 }
 
-/** The converter's text cut into its pages. */
-export function ownPages(markdown: string, { starts, scanned }: FilePages): OwnPage[] {
+/** The converter's text cut into its pages; `hidden`: its hidden lines, named by their page. */
+export function ownPages(markdown: string, { starts, scanned }: FilePages, hidden: readonly HiddenLines[] = []): OwnPage[] {
   const scans = new Set(scanned)
-  return starts.map((start, i) => ({ text: markdown.slice(start, starts[i + 1]), scanned: scans.has(i + 1) }))
+  return starts.map((start, i) => ({ text: markdown.slice(start, starts[i + 1]), scanned: scans.has(i + 1), hidden: hidden.filter((h) => h.page === i + 1).map(({ page: _, ...lines }) => lines) }))
 }
 
 /** The only page of an image file, which has no text of its own. */
@@ -65,6 +69,8 @@ export interface KnowledgePage {
   confidence: number | null
   /** What a person wrote in its place (page-corrections.ts), or null; empty for a page with nothing worth keeping. */
   correctedText: string | null
+  /** DRD-9: the lines that were hidden in `readText`, or in `text` for a page without words in it. */
+  hiddenLines?: HiddenLines[]
 }
 
 const isCorrected = (p: KnowledgePage) => p.correctedText !== null
@@ -96,7 +102,19 @@ export function textOfPages(own: string, contentType: string, pages: readonly Kn
     .join('\n\n')
 }
 
-const OWN_CODES: ReadonlySet<KnowledgeReadingNoteCode> = new Set(['waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped'])
+/** DRD-9: the hidden lines that are part of the file's text, named by their pages. A person who corrected a page may have moved or removed them. */
+export function hiddenOfPages(pages: readonly KnowledgePage[]): HiddenLines[] {
+  const read = new Set(readPages(pages))
+  return pages.flatMap((p): HiddenLines[] => {
+    const hidden = p.hiddenLines ?? []
+    if (hidden.length === 0) return []
+    if (!isCorrected(p)) return (read.has(p) ? wordsOf(p)! : p.text).includes(HIDDEN_SECRET_LINE) ? hidden.map((h) => ({ ...h, page: p.page })) : []
+    const rules = [...new Set(hidden.flatMap((h) => h.rules))]
+    return p.correctedText!.split('\n').flatMap((line, i) => (line.includes(HIDDEN_SECRET_LINE) ? [{ rules, line: i + 1, page: p.page }] : []))
+  })
+}
+
+const OWN_CODES: ReadonlySet<KnowledgeReadingNoteCode> = new Set(['hidden_lines', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped'])
 const NO_TEXT_CODES: ReadonlySet<KnowledgeReadingNoteCode> = new Set(['no_text', 'little_text'])
 
 const pageNote = (code: KnowledgeReadingNoteCode, pages: readonly number[], named = true): KnowledgeReadingNote[] =>
@@ -115,7 +133,9 @@ export function reportOfPages(report: readonly KnowledgeReadingNote[], contentTy
   const numbers = (list: readonly KnowledgePage[]) => list.map((p) => p.page)
   const isKnown = pages.some((p) => isCorrected(p) || p.state === 'read' || p.state === 'failed')
   const isEmpty = !isImage && readPages(pages).length === 0 && !pages.some((p) => hasWords(p.text))
+  const hidden = hiddenOfPages(pages)
   return [
+    ...(hidden.length > 0 ? [hiddenNote(hidden)] : []),
     ...pageNote('waiting_pages', numbers(left.filter((p) => p.state === 'waiting')), !isImage),
     ...(!isKnown ? others.filter((n) => NO_TEXT_CODES.has(n.code)) : isEmpty ? [{ code: 'no_text', count: 1, places: [] } satisfies KnowledgeReadingNote] : []),
     ...pageNote('unread_pages', isImage ? [] : numbers(left.filter((p) => p.state === 'failed' || p.state === 'left_out'))),

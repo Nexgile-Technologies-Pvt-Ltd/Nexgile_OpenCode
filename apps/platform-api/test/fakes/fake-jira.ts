@@ -12,11 +12,15 @@
  * - **What it holds:** projects, types with their level, statuses with their category, fields, tickets with text, parent,
  *   links, people and the history of their changes.
  * - **Who sees what:** the token's account sees the projects that let it in; another one is as if it were not there.
+ * - **Webhooks** (JSY-2.1) are made by an administrator, in the product (`webhook`) or at `/rest/webhooks/1.0/webhook`. Each change of a
+ *   ticket makes a message for each of them, signed with its secret, which waits in `messages()`: the caller brings it to its
+ *   address, loses it or brings it twice, as Jira may.
  * - **Search** knows `project`, `id`, `key`, `updated` and `issuetype` with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in (…)`,
  *   joined by `and`, and one `order by`. A date is read in the time zone of the token's account, to the minute.
  *
  * What Atlassian's pages leave open is marked `Not documented` where it is decided here.
  */
+import { createHmac } from 'node:crypto'
 import { guidOf } from './fake-graph.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -34,6 +38,8 @@ export interface JiraPerson {
   timeZone: string
   /** May make and change tickets; a service account for reading may not. */
   editor: boolean
+  /** Administers Jira, and may make webhooks. */
+  admin: boolean
 }
 
 /** A text as Cloud holds it (Atlassian's document format) and as Data Center shows it. */
@@ -57,6 +63,11 @@ export interface JiraFieldDef {
   custom: string
 }
 
+export interface JiraSprint {
+  name: string
+  state?: 'closed' | 'active' | 'future'
+}
+
 export interface AddTicket {
   title: string
   type?: string
@@ -70,9 +81,11 @@ export interface AddTicket {
   versions?: string[]
   priority?: string
   resolution?: string
-  due?: string
+  due?: string | null
   by?: JiraPerson
-  assignee?: JiraPerson
+  assignee?: JiraPerson | null
+  /** The sprints it is in, the last one last; `active` unless it says something else. */
+  sprints?: JiraSprint[]
   /** Values of own fields, by their id; a `JiraText` for a field with paragraphs. */
   fields?: Record<string, unknown>
   /** Milliseconds; the fake's clock otherwise. */
@@ -83,7 +96,7 @@ export interface ChangeTicket extends Partial<Omit<AddTicket, 'at'>> {
   silent?: boolean
 }
 
-interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 'labels' | 'components' | 'fixVersions' | 'versions' | 'priority'>> {
+interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 'labels' | 'components' | 'fixVersions' | 'versions' | 'priority' | 'sprints'>> {
   id: number
   key: string
   project: ProjectState
@@ -132,6 +145,24 @@ export interface JiraToken {
   expiresAt?: number
 }
 
+/** A webhook as an administrator sees it. */
+export interface JiraWebhook {
+  id: string
+  name: string
+  url: string
+  events: string[]
+  /** A project's key or id, out of `project = …`; null: every project. */
+  project: string | null
+  secret: string | null
+  enabled: boolean
+}
+/** A message as Jira sends it. */
+export interface JiraMessage {
+  url: string
+  headers: Record<string, string>
+  body: string
+}
+
 export interface FakeJira extends SourceFake {
   readonly product: 'cloud' | 'datacenter'
   /** Where a person opens it: `https://fabrikam.atlassian.net`, `https://jira.fabrikam.test`. */
@@ -140,7 +171,7 @@ export interface FakeJira extends SourceFake {
   readonly cloudId: string
   token(token: string, holder: JiraToken): void
   revoke(token: string): void
-  person(name: string, email: string, options?: { username?: string; editor?: boolean; timeZone?: string }): JiraPerson
+  person(name: string, email: string, options?: { username?: string; editor?: boolean; admin?: boolean; timeZone?: string }): JiraPerson
   type(name: string, level?: -1 | 0 | 1): void
   status(name: string, category: JiraCategory): void
   field(field: JiraFieldDef): void
@@ -155,6 +186,11 @@ export interface FakeJira extends SourceFake {
   /** The tokens for the next page that were given so far are no longer good. */
   expirePages(): void
   keys(project: string): string[]
+  /** Makes a webhook, as an administrator does by hand. */
+  webhook(of: { url: string; secret?: string; project?: string }): JiraWebhook
+  readonly webhooks: JiraWebhook[]
+  /** The messages that wait to be sent, which are then gone. */
+  messages(): JiraMessage[]
 }
 
 const LINK_TYPES = [
@@ -168,6 +204,7 @@ const CATEGORY: Record<JiraCategory, { id: number; colorName: string; name: stri
   done: { id: 3, colorName: 'green', name: 'Done' },
 }
 export const EPIC_LINK = 'customfield_10008'
+export const SPRINT = 'customfield_10020'
 const system = (id: string, name: string, type: string, items?: string) => ({ id, name, type, ...(items ? { items } : {}) })
 const SYSTEM_FIELDS = [
   system('summary', 'Summary', 'string'), system('description', 'Description', 'string'), system('issuetype', 'Issue Type', 'issuetype'), system('status', 'Status', 'status'), system('resolution', 'Resolution', 'resolution'),
@@ -217,10 +254,12 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const types = new Map<string, { id: string; name: string; level: -1 | 0 | 1 }>()
   const statuses = new Map<string, { id: string; name: string; category: JiraCategory }>()
   const fields = new Map<string, JiraFieldDef>()
+  const webhooks: JiraWebhook[] = []
+  let waiting: JiraMessage[] = []
 
   const person: FakeJira['person'] = (name, email, o = {}) => ({
     accountId: `712020:${guidOf(`account:${email.toLowerCase()}`)}`, key: `JIRAUSER${10_000 + [...email].reduce((n, c) => n + c.charCodeAt(0), 0)}`, username: o.username ?? email.split('@')[0]!.toLowerCase(),
-    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false,
+    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false, admin: o.admin ?? false,
   })
   const author = person('Jira Author', 'jira-author@fabrikam.test')
   const type: FakeJira['type'] = (name, level = 0) => void (types.has(name) || types.set(name, { id: String(++lastSmallId), name, level }))
@@ -233,6 +272,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   status('Done', 'done')
   // Data Center has no `parent` for a story in an epic: a field of Jira Software says it
   if (!cloud) fields.set(EPIC_LINK, { id: EPIC_LINK, name: 'Epic Link', type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-epic-link' })
+
+  fields.set(SPRINT, { id: SPRINT, name: 'Sprint', type: 'array', items: cloud ? 'json' : 'string', custom: 'com.pyxis.greenhopper.jira:gh-sprint' })
 
   const sees = (project: ProjectState, who: JiraPerson) => project.readers === null || project.readers.some((r) => r.accountId === who.accountId)
   const need = <T>(value: T | undefined, what: string): T => {
@@ -289,6 +330,15 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       case 'resolutiondate': return t.resolvedAt ? stamp(t.resolvedAt) : null
       case 'duedate': return t.due
       case EPIC_LINK: return cloud ? undefined : t.parent && types.get(t.parent.type)!.level === 1 ? t.parent.key : null
+      case SPRINT: {
+        if (t.sprints.length === 0) return null
+        const sprintId = (s: JiraSprint) => Number.parseInt(guidOf(`sprint:${s.name}`).slice(0, 4), 16)
+        return t.sprints.map((s) =>
+          cloud
+            ? { id: sprintId(s), name: s.name, state: s.state ?? 'active', boardId: 1, goal: '' }
+            : `com.atlassian.greenhopper.service.sprint.Sprint@1f[id=${sprintId(s)},rapidViewId=1,state=${(s.state ?? 'active').toUpperCase()},name=${s.name},startDate=<null>,endDate=<null>,completeDate=<null>,activatedDate=<null>,sequence=${sprintId(s)},goal=<null>]`,
+        )
+      }
       // Jira leaves the field out for a ticket without one, and Data Center has it for sub-tasks only
       case 'parent': return t.parent && (cloud || types.get(t.type)!.level === -1) ? linked(t.parent) : undefined
       default: {
@@ -473,6 +523,50 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     if (path === '/search') return cloud ? errors(410, 'The requested API has been removed. Please migrate to the /rest/api/3/search/jql API.') : searchDataCenter(request, who)
     return errors(404, 'Not found')
   }
+  // ── webhooks ─────────────────────────────────────────────────────────────
+
+  const HOOKS = '/rest/webhooks/1.0/webhook'
+  const hookOf = (h: JiraWebhook) => ({
+    name: h.name, url: h.url, events: h.events, enabled: h.enabled, excludeBody: false, filters: { 'issue-related-events-section': h.project === null ? '' : `project = ${h.project}` },
+    self: `${address}${HOOKS}/${h.id}`, lastUpdatedUser: 'admin', lastUpdatedDisplayName: 'Admin', lastUpdated: now(), isSigned: h.secret !== null,
+  })
+  function addWebhook(of: Omit<JiraWebhook, 'id' | 'enabled'>): JiraWebhook {
+    const made = { id: String(++lastSmallId), enabled: true, ...of }
+    webhooks.push(made)
+    return made
+  }
+  function answerWebhooks(request: SourceRequest, path: string, who: JiraPerson): SourceAnswer {
+    if (!who.admin) return errors(403, 'You do not have permission to administer webhooks.')
+    const id = path.slice(1)
+    const at = webhooks.findIndex((h) => h.id === id)
+    if (id && at === -1) return errors(404, 'The webhook does not exist.')
+    if (request.method === 'POST' && !id) {
+      const b = JSON.parse(Buffer.from(request.body).toString()) as { name?: string; url?: string; events?: string[]; filters?: Record<string, string>; secret?: string }
+      if (!b.name || !b.url || !URL.canParse(b.url)) return errors(400, 'A webhook needs a name and an address.')
+      const project = /^project = (\S+)$/.exec(b.filters?.['issue-related-events-section'] ?? '')?.[1] ?? null
+      return { status: 201, body: hookOf(addWebhook({ name: b.name, url: b.url, events: b.events ?? [], project, secret: b.secret ?? null })) }
+    }
+    if (request.method === 'DELETE' && id) {
+      webhooks.splice(at, 1)
+      return { status: 204 }
+    }
+    return { status: 200, body: id ? hookOf(webhooks[at]!) : webhooks.map(hookOf) }
+  }
+  /** Not documented: whether a filter of a project finds a ticket that was moved out of it. Here it does not. */
+  function tell(webhookEvent: string, t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items'] = []): void {
+    for (const h of webhooks) {
+      if (!h.enabled || !h.events.includes(webhookEvent) || !(h.project === null || h.project === t.project.key || h.project === t.project.id)) continue
+      const body = JSON.stringify({
+        timestamp: now(), webhookEvent, issue_event_type_name: webhookEvent.replace('jira:', ''), user: userOf(by), issue: issueOf(t, ['*all'], new Set()),
+        ...(items.length > 0 ? { changelog: { id: String(++lastSmallId), items } } : {}),
+      })
+      waiting.push({
+        url: h.url, body,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'x-atlassian-webhook-identifier': guidOf(`message:${++lastSmallId}`), ...(h.secret === null ? {} : { 'x-hub-signature': `sha256=${createHmac('sha256', h.secret).update(body).digest('hex')}` }) },
+      })
+    }
+  }
+
   const linkedShort = (key: string) => ({ id: String(ticketOf(key).id), key, self: self(`/issue/${ticketOf(key).id}`) })
 
   function note(t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items']): void {
@@ -489,8 +583,10 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (cloud && request.host === base.host && pathname === '/_edge/tenant_info') return { status: 200, body: { cloudId } }
       const gateway = request.host === GATEWAY_HOST
       const prefix = gateway ? `/ex/jira/${cloudId}` : basePath
-      const path = new RegExp(`^/rest/api/(?:${api}|latest)(/.*)$`).exec(pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : '')?.[1]
-      if (!path) return errors(404, 'Not found')
+      const below = pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : ''
+      const ofWebhooks = below === HOOKS || below.startsWith(`${HOOKS}/`)
+      const path = ofWebhooks ? below.slice(HOOKS.length) : new RegExp(`^/rest/api/(?:${api}|latest)(/.*)$`).exec(below)?.[1]
+      if (path === undefined) return errors(404, 'Not found')
 
       const header = request.headers.authorization ?? ''
       const bearer = /^Bearer (.+)$/i.exec(header)?.[1]
@@ -503,6 +599,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       // a token with scopes works at the gateway only, a classic one at the site only and with its account's address
       if (cloud && (gateway !== (holder.scopes !== undefined) || (!gateway && !basic) || (basic && user.toLowerCase() !== holder.account.email.toLowerCase()))) return unauthorized()
       if (!cloud && !bearer) return unauthorized()
+      // Not documented: the scope that a scoped token needs for webhooks
+      if (ofWebhooks) return !holder.scopes || holder.scopes.includes('manage:jira-configuration') ? answerWebhooks(request, path, holder.account) : outOfScope()
       return answer(request, path, holder.account, (scope) => !holder.scopes || holder.scopes.includes(scope))
     },
     failure(status) {
@@ -527,11 +625,12 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
           const done = need(statuses.get(a.status ?? 'To Do'), `status ${a.status}`).category === 'done'
           const t: Ticket = {
             id: ++lastId, key: `${key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
-            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, links: [], createdAt: at, changedAt: at, history: [],
+            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, history: [],
           }
           project.tickets.set(t.id, t)
           tickets.set(t.id, t)
           byKey.set(t.key, t)
+          tell('jira:issue_created', t, t.by)
           return t.key
         },
         fill(f) {
@@ -575,12 +674,17 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
         t.resolution = resolution
       }
       if (c.text !== undefined) said('description', wiki(textOf(t)), wiki(c.text))
-      if (c.assignee !== undefined) said('assignee', t.assignee?.name ?? null, c.assignee.name)
+      if (c.assignee !== undefined) said('assignee', t.assignee?.name ?? null, c.assignee?.name ?? null)
+      if (c.priority !== undefined) said('priority', t.priority, c.priority)
+      if (c.due !== undefined) said('duedate', t.due, c.due)
+      if (c.labels !== undefined) said('labels', t.labels.join(' '), c.labels.join(' '))
+      if (c.sprints !== undefined) said('Sprint', t.sprints.map((s) => s.name).join(', '), c.sprints.map((s) => s.name).join(', '))
       note(t, by, items)
-      Object.assign(t, Object.fromEntries((['title', 'type', 'status', 'text', 'labels', 'components', 'fixVersions', 'versions', 'priority', 'due', 'assignee'] as const).flatMap((k) => (c[k] === undefined ? [] : [[k, c[k]]]))))
+      Object.assign(t, Object.fromEntries((['title', 'type', 'status', 'text', 'labels', 'components', 'fixVersions', 'versions', 'priority', 'due', 'assignee', 'sprints'] as const).flatMap((k) => (c[k] === undefined ? [] : [[k, c[k]]]))))
       if (c.parent !== undefined) t.parent = ticketOf(c.parent)
       if (c.fields) t.fields = { ...t.fields, ...c.fields }
       if (!c.silent) t.changedAt = now()
+      tell('jira:issue_updated', t, by, items)
     },
     link(from, type, to) {
       const [a, b] = [ticketOf(from), ticketOf(to)]
@@ -602,10 +706,12 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       t.changedAt = now()
       project.tickets.set(t.id, t)
       byKey.set(next, t)
+      tell('jira:issue_updated', t, author, t.history.at(-1)!.items)
       return next
     },
     remove(key) {
       const t = ticketOf(key)
+      tell('jira:issue_deleted', t, author)
       t.project.tickets.delete(t.id)
       tickets.delete(t.id)
       for (const [k, other] of byKey) if (other === t) byKey.delete(k)
@@ -615,6 +721,13 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       pagesFrom++
     },
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
+    webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project, secret }),
+    webhooks,
+    messages() {
+      const sent = waiting
+      waiting = []
+      return sent
+    },
   }
   return fake
 }

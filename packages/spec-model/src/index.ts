@@ -92,14 +92,16 @@ export {
   SOURCE_QUOTE_MIN_SIGNS,
   findQuote,
   quoteIndex,
+  quoteKey,
   quoteProblem,
+  textKey,
   type FoundQuote,
   type QuoteIndex,
   type QuotePassage,
   type QuoteProblem,
 } from './quote-find.ts';
 export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
-export { quotePieces, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
+export { quotePieces, sentencePieces, textBlocks, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
   BUGFIX_SECTIONS,

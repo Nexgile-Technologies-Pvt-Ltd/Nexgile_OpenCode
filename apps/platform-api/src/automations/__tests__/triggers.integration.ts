@@ -402,6 +402,22 @@ describe('project events', () => {
     expect((await runsOf(feedback.id)).map((r) => r.summary.objectId)).toEqual([fb])
   })
 
+  test('TRC-2: a new version of a knowledge file starts its automations once, and those for an added file not at all', async () => {
+    const p = await project()
+    const changed = await automation(p.id, { type: 'knowledge_file_changed' })
+    const added = await automation(p.id, { type: 'knowledge_file_added' })
+    const file = Bun.randomUUIDv7()
+    await activity(p.id, 'specs.knowledge.file_added', 'knowledge_file', file, { project_id: p.id, version: 2, kind: 'file', size_bytes: 12, content_type: 'application/pdf' })
+    await deliver()
+    // uploaded, but not read yet
+    expect(await runsOf(changed.id)).toEqual([])
+    await activity(p.id, 'specs.knowledge.file_changed', 'knowledge_file', file, { project_id: p.id, version: 2, kind: 'file', content_type: 'application/pdf' })
+    await deliver()
+    await deliver()
+    expect((await runsOf(changed.id)).map((r) => r.summary)).toEqual([expect.objectContaining({ type: 'knowledge_file_changed', verb: 'specs.knowledge.file_changed', objectType: 'knowledge_file', objectId: file })])
+    expect(await runsOf(added.id)).toEqual([])
+  })
+
   test('the loop guard: an event the automation made itself, or a chain 3 deep, is skipped loop_guard; depth 2 runs', async () => {
     const p = await project()
     const auto = await automation(p.id, { type: 'work_item_status', to: ['done'] })
@@ -955,7 +971,7 @@ describe('Test on a real record (AUTO-3)', () => {
     const spec = await newSpec(p.id, 'Docs')
     const auto = await several(p.id, [
       { type: 'feedback_created', themeId: theme },
-      { type: 'knowledge_file_added' },
+      { type: 'knowledge_file_changed' },
       { type: 'code_push', repositoryId: repo.id },
       { type: 'document_edited', kinds: ['design'] },
     ])

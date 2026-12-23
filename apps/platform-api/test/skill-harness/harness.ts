@@ -65,7 +65,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -92,14 +92,16 @@ import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolve
 import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
+import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
+import { proposedRules } from '@nexgile/spec-model/skills/proposed-rules'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
 import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
-import { sourcesRefusedText, type NamedEvidence } from '../../src/mcp/tools/named-sources.ts'
+import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import { sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
@@ -133,6 +135,7 @@ import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNam
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
+import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
@@ -232,6 +235,8 @@ export interface SkillProjectStore {
   proposals: SkillStoreProposal[]
   /** IMP-10: the security findings the agent reported, each once. */
   findings: SkillSecurityFinding[]
+  /** RUL-2: how far the rules of the feature documents people created can be relied on, by document. */
+  rules: Map<string, RuleCertaintyCounts>
   /** RPO-13: the repositories whose pushes Detect code drift checks, by full name (none until a person turns it on). */
   codeDriftOn?: readonly string[]
   /** SCP-1: the project's list of demands (`skillDemandList`); null: none. */
@@ -308,6 +313,8 @@ export interface SkillParityPlan {
   oldProject: string
   shop: ParityShop
   proposals: Map<string, CheckedProposal>
+  /** RPL-3: its transition steps, for questions such as "Who owns the address after step 2?". */
+  transition?: Transition
 }
 
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
@@ -351,7 +358,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], demands: null, mapping: null, points: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, mapping: null, points: [] }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -662,6 +669,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       accepted: c.accepted,
       code: c.code,
       // GRN-4.1: a comment an open thread already makes
+      // RUL-2: the numbers of the rules, as the tool's text says them
+      ...(c.name === 'get_code_coverage' && (c.result as { rules?: unknown } | null)?.rules ? { rules: ruleCountsText((c.result as { rules: { counts: RuleCertaintyCounts } }).rules.counts) } : {}),
       ...(c.name === 'comment_on_document' && (c.result as { existing?: boolean } | null)?.existing === true ? { existing: true } : {}),
       // REG-1.2: a point that was there already
       ...(c.name === 'propose_open_point' && (c.result as { result?: string } | null)?.result === 'exists' ? { existing: true } : {}),
@@ -1244,6 +1253,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // the document as it would be once the suggestion is accepted, near enough to find a place in it
         const accepted = exact !== undefined && doc.markdown.includes(exact) ? doc.markdown.replace(exact, () => (input.kind === 'insert' ? exact + text : text)) : `${doc.markdown}\n\n${text}`
         checkEvidence(input.evidence as NamedEvidence[] | undefined, doc.kind, accepted, doc.markdown)
+        checkStates(input.states as NamedRuleState[] | undefined, doc.kind, accepted, doc.markdown)
         checkSources(input.sources as NamedSource[] | undefined, doc.kind, accepted, doc.markdown)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
@@ -1516,6 +1526,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const twice = type === 'feature' ? repeatedRuleIds(str('markdown')!) : []
         if (twice.length > 0) throw new Refusal('invalid_input', `markdown: ${twice.join(', ')} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
         checkEvidence(input.evidence as NamedEvidence[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
+        checkStates(input.states as NamedRuleState[] | undefined, type, str('markdown')!)
         if (type === 'note' && input.sources) throw new Refusal('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
         checkSources(input.sources as NamedSource[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         return propose(turn, 'propose_document', input, 'document')
@@ -1984,6 +1995,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         return {
           project: projectOut(),
           ...coverage(),
+          ...rulesOfFeatures(),
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design`,
           // RPL-4: the day each folder was last changed (every file of a fixture has the same day, but those of `options.lastChanged`)
           ...(paths
@@ -2005,6 +2017,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           fullName: r.fullName,
           provider: 'github',
           removed: false,
+          onDemand: false,
           state: indexing ? 'indexing' : 'ready',
           filesIndexed: indexing ? 0 : r.files.length,
           filesTotal: r.files.length,
@@ -2150,6 +2163,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
         turn.findings.push(report)
         return { reported: true }
+      }
+      case 'list_parity': {
+        // RPL-3 (mcp/tools/list-parity.ts): the transition steps of the plan, as specs/parity/transition/agent.ts tells them
+        if (!store.parity) throw new Refusal('not_found', 'The project has no such parity plan.')
+        if (input.steps !== true || !store.parity.transition) return NOT_SIMULATED
+        const { transition, total, next } = agentTransition(store.parity.transition, { query: str('query'), offset: Number(str('cursor') ?? 0), limit: SPECS_MCP_LIMITS.parityItems })
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          plans: [],
+          plan: store.parity.id,
+          items: [],
+          transition,
+          total,
+          nextCursor: next === null ? null : String(next),
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${store.parity.id}&view=steps`,
+        }
       }
       case 'read_parity_folder': {
         // RPL-1.2 (mcp/tools/propose-parity.ts): the page of the plan as specs/parity/compare.ts makes it
@@ -2351,6 +2380,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return { documents, report: reportStatus }
   }
 
+  /** RUL-2: `rules` of `get_code_coverage`: the sum of the feature documents' numbers, once anybody said anything of a rule. */
+  function rulesOfFeatures(): { rules?: { features: number; counts: RuleCertaintyCounts } } {
+    const counts = { ...NO_RULES }
+    for (const own of store.rules.values()) for (const key of Object.keys(counts) as Array<keyof RuleCertaintyCounts>) counts[key] += own[key]
+    return isMarked(counts) ? { rules: { features: [...store.rules.values()].filter((c) => rulesIn(c) > 0).length, counts } } : {}
+  }
+
   /**
    * BRN-2.1's code coverage of the fixture's repositories: each one's files as a tree, the code links of the project's
    * documents into it (`#[[file:…]]`, `#[[folder:…]]` and links from the repository's root; RPO-1: into the one a link
@@ -2418,7 +2454,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const problem = problemOf(s)
         return problem ? [{ index, problem }] : []
       })
-      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: named, evidence: [] }, refused))
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: named, evidence: [], concluded: [] }, refused))
     }
     refusedAs((s) => {
       const text = texts.get(s.fileId)
@@ -2447,7 +2483,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const why = of(e)
         return why ? [{ index, ...why }] : []
       })
-      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: named }, refused))
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: named, concluded: [] }, refused))
     }
     refuse((e) => {
       const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
@@ -2468,6 +2504,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (isAmbiguousAnchor(e.rule, place)) return { problem: 'anchor_repeated' }
       return changedPlaces(before, markdown, kind, [place]).has(place.id) ? null : { problem: 'anchor_unchanged' }
     })
+  }
+
+  /** RUL-2: the rules a call says it concluded, as `namedConclusions` and `placeSources` check them: only a feature's, each in the text. */
+  function checkStates(states: NamedRuleState[] | undefined, kind: string, markdown: string, before = ''): void {
+    if (!states?.length) return
+    if (kind !== 'feature') throw new Refusal('invalid_input', 'states: only the rules of a feature document have one. Leave states out.')
+    const concluded = states.flatMap((s, index) => (s.state === 'concluded' ? [{ rule: s.rule, reason: s.reason!, index }] : []))
+    const places = sourceAnchorsOf(markdown, kind)
+    const refused = concluded.flatMap((c, index): RefusedSource[] => {
+      const place = resolveSourceAnchor(c.rule, places)
+      if (!place) return [{ index, problem: 'anchor_not_found' }]
+      if (isAmbiguousAnchor(c.rule, place)) return [{ index, problem: 'anchor_repeated' }]
+      return changedPlaces(before, markdown, kind, [place]).has(place.id) ? [] : [{ index, problem: 'anchor_unchanged' }]
+    })
+    if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: [], concluded }, refused))
   }
 
   const chat: SkillChat = {
@@ -2541,6 +2592,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const parentName = proposal.input.type === 'feature' && typeof proposal.input.parent === 'string' ? proposal.input.parent : null
       for (const d of made) if (parentName) d.parentId = docs().find((x) => x.kind === 'feature' && !x.spec && x.name === parentName)?.id ?? null
       store.documents.push(...made)
+      if (proposal.input.type === 'feature') {
+        // the platform compared each piece of evidence with its file when the call came: a rule with one is read
+        const rules = proposedRules([{ message: '', text: '', card: null, proposals: [], calls: [{ name: 'propose_document', accepted: true, arguments: proposal.input }] }])
+        store.rules.set(made[0]!.id, countRules(rules.map((r) => (r.evidence.length > 0 ? 'read' : r.concluded ? 'concluded' : 'without_evidence'))))
+      }
       return made
     },
     workItems,

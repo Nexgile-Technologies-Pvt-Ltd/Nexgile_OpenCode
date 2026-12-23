@@ -10,7 +10,9 @@
  * - **The text** is put together from the pages every INDEX_EVERY_MS and at the end of a run, and replaces the file's chunks
  *   and its reading notes. A file that changed meanwhile (a new version, a delete, a decision about its personal data)
  *   ends the job; its new version has pages of its own.
- * - **Secrets**: a page that holds one refuses the file, as the ingest job does.
+ * - **Secrets** (DRD-9, hide-secrets.ts): a line of a page that looks like one is hidden before the page is stored. The file is
+ *   refused when the organisation wants that, when too much of it is hidden (counted when the last page was read), and for an
+ *   image, since an agent looks at the image itself.
  * - **Personal data** (DSI-6): a kind the policy refuses refuses the file at that page. One it asks about lets the job
  *   read on without adding to the text, so that a person is asked once, with everything that was found, when the last page
  *   was read: the file is `held`. In a version that people have used for longer than HOLD_WITHIN_MS it is `listed`
@@ -22,13 +24,13 @@
  * Logs hold ids, counts and codes, never a file's name or text.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError } from './extractor.ts'
 import { recognisedText } from './file-pages.ts'
+import { findingOf, hideInText, recordHidden, refusesSecretFiles, tooManyHidden } from './hide-secrets.ts'
 import { checkImage, readAll, type CheckedImage, type IngestDeps } from './ingest.ts'
 import { isReadInParts, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
@@ -38,7 +40,7 @@ import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, 
 import { listFound, refuseVersion, setPersonalData } from './personal-data/store.ts'
 import { enqueueRecognise, INGEST_MAX_ATTEMPTS, RECOGNISE_JOB } from './queue.ts'
 import { HARD_TO_READ_BELOW, PAGES_PER_REQUEST, type PageResult, type RecognisedPage } from './recognise/pages.ts'
-import { refuseForSecret } from './refuse.ts'
+import { refuseForSecret, type SecretFinding } from './refuse.ts'
 
 /** A run starts no further page after this long; the next run goes on. */
 export const RECOGNISE_RUN_MS = 60_000
@@ -166,20 +168,18 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
 
     /** Keeps one page; answers how the job ends when that page ends it. */
     async function store(result: PageResult, isImage: boolean): Promise<'refused' | 'skipped' | null> {
-      const page = 'failed' in result ? null : kept(result, isImage)
+      const read = 'failed' in result ? null : kept(result, isImage)
+      const masked = read ? hideInText(read.text) : null
+      const page = read && masked ? { ...read, text: masked.text, hidden: masked.hidden } : null
       let purge: string | null = null
       const ended = await ctx.db.withOrg(
         orgId,
         async (tx) => {
           const now = await fileNow(tx, at, { lock: true })
           if (!now) return 'skipped'
-          if (page) {
-            const secret = findSecretsInContent(page.text)[0]
-            if (secret) {
-              await refuseForSecret(tx, d.auditSink, at, { rule: secret.rule, line: secret.line ?? 0, ...(isImage ? {} : { page: page.page }) }, RECOGNISE_JOB)
-              ctx.log.info('Knowledge file refused by the secret check', { event: 'knowledge.recognise_refused', ...fields, rule: secret.rule, page: page.page })
-              return 'refused'
-            }
+          if (page && masked) {
+            const first = masked.refuse ?? (masked.hidden[0] && (isImage || (await refusesSecretFiles(tx))) ? findingOf(masked.hidden[0]) : null)
+            if (first) return await refuseSecret(tx, { ...first, ...(isImage ? {} : { page: page.page }) })
             const found = findPersonalData(page.text)
             const verdict = await verdictOf(tx, now, found)
             if (verdict && verdict.do !== 'store' && !isOld) {
@@ -191,6 +191,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
             }
           }
           await savePageRead(tx, at, result.page, page, isReadInParts(d.long, orgId, file.contentType) ? d.long.maxChars : d.config.extractMaxChars)
+          await recordHidden(tx, d.auditSink, at, (page?.hidden ?? []).map((h) => ({ ...h, page: result.page })), RECOGNISE_JOB)
           return null
         },
         { name: 'knowledge.recognise.page' },
@@ -201,6 +202,12 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
       counts[became] += 1
       d.metrics?.pages.inc({ result: became })
       return null
+    }
+
+    async function refuseSecret(tx: OrgTx, finding: SecretFinding): Promise<'refused'> {
+      await refuseForSecret(tx, d.auditSink, at, finding, RECOGNISE_JOB)
+      ctx.log.info('Knowledge file refused by the secret check', { event: 'knowledge.recognise_refused', ...fields, ...finding })
+      return 'refused'
     }
 
     /** The policy refuses what was read, or nobody is there to ask: the file is refused, and its bytes go. Answers its object. */
@@ -227,6 +234,8 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
           if (!now) return 'skipped'
           const made = await pagesNow(tx, at, now, image)
           const left = made.pages.some((p) => p.state === 'waiting')
+          const tooMany = tooManyHidden(made.text ?? '', made.hidden, !left)
+          if (tooMany) return await refuseSecret(tx, tooMany)
           if (!left) {
             const settled = await settle(tx, now, recognisedText(made.pages), isKnowledgeImageType(now.contentType) ? '' : made.text!)
             if (settled.do === 'refuse') purge = await refuseFor(tx, settled.found)

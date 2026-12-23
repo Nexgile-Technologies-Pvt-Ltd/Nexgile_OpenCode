@@ -82,6 +82,9 @@ describe('the registry', () => {
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
       // IMP-3: the rules of a feature and what a spec's criteria do to them
       'specs.featureRules.list': 'specs.rule_states',
+      // RUL-2: a person says that a rule is right
+      'specs.featureRules.confirm': 'specs.rule_certainty',
+      'specs.featureRules.unconfirm': 'specs.rule_certainty',
       'specs.ruleChanges.list': 'specs.rule_states',
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
@@ -141,6 +144,8 @@ describe('the registry', () => {
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
+      // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
+      'specs.trackerSync.makeWebhook': 'specs.tracker_sync',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -259,6 +264,14 @@ describe('the registry', () => {
       'specs.parity.second': 'specs.parity',
       'specs.parity.proposals': 'specs.parity',
       'specs.parity.undo': 'specs.parity',
+      'specs.transition.addStep': 'specs.transition',
+      'specs.transition.updateStep': 'specs.transition',
+      'specs.transition.deleteStep': 'specs.transition',
+      'specs.transition.set': 'specs.transition',
+      'specs.transition.makeSpec': 'specs.transition',
+      'specs.transition.addRecord': 'specs.transition',
+      'specs.transition.updateRecord': 'specs.transition',
+      'specs.transition.deleteRecord': 'specs.transition',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',

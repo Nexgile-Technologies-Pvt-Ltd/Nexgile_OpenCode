@@ -71,9 +71,10 @@ function remember(key: string, readable: boolean, at: number): void {
  * The key of an agent workspace that holds exactly these repositories (`workspaces.spec_access_key`): the SHA-256 of
  * their sorted lower-case ids, so people who may read the same repositories share one workspace.
  */
-export function accessKeyOf(repositoryIds: readonly string[]): string {
-  const ids = [...new Set(repositoryIds.map((id) => id.toLowerCase()))].sort()
-  return createHash('sha256').update(ids.join(','), 'utf8').digest('hex')
+export function accessKeyOf(repositoryIds: readonly string[], readingIds: readonly string[] = []): string {
+  const listOf = (list: readonly string[]) => [...new Set(list.map((id) => id.toLowerCase()))].sort().join(',')
+  // RPO-5.1: without repositories opened on demand the key is what it was before them
+  return createHash('sha256').update(readingIds.length > 0 ? `${listOf(repositoryIds)};${listOf(readingIds)}` : listOf(repositoryIds), 'utf8').digest('hex')
 }
 
 /** GitHub's answer for one person and one repository: true, false (no access), or null (GitHub did not answer). */

@@ -16,6 +16,8 @@ import { KIND_KEYS } from '../personal-data/model'
 
 /** A note's sentence and what to do about it. A sentence may say how many there are (`{{total}}`). */
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
+  // DRD-9
+  hidden_lines: { said: 'specs.knowledge.reading.hiddenLines', todo: 'specs.knowledge.reading.hiddenLinesTodo' },
   no_text: { said: 'specs.knowledge.reading.noText', todo: 'specs.knowledge.reading.noTextTodo' },
   little_text: { said: 'specs.knowledge.reading.littleText', todo: 'specs.knowledge.reading.littleTextTodo' },
   pages_left_out: { said: 'specs.knowledge.reading.pagesLeftOut', todo: 'specs.knowledge.reading.pagesLeftOutTodo' },

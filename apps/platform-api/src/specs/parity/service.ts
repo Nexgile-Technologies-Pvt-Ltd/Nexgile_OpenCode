@@ -100,7 +100,7 @@ export async function createPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   return plan
 }
 
-async function record<V extends 'specs.parity_plan.created' | 'specs.parity_plan.updated' | 'specs.parity_plan.deleted' | 'specs.parity.paired' | 'specs.parity.decided' | 'specs.parity.answered' | 'specs.parity.proved' | 'specs.parity.exported' | 'specs.parity.proposed' | 'specs.parity.proposals_answered' | 'specs.parity.undone'>(
+async function record<V extends 'specs.transition.changed' | 'specs.parity_plan.created' | 'specs.parity_plan.updated' | 'specs.parity_plan.deleted' | 'specs.parity.paired' | 'specs.parity.decided' | 'specs.parity.answered' | 'specs.parity.proved' | 'specs.parity.exported' | 'specs.parity.proposed' | 'specs.parity.proposals_answered' | 'specs.parity.undone'>(
   tx: OrgTx,
   ctx: SpecsContext,
   actor: SpecsChangeActor,

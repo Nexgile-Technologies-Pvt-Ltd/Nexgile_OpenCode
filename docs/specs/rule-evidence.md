@@ -5,6 +5,9 @@ code**: the file, the lines and the commit, with the lines themselves beside it 
 and compared the lines before it keeps them, so evidence that was made up never gets in. After each push the evidence
 follows its lines, and a rule whose code was changed is named to the people who look after it.
 
+"The limit is 5" stands in the code. "Because of the bank's rules" was guessed. In the text both look the same, so each
+rule says how far it can be relied on: [read, concluded or confirmed](#read-concluded-or-confirmed) (RUL-2).
+
 ## Ids of rules
 
 Every list item and paragraph under **Requirements** and under **Behaviour and rules** of a
@@ -130,10 +133,75 @@ files hold code that a rule rests on", and names those without. It is for inform
 hold a rule that nobody has written down. Pictures, lock files and the project's own documents are
 left out, as in the [code coverage](design-documents.md).
 
+## Read, concluded or confirmed
+
+| | State | When |
+| --- | --- | --- |
+| ● | **read** | lines of code are named for the rule as it is worded now, and the server compared them with their file |
+| ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
+| ✓ | **confirmed** | a person said that it is right, in the words it has now |
+| ○ | **no evidence** | none of these |
+
+A confirmed rule is confirmed whatever the code says. A rule the agent calls concluded stays so also when it names lines
+beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
+people trust it too much.
+
+**Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
+names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
+show nothing; and there is no way for an agent, an automation or an API token to say "confirmed". The tools refuse the
+word, and the two routes take a person's browser session only.
+
+### What people see
+
+- **In the text**, after each rule, its symbol and its word. A press opens the rule in the **Rules** tab. Like the other
+  marks they are not part of the text: they are in no export, version or copy.
+- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many have no evidence when there are any.
+- **In the Rules tab**, each rule's state in words, why it was concluded, who confirmed it and when, and what a reader
+  should know of its code: lines that a push changed, or that are not compared yet. **Show what is not confirmed** leaves
+  the rules of the text that no person has confirmed.
+- **On the project's home**, the same numbers for all features, under **Rules of the features**.
+
+A feature that people write by hand, of which nobody ever said anything, shows none of this. Its Rules tab has only the
+button **Confirm**.
+
+### Confirming a rule
+
+**Confirm** in the Rules tab says that a rule is right, in the words on the screen. Who may edit the document has the
+button; on an approved document, those who decide its suggestions. **Take back** undoes it. Confirming changes neither the
+text nor a version, and needs no new approval.
+
+A confirmation is of words. Spaces and capital letters do not count, everything else does:
+
+- "the bank" becomes "the Bank": it stays confirmed.
+- "at most 5" becomes "at most 7": it is not confirmed any more. The Rules tab says **Confirmed in an earlier wording**,
+  with who, when and the words of then, until somebody confirms the new ones.
+- The old words come back, by an undo or a restored version: it is confirmed again.
+
+The same holds for lines of code and for a conclusion: they were named for words, and when these change the rule is no
+longer read or concluded until somebody names them again. The Rules tab says how many places in the code were named for
+an earlier wording.
+
+When somebody changed the rule after the page was loaded, nothing is confirmed, and the page shows the new words.
+
+### What agents do with it
+
+- They name in `states` of [`suggest_spec_change`](mcp.md#suggest_spec_change) and
+  [`propose_document`](mcp.md#propose_document) which rules they concluded, each with the reason (at most 300
+  characters). A rule with evidence is read without being named there. The reason is stored as a source of the kind
+  `conclusion`: it waits with its suggestion, stands in the **Sources** tab, and is not counted as a source.
+- [Reverse engineering](reverse-engineering.md) does so for every rule that no line says, and its report has the numbers.
+- [`read_spec_document`](mcp.md#read_spec_document) names the rules that were not read, and
+  [`get_code_coverage`](mcp.md#get_code_coverage) counts all of the project.
+- When the agent drafts or refines a spec, the rules of its features that were only concluded are given to it as
+  uncertain, so that it asks instead of building on them.
+
 ## API
 
 | Route | |
 | --- | --- |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/rules` | the rules, each with its `certainty` (`state`, `reason`, `confirmation`, `evidence`), and the numbers of the document |
+| `PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Confirm**: `{ text }`, the words the person saw. 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line is gone |
+| `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/code-files` | the linked files with and without evidence, by repository; at most 100 names each |
@@ -147,9 +215,23 @@ An export writes the sources of all features into `.nexgile/features/sources.jso
 commit, never the code itself ([repository.md](repository.md#sources)). An import reads it back: its evidence
 is not checked yet, and compared soon after.
 
+The states come with it: each line of code and each conclusion says of which words it was named (`wording`), and
+`confirmed` of a feature lists the confirmations: the rule's id, the words, when, and the person by the id of their
+account, never by name. Anybody who can push to the repository can write such a line, so each has a **seal** of the
+installation that wrote it. An import takes over a confirmation only when the seal is right, the organisation is the same,
+the feature has the same name and the rule still has these words, and never one that somebody took back since. All others
+are left out, and the rule is then what its evidence says. The import's page says how many confirmed rules a file brings.
+
+The seal is made with the key that also signs unsubscribe links
+(`PLATFORM_UNSUBSCRIBE_KEY`): after a rotation, confirmations exported with the previous key are still accepted as long
+as that key is listed as a previous one.
+
 ## Limits and the kill switch
 
 The limits are in [limits.md](../cloud/limits.md). The kill switch is `specs.rule_evidence`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrule_evidence)): ids and evidence that are there stay and are
 shown; nothing new is numbered, taken or checked, and pushes are not followed. When it is turned on again, the next
 push catches up.
+
+`specs.rule_certainty` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_certainty)) turns the states off alone:
+nothing is said of a rule's certainty anywhere, nobody confirms, and what is stored stays.

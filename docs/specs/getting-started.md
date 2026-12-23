@@ -162,6 +162,9 @@ activity it shows these things.
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
   | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
 
+- **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
+  agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
+  somebody or the agent said so of a rule.
 - **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
   thing whose page answers that it no longer exists leaves the list.

@@ -10,6 +10,7 @@
  * - **Needs attention**: the person's approvals to give, documents with suggestions to decide or comments they have not
  *   seen, status proposals of **Check against code**, and their blocked work items; each list shows ten at most and
  *   says how many there are.
+ * - **Rules of the features** (RUL-2): how many were read in the code, concluded, and confirmed by a person.
  *
  * The views take their data as props (unit tests render them with `react-dom/server`); `useProjectHome` reads the
  * route, again when the page asks (the project's events, the minute's refresh, the person coming back to the tab).
@@ -26,6 +27,8 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
+import { countsWords } from '../feature-rules/certainty'
+import { featuresPath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
@@ -204,6 +207,25 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
               ))}
             </ul>
           )}
+    </section>
+  )
+}
+
+/** RUL-2: how far the rules of the project's features can be relied on, with the way to them; nothing while nobody said anything of them. */
+export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; place: HomePlace }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!rules) return null
+  const counts = countsWords(rules.counts)
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-rules={rules.features}>
+      <BlockHeading id={id}>{t('specs.project.rules.title')}</BlockHeading>
+      <p className="min-w-0 break-words text-label-sm">
+        <span data-home-rules-counts="">{t(counts.key, counts.values)}</span>. <span className="text-foreground/70">{t('specs.project.rules.detail', { count: rules.features })}</span>
+      </p>
+      <p className="text-label-sm">
+        <ShellLink href={featuresPath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-rules-link="">{t('specs.project.rules.open')}</ShellLink>
+      </p>
     </section>
   )
 }

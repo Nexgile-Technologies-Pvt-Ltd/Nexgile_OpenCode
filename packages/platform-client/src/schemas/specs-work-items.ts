@@ -87,8 +87,8 @@ export type WorkItemType = (typeof WORK_ITEM_TYPES)[number]
 /** Who acts: a person, or a program acting for one. */
 export const WORK_ITEM_ACTOR_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
 export type WorkItemActorSource = (typeof WORK_ITEM_ACTOR_SOURCES)[number]
-/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12) or the platform. */
-export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'system'] as const
+/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12), its ticket in Jira (JSY-2) or the platform. */
+export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'tracker', 'system'] as const
 export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
 /** WI-7 adds `external`: an `https` address outside Nexgile with an optional title. */
 export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread', 'external'] as const
@@ -274,6 +274,43 @@ export const WorkItemTaskRef = z.strictObject({
 export type WorkItemTaskRef = z.infer<typeof WorkItemTaskRef>
 
 /** One work item. */
+/** JSY-2: the fields of an item that its ticket can set, by the names of `WORK_ITEM_FIELDS`. `phase` is the phase with the name of the ticket's sprint. */
+export const WORK_ITEM_TICKET_FIELDS = ['status', 'assignee', 'title', 'purpose', 'priority', 'dueDate', 'labels', 'phase'] as const satisfies ReadonlyArray<(typeof WORK_ITEM_FIELDS)[number]>
+export type WorkItemTicketField = (typeof WORK_ITEM_TICKET_FIELDS)[number]
+/** Why what a ticket says is not on its work item. */
+export const WORK_ITEM_TICKET_PROBLEMS = [
+  /** Nobody said who this account is here. */
+  'person_unknown',
+  /** The person may not edit work items of the project. */
+  'person_no_access',
+  'priority_unknown',
+  /** The project has no phase with the name of the sprint. */
+  'phase_unknown',
+  /** The ticket's due date is before the item's start date. */
+  'due_before_start',
+  /** The ticket was dropped, and the item's task line has sub-tasks with open items. */
+  'children_open',
+  /** The ticket's text was not copied: it held a secret, or personal data that the organisation refuses. */
+  'text_left_out',
+  /** More labels than an item, or the project, can have. */
+  'labels_too_many',
+] as const
+export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
+
+/** JSY-2: the ticket an item is kept in step with. */
+export const WorkItemTicket = z.strictObject({
+  kind: z.literal('jira'),
+  key: z.string().max(255),
+  url: z.string().max(2000),
+  /** False when Jira does not show the ticket in its project any more: it sets nothing then. */
+  there: z.boolean(),
+  /** The fields that are set there and read-only here. */
+  sets: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length),
+  /** What could not be applied, with what the ticket says (a name). */
+  problems: z.array(z.strictObject({ field: z.enum(WORK_ITEM_TICKET_FIELDS), code: z.enum(WORK_ITEM_TICKET_PROBLEMS), value: z.string().max(255).nullable() })).max(WORK_ITEM_TICKET_FIELDS.length),
+})
+export type WorkItemTicket = z.infer<typeof WorkItemTicket>
+
 export const WorkItem = z.strictObject({
   id: Id,
   key: WorkItemKey,
@@ -310,6 +347,8 @@ export const WorkItem = z.strictObject({
   detachedAt: Timestamp.nullable(),
   /** Made by generation, its `_Item:` line not written yet. */
   pendingLink: z.boolean(),
+  /** JSY-2: absent for an item without a ticket that it is kept in step with. */
+  ticket: WorkItemTicket.optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

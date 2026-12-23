@@ -10,18 +10,24 @@
  * RPL-4: with `lastChanged` (at most 15 folders or files) it also says when each was last changed, for Get started's list of
  * a product's areas.
  *
+ * RUL-2: and how far the rules of its feature documents can be relied on (`rules`), once somebody said anything of them:
+ * a run's report takes its numbers from here, so that they are those of the documents and of the project's home.
+ *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
-import { coveredPercent, type CodeCoverage, type CodeCoverageError, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
+import { markedRules } from '../../specs/feature-rules.ts'
+import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
 import { indexedFiles, indexedPartText } from './indexed-part-text.ts'
 import { leftOutText } from './left-out-text.ts'
-import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope } from './lookup.ts'
+import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** Folder lines in the text answer at most (the structured result has every row). */
 const TEXT_FOLDERS = 100
@@ -86,6 +92,9 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
   return out.join('\n')
 }
 
+/** RUL-2: the rules of the project's features, in the words of its report. */
+export const rulesText = (rules: { features: number; counts: RuleCertaintyCounts }): string => `Rules of ${rules.features} feature document${rules.features === 1 ? '' : 's'}: ${ruleCountsText(rules.counts)}.`
+
 /** RPL-4: the last change of each folder asked for, one a line. */
 export function lastChangesText(changes: readonly LastChange[]): string {
   const said = (c: LastChange) => (c.changedAt ? `last changed on ${c.changedAt.slice(0, 10)}` : c.repository ? 'the day of its last change is not known' : 'not found in a connected repository that is read')
@@ -102,7 +111,10 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id, { skip })
   const lastChanges = input.lastChanged ? await projectLastChanges(coverageEnv(deps.app), found.org.id, found.hit.id, input.lastChanged, { skip }) : null
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
-  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(lastChanges ? { lastChanges } : {}) }
+  const rules = deps.app.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
+    ? await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => markedRules(tx, found.hit.id, new Date(deps.app.now())))
+    : null
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}) }
   const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
-  return { result, text: coverageText(found.hit.key, coverage, url) + (lastChanges ? `\n${lastChangesText(lastChanges)}` : '') + notRead }
+  return { result, text: coverageText(found.hit.key, coverage, url) + (rules ? `\n${rulesText(rules)}` : '') + (lastChanges ? `\n${lastChangesText(lastChanges)}` : '') + notRead }
 })

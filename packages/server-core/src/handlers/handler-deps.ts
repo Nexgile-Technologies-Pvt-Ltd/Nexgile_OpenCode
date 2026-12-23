@@ -43,6 +43,18 @@ export interface HandlerDeps<
     gitConfigArgs?(): string[]
   }
   /**
+   * RPO-5.1: the repositories the project's agent opens on demand (the cloud runner's `github/reading.ts`). A session is
+   * `chat:<id>` or `job:<id>`; absent (the desktop): there are none.
+   */
+  codeReading?: {
+    /** Opens the repository whose clone goes to `path` and waits for it; null when no such repository is listed. */
+    openAt(path: string, session: string): Promise<{ ok: boolean } | null>
+    /** What the session has open now, with the commit it reads. */
+    openOf(session: string): ReadonlyArray<{ repository: string; commit: string | null }>
+    /** The session ended: what only it had open is closed. */
+    release(session: string): void
+  }
+  /**
    * SAG-03: where this host's Skills Library entries come from. Absent: the computer's cloud account (the desktop,
    * `cloud/cloud-library-skills.ts`). `'host'`: the host sets them itself (the cloud runner), so the account's are not
    * started.

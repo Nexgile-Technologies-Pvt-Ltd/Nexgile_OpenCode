@@ -53,6 +53,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
   'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
+  // RPL-3: the steps in which the old and the new system run side by side
+  'specs.transition.changed': 'specs.project.activity.transitionChanged',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
@@ -60,6 +62,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
+  // RPO-5.1: whether the agent keeps a repository open or opens it when a question needs it
+  'specs.repository.reading_changed': 'specs.project.activity.repositoryReadingChanged',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',

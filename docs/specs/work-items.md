@@ -32,8 +32,12 @@ longer change.
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
+An item that links a ticket of a copied Jira project can follow it: the fields that Jira sets are read-only then, on the item
+page, in every view, in `tasks.md`, for agents and in the API
+([jira.md](jira.md#work-items-that-follow-their-tickets)).
+
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
-an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.
+an API token, `tasks.md`, GitHub, a ticket of Jira or Nexgile itself) and when. Changes to the description are listed without their text.
 
 ## Statuses
 
@@ -125,6 +129,8 @@ its status from the checkbox (below; an empty box gives Ready). Making them agai
   | `[~]` (written by the Conductor while it runs a task) | unchanged | any |
   | `[-]` | In progress | In progress, In review |
   | `[x]` or `[X]` | Done | Done |
+
+  When the item's ticket in Jira sets its status, the box only follows: one that was changed here is put back.
 
 - Deleting a task line from the document leaves its item without a line. The item page says so, its title and
   requirements can then be changed there, and it offers **Cancel item** or **Put back in tasks.md**, which writes a
