@@ -13,6 +13,9 @@
  * CIX-1: a repository with an index also says which files the index did not take, by reason, as the runner counted them
  * (`leftOut`; null until it did).
  *
+ * RPO-6: a large repository can be indexed in part (`truncated`): `filesTotal` says of how many files, and `areas` which
+ * folders come first. It is ready all the same; the text says what a search does not find.
+ *
  * Needs `specs:read` and a role on the project (`specs.project.view`: Viewers and above, as `get_code_coverage`); a
  * project the person cannot see, or another organisation's, is not found. Repository names come from the provider:
  * the text answer gives them as code spans, and the description tells the client to treat them as data. Nothing is logged beyond the call's own record.
@@ -24,6 +27,7 @@ import { freshIndexRows } from '../../code-index/status.ts'
 import { indexRows, workspaceState, type IndexRow, type KeptStatus } from '../../code-index/store.ts'
 import { defineSpecsTool } from './define.ts'
 import { codeSpan } from './code-span.ts'
+import { indexedFiles, indexedPartText } from './indexed-part-text.ts'
 import { leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
@@ -43,7 +47,9 @@ export interface CodeIndexStatusRepository {
   removed: boolean
   state: ToolState
   filesIndexed: number
+  filesTotal: number | null
   truncated: boolean
+  areas: KeptStatus['areas']
   leftOut: KeptStatus['leftOut']
   commit: string | null
   pendingPushes: number
@@ -61,7 +67,9 @@ export function repositoryStatus(repo: Connected, row: IndexRow | undefined): Co
     removed: repo.removed,
     state: row ? (s?.state ?? 'unknown') : 'not_indexed',
     filesIndexed: s?.fileCount ?? 0,
+    filesTotal: s?.fileTotal ?? null,
     truncated: s?.truncated ?? false,
+    areas: s?.areas ?? [],
     leftOut: s?.leftOut ?? null,
     commit: row?.commit ?? null,
     pendingPushes: row?.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
@@ -72,6 +80,8 @@ export function repositoryStatus(repo: Connected, row: IndexRow | undefined): Co
 
 const files = (n: number) => `${n.toLocaleString('en-US')} file${n === 1 ? '' : 's'}`
 
+const part = (r: CodeIndexStatusRepository) => ({ files: r.filesIndexed, total: r.filesTotal, areas: r.areas })
+
 const sentence = (text: string) => (text ? ` ${text}` : '')
 
 /** One repository's line of the text answer. */
@@ -81,7 +91,7 @@ function repositoryLine(r: CodeIndexStatusRepository): string {
   const pending = r.pendingPushes > 0 ? ` ${r.pendingPushes} push${r.pendingPushes === 1 ? '' : 'es'} since then wait for the agent workspace to start.` : ''
   switch (r.state) {
     case 'ready':
-      return `- ${name}: ready, ${files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ' Only the first 20,000 files are indexed.' : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${pending}`
+      return `- ${name}: ready, ${r.truncated ? indexedFiles(part(r)) : files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ` ${indexedPartText(part(r))}` : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${pending}`
     case 'indexing':
       return `- ${name}: still indexing${r.filesIndexed > 0 ? ` (${files(r.filesIndexed)} so far)` : ''}.`
     case 'error':

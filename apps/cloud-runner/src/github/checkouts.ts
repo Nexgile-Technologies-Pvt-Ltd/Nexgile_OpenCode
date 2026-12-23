@@ -326,10 +326,10 @@ export class Checkouts {
 
   /**
    * The valid connected repositories, their checkout paths and default branches (and, RUN-19, provider, host and clone
-   * URL; CIX-5, the platform's id and the folders a project counts or leaves out).
+   * URL; CIX-5, the platform's id and the folders a project counts or leaves out; RPO-6, those the index starts with).
    */
-  connected(): Array<{ id: string; nameWithOwner: string; path: string; defaultBranch: string; provider: RepositoryProvider; host: string; cloneUrl: string; codeFolders: NonNullable<RunnerRepository['codeFolders']> }> {
-    return this.entries.filter(e => !e.invalid).map(e => ({ id: e.repo.id, codeFolders: e.repo.codeFolders ?? [], nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch, provider: providerOf(e.repo), host: cloneHostOf(e.repo), cloneUrl: e.repo.cloneUrl }))
+  connected(): Array<{ id: string; nameWithOwner: string; path: string; defaultBranch: string; provider: RepositoryProvider; host: string; cloneUrl: string; codeFolders: NonNullable<RunnerRepository['codeFolders']>; codeAreas: string[]; openAreas: string[] }> {
+    return this.entries.filter(e => !e.invalid).map(e => ({ id: e.repo.id, codeFolders: e.repo.codeFolders ?? [], codeAreas: e.repo.codeAreas ?? [], openAreas: e.repo.openAreas ?? [], nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch, provider: providerOf(e.repo), host: cloneHostOf(e.repo), cloneUrl: e.repo.cloneUrl }))
   }
 
   status(): CloudWorkspaceStatus {

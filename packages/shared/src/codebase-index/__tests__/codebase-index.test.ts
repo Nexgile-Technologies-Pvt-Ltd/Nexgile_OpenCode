@@ -72,7 +72,7 @@ afterEach(() => {
 describe('walkIndexableFiles', () => {
   it('honors nested .gitignore files, negation, and always-skipped folders', async () => {
     const walk = await walkIndexableFiles(root, new IgnoreRules(root))
-    expect(walk.files.map(f => f.rel).sort()).toEqual([
+    expect([...walk.paths].sort()).toEqual([
       '.gitignore',
       'README.md',
       'packages/api/.gitignore',
@@ -84,9 +84,9 @@ describe('walkIndexableFiles', () => {
     expect(walk.truncated).toBe(false)
   })
 
-  it('reports truncation at the file limit', async () => {
-    const walk = await walkIndexableFiles(root, new IgnoreRules(root), { maxFiles: 2, maxFileBytes: 1e6, maxDirs: 100 })
-    expect(walk.files).toHaveLength(2)
+  it('reports truncation at the folder limit', async () => {
+    const walk = await walkIndexableFiles(root, new IgnoreRules(root), { maxFiles: 2, maxFileBytes: 1e6, maxDirs: 2 })
+    expect(walk.paths).toEqual(['README.md'])
     expect(walk.truncated).toBe(true)
   })
 })
@@ -100,6 +100,13 @@ describe('CodebaseIndex', () => {
     expect(status.fileCount).toBe(5)
     expect(status.symbolCount).toBeGreaterThanOrEqual(5)
     expect(status.watching).toBe(false)
+  })
+
+  it('reports truncation at the file limit, with the files there are', async () => {
+    const index = open({ limits: { maxFiles: 2 } })
+    await index.ensureReady()
+    expect(index.status()).toMatchObject({ fileCount: 2, fileTotal: 5, truncated: true })
+    expect((await index.search('chargeCustomerCard')).hits).toEqual([])
   })
 
   it('finds the code a question is about, and none of the ignored files', async () => {

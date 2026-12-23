@@ -12,6 +12,13 @@
  * - **Whose code** (CIX-5). Each repository's folder choices come with the connected list (`codeFolders`), and
  *   platform-api's switch `specs.code_rules` with the heartbeat; a change of either is applied by the next job, which a
  *   change starts. What only the files' content says is reported to platform-api (code-index-report.ts).
+ * - **How much** (RPO-6). The indexes may need a share of the workspace's memory, and 20,000 files of each repository are
+ *   indexed whatever they need (`room.ts`). A larger repository starts with the folders its project chose, and with those
+ *   a run works on now: both come with the connected list (`codeAreas`, `openAreas`). Which folders people change is
+ *   reported once a day, for what the project is proposed. The switch `specs.code_areas` comes with the heartbeat: while
+ *   it is off, the first 20,000 files are indexed, the ones nearest the root. `#codebase` in a session has an index of the
+ *   session's own folder beside it: the same folders come first there, and what it has no room for is found in this one
+ *   (`serveSessions`).
  * - **How hard.** One repository's job at a time, `git` under `nice`, and a job waits while the runner's cgroup is at
  *   90% of its memory limit (RUN-09), at most 10 minutes.
  * - **Logs and metrics.** `code_index.refresh` (repository, short commit, mode, result, code, files, seconds; never a
@@ -22,12 +29,16 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  indexMustStop,
   RepoCodeIndexes,
+  runnerIndexRoom,
   type CodeIndexContentRead,
   type CodeIndexGit,
+  type CodeIndexRoom,
   type CodeIndexRoot,
 } from '@nexgile/server-core/services/code-index'
-import { indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { provideHostedCode } from '@nexgile/server-core/services/chat-context'
+import { configureCodebaseIndexes, indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
@@ -40,12 +51,17 @@ export const CODE_INDEX_MEMORY_PAUSE_RATIO = 0.9
 /** The switch that turns the rules about copied and generated code off (platform-api's flag). */
 export const CODE_RULES_FEATURE = 'specs.code_rules'
 
+/** The switch that turns the areas, and an index larger than 20,000 files of a repository, off (platform-api's flag). */
+export const CODE_AREAS_FEATURE = 'specs.code_areas'
+
 /** A connected checkout as the index needs it. */
 export interface IndexedCheckout {
   nameWithOwner: string
   path: string
   defaultBranch: string
   codeFolders?: readonly FolderChoice[]
+  codeAreas?: readonly string[]
+  openAreas?: readonly string[]
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -58,6 +74,7 @@ export function codeIndexRootsOf(
   workspaceRoot: string,
   connected: ReadonlyArray<IndexedCheckout>,
   rulesOff = false,
+  areasOff = false,
 ): CodeIndexRoot[] {
   return connected.map(c => ({
     repository: c.nameWithOwner,
@@ -65,6 +82,7 @@ export function codeIndexRootsOf(
     defaultBranch: c.defaultBranch,
     mountPath: c.path,
     codeRules: { choices: c.codeFolders ?? [], ...(rulesOff ? { off: true } : {}) },
+    areas: areasOff ? { first: [], open: [] } : { first: c.codeAreas ?? [], open: c.openAreas ?? [] },
   }))
 }
 
@@ -95,6 +113,9 @@ export interface RunnerCodeIndexOptions {
   shouldPause?: () => boolean
   searchWaitMs?: number
   limits?: Partial<WalkLimits>
+  /** Tests: the memory the indexes may need, and whether the machine has none left. */
+  room?: () => CodeIndexRoom
+  mustStop?: () => boolean
 }
 
 export interface RunnerCodeIndex {
@@ -107,7 +128,12 @@ export interface RunnerCodeIndex {
 }
 
 export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeIndex {
-  const roots = () => codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), isFeatureDisabled(CODE_RULES_FEATURE))
+  const switches = () => [CODE_RULES_FEATURE, CODE_AREAS_FEATURE].map(isFeatureDisabled)
+  const roots = () => {
+    const [rulesOff, areasOff] = switches()
+    return codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), rulesOff, areasOff)
+  }
+  const room = opts.room ?? (() => runnerIndexRoom(opts.cacheDir))
   const indexes = new RepoCodeIndexes({
     roots,
     cacheDir: opts.cacheDir,
@@ -121,15 +147,17 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     shouldPause: opts.shouldPause ?? (() => memoryNearLimit()),
     ...(opts.searchWaitMs !== undefined ? { searchWaitMs: opts.searchWaitMs } : {}),
     ...(opts.limits ? { limits: opts.limits } : {}),
+    room: () => (isFeatureDisabled(CODE_AREAS_FEATURE) ? null : room()),
+    mustStop: opts.mustStop ?? (() => indexMustStop()),
     concurrency: 1,
     // The status names the worktree by its place in the workspace, never the runner's own folders
     displayRoot: root => `${CODE_INDEX_FOLDER}/${root.repository.replace('/', '__')}`,
     log: (event, fields, level) => logEvent(event as 'code_index.refresh', fields, level ?? 'info'),
   })
-  let off = isFeatureDisabled(CODE_RULES_FEATURE)
+  let known = String(switches())
   onDisabledFeaturesChanged(() => {
-    if (off === isFeatureDisabled(CODE_RULES_FEATURE)) return
-    off = !off
+    if (known === String(switches())) return
+    known = String(switches())
     void indexes.catchUp()
   })
   return {
@@ -144,4 +172,10 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
       if (opts.cacheDir) rmSync(join(opts.cacheDir, indexCacheFileName(path)), { force: true })
     },
   }
+}
+
+/** Gives the sessions of this runner its indexes, and their own ones the same end when the memory is short. */
+export function serveSessions(index: Pick<RunnerCodeIndex, 'indexes'>, mustStop: () => boolean = () => indexMustStop()): void {
+  provideHostedCode(index.indexes)
+  configureCodebaseIndexes({ mustStop })
 }

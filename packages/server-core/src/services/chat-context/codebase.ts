@@ -6,11 +6,15 @@
  * `#codebase` searches with the rest of the message; `#codebase <symbol>` (or a quoted query)
  * searches for that only. The `#` menu shows the index status and the argument picker suggests
  * symbols from the index.
+ *
+ * In a cloud workspace the folder is one of a connected repository: its index starts with the folders the
+ * project chose, and what it has no room for is found in the repository's own, larger index (`hosted-code.ts`).
  */
 
 import { basename, dirname, join, resolve } from 'node:path'
-import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseIndex, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
 import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
+import { hitsHere, hostedCode, mergeResults, type HostedFolderIndex } from './hosted-code'
 import type { ContextIgnore } from './ignore'
 
 export interface CodebaseContextOptions {
@@ -88,6 +92,22 @@ export function codebaseQueryFromMessage(message: string | undefined): string {
   return (message ?? '').replace(/(^|[\s(])#[a-z][\w-]*/gi, '$1').replace(/\s+/g, ' ').trim()
 }
 
+/** The index of the session's folder, with the folders that come first in its repository. */
+function indexOf(folder: string): CodebaseIndex {
+  const index = getCodebaseIndex(folder)
+  const first = hostedCode()?.firstFolders(folder)
+  // An index that is built moves files in and out for them: until then it answers from what it has
+  if (first && index.setAreas({ first, open: [] }) && index.status().state === 'ready') void index.refresh().catch(() => {})
+  return index
+}
+
+/** The larger index of the folder's repository, once the folder's own had no room for all files. */
+const besideOf = (index: CodebaseIndex, folder: string): HostedFolderIndex | null =>
+  index.status().truncated ? (hostedCode()?.beside(folder) ?? null) : null
+
+/** Folders named in the sentence about the index. */
+const NAMED_AREAS = 10
+
 export async function resolveCodebaseContext(
   argument: string | undefined,
   message: string | undefined,
@@ -98,15 +118,16 @@ export async function resolveCodebaseContext(
   const query = argument?.trim() || codebaseQueryFromMessage(message)
   if (!query) throw new Error('Write what to look for after #codebase, for example #codebase parseConfig')
 
-  const index = getCodebaseIndex(folder)
+  const index = indexOf(folder)
   const maxHits = options.maxHits ?? 8
   const ignore = options.ignore?.active ? options.ignore : undefined
-  const searched = await index.search(query, {
-    // Room for hits the ignore files remove
-    maxHits: ignore ? maxHits * 3 : maxHits,
-    maxChars: options.maxChars ?? 24_000,
-    maxHitsPerFile: 2,
-  })
+  // Room for hits the ignore files remove
+  const limits = { maxHits: ignore ? maxHits * 3 : maxHits, maxChars: options.maxChars ?? 24_000, maxHitsPerFile: 2 }
+  const own = await index.search(query, limits)
+  const beside = besideOf(index, folder)
+  const searched = beside
+    ? mergeResults(own, await hitsHere(await beside.search(query, { ...limits, only: path => !index.has(path) }), beside.root, folder), limits)
+    : own
   const result = ignore
     ? {
         ...searched,
@@ -118,7 +139,10 @@ export async function resolveCodebaseContext(
       }
     : searched
   const status = index.status()
-  const coverage = `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
+  const held = beside?.held
+  const coverage = held
+    ? `${held.files.toLocaleString('en-US')} of ${held.total.toLocaleString('en-US')} files${held.areas.length > 0 ? `, chosen by area: ${held.areas.slice(0, NAMED_AREAS).join(', ')}${held.areas.length > NAMED_AREAS ? ' and more' : ''}` : ''}, the others are not indexed`
+    : `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
   if (result.hits.length === 0) {
     throw new Error(`No code in ${basename(folder) || folder} matches ${argument ? `"${argument}"` : 'this message'} (${coverage})`)
   }
@@ -141,12 +165,12 @@ export async function resolveCodebaseContext(
 /** Index state for the `#` menu. Asking builds the index in the background, so the first send does not wait. */
 export function codebaseStatus(folder: string | undefined): ChatContextStatus {
   if (!folder) return { state: 'unavailable', reason: 'no-working-directory' }
-  const index = getCodebaseIndex(folder)
+  const index = indexOf(folder)
   void index.ensureReady().catch(() => {})
   const status = index.status()
   return {
     state: status.state === 'ready' ? 'ready' : status.state === 'error' ? 'error' : 'preparing',
-    itemCount: status.fileCount,
+    itemCount: Math.max(status.fileCount, besideOf(index, folder)?.held?.files ?? 0),
     truncated: status.truncated,
     ...(status.error ? { error: status.error } : {}),
   }
@@ -162,7 +186,16 @@ function kindOf(symbol: CodebaseSymbolMatch): string {
 export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20, ignore?: ContextIgnore): Promise<ChatContextArgumentSuggestion[]> {
   if (!folder || !query.trim()) return []
   const active = ignore?.active ? ignore : undefined
-  const symbols = (await getCodebaseIndex(folder).searchSymbols(query, active ? limit * 3 : limit))
+  const index = indexOf(folder)
+  const most = active ? limit * 3 : limit
+  const own = await index.searchSymbols(query, most)
+  const more = besideOf(index, folder)?.symbols(query, most, path => !index.has(path)) ?? []
+  // The best of both in turn; a name typed in full comes first wherever it is
+  const typed = query.trim().toLowerCase()
+  const symbols = [...own.map((symbol, i) => ({ symbol, at: i })), ...more.map((symbol, i) => ({ symbol, at: i + 0.5 }))]
+    .map(({ symbol, at }) => ({ symbol, at: symbol.name.toLowerCase() === typed ? at - most : at }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ symbol }) => symbol)
     .filter(symbol => !excludedFromIndex(active, folder, symbol.path))
     .slice(0, limit)
   return symbols.map(symbol => ({

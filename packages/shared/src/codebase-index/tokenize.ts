@@ -47,26 +47,30 @@ function isIndexable(term: string): boolean {
   return term.length >= 2 && term.length <= 64 && !STOPWORDS.has(term)
 }
 
-/**
- * Terms of a text, with repeats (term frequency matters). Each identifier contributes its whole
- * lowercased form plus its parts when it has more than one.
- */
-export function tokenize(text: string): string[] {
+/** The words of a text, with repeats, as they are written. */
+export function wordsOf(text: string): string[] {
+  return text.match(WORD_RE) ?? []
+}
+
+/** The terms of one word: its whole lowercased form, plus its parts when it has more than one. */
+export function termsOfWord(word: string): string[] {
+  if (word.length > 64) return []
   const out: string[] = []
-  for (const match of text.matchAll(WORD_RE)) {
-    const word = match[0]
-    if (word.length > 64) continue
-    const whole = stem(word.toLowerCase())
-    if (isIndexable(whole)) out.push(whole)
-    const parts = splitIdentifier(word)
-    if (parts.length > 1) {
-      for (const part of parts) {
-        const term = stem(part.toLowerCase())
-        if (isIndexable(term) && term !== whole) out.push(term)
-      }
+  const whole = stem(word.toLowerCase())
+  if (isIndexable(whole)) out.push(whole)
+  const parts = splitIdentifier(word)
+  if (parts.length > 1) {
+    for (const part of parts) {
+      const term = stem(part.toLowerCase())
+      if (isIndexable(term) && term !== whole) out.push(term)
     }
   }
   return out
+}
+
+/** Terms of a text, with repeats (term frequency matters). */
+export function tokenize(text: string): string[] {
+  return wordsOf(text).flatMap(termsOfWord)
 }
 
 /** Distinct query terms, in first-seen order. */

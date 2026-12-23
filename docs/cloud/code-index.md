@@ -13,8 +13,8 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   in that folder, so what an agent or a person changes in their working copy is not in the index.
 - The same files the desktop's `#codebase` indexes (`walkIndexableFiles`): text files, without the folders and files
   Git ignores, binaries, lock files, and without the copied libraries and generated files someone committed
-  ([its own code](#which-files-are-the-repositorys-own-code)). At most 20,000 files a repository (breadth first; the status
-  says "Only the first 20,000 files are indexed" past that). The rules of one path (the folders always skipped, the
+  ([its own code](#which-files-are-the-repositorys-own-code)). How many files of a repository are
+  in it depends on the workspace's memory, 20,000 at least ([large repositories](#large-repositories)). The rules of one path (the folders always skipped, the
   text formats, 512 KB) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
   `…/codebase-index/repository-rules`; Specs' code coverage (BRN-2,
   [design-documents.md](../specs/design-documents.md#code-coverage)) and the drift checks' list of files without a
@@ -51,7 +51,7 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | `too_large` | over 512 KB |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
-| `over_limit` | past the first 20,000 files |
+| `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
 files. Symbolic links and submodules are no files. The runner counts them from Git's own list of the commit after each
@@ -183,6 +183,71 @@ start and after a heartbeat that says the list changed, and goes through an inde
 files, source maps and snapshots, and 8. The choices are kept. A runner hears the switch with its heartbeat and goes
 through its indexes again.
 
+## Large repositories
+
+An index stays in the runner's memory, so its room is a share of the workspace's memory (RPO-6,
+`packages/server-core/src/services/code-index/room.ts`): 15% for the indexes of all its repositories, and 5% more for
+the folders a run works on. The smallest workspace has room for some 40,000 to 50,000 files, the largest for 150,000.
+20,000 files of each repository are indexed whatever the share, as before. The kept copy counts too: an index takes no
+more than twice what the workspace's disk has free beyond 1 GB. A repository gets an equal part of the room, and what
+the others leave of theirs.
+
+**Areas.** When a repository has more files than there is room for, the folders its project chose come first, in their
+order, then the files nearest the root. The choice is **Folders to index first** in the project's settings
+([repository.md](../specs/repository.md#folders-to-index-first)). The project's agent workspace follows its project; a
+workspace a person opened follows a list only when all the projects of the repository that have one chose the same.
+
+- **A folder of any depth is found**: the folders of an area are walked before the others, so a file eight folders down
+  in a chosen area is in the index while one three folders down outside it may not be.
+- **A new list does not read unchanged files again.** The runner hears it with its list of repositories (`codeAreas`),
+  goes through the index once, reads the files that come in and drops those that go out.
+- **The area of a run.** While a Reverse engineering run works on an area (its scope is confirmed), the agent
+  workspace has those folders too, beside the rest (`openAreas`), until the run is done or was left for a day.
+- **Everything else stays readable.** The agent reads any file by its path; only the search does not find it. The status
+  and the agent's tools say so, so that a search without a result is not taken as proof.
+
+The status has `fileTotal` (the files the index would hold with room for all), `truncated`, and `areas`: each chosen
+folder with its files and how many are indexed, `open` for a run's. A repository that all fits has `truncated: false`.
+
+**What people change.** Of a repository that does not fit, the runner counts how often the files of each folder changed
+in the last year, in the history of its clone, at most once a day and 20,000 commits, and reports the 2,000 folders with
+the most changes (`runner.codeIndex.report`, `changes`; `workspace_repositories.index_changes`). The setting proposes
+folders with it.
+
+**The switch.** While `specs.code_areas` is off an index holds 20,000 files of a repository, those nearest its root.
+
+### Memory and time
+
+Measured on 2026-12-22 in Docker with the runner's image and the limits of each workspace size, on a made-up repository
+(`packages/shared/src/codebase-index/__tests__/made-up-repository.ts`: TypeScript, Java, C#, SQL and Markdown, 3 KB a
+file on average, at most eleven folders deep), with `apps/cloud-runner/scripts/measure-code-index.ts` (its header says how). "Memory" is
+what the process held on top of its start, after the index was built and at its highest; "reckoned" is what the index
+says of itself, by which it stops.
+
+Without a limit, all files:
+
+| workspace | files | first index | after a restart | memory, then at its highest | reckoned | kept copy |
+|---|---|---|---|---|---|---|
+| small (1 CPU, 2 GB) | 20,000 | 15 s | 3.3 s | 167 MB, 366 MB | 148 MB | 60 MB |
+| small | 50,000 | 34 s | 7.2 s | 469 MB, 762 MB | 363 MB | 150 MB |
+| small | 100,000 | 85 s | 14 s | 1,398 MB, 1,441 MB | 713 MB | 300 MB |
+| medium (2 CPU, 4 GB) | 20,000 | 13 s | 2.6 s | 170 MB, 369 MB | 148 MB | 60 MB |
+| medium | 50,000 | 32 s | 6.3 s | 432 MB, 742 MB | 363 MB | 150 MB |
+| medium | 100,000 | 79 s | 11 s | 1,403 MB, 1,403 MB | 713 MB | 300 MB |
+| large (4 CPU, 8 GB) | 20,000 | 13 s | 3.3 s | 171 MB, 366 MB | 148 MB | 60 MB |
+| large | 50,000 | 37 s | 8.0 s | 402 MB, 803 MB | 363 MB | 150 MB |
+| large | 100,000 | 78 s | 14 s | 1,287 MB, 1,426 MB | 713 MB | 300 MB |
+
+With the room each workspace has, a repository of 90,000 files:
+
+| workspace | indexed | first index | after a restart | memory, then at its highest | reckoned | kept copy |
+|---|---|---|---|---|---|---|
+| small | 48,896 | 34 s | 8.3 s | 341 MB, 636 MB | 304 MB | 119 MB |
+| medium | 85,821 | 59 s | 13 s | 805 MB, 1,210 MB | 608 MB | 254 MB |
+| large | 90,000 (whole) | 59 s | 11 s | 808 MB, 1,301 MB | 643 MB | 270 MB |
+
+Files of real code are larger than these on average, so fewer of them have room: reckon with 9 KB of memory a file.
+
 ## Freshness
 
 - **A push to the default branch** reaches the webhook route of GitHub or GitLab, or is found by the look every 15 minutes at
@@ -204,8 +269,8 @@ through its indexes again.
 ## Status
 
 `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index` answers, for anyone who can see the workspace, one entry per
-repository: `state` (`unknown`, `idle`, `indexing`, `ready`, `error`), the file, chunk and symbol counts, `truncated`,
-`leftOut` ([what is left out](#what-is-left-out)), the index `commit`, the `pendingCommit` and `pendingPushes` of a stopped workspace, `lastError` (a code and a fixed
+repository: `state` (`unknown`, `idle`, `indexing`, `ready`, `error`), the file, chunk and symbol counts, `fileTotal`, `truncated` and `areas`
+([large repositories](#large-repositories)), `leftOut` ([what is left out](#what-is-left-out)), the index `commit`, the `pendingCommit` and `pendingPushes` of a stopped workspace, `lastError` (a code and a fixed
 sentence, never a path), `indexedAt` and `updatedAt`. While the workspace runs it asks the runner (5 seconds at most);
 otherwise, or when the runner does not answer, it answers what it kept with `cached: true`. At most 60 a minute per
 person.
@@ -224,11 +289,13 @@ in a polite live region, read again every 10 seconds while something changes and
 | a push while the workspace was stopped | Waiting for the workspace to start (2 pushes since) |
 | `indexing` | Indexing… |
 | `ready` | Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago |
+| `ready`, not all files | Ready, 42,000 of 90,000 files, chosen by area, at a1b2c3d, updated 3 minutes ago |
 | `error` | The last update failed: the default branch could not be fetched (one fixed reason per error code) |
 | `idle` / `unknown` | Waiting to be indexed / Not indexed yet: the workspace indexes it when it starts |
 
-A failure beside a usable index adds "The previous index still answers.", and `truncated` adds "Only the first 20,000
-files are indexed." Under the line, "412 files are not indexed:" lists what was left out by reason and extension or
+A failure beside a usable index adds "The previous index still answers.", and an index without all files lists the
+folders that come first with their files, such as "systems/claims: 12,000 files, all indexed", or says that those nearest
+the root are indexed. Under the line, "412 files are not indexed:" lists what was left out by reason and extension or
 folder, such as "300 .xyz (unknown type)": the six largest, then **Show more reasons** (CIX-1). The runner's own message is never shown. **Rebuild index** (per repository) is offered to the
 workspace's owner and to organisation owners and admins while the workspace runs; a stopped workspace's dialog says to
 start it first, and says that the lines are the last status the workspace reported.
@@ -242,7 +309,12 @@ Search hits leave the runner only for the same organisation's features:
   sent to the organisation's model provider inside the prompt, labelled with repository, file and lines, as data. Every
   member who may run agent jobs on the project gets snippets from the repositories connected to it, whether or not
   they can open that repository on GitHub: the project's admin chose to connect it.
-- **`#codebase` in a cloud session** reads the session's own working folder, as on the desktop.
+- **`#codebase` in a cloud session** reads the session's own working folder, as on the desktop: what is in it now, also
+  before it is pushed. That folder has an index of its own with room for 20,000 files. In a repository with more, it
+  starts with the same chosen folders, a run's first, and what it does not hold is searched in the repository's index
+  too (`packages/server-core/src/services/chat-context/hosted-code.ts`): a hit is shown when the session's file is the
+  same, a file that differs is only named, and one that is not there is left out. The text then says "42,000 of 90,000
+  files, chosen by area: systems/claims". It also holds in a thread's worktree and in a folder of the repository.
 
 Every hit's text passes `redactSecretsInText` (with `redactSecretsInMarkup`,
 [above](#net-pages-their-code-and-settings)) on the runner and again in platform-api, so key-shaped values (cloud
@@ -253,7 +325,8 @@ still building, the runner does not answer or the switch below is off, a job goe
 
 | Limit | Value |
 |---|---|
-| Files a repository | 20,000 (the rest are not indexed; `truncated`) |
+| Files a repository | 20,000 at least, more by the workspace's memory ([large repositories](#large-repositories)); the rest are not indexed (`truncated`) |
+| Folders that come first | 50 a repository of a project, and 100 of a run |
 | Search query | 1 to 500 characters |
 | Hits a search | 1 to 20 (5 by default); 1 to 20,000 characters (6,000 by default) |
 | Snippets in an agent prompt | 5 hits, 6,000 characters |
@@ -277,5 +350,6 @@ still building, the runner does not answer or the switch below is off, a job goe
 - Stored: `workspace_repositories.index_commit`, `index_pending_commit`, `index_pending_pushes`, `index_status` and
   `index_updated_at` (migration `0047_code_index.sql`): operational, deleted with the workspace. `index_content`,
   `index_content_commit` and `index_content_at` (migration `0172_repository_code_rules.sql`): the paths a runner found
-  to be generated, binary or too large, customer content, deleted with the workspace. `code_index.reported` logs how
+  to be generated, binary or too large, customer content, deleted with the workspace. `index_changes` (migration
+  `0219_code_areas.sql`): how often the files of each folder changed in the last year, customer content too. `code_index.reported` logs how
   many, never which.

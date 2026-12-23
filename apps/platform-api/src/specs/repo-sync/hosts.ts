@@ -23,7 +23,7 @@ export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (or
       const t = await tokens.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [repo.gitRepositoryId], permissionSet, purpose: 'platform' })
       return t.token
     }
-    return new GitHubHostClient(deps.git.client, token, repo.installationId)
+    return new GitHubHostClient(deps.git.client, token, repo.installationId, { parts: deps.flags.isEnabled('specs.code_areas', { orgId }) })
   }
 }
 

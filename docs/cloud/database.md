@@ -946,6 +946,11 @@ The base tables:
   `state_read` says which way of reading it was read with. `knowledge_connections.state_map` holds what a source's words mean here, and
   `knowledge_source_nodes.state_words` the words a listing gave before the file was read. The indexes find the files that wait
   for the job `knowledge.states`. Expand only.
+- `0219_code_areas.sql` (RPO-6, [code-index.md](code-index.md#large-repositories)) adds
+  `spec_project_repositories.code_areas`, the folders a project put first in the code index (a list of at most 50 paths,
+  empty by default; the check is added `not valid` and then validated), and `workspace_repositories.index_changes`, how
+  often the files of each folder changed in the last year (nullable). `index_status` may be 256 KB instead of 4 KB: it
+  names those folders with their numbers. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

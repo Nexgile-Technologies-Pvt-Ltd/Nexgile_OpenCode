@@ -28,6 +28,7 @@ export { resolveRepositoryContext } from './repository'
 export { resolveUrlContext, htmlToMarkdown } from './url'
 export { resolveDocsContext, parseDocsSpec } from './docs'
 export { resolveCodebaseContext, codebaseStatus, suggestCodebaseArguments, codebaseFolder, codebaseQueryFromMessage } from './codebase'
+export { provideHostedCode, type HostedCode, type HostedFolderIndex } from './hosted-code'
 export { checkContextFiles, createContextIgnore, type ContextIgnore, type ContextIgnoreInput } from './ignore'
 
 export interface ChatContextEnvironment {

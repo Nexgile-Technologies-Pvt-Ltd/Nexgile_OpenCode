@@ -10,10 +10,11 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { CodeIndexContentReport } from '@nexgile/platform-client/internal'
-import { walkIndexableFiles } from '@nexgile/shared/codebase-index'
+import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexes, walkIndexableFiles } from '@nexgile/shared/codebase-index'
 import { createCodeIndexReporter, reportBody } from '../code-index-report.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import { PlatformApiError } from '../platform-api.ts'
+import { provideHostedCode, resolveCodebaseContext } from '@nexgile/server-core/services/chat-context'
 import { spawnCodeIndexGit, type CodeIndexGit } from '@nexgile/server-core/services/code-index'
 import { makeCodeIndexFixture } from '../../scripts/make-code-index-fixture.ts'
 import {
@@ -21,6 +22,7 @@ import {
   codeIndexRootsOf,
   createRunnerCodeIndex,
   memoryNearLimit,
+  serveSessions,
   type RunnerCodeIndex,
   type RunnerCodeIndexOptions,
 } from '../code-index.ts'
@@ -151,7 +153,7 @@ describe('where the index lives', () => {
   it('one worktree per repository under .index, named owner__repo', () => {
     // The platform's own separator (the runner is Linux; the unit suite also runs on Windows)
     expect(codeIndexPath('/data/workspace', 'acme-dev/hello-world')).toBe(join('/data/workspace', '.index', 'acme-dev__hello-world'))
-    expect(codeIndexRootsOf('/w', [{ nameWithOwner: 'Acme/My.Repo_v2', path: '/w/Acme/My.Repo_v2', defaultBranch: 'trunk' }]).map(({ codeRules, ...root }) => root)).toEqual([
+    expect(codeIndexRootsOf('/w', [{ nameWithOwner: 'Acme/My.Repo_v2', path: '/w/Acme/My.Repo_v2', defaultBranch: 'trunk' }]).map(({ codeRules, areas, ...root }) => root)).toEqual([
       { repository: 'Acme/My.Repo_v2', path: join('/w', '.index', 'Acme__My.Repo_v2'), defaultBranch: 'trunk', mountPath: '/w/Acme/My.Repo_v2' },
     ])
   })
@@ -200,8 +202,9 @@ describe('build, restart and catch-up', () => {
     const walked = await walkIndexableFiles(r.indexPath, null)
     const head = git(r.work, 'rev-parse', 'HEAD')
     const ready = first.indexes.status()[0]!
-    expect(ready).toMatchObject({ state: 'ready', commit: head, fileCount: walked.files.length, truncated: false, root: '.index/acme__big' })
-    expect(walked.files.length).toBe(5000)
+    expect(ready).toMatchObject({ state: 'ready', commit: head, fileCount: 5000, truncated: false, root: '.index/acme__big' })
+    // the file over 512 KB is on the walk, and left out once its size is known
+    expect(walked.paths.filter(p => p !== 'assets/large.txt').length).toBe(5000)
     expect(existsSync(join(r.indexPath, '.git'))).toBe(true)
     expect(first.indexes.filesRead('acme/big')).toBe(5000)
     expect(refreshes('acme/big').at(-1)).toMatchObject({ mode: 'build', result: 'ok', files: 5000, worktree: 'created' })
@@ -782,6 +785,167 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
   })
 })
 
+describe('more files than there is room for (RPO-6)', () => {
+  const MB = 1024 * 1024
+  const deep = 'systems/billing/core/src/main/java/com/example'
+  /** Four folders of 20 files, the billing code eight folders deep; each changed as often as `changes` says. */
+  function systems(work: string): void {
+    for (const [folder, name] of [['docs', 'guide'], ['web/pages', 'page'], ['data/db/payroll', 'table'], [deep, 'invoice']] as const) {
+      for (let i = 0; i < 20; i++) write(work, `${folder}/${name}${String(i).padStart(2, '0')}.ts`, `export function ${name}${i}(value: number) {\n  return value + ${i}\n}\n`)
+    }
+  }
+  const small = (minFiles: number, openBytes = 16 * MB) => () => ({ bytes: 0, openBytes, minFiles })
+  const search = (index: RunnerCodeIndex, repository: string, query: string) => index.indexes.search({ repository, query, maxHits: 5, maxChars: 6000 })
+  /** The repository's checkout with what the platform says about it. */
+  const chosen = (r: Repo, areas: { codeAreas?: string[]; openAreas?: string[] }) => () => r.connected().map(c => ({ ...c, ...areas }))
+
+  it('#codebase in a session has the same folders first and what only this index has; its own index stops when the memory is short', async () => {
+    const r = repo('acme/session', systems)
+    const index = make(r, { checkouts: chosen(r, { codeAreas: [deep] }), room: small(50) })
+    let short = false
+    serveSessions(index, () => short)
+    try {
+      await index.catchUp()
+      configureCodebaseIndexes({ cacheDir: null, watch: false, limits: { maxFiles: 10 } })
+      const { body } = await resolveCodebaseContext('invoice7', undefined, r.mountPath)
+      expect(body).toContain(`### ${deep}/invoice07.ts:1-3 (invoice7)`)
+      expect(body).toContain(`over 50 of 80 files, chosen by area: ${deep}, the others are not indexed`)
+      expect((await resolveCodebaseContext('guide15', undefined, r.mountPath)).body).toContain('### docs/guide15.ts:1-3 (guide15)')
+      disposeAllCodebaseIndexes()
+      short = true
+      // nothing could be read for the session: the larger index still answers
+      expect((await resolveCodebaseContext('invoice7', undefined, r.mountPath)).body).toContain(`### ${deep}/invoice07.ts:1-3 (invoice7)`)
+    } finally {
+      disposeAllCodebaseIndexes()
+      provideHostedCode(null)
+      configureCodebaseIndexes({ mustStop: () => false, limits: DEFAULT_WALK_LIMITS })
+    }
+  })
+
+  it("the project's folders come first, a file eight folders deep in one of them is found, and every file is counted", async () => {
+    const r = repo('acme/areas', systems)
+    const areas: { codeAreas?: string[]; openAreas?: string[] } = { codeAreas: [deep] }
+    const index = make(r, { checkouts: () => chosen(r, areas)(), room: small(30) })
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({
+      state: 'ready', fileCount: 30, fileTotal: 80, truncated: true,
+      areas: [{ folder: deep, files: 20, indexed: 20 }],
+      leftOut: { files: 50, groups: [{ reason: 'over_limit', label: null, files: 50 }] },
+    })
+    expect((await search(index, 'acme/areas', 'invoice7')).hits[0]?.path).toBe(`${deep}/invoice07.ts`)
+    expect((await search(index, 'acme/areas', 'table7')).hits).toEqual([])
+
+    // other areas, without a push: only the files that were not there are read
+    areas.codeAreas = ['data', deep]
+    await index.catchUp()
+    expect(index.indexes.filesRead('acme/areas')).toBe(50)
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 30, areas: [{ folder: 'data', files: 20, indexed: 20 }, { folder: deep, files: 20, indexed: 10 }] })
+    expect((await search(index, 'acme/areas', 'table7')).hits[0]?.path).toBe('data/db/payroll/table07.ts')
+    // nothing new: nothing is done
+    const jobs = refreshes('acme/areas').length
+    await index.catchUp()
+    expect(refreshes('acme/areas').slice(jobs).map(e => e.mode)).toEqual(['none'])
+
+    // a restart has it from the kept copy
+    await stop(index)
+    const again = make(r, { checkouts: () => chosen(r, areas)(), room: small(30) })
+    await again.catchUp()
+    expect(again.indexes.filesRead('acme/areas')).toBe(0)
+    expect(again.indexes.status()[0]).toMatchObject({ fileCount: 30, fileTotal: 80 })
+  })
+
+  it('the folders that a run works on are added for as long as it does, beside the rest', async () => {
+    const r = repo('acme/open', systems)
+    const areas: { codeAreas?: string[]; openAreas?: string[] } = {}
+    const index = make(r, { checkouts: () => chosen(r, areas)(), room: small(40) })
+    await index.catchUp()
+    expect((await search(index, 'acme/open', 'invoice7')).hits).toEqual([])
+    areas.openAreas = [deep]
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 60, fileTotal: 80, areas: [{ folder: deep, open: true, files: 20, indexed: 20 }] })
+    expect((await search(index, 'acme/open', 'invoice7')).hits[0]?.path).toBe(`${deep}/invoice07.ts`)
+    // a push while it is open keeps it
+    write(r.work, `${deep}/late.ts`, 'export function lateInvoice() {}\n')
+    await index.indexes.refresh({ repository: 'acme/open', commit: r.push('late') })
+    expect((await search(index, 'acme/open', 'lateInvoice')).hits[0]?.path).toBe(`${deep}/late.ts`)
+    delete areas.openAreas
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 40, fileTotal: 81 })
+    expect(index.indexes.status()[0]!.areas).toBeUndefined()
+    expect(index.indexes.filesRead('acme/open')).toBe(61)
+  })
+
+  it('two repositories share the room; with too little for either, each has the least number of files', async () => {
+    const one = repo('acme/one', systems)
+    const two = repo('acme/two', systems)
+    const both = { ...one, connected: () => [...one.connected(), ...two.connected()] }
+    // Every file here needs about 1.7 KB: 80 files are far below one step of 16 MB
+    const index = make(both, { room: () => ({ bytes: 32 * MB, openBytes: 0, minFiles: 10 }) })
+    await index.catchUp()
+    expect(index.indexes.status().map(s => [s.fileCount, s.truncated])).toEqual([[80, false], [80, false]])
+    const none = make({ ...both, cacheDir: `${one.cacheDir}-none` }, { room: () => ({ bytes: 16 * MB, openBytes: 0, minFiles: 10 }) })
+    await none.catchUp()
+    // half of one step is none
+    expect(none.indexes.status().map(s => s.fileCount)).toEqual([10, 10])
+  })
+
+  it('switched off, the index holds the first 20,000 files as before, and follows the switch without a push', async () => {
+    const r = repo('acme/off', systems)
+    const index = make(r, { checkouts: chosen(r, { codeAreas: [deep], openAreas: ['data'] }), room: small(30) })
+    try {
+      setDisabledFeatures(['specs.code_areas'])
+      await index.catchUp()
+      expect(index.indexes.status()[0]).toMatchObject({ fileCount: 80, truncated: false })
+      expect(index.indexes.status()[0]!.areas).toBeUndefined()
+      setDisabledFeatures([])
+      await index.indexes.settled()
+      expect(index.indexes.status()[0]).toMatchObject({ fileCount: 50, fileTotal: 80, areas: [{ folder: deep, files: 20, indexed: 20 }, { folder: 'data', open: true, files: 20, indexed: 20 }] })
+    } finally {
+      resetDisabledFeatures()
+    }
+  })
+
+  it('no memory left: what there is stays, and the next refresh goes on', async () => {
+    const r = repo('acme/short', systems)
+    let short = true
+    const index = make(r, { room: () => ({ bytes: 160 * MB, openBytes: 0, minFiles: 10 }), mustStop: () => short })
+    await index.catchUp()
+    const first = index.indexes.status()[0]!
+    expect(first).toMatchObject({ state: 'ready', truncated: true, fileTotal: 80 })
+    expect(first.fileCount).toBeLessThan(80)
+    short = false
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 80, truncated: false })
+    expect(index.indexes.filesRead('acme/short')).toBe(80)
+  })
+
+  it('reports how often the folders changed, once a day, and only for a repository that is too large', async () => {
+    const r = repo('acme/changes', systems)
+    for (let i = 0; i < 3; i++) {
+      write(r.work, `${deep}/invoice00.ts`, `export const invoice = ${i}\n`)
+      r.push(`billing ${i}`)
+    }
+    r.sync()
+    const reads: Array<{ changes?: Array<{ folder: string; changes: number }> }> = []
+    const fits = make(r, { onContentRead: (_root, read) => reads.push(read) })
+    await fits.catchUp()
+    expect(reads.map(x => x.changes)).toEqual([undefined])
+    await stop(fits)
+    reads.length = 0
+    const index = make(r, { room: small(30), onContentRead: (_root, read) => reads.push(read) })
+    await index.catchUp()
+    expect(reads[0]!.changes).toEqual([
+      { folder: deep, changes: 23 },
+      { folder: 'data/db/payroll', changes: 20 },
+      { folder: 'docs', changes: 20 },
+      { folder: 'web/pages', changes: 20 },
+    ])
+    write(r.work, 'docs/new.ts', 'export const added = 1\n')
+    await index.indexes.refresh({ repository: 'acme/changes', commit: r.push('docs') })
+    expect(reads.slice(1).map(x => x.changes)).toEqual([undefined])
+  })
+})
+
 describe('the report to platform-api (CIX-5)', () => {
   const read = (commit: string, generated: string[] = []) => ({ commit: commit.repeat(40), report: { generated }, cut: false })
   const waitFor = async (until: () => boolean) => {
@@ -832,6 +996,17 @@ describe('the report to platform-api (CIX-5)', () => {
     expect(body.binary).toEqual([])
     expect(body.cut).toBe(true)
     expect(CodeIndexContentReport.safeParse(body).success).toBe(true)
+  })
+
+  it('has the changes of at most 2,000 folders, those with the most, and still stays under a megabyte (RPO-6)', () => {
+    const changes = Array.from({ length: 2500 }, (_, i) => ({ folder: `文件夹/${'長'.repeat(150)}/${i}`, changes: 9000 - i }))
+    const body = reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', { commit: 'a'.repeat(40), report: { generated: Array.from({ length: 6000 }, (_, i) => `gen/${'x'.repeat(200)}/${i}.ts`) }, cut: false, changes })
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(1024 * 1024)
+    expect(body.changes!.length).toBeGreaterThan(200)
+    expect(body.changes).toEqual(changes.slice(0, body.changes!.length))
+    expect(CodeIndexContentReport.safeParse(body).success).toBe(true)
+    // no changes, no field: an older platform refuses nothing
+    expect('changes' in reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', { commit: 'a'.repeat(40), report: {}, cut: false, changes: [] })).toBe(false)
   })
 })
 

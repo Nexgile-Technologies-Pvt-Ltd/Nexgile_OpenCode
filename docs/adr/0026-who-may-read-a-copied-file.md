@@ -1,0 +1,89 @@
+# 0026. The rights that copy who may read a file are asked for only where they are used
+
+- Status: Accepted
+- Date: 2026-12-23
+- Decision: D26
+- Decided by: the owner in #850 (the stronger role on the chosen sites only, and only when permissions are copied; else the simpler rules); dev6 for the details, in SRC-6.1
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/850
+
+## Context
+
+If five people may open a file in SharePoint, a copy that a whole project can search is a leak. SRC-6 (#906) therefore copies who may read each file, and checks it on every way to the file. This record answers the question before it: which right shows an app **everybody** who may read a file?
+
+**What exists.** A connection asks for `Sites.Selected` and the role `read` on each site, or for five scopes that read Confluence (`KNOWLEDGE_CONNECTION_RIGHTS`, `packages/platform-client/src/schemas/knowledge-connections.ts`). Neither shows readers.
+
+The answers below are what Microsoft and Atlassian document, read on 23 December 2026. Nothing was tried on a real tenant: the steps for that are in #1104. **Open** marks what no page says. The made-up servers (`apps/platform-api/test/fakes/`) give these answers, and `test/fake-documents-shapes.test.ts` compares their shapes with the pages.
+
+### SharePoint
+
+| Right | Call | What the page promises | Page |
+|---|---|---|---|
+| Role `read` on the site | `GET /drives/{id}/items/{id}/permissions` | "For a non-owner caller, only the sharing permissions that apply to the caller are returned." So 200 with a list that is **too short, without a sign of it** | [List sharing permissions](https://learn.microsoft.com/en-us/graph/api/driveitem-list-permissions) |
+| `Sites.Selected` with the role `fullcontrol` (or `owner`) on the site | the same: **a file with its own permissions, and an inherited one** | "For the owner of the item, all sharing permissions will be returned", also the ones from folders above. SharePoint leaves `inheritedFrom` out. The roles that manage a file's permissions are `fullcontrol` and `owner`. **Open:** the call's own table names no `Sites.Selected` | the same; [permission](https://learn.microsoft.com/en-us/graph/api/resources/permission); [Selected permissions](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
+| `Sites.FullControl.All` | the same, and `delta` with the changes of permissions | "In order to process permissions correctly your application will need to request Sites.FullControl.All permissions" | [driveItem: delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta) |
+| `GroupMember.ReadBasic.All` | `GET /groups/{id}/transitiveMembers`: **an Entra ID group** | People of groups in groups too, as a flat list, but only their ids. A group with hidden members needs `Member.Read.Hidden` | [List transitive members](https://learn.microsoft.com/en-us/graph/api/group-list-transitivemembers) |
+| and `User.ReadBasic.All` | the same | Names, email addresses and sign-in names of these people | [Limited information](https://learn.microsoft.com/en-us/graph/permissions-overview#limited-information-returned-for-inaccessible-member-objects) |
+| `Sites.Selected` of **SharePoint's own API**, and a **certificate** | `GET {site}/_api/web/sitegroups/getbyid({id})/users`: **a SharePoint group** such as "Finance Members" | People and Entra groups in it, each with `LoginName` and `Email`. A token got with a secret is refused: "all other options are blocked by SharePoint Online". Graph names the group in a permission but not its people. **Open:** whether `fullcontrol` on the site is enough | [Users, groups and roles](https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531432(v=office.15)); [App-only](https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread) |
+| `fullcontrol` | permissions with a `link`: **a sharing link** | `scope` is `anonymous`, `organization`, `users` or `existingAccess`. For `users` the people are in `grantedToIdentitiesV2` | [sharingLink](https://learn.microsoft.com/en-us/graph/api/resources/sharinglink) |
+
+**Also open:** a person's `email` is in no page about permissions (their sign-in name in `siteUser.loginName` is), and a site under [restricted access control](https://learn.microsoft.com/en-us/sharepoint/restricted-access-control) shuts out people whom the list still names.
+
+### Confluence
+
+| Right | Call | What the page promises | Page |
+|---|---|---|---|
+| Cloud: `read:page:confluence`, which we have | `GET /wiki/api/v2/pages/{id}/permissions`: **a page restriction** | The page's **own** restrictions: people and groups by id. "View restrictions added to the parent item or folder are inherited down to all content items nested under it", so each page above is asked as well | [Content permissions](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-content-permissions/); [Restrictions](https://support.atlassian.com/confluence-cloud/docs/add-or-remove-page-restrictions/) |
+| Cloud: `read:space:confluence`, which we have | `GET /wiki/api/v2/spaces/{id}/permissions`: **a space permission** | Person, group or role, each with its operation | [Space permissions](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space-permissions/) |
+| and `read:space.permission:confluence` | `…/spaces/{id}/role-assignments`, `…/space-roles` | On sites with roles: who has which, and classes such as `anonymous-users` and `all-licensed-users` | [Space roles](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space-roles/) |
+| and `read:group:confluence`, `read:user:confluence` | `GET /wiki/rest/api/group/{id}/membersByGroupId`, `POST /wiki/api/v2/users-bulk` | The people of a group. `email` is **empty** unless the person shows it, and by default nobody does | [Group](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-group/); [Profile visibility](https://developer.atlassian.com/cloud/confluence/profile-visibility/) |
+| A key of the organisation with `read:directories:admin` | `POST api.atlassian.com/admin/v2/orgs/{id}/directories/-/users/search` | Every person's address, and whether it is verified. **Open:** this page names no scope; the call it replaces needs this one | [Organisation users](https://developer.atlassian.com/cloud/admin/organization/rest/api-group-users/) |
+| Data Center: an account that is a Confluence administrator | `/rest/api/content/{id}/restriction/byOperation/read`, `/rest/api/space/{key}/permissions`, `/rest/api/group/{name}/member`, `/rest/api/admin/users/list/active` | The same facts. "You need admin permissions" for a group's people. Addresses are in the list of active people only | [Data Center REST](https://developer.atlassian.com/server/confluence/rest/v10213/) |
+
+## Options
+
+| Option | What it costs | What it gives | Risk |
+|---|---|---|---|
+| (a) The stronger rights for every connection | Every IT department grants more than reading, also where nobody copies permissions | One kind of connection | IT refuses. A leaked credential could change permissions |
+| (b) `Sites.FullControl.All` | The same, for the whole tenant | Changes of permissions as they happen | It is the right that IT departments refuse first |
+| (c) The stronger role on the chosen sites, only when permissions are copied; without it the simpler rules | A second section in the guide, and a check that says which of the two a connection can do | IT decides, for each site | Changes are found by asking again, not by a message |
+
+## Recommendation
+
+(c). It asks for the least that shows every reader, on the sites where that is wanted, and it leaves a useful connection to a customer whose IT says no.
+
+## Decision
+
+(c), as the owner decided on 22 December 2026: "The stronger role on the chosen sites only, and only when permissions are copied. Else the simpler rules."
+
+**What IT grants so that a source can be "Same as the source":**
+
+- **SharePoint:** the role `fullcontrol` instead of `read` on the chosen sites; the application permissions `GroupMember.ReadBasic.All` and `User.ReadBasic.All` of Microsoft Graph; `Sites.Selected` of "SharePoint"; and a certificate instead of a secret.
+- **Confluence Cloud:** three more scopes in the token: `read:space.permission:confluence`, `read:group:confluence` and `read:user:confluence`. Where people hide their addresses, also a key of the Atlassian organisation with the scope `read:directories:admin`.
+- **Confluence Data Center:** a token of an account that is a Confluence administrator.
+
+**What works without them:** connecting, copying, and the two simpler rules, "These groups or people only" and "Everyone on the project".
+
+**Closed when unsure.** Nothing that is missing opens a file:
+
+- A list is believed only when it is complete. SharePoint's short list looks like a whole one, so the connection first asks for the permissions of a library's top folder: an app with full control gets the site's owners back. Without an entry with the role `owner`, the source's files are `unknown`.
+- A group whose people cannot be read, a link that names no people and a kind of permission we do not know add nobody. SRC-7 (#910) gives these their own rules.
+- A person is matched by an address of the source, never by a name.
+
+## Consequences
+
+- `fullcontrol` can also write and share. Our code calls nothing that writes, and the guide says that this role is only for copying permissions. The check of a connection, which warns of an app that could write (`connections/check.ts`), must not warn of what this rule asked for.
+- A reader of a Confluence page must be let in by the space **and** by each restriction from the page to the top. One list of readers for each file cannot say that, so readers are stored in layers, and a person needs a place in each (SRC-6.2, #908).
+- Without `Sites.FullControl.All` no message comes when permissions change. They are read with each change of a file, at least every 24 hours, and again before an answer when they are older than 60 minutes (SRC-6.3, #909). Reading them costs [5 of the at least 1,200,000 units](https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online) an app has for each tenant and day: 250,000 for 50,000 files.
+- A connection with a secret can copy permissions, but people who are only in a SharePoint group see nothing. The page says so and names the certificate.
+
+## Issues this unblocks
+
+SRC-6.2 (#908), SRC-6.3 (#909), SRC-7 (#910).
+
+## Until accepted
+
+Nothing waits: the choice is made.
+
+## How to revisit
+
+When the steps in #1104 were tried on a real tenant and an answer differs, correct the made-up server first and see which tests fail. If `fullcontrol` with `Sites.Selected` does not show all readers, or IT departments refuse it, write a new record.

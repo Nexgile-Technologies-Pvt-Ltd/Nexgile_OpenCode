@@ -551,6 +551,11 @@
  * with their answers and bodies, `KNOWLEDGE_PLACE_LIMITS`, `KNOWLEDGE_CHOOSABLE_KINDS` and `KNOWLEDGE_PLACE_REASONS`),
  * which a Knowledge page reads, adds 3,243 bytes minified and 715 gzip (601,611 and 140,130 on Linux before them, with
  * DBR-1.2; 604,854 and 140,845 with them), past 590 KB by 694 bytes. The budget is now 600 KB minified and 141 KB gzip.
+ *
+ * RPO-6 adds the folders a repository is indexed first with: two routes with their schemas, and how much of a
+ * repository is indexed in the coverage and the workspace's status add 1,919 bytes minified and 404 gzip (612,859 and
+ * 142,499 on Linux before them; 614,778 and 142,903 with them), past 600 KB by 378 bytes. The budget is now 601 KB
+ * minified; 141 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -566,7 +571,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 600 * 1024, gzipBytes: 141 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 601 * 1024, gzipBytes: 141 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

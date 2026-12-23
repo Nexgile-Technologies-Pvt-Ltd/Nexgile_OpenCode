@@ -673,7 +673,9 @@ a live document links it or a folder above it. The answer names the `project` an
 `files` are not counted any more since copied libraries and generated files are left out, until an Admin put the
 page's note away; else null), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
-at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
+at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated`, `partlyIndexed` (RPO-6:
+how much of a large repository the code search holds: `files`, `total` and `areas`, as `get_code_index_status` has them;
+null when it holds all) and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
 with a warning when many are of unknown type, and the types the code graph reads named as such), folders as code
 spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
@@ -696,8 +698,10 @@ be read, as the project's agent workspace indexes it ([code-index.md](../cloud/c
 `project` and has `repositories`, the repositories connected to the project, oldest first (at most 100), each with
 `repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
 (`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
-it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `truncated` (only
-the first 20,000 files), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
+it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `filesTotal` (RPO-6:
+the files it would hold with room for all; null when the runner did not say), `truncated` (not all of them are indexed),
+`areas` (the folders that come first, each with its `files`, how many are `indexed`, and `open` for one a run works on;
+the text says "42,000 of 90,000 files indexed", names them, and says that the search does not find the rest), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
 them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
 and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
 and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
@@ -1735,6 +1739,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):
   the result, comment and evidence of the one execution the turn runs. A test turn's token lists only
   `get_test_case`, `record_test_result` and `file_bug`, bound to that execution. Kill switch `specs.tests_agent`.
+- **2026-12 (RPO-6):** `get_code_index_status` has `filesTotal` and `areas`, and `get_code_coverage` has `partlyIndexed`: how
+  much of a large repository is indexed, and which folders come first. A client that ignores them sees no change.
 - **2026-12 (CIX-1):** each repository of `get_code_coverage` and `get_code_index_status` has `leftOut`: how many files
   are not counted, or not indexed, by reason and by extension or folder. A client that ignores it sees no change.
 - **2026-12 (BRN-1.1):** `get_code_index_status`, a read tool of every client (`specs:read`): the code index state
