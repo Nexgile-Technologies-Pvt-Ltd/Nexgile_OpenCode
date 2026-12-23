@@ -19949,6 +19949,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "minItems": 1,
           "type": "array",
         },
+        "requestId": {
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
       },
       "required": [
         "links",

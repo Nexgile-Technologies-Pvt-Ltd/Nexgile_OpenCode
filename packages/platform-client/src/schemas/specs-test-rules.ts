@@ -40,8 +40,9 @@ const Title = z.string().max(2000)
 export const TestRule = z.strictObject({
   id: Id,
   documentId: Id,
-  /** The title of its feature document. */
+  /** The title of its feature document, and its name, as in its address. */
   feature: Title,
+  featureName: z.string().max(200),
   /** `REQ-BIL-014`; null for a rule without an id. */
   ref: z.string().max(200).nullable(),
   text: z.string().max(L.textChars * 2 + 2),

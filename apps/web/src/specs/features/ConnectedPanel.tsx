@@ -131,7 +131,10 @@ function GroupRows({ group, connected: c, place }: { group: ConnectedGroup; conn
           <span className={muted}>
             {t(CASE_STATUS_KEYS[tc.status])}
             {' · '}
-            {t('specs.features.connected.testCase.criteria', { count: tc.criteria.length })}
+            {[
+              ...(tc.criteria.length > 0 || tc.rules.length === 0 ? [t('specs.features.connected.testCase.criteria', { count: tc.criteria.length })] : []),
+              ...(tc.rules.length > 0 ? [t('specs.features.connected.testCase.rules', { count: tc.rules.length })] : []),
+            ].join(' · ')}
           </span>
         </li>
       ))

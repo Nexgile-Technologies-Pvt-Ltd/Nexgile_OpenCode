@@ -4300,6 +4300,7 @@ const ProposeTestLinksInput = z.strictObject({
     )
     .min(1)
     .max(SPECS_MCP_LIMITS.proposedTestLinks),
+  requestId: RequestId.optional(),
 })
 
 const ProposeTestLinksOutput = z.strictObject({

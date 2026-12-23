@@ -12,6 +12,7 @@
  * - The steps editor adds, reorders and removes steps; it checks them as the API does before saving.
  * - Work items are linked by key (`NEX-12`); criteria with a picker of the project's specs and their criteria, each
  *   with its text. A criterion the spec no longer has shows "Not in the spec any more".
+ * - The rules of feature documents that it checks (`CaseRules`, DBR-7): the agent's proposals are accepted or declined here too.
  * - Files: `ItemAttachments` with the target `test_case`; then the case's runs (`CaseRuns`, TST-3.3). The discussion
  *   takes mentions of project members (SPC-05's `@[Name](user:<id>)`); comments and Markdown are drawn as elements,
  *   never as HTML.
@@ -41,6 +42,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -52,9 +54,11 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachments } from '../items/ItemAttachments'
+import { CaseRules } from './CaseRules'
 import { CaseRuns } from './CaseRuns'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
+import { onPartsOnly } from '../permissions'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
@@ -96,6 +100,8 @@ export interface TestCaseViewProps {
   commentProblem?: TestsProblem | null
   /** SPC-17: the Attachments section. */
   attachments?: ReactNode
+  /** The rules it checks (DBR-7). */
+  rules?: ReactNode
   /** The case in every run (TST-3.3). */
   runs?: ReactNode
   /** The signed-in person's id: the chat a case was drafted in links for its creator only (TST-2.2). */
@@ -590,6 +596,8 @@ export function TestCaseView(props: TestCaseViewProps) {
         </section>
       </div>
 
+      {props.rules}
+
       {tc.bugs.length > 0 && (
         <section aria-labelledby={id('bugs-h')} className={panel} data-case-bugs="">
           <h2 id={id('bugs-h')} className={heading}><Bug aria-hidden="true" className={icon} />{t('specs.tests.page.guardsAgainst')}</h2>
@@ -734,6 +742,8 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const [commentBusy, setCommentBusy] = useState(false)
   const [commentProblem, setCommentProblem] = useState<TestsProblem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // DBR-7: a link has a rule of any feature, so it is not for somebody with a part of the project
+  const rulesOn = useFlag('specs.test_case_rules', org.orgId) && !onPartsOnly(project)
   const caseId = state.testCase?.id ?? null
   const key = `TC-${number}`
   const [events, eventList] = usePagedList<TestCaseEvent>(`test-case-events:${org.orgId}:${caseId ?? key}`, (cursor) =>
@@ -876,6 +886,11 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           commentBusy={commentBusy}
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={tc.id} itemKey={tc.key} canWrite={testsRights(state.allowed).write} client={client} targetType="test_case" />}
+          rules={
+            rulesOn ? (
+              <CaseRules orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} canEdit={testsRights(state.allowed).write} client={client} onChanged={() => void eventList.refresh()} />
+            ) : null
+          }
           runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} client={client} />}
           me={session?.user.id ?? null}
           onChange={(change) => void send(change, tc.version)}

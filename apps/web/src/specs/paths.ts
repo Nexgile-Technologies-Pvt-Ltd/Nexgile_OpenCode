@@ -66,6 +66,7 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
+ *   '<KEY>/tests/links'                  the rules proposed for the project's test cases, `?feature=<document id>` (DBR-7)
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
@@ -204,6 +205,8 @@ export type SpecsRoute =
   | { page: 'testRun'; key: string; runId: string }
   /** TST-5: the project's bugs, and one bug by its number (`BUG-3` is 3). */
   | { page: 'testBugs'; key: string }
+  /** DBR-7: the rules that the agent proposed for the project's test cases. */
+  | { page: 'testLinks'; key: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
   /** SGN-3: a Word file or a PDF the person asked for. */
@@ -413,6 +416,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
       if (fourth === undefined) return { page: 'testBugs', key }
       return TEST_CASE_NUMBER.test(fourth) ? { page: 'testBug', key, number: Number(fourth) } : NOT_FOUND
     }
+    if (third === 'links') return fourth === undefined ? { page: 'testLinks', key } : NOT_FOUND
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
@@ -1054,6 +1058,11 @@ export function testRunsPath(orgSlug: string, key: string, search = ''): string 
 /** A test run, by its id, with the table's filters and the open execution when given (`?execution=<id>`). */
 export function testRunPath(orgSlug: string, key: string, runId: string, search = ''): string {
   return `${testRunsPath(orgSlug, key)}/${enc(runId)}${search}`
+}
+
+/** The rules proposed for the project's test cases (DBR-7), of one feature document when given. */
+export function testLinksPath(orgSlug: string, key: string, documentId: string | null = null): string {
+  return `${testsPath(orgSlug, key)}/links${documentId ? `?feature=${enc(documentId)}` : ''}`
 }
 
 /** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */

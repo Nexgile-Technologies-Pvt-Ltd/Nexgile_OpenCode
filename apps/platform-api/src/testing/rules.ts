@@ -50,17 +50,19 @@ interface LinkRow {
   ruleId: string
   documentId: string
   feature: string
+  featureName: string
   ref: string | null
   text: string
   gone: boolean
 }
 const LINK_COLUMNS = (tx: OrgTx) => tx.fragment`
-  l.id, l.status, l.reason, l.created_at as "createdAt", l.rule_id as "ruleId", f.document_id as "documentId", d.title as feature, f.ref, f.text, not (${IS_THERE(tx)}) as gone`
+  l.id, l.status, l.reason, l.created_at as "createdAt", l.rule_id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, not (${IS_THERE(tx)}) as gone`
 
-const ruleJson = (r: Pick<LinkRow, 'ruleId' | 'documentId' | 'feature' | 'ref' | 'text' | 'gone'>): TestRule => ({
+const ruleJson = (r: Pick<LinkRow, 'ruleId' | 'documentId' | 'feature' | 'featureName' | 'ref' | 'text' | 'gone'>): TestRule => ({
   id: r.ruleId,
   documentId: r.documentId,
   feature: r.feature,
+  featureName: r.featureName,
   ref: r.ref,
   text: cut(r.text, L.textChars),
   gone: r.gone,
@@ -116,7 +118,7 @@ export async function findRules(tx: OrgTx, projectId: string, q: string, at: Dat
     has = tx.fragment`${has} and (f.text ilike ${like} or f.ref ilike ${like} or d.title ilike ${like})`
   }
   const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt'>>`
-    select f.id as "ruleId", f.document_id as "documentId", d.title as feature, f.ref, f.text, false as gone
+    select f.id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, false as gone
     from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null ${has}
     order by lower(d.title), d.id, f.position, f.id limit ${L.found + 1}`
