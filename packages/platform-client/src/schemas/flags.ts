@@ -79,6 +79,7 @@ export const FLAG_KEYS = [
   'specs.agent_job_guesses',
   'specs.drift_checks',
   'specs.code_drift',
+  'specs.code_drift_offer',
   'specs.design_in_step',
   'specs.design_references',
   'specs.suggestion_answers',

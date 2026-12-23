@@ -35,6 +35,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // RPL-4: the next step of an area of a product partly built, partly new (the entry holds no area's name)
   'specs.area_step.dismissed': 'specs.project.activity.areaStepDismissed',
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
+  // RPO-13: Not now on the offer to turn Detect code drift on
+  'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',

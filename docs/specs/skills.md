@@ -155,7 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 9 (RPO-1, #963: the repository of each link; CIX-3, #955: the rules in pages) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
@@ -1216,8 +1216,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
-   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts and what is not
-   covered by name (BRN-2.2).
+   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, what is not
+   covered by name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
+   version 10); it never turns that on: only a person does, and the answer that ends the run offers it.
 
 - It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
   proposal (parents first) and reviews the suggestions.

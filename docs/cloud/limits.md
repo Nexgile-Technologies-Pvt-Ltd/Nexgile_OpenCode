@@ -241,11 +241,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.acceptRunAs` (POST /api/v1/orgs/:orgId/automations/:automationId/run-as/accept) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.addRecommended` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.approveCall` (POST /api/v1/orgs/:orgId/automation-runs/:runId/pending-calls/:callId/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.codeDriftOffer` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.delete` (DELETE /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.disable` (POST /api/v1/orgs/:orgId/automations/:automationId/disable) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.enable` (POST /api/v1/orgs/:orgId/automations/:automationId/enable) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.get` (GET /api/v1/orgs/:orgId/automations/:automationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.hideCodeDriftOffer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/not-now) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
@@ -257,6 +259,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.automations.runs` (GET /api/v1/orgs/:orgId/automations/:automationId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.test` (POST /api/v1/orgs/:orgId/automations/:automationId/test) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.testRecords` (GET /api/v1/orgs/:orgId/automations/:automationId/test-records) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.turnOnCodeDrift` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.update` (PATCH /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.automations.updateRecommended` (POST /api/v1/orgs/:orgId/automations/:automationId/recommended-update) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |

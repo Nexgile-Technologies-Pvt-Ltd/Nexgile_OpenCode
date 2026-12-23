@@ -199,6 +199,8 @@ export interface SkillProjectStore {
   proposals: SkillStoreProposal[]
   /** IMP-10: the security findings the agent reported, each once. */
   findings: SkillSecurityFinding[]
+  /** RPO-13: the repositories whose pushes Detect code drift checks, by full name (none until a person turns it on). */
+  codeDriftOn?: readonly string[]
 }
 
 /** IMP-10: a weakness reported with `report_security_finding`, which only the project's security contacts see. */
@@ -1058,6 +1060,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           workflow,
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
           ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
+          // RPO-13: whether later pushes are checked, from the step report on
+          ...(run && workflow === 'reverse_engineering' && (run.state.step === 'report' || run.state.step === 'done') ? { codeDrift: codeDriftOf() } : {}),
           // RPL-4: where the folder of each area of Get started's run is
           ...(name === 'get_workflow_state' && run && workflow === 'get_started' && Array.isArray(run.state.areas)
             ? { held: heldOf({ features: (run.state.areas as Array<{ name: string; document?: string }>).map((a) => ({ name: a.name, featureDocument: a.document ?? docNameOf(a.name) ?? a.name })) }) }
@@ -1969,6 +1973,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
 
   function projectOut() {
     return { id: fixture.projectId, key: fixture.key, name: fixture.name }
+  }
+
+  /** RPO-13: whether pushes to each repository are checked against the documents (automations/code-drift-offer.ts; the fixtures' are all on GitHub). */
+  function codeDriftOf() {
+    const isOn = (r: FixtureRepository) => store.codeDriftOn?.includes(r.fullName) === true
+    return { on: repositories.filter(isOn).map((r) => r.fullName), off: repositories.filter((r) => !isOn(r)).map((r) => r.fullName), cannot: [] }
   }
 
   /**

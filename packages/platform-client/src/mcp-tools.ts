@@ -1659,6 +1659,12 @@ const WorkflowStateOutput = z.strictObject({
   run: SpecAgentWorkflowRun.omit({ workflow: true }).nullable(),
   /** BRN-2.2: get_workflow_state of a saved Reverse engineering run (RPL-4: or of Get started's areas): where the documents it names are now. */
   held: WorkflowHeldDocuments.optional(),
+  /**
+   * RPO-13: for a Reverse engineering run at its report or done: the connected repositories whose pushes Detect code drift
+   * checks (`on`), those it does not (`off`) and those it cannot (`cannot`: not on GitHub, or removed). Absent while the
+   * check is switched off.
+   */
+  codeDrift: z.strictObject({ on: z.array(z.string()).max(100), off: z.array(z.string()).max(100), cannot: z.array(z.string()).max(100) }).optional(),
 })
 const ItemKey = z.string().max(16)
 const Person = z.strictObject({ id: Id, name: Name.nullable() })

@@ -559,6 +559,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
 
+### specs.code_drift_offer
+
+- **When**: the offer to turn Detect code drift on (RPO-13) misbehaves: it shows where a check is on already, its figures are
+  wrong, or its **Turn on** makes automations it should not.
+- **What people see**: no card under the answer that ends a Reverse engineering run and no line on the Design page, for
+  everybody; a page that is open keeps it until it reads again. Turn on from such a page still works. **Keeps
+  working**: Detect code drift itself (add it on the Automations page), the automations the offer turned on, and the
+  report's section on it. To stop the check too, use `specs.code_drift`, which also hides the offer.
+- **Command and back on**: `kill specs.code_drift_offer` (or `set specs.code_drift_offer --deny-org <slug>` for one
+  organisation), then `set specs.code_drift_offer --enabled true`. Docs:
+  [drift-checks.md](../specs/drift-checks.md#the-offer-to-turn-it-on).
+
 ### specs.design_in_step
 
 - **When**: the **Requirements and design in step** automations (SYNC-2.2) misbehave: they comment wrongly or too

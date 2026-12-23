@@ -3957,12 +3957,15 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
 | `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId?, firstRun? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`; with `firstRun`, the run it started) | `automations.manage` |
 | `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
+| `GET /spec-projects/:projectId/code-drift-offer` | `specs.automations.codeDriftOffer` (RPO-13: the offer with its costs, or whom to ask, or neither) | `automations.read` |
+| `POST /spec-projects/:projectId/code-drift-offer/turn-on` | `specs.automations.turnOnCodeDrift` (`Idempotency-Key`; what is on now, with each first check; an empty list when nothing was left to turn on) | `automations.manage` |
+| `POST /spec-projects/:projectId/code-drift-offer/not-now` | `specs.automations.hideCodeDriftOffer` (answers the offer as it is then) | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
 person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now and Test 30 an hour; Pause all and
-Resume 10 a minute; reads (the Test records too) 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
+Resume 10 a minute; reads (the Test records too) 120 a minute; Add, the update, Turn on and Not now of the offer count as edits. OPS-16's `specs.automations` off is 403
 `feature_disabled` on create, Add, turn on, Run now and Test.
 
 **Recommended automations** (AUTO-2.1, `recommended.ts`, `recommended-catalogue.ts`, migration `0114`): the catalogue
@@ -4002,6 +4005,19 @@ entry's built-in skill when it has no live skill of that name (`addSkillCopy`, a
 made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
+
+**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub and
+connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
+paused, on pushes to it, added from the entry or following its skill). The answer has `offer` for who may add automations,
+`ask` (names) for the others, and `runAnswer`: the answer that ended the project's Reverse engineering run
+(`spec_workflow_runs.ended_message_id`, written by `saveWorkflowRun` with the step `done` and emptied by any other), when
+it is in a live chat of the caller's. No offer while `specs.code_drift`, `specs.code_drift_offer`, `specs.automations` or
+`specs.agent_chat` is off, while the organisation's automations are paused, or for 60 days after **Not now**
+(`spec_projects.code_drift_offer_hidden_at`, recorded as `specs.code_drift_offer.hidden`). Turn on locks the project's row,
+then for each repository adds the entry with its first run and turns it on (`addRecommended`, `setEnabled`), or turns on
+the one that is there (`startFirstRun` when it never made its first check), all in one transaction: 403
+`feature_disabled`, 409 `org_paused` and 422 `limit_reached` leave nothing behind. `codeDriftState` gives a run's report the
+same facts (`codeDrift` of the workflow tools).
 
 **Requirements and design in step** (SYNC-2.2: `recommended/requirements-and-design-in-step.ts`, skill
 `requirements-and-design-in-step` of SYNC-2.1): `document_edited` on `requirements`, `bugfix`, `design` and `feature`

@@ -212,7 +212,8 @@ the documents in step with the code once it is merged, where the pull request ch
 before it is merged.
 
 - **Add** it on the project's Automations page (Editors and above) for one of the project's repositories; it can be
-  added once per repository. It is made as you and stays **off** until you turn it on.
+  added once per repository. It is made as you and stays **off** until you turn it on. Or press **Turn on** where Nexgile
+  [offers it](#the-offer-to-turn-it-on): that adds it and turns it on in one step.
 - Once on, it runs on each push to that repository's default branch that changes a file a document's code links point
   at, or a file in a folder one points at ([design documents](design-documents.md)). Any other push is recorded as
   skipped before the agent starts, at no cost; a push to another branch starts nothing.
@@ -232,7 +233,8 @@ before it is merged.
 
 When the repository you choose has design documents with code links, **Add** asks first: how many design documents
 (kind design and system design) the first run reads in that repository, the estimated cost (5 cents a document, for at
-most 30) and where a run stops (the automation's cost limit). Past 30 documents it reads the first 30 and its summary
+most 30), where a run stops (the automation's cost limit) and what a typical month costs once it is on (20 pushes that
+change a linked file, each read with two documents, or with one where there is only one). Past 30 documents it reads the first 30 and its summary
 names the rest as not checked.
 
 - **Add and run the first check** adds the automation and starts the first run at once, as you, though the automation
@@ -245,6 +247,36 @@ names the rest as not checked.
 
 The skill it follows is the built-in `detect-code-drift` ([skills.md](skills.md#detect-code-drift)). A project made
 before it shipped, or whose copy was deleted, gets the copy when the automation is added.
+
+### The offer to turn it on
+
+A team that writes its documents from its code easily forgets this automation, and the documents drift. So Nexgile offers
+it (RPO-13) while a repository's code is linked from the project's design documents and no automation compares its pushes
+with them:
+
+- **In the chat**, under the answer in which a [Reverse engineering](reverse-engineering.md) run ended: "Keep these
+  documents in step with the code?", for the person whose chat it is. It appears by itself once the run's documents are
+  created and their links accepted.
+- **On the Design page**, as one line for the people who may turn it on: "Nobody checks if these 14 documents still match
+  the code."
+
+Both name the repositories and show the cost before anything is spent: the first check's estimate, where a run stops, and
+a typical month, the same figures as **Add** shows.
+
+- **Turn on** (Editors and above) does everything in one press, for every repository of the offer: it adds the
+  automation as you, turns it on and starts the first check. The next push that changes a linked file runs it. An
+  automation that is there already but off or paused is turned on instead of added again: it goes on running as the person
+  it ran as, unless it is paused because that person has no access any more, when it runs as you from then on. Its first
+  check runs only if it never did one. Where the project has no room for another automation, nothing is added at all.
+- A person who may not add automations reads in the chat whom to ask (three of the project's Owners, Admins and Editors).
+- **Not now** (Editors and above) hides both for everybody in the project for 60 days, and is in the project's activity.
+  The automation can still be added on the Automations page.
+- **What counts as a check**: an automation that is on and not paused, runs on pushes to the repository, and was added from
+  Detect code drift or follows its skill.
+- **What is not offered**: a repository on GitLab or Azure DevOps, or one that is no longer connected, since its pushes start
+  no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
+  `specs.code_drift`, `specs.automations`, `specs.agent_chat` or the offer itself (`specs.code_drift_offer`).
+- A Reverse engineering run says in its report whether the check is on, for each repository.
 
 ### How it differs from the pull request check
 
@@ -260,7 +292,7 @@ before it shipped, or whose copy was deleted, gets the copy when the automation 
 Adding Detect code drift changes nothing in the pull request check. To stop it, turn the automation off or delete it;
 Nexgile's operators can turn it off for an organisation with `specs.code_drift`
 ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
-automations added from it are skipped.
+automations added from it are skipped. `specs.code_drift_offer` turns off the offer alone.
 
 ## Fix design from drift
 

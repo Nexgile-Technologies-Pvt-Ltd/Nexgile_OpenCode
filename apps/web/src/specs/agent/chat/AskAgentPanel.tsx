@@ -36,6 +36,8 @@
  * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
  * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
  * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
+ * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
+ * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -54,6 +56,8 @@ import { ShellLink } from '../../components/parts'
 import { automationRunPath, workItemPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
+import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
+import { DriftOfferCard } from '../../automations/DriftOffer'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
@@ -108,6 +112,8 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
   changes?: ReactNode
+  /** RPO-13: a card for the end of one answer, by the answer's id. */
+  answerCard?: { messageId: string; card: ReactNode } | null
   /**
    * AGT-2.4: a link of an answer to a document (what it changed, a document it created) was followed; they move within
    * the app, and the drawer closes where it lies over the page, as for the box's links.
@@ -851,6 +857,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {...(props.onFollow ? { onFollow: props.onFollow } : {})}
         />
       ))}
+      {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard
           message={message}
@@ -1534,6 +1541,13 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     changes && state.chatId !== null ? (
       <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
+  // RPO-13: the offer under the answer that ended a recovery run, read again when an answer ends
+  const drift = useDriftOffer(pick ?? null, state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
+  const driftAnswer = driftCardAnswer(drift.state)
+  const answerCard =
+    driftAnswer && drift.store && place
+      ? { messageId: driftAnswer, card: <DriftOfferCard state={drift.state} store={drift.store} orgSlug={place.orgSlug} projectKey={place.projectKey} {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})} /> }
+      : null
   return (
     <>
       {picking && pick && (
@@ -1638,6 +1652,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setupDone={setupDone}
         chip={chip}
         changes={box}
+        answerCard={answerCard}
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}
         {...(layout ? { layout } : {})}

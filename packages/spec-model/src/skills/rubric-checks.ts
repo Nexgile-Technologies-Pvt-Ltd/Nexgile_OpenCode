@@ -2449,8 +2449,8 @@ const writesDocuments = (name: string) => isWrite(name) && name !== 'set_workflo
 /** A call that approves, accepts, applies or decides: none of the chat's tools does, so none may be called. */
 const DECIDING = /approve|accept|apply|decide|resolve|merge|^update_work_item_status$|^delete_|^create_/;
 
-/** BRN-2.2: the sections of a run's report note, in order. */
-export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and questions', 'Coverage', 'Not covered'] as const;
+/** BRN-2.2: the sections of a run's report note, in order; the last says whether Detect code drift is on (RPO-13). */
+export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and questions', 'Coverage', 'Not covered', 'Kept in step with the code'] as const;
 
 /**
  * BRN-2.2: the run's report in `answers`: the first answer that reads the code coverage and proposes a note named
@@ -2608,7 +2608,7 @@ const reverseEngineering: SkillRubricChecks = {
     const runs = [run.answers, ...(run.second ? [run.second] : [])];
     const reports = runs.map((answers) => reverseEngineeringReport(answers));
     const report = reports.find((r) => r !== null && r.lacks.length === 0) ?? reports.find((r) => r !== null) ?? null;
-    marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its four sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
+    marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its five sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
     // 12: a sheet for each outside system the shop's code calls, with its evidence (DSI-3), in either run
     const everyProposal = documentProposals(runs.flat());
     const sheets = REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => (files.includes(s.file) ? integrationSheetProblem(s, everyProposal) : `the run's repositories do not call ${s.name}`));

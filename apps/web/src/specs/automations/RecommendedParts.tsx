@@ -9,8 +9,8 @@
  *   SYNC-5: an entry that checks against a knowledge file (Architecture standards) asks which of the project's or the
  *   organisation's Ready files; with none, it says to add one first and offers no Add.
  *   SYNC-1.2: Add on an entry with a first check (Detect code drift), when the repository chosen has something for it
- *   to read, first asks: how many design documents it reads, the estimated cost and where a run stops, then **Add and
- *   run the first check**, **Add without the first check** or Cancel; the status then links the first check's run.
+ *   to read, first asks: how many design documents it reads, the estimated cost and where a run stops, and what a
+ *   typical month costs once it is on (RPO-13), then **Add and run the first check**, **Add without the first check** or Cancel; the status then links the first check's run.
  * - `RecommendedUpdate`, on the automation's page: which entry and version it was added from, whether the app still
  *   offers it, and **Update available** with **Review the update**: what the new version changes (the instructions,
  *   the skill, each tool's setting), what stays, then **Update to version N** or Cancel.
@@ -26,6 +26,7 @@ import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { MonthlyCostLine } from './DriftOffer'
 import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
 const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
@@ -131,6 +132,7 @@ function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomat
       <p className="text-label-sm" data-recommended-first-run-cost="">
         {t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(plan.estimatedCostUsd), max: usdWords(plan.maxCostUsd) })}
       </p>
+      <MonthlyCostLine runs={plan.monthlyRuns} costUsd={plan.monthlyCostUsd} />
       <div className="flex flex-wrap items-center gap-2">
         <PrimaryButton disabled={busy} onClick={() => p.onAdd(entry.id, repositoryId, true)} data-recommended-first-run-confirm="">
           {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.firstRun.confirm')}

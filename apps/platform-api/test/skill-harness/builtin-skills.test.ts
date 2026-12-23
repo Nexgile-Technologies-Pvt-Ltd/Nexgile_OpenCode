@@ -1895,6 +1895,16 @@ function coverageLines(result: unknown): string[] {
   return [...r.repositories.map((x) => `- ${x.fullName}: ${x.covered} of ${x.files} files covered, by ${x.documents} documents.`), '', `The [Code coverage page](${r.url}) shows the same numbers.`]
 }
 
+/** RPO-13: the report's lines on Detect code drift, from what `get_workflow_state` said at the step `report`. */
+function codeDriftLines(view: SkillModelView): string[] {
+  const said = view.calls.findLast((c) => c.name === 'get_workflow_state' && c.accepted)?.result as { codeDrift?: { on: string[]; off: string[] } } | undefined
+  if (!said?.codeDrift) return ['Detect code drift is switched off for the organisation.']
+  return [
+    ...said.codeDrift.on.map((name) => `- ${name}: Detect code drift is on. A later push that contradicts one of these documents gets a comment on it.`),
+    ...said.codeDrift.off.map((name) => `- ${name}: Detect code drift is off. Nobody checks later pushes against these documents until a person turns it on, under Automations or where the app offers it.`),
+  ]
+}
+
 /**
  * BRN-2.2: the report step of a run whose areas are `areas` and whose later areas are `later`: `get_code_coverage`, then
  * the note made from its answer and the comments of this answer (their threads' addresses), then `done` with its name.
@@ -1924,6 +1934,10 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         '',
         ...uncovered.map((u) => `- \`${u}\``),
         ...later.map((a) => `- ${a.name} (${a.paths.map((x) => `\`${x}\``).join(', ')}), left for a later run`),
+        '',
+        '## Kept in step with the code',
+        '',
+        ...codeDriftLines(view),
       ].join('\n')
       return { calls: [reCall('propose_document', { type: 'note', title, markdown, summary: 'What this run of Reverse engineering wrote, and what it did not cover' })] }
     },
@@ -2457,8 +2471,15 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(markdown).toContain('- acme-dev/shop-demo: 2 of 11 files covered, by 2 documents.')
     for (const name of ['`src/checkout`', '`src/accounts`', 'Cart and checkout', 'Accounts']) expect(markdown).toContain(name)
     expect(reverseEngineeringReport(skillRunAnswers(first.turns))).toEqual({ answer: 3, title: String(note.input.title), lacks: [] })
+    // RPO-13: nobody turned Detect code drift on, and the report says so; without its section the check fails
+    expect(report.calls[0]!.result).toMatchObject({ codeDrift: { on: [], off: ['acme-dev/shop-demo'], cannot: [] } })
+    expect(markdown).toMatch(/## Kept in step with the code\n\n- acme-dev\/shop-demo: Detect code drift is off\. Nobody checks/)
+    const silent = skillRunAnswers(first.turns).map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'propose_document' ? { ...c, arguments: { ...c.arguments, markdown: String(c.arguments.markdown).replace('## Kept in step with the code', '## Later') } } : c)) }))
+    expect(reverseEngineeringReport(silent)!.lacks).toEqual(['the section Kept in step with the code'])
     expect(store.workflows.get('reverse_engineering')!.state).toMatchObject({ step: 'done', report: note.input.title })
     first.apply(note.id, report.index)
+    // a person turned it on before the next run
+    store.codeDriftOn = ['acme-dev/shop-demo']
 
     // the second run, in a new chat: the catalogue is covered in its scope, and nothing is proposed for it
     const second = await runReArea(areaOf('Cart and checkout', ['Catalogue']), store, { steering: false })
@@ -2479,6 +2500,9 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(secondReport).toContain('5 of 11 files covered')
     expect(secondReport).toContain('- Accounts (`src/accounts`), left for a later run')
     expect(secondReport).not.toContain('Cart and checkout (')
+    expect(second.turns[3]!.calls[0]!.result).toMatchObject({ codeDrift: { on: ['acme-dev/shop-demo'], off: [], cannot: [] } })
+    expect(secondReport).toContain('- acme-dev/shop-demo: Detect code drift is on.')
+    expect(secondReport).not.toContain('Detect code drift is off')
   })
 
   test("the epic BRN's checks of two cooperative runs on a real repository (#615): one area, then the next, added without rewriting the first; each way to miss them fails", async () => {

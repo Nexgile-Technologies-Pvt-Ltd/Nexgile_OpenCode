@@ -436,6 +436,11 @@ design document** asks for the scope (which picks the template; each category is
 the repository (when one is connected) and the export path (the default is shown). A document opens at
 `…/design/<name>`, in the same editor as specs.
 
+**Documents and code in step.** While design documents link code and no automation compares the pushes with them, a line
+above the documents says so to the people who may change that (Editors and up): **Turn on** shows what **Detect code
+drift** does and costs, then turns it on; **Not now** hides the line for the project for 60 days
+([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
+
 **Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
 and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
 other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error

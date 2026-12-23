@@ -1590,6 +1590,13 @@ export const AUDIT_ACTIONS = {
     description: "A dismissed next step of an area of the product shows on the project's home again.",
     sample: { answer: 'stays' },
   },
+  // RPO-13: Not now on the offer to keep the documents in step with the code, for the whole project.
+  'specs.code_drift_offer.hidden': {
+    targetType: 'spec_project',
+    details: z.strictObject({ days: z.number().int().positive() }),
+    description: 'A person pressed Not now on the offer to check pushes against the project\'s documents (Detect code drift): it stays away for so many days, for everybody in the project.',
+    sample: { days: 60 },
+  },
   // DOC-2.1: a feature's place in the feature tree (its level, whether it is at the top, whether the siblings' keys were spread again).
   'specs.project_document.moved': {
     targetType: 'spec_document',

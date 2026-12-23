@@ -715,6 +715,16 @@ export const FLAGS = [
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
   },
   {
+    key: 'specs.code_drift_offer',
+    description:
+      'The offer to keep a project\'s documents in step with its code (RPO-13): the card under the last answer of a Reverse engineering run and the line on the Design page that turn on Detect code drift. While off, neither shows. The check itself (specs.code_drift) and the Automations page are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'automations/code-drift-offer.ts (codeDriftOffer: the answer holds no offer)',
+  },
+  {
     key: 'specs.design_in_step',
     description:
       'The Recommended automation Requirements and design in step (SYNC-2.2): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. The skill in a chat and its toolbar action Check design against requirements are not affected (specs.agent_chat_skills turns those off).',

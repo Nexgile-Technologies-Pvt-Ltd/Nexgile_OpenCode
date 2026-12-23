@@ -1075,6 +1075,10 @@ and `updatedAt`.
   write", in the tree's order: those of whose two documents one is neither in the project nor proposed (the features
   to propose again aside).
 
+- **Whether the documents are kept in step** (RPO-13, both tools): at the steps `report` and `done` of a Reverse engineering
+  run, `codeDrift` has the project's repositories by name: `on` (the automation Detect code drift reads their pushes),
+  `off`, and `cannot` (their pushes start no automation: not on GitHub, or no longer connected). The text says the same,
+  and that only a person turns it on. Absent while `specs.code_drift` is off.
 - **Where the areas' folders are** (RPL-4, `get_workflow_state` only): for a `get_started` run with `areas`, `held`
   has each area's folder (its `document`, else the name the area's name makes) with the same three statuses, and
   `report` null. The text says it after each area, so that asking again makes no folder twice.
@@ -1385,6 +1389,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering
+  run: for which of the project's repositories the automation Detect code drift is on, off or not possible.
 - **2026-12 (RPO-2.1):** `get_code_coverage` counts GitLab repositories too, also for `lastChanged`: `provider` names the host of a repository
   that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
   `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files
