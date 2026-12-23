@@ -59,6 +59,7 @@ import { findItem, hasTaskLine, itemJson, keyOf, keysOf, readItem, ticketJson, t
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
+import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 
@@ -77,6 +78,11 @@ export interface WorkItemsContext extends SpecsEventContext {
 
 /** Who makes a change: a person, or a program acting for one (`source`), with the request for the audit row. */
 export type WorkItemActor = SpecsActor & { meta?: SpecsRequestMeta }
+/** JSY-2.2: a ticket that becomes an item by a rule. Nobody did it. */
+export interface TicketRule {
+  source: 'tracker'
+  userId: null
+}
 
 const limitsOf = (c: WorkItemsContext): WorkItemLimits => ({ ...DEFAULT_WORK_ITEM_LIMITS, ...c.workItemLimits })
 
@@ -92,17 +98,20 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 
 interface Change {
   /** WI-4's `customStatus`: the item's own status before and after (`{ id, name }`), in a project with its own statuses. */
-  field: WorkItemField | 'created' | 'copiedFrom' | 'customStatus'
+  field: WorkItemField | 'created' | 'copiedFrom' | 'customStatus' | 'putRight'
   old: unknown
   new: unknown
 }
+
+/** Events that are written as given; the value of any other is a field's. */
+const RAW_EVENTS: ReadonlySet<string> = new Set(['created', 'copiedFrom', 'customStatus', 'putRight'] satisfies Array<Change['field']>)
 
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
 async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   for (const ch of changes) {
     const field = ch.field as WorkItemField
-    const raw = ch.field === 'created' || ch.field === 'copiedFrom' || ch.field === 'customStatus' || ch.field === 'putRight'
+    const raw = RAW_EVENTS.has(ch.field)
     const old = raw ? ch.old : historyValue(field, ch.old)
     const value = raw ? ch.new : historyValue(field, ch.new)
     await tx.named('specs.work_items.event_insert')`
@@ -173,6 +182,8 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
   })
   // SGN-5: a request of another project that this item answers, or was sent for, follows its status and due date
   if (verb !== 'specs.work_item.created' && verb !== 'specs.work_item.deleted' && (status || fields.includes('dueDate'))) await requestsFollowItem(tx, c, item, status?.from ?? item.status, actor.userId)
+  // JSY-2.2: its ticket gets what is set here
+  if (item.ticket?.sending && ticketJson(item)!.sends.length > 0) await sendSoon(tx, item.ticket.trackerId)
 }
 
 // ---- checks shared by create and update ----
@@ -274,7 +285,8 @@ export interface CreateOptions {
  * spec, parent, phase or assignee that does not fit, 422 `limit_reached` past 20,000 items, 422
  * `blocked_reason_required`, 403 `needs_person` for a status a program may not set.
  */
-export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, body: CreateWorkItemBody, opts: CreateOptions = {}): Promise<WorkItemRow> {
+export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkItemActor | TicketRule, projectId: string, body: CreateWorkItemBody, opts: CreateOptions = {}): Promise<WorkItemRow> {
+  const actor = by.source === 'tracker' ? null : by
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   let specType: string | null = null
@@ -290,8 +302,8 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const status: WorkItemStatus = asked?.status ?? fallback?.category ?? 'backlog'
   const statusId = asked ? asked.statusId : (fallback?.id ?? null)
   const blockedReason = status === 'blocked' ? nonEmpty(body.blockedReason) : null
-  // an item made from a line takes the status its checkbox says (generation), whoever runs it
-  const refusal = opts.source === 'tasks_md' || !asked ? null : statusRefusal({ source: actor.source, from: 'backlog', to: status, blockedReason, hasMergedPullRequest: false })
+  // an item made from a line takes the status its checkbox says (generation), whoever runs it, and one of a ticket the ticket's
+  const refusal = opts.source === 'tasks_md' || !actor || !asked ? null : statusRefusal({ source: actor.source, from: 'backlog', to: status, blockedReason, hasMergedPullRequest: false })
   if (refusal) throw refusal
   if (body.assigneeId) await checkAssignee(tx, project, body.assigneeId)
   const parentId = body.parent ? await itemOfProject(tx, projectId, body.parent, 'body.parent') : null
@@ -322,7 +334,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (purpose.trim()) d.purpose = purpose
   }
   const type = body.type ?? (specType === 'bugfix' ? 'bug' : 'feature')
-  const source = opts.source ?? actor.source
+  const source = opts.source ?? by.source
   await tx.named('specs.work_items.insert')`
     insert into work_items (id, org_id, project_id, spec_id, number, title, status, status_id, priority, type, assignee_user_id, parent_id, phase_id,
                             start_date, due_date, purpose, acceptance, out_of_scope, requirement_ids, blocked_reason, blocked_by, blocked_source,
@@ -330,9 +342,9 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     values (${id}, ${tx.orgId}, ${projectId}, ${body.specId ?? null}::uuid, ${number}, ${body.title}, ${status}, ${statusId}::uuid, ${body.priority ?? 'none'}, ${type},
             ${body.assigneeId ?? null}::uuid, ${parentId}::uuid, ${body.phaseId ?? null}::uuid, ${body.startDate ?? null}::date, ${body.dueDate ?? null}::date,
             ${d.purpose ?? ''}, ${JSON.stringify(d.acceptance ?? [])}::text::jsonb, ${d.outOfScope ?? ''}, ${textArray(body.requirementIds ?? [])}::text[],
-            ${blockedReason}, ${status === 'blocked' ? actor.userId : null}::uuid, ${status === 'blocked' ? actor.source : null},
-            ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${actor.userId}::uuid, ${at}, ${at})`
-  if (body.labels?.length) await setLabels(tx, id, await labelIds(tx, c, actor, projectId, body.labels))
+            ${blockedReason}, ${status === 'blocked' ? by.userId : null}::uuid, ${status === 'blocked' ? (actor?.source ?? 'system') : null},
+            ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${by.userId}::uuid, ${at}, ${at})`
+  if (body.labels?.length) await setLabels(tx, id, await labelIds(tx, c, by, projectId, body.labels))
   const row = (await readItem(tx, id)) as WorkItemRow
   const set = (Object.keys(body) as Array<keyof CreateWorkItemBody>).filter((k) => k !== 'title' && body[k] !== undefined && body[k] !== null && !(k === 'statusId' && body.status !== undefined))
   const fields = set.flatMap((k): WorkItemField[] => {
@@ -343,12 +355,13 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (k === 'description') return (['purpose', 'acceptance', 'outOfScope'] as const).filter((s) => d[s] !== undefined)
     return [k as WorkItemField]
   })
-  await writeEvents(tx, row, source, actor.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? clientRefOf(actor, source))
-  if (opts.copiedFrom) await writeEvents(tx, row, source, actor.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at, clientRefOf(actor, source))
-  await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, { to: status })
+  await writeEvents(tx, row, source, by.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? clientRefOf(actor, source))
+  if (opts.copiedFrom) await writeEvents(tx, row, source, by.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at, clientRefOf(actor, source))
+  await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: by.userId, actor: actor && source === actor.source ? actor : undefined }, fields, { to: status })
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
-  await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
+  // Jira tells its people itself
+  if (actor) await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
   await touchProject(tx, projectId, at)
   return row
 }
@@ -610,7 +623,7 @@ export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: str
 // ---- its ticket in Jira (JSY-2) ----
 
 /** The most a person reads of why an item is blocked there: the ticket says it, in Jira. */
-const blockedThere = (key: string) => `Blocked in Jira (${key}).`
+export const blockedThere = (key: string) => `Blocked in Jira (${key}).`
 
 /**
  * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
@@ -683,6 +696,35 @@ export async function recordTicketChange(tx: OrgTx, c: WorkItemsContext, item: W
   })
 }
 
+/**
+ * JSY-2.2: the link by which an item has the ticket `key` at `url`: the one that is there, or a new one that nobody made
+ * by hand. Null when the item has all the links it can have. The caller holds the item's row.
+ */
+export async function linkTicket(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, url: string, key: string): Promise<LinkRow | null> {
+  const ref = { url, title: null }
+  const there = await sameLink(tx, item.id, 'external', ref)
+  if (there) return there
+  try {
+    await requireRoomForLink(tx, c, item.id, 'external')
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'limit_reached') return null
+    throw err
+  }
+  const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: item.id, kind: 'external', ref, origin: 'mention', createdBy: null, createdAt: new Date(c.now()) }
+  await insertLink(tx, item, link)
+  await writeEvents(tx, item, 'tracker', null, [{ field: 'links', old: null, new: linkSummary(link) }], link.createdAt, key)
+  await recordSpecsEvent(tx, c, {
+    projectId: item.projectId,
+    verb: 'specs.work_item.linked',
+    objectType: 'work_item',
+    objectId: item.id,
+    ...(item.specId ? { specId: item.specId } : {}),
+    source: 'system',
+    data: { item: keyOf(item), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
+  })
+  return link
+}
+
 /** JSY-2.2: somebody changed these fields in the ticket `key`, and Nexgile put them right there: the history says what they were. A text is not kept. */
 export async function recordPutRight(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, fields: ReadonlyArray<{ field: WorkItemTicketField; from: string | null; to: string | null }>, key: string): Promise<void> {
   const said = (field: WorkItemTicketField, value: string | null) => ({ field, value: historyValue(field, value) })
@@ -707,15 +749,9 @@ export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, 
     limitReached(c, 'links_per_item', max)
     return null
   }
-  const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
-  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
-    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
-    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, 'pull_request', ${JSON.stringify(ref)}::text::jsonb, 'mention', null, ${at})
-    on conflict do nothing
-    returning id`
-  if (!inserted[0]) return null
-  const link: LinkRow = { id, itemId: row.id, kind: 'pull_request', ref, origin: 'mention', createdBy: null, createdAt: at }
+  const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: row.id, kind: 'pull_request', ref, origin: 'mention', createdBy: null, createdAt: at }
+  if (!(await insertLink(tx, row, link))) return null
   await writeEvents(tx, row, 'github', null, [{ field: 'links', old: null, new: linkSummary(link) }], at, sourceRef)
   await recordSpecsEvent(tx, c, {
     projectId: row.projectId,
@@ -728,7 +764,7 @@ export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, 
     sourceRef: sourceRef.slice(0, 200),
     data: { item: keyOf(row), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
   })
-  return { id }
+  return { id: link.id }
 }
 
 /**
@@ -895,6 +931,26 @@ export async function removeDependency(tx: OrgTx, c: WorkItemsContext, actor: Wo
 
 // ---- links ----
 
+/** 422 `limit_reached` for an item that has all the links it can have. */
+export async function requireRoomForLink(tx: OrgTx, c: WorkItemsContext, itemId: string, kind: LinkRow['kind']): Promise<void> {
+  const [{ n, external }] = (await tx.named('specs.work_items.link_count_by_kind')<{ n: number; external: number }>`
+    select count(*)::int as n, (count(*) filter (where kind = 'external'))::int as external
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and unlinked_at is null`) as [{ n: number; external: number }]
+  const max = limitsOf(c).linksPerItem
+  if (n >= max) throw limitReached(c, 'links_per_item', max)
+  if (kind === 'external' && external >= WORK_ITEM_LIMITS.externalLinksPerItem) throw limitReached(c, 'external_links_per_item', WORK_ITEM_LIMITS.externalLinksPerItem)
+}
+
+/** False when the item has this link already. */
+async function insertLink(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, link: LinkRow): Promise<boolean> {
+  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
+    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
+    values (${link.id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${link.kind}, ${JSON.stringify(link.ref)}::text::jsonb, ${link.origin}, ${link.createdBy}::uuid, ${link.createdAt})
+    on conflict do nothing
+    returning id`
+  return inserted.length > 0
+}
+
 /**
  * Link a pull request (its repository must be connected to the project: 422 `repository_not_connected`; no GitHub
  * call, SPC-12 reads its title and state later) or a cloud thread. The same pull request or thread linked already is
@@ -925,25 +981,14 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
   // the item's row lock (above) keeps two requests from adding the same link, or one past a limit, at once
   const existing = await sameLink(tx, row.id, body.kind, ref)
   if (existing) return { link: existing, created: false }
-  const [{ n, external }] = (await tx.named('specs.work_items.link_count_by_kind')<{ n: number; external: number }>`
-    select count(*)::int as n, (count(*) filter (where kind = 'external'))::int as external
-    from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number; external: number }]
-  const max = limitsOf(c).linksPerItem
-  if (n >= max) throw limitReached(c, 'links_per_item', max)
-  if (body.kind === 'external' && external >= WORK_ITEM_LIMITS.externalLinksPerItem) throw limitReached(c, 'external_links_per_item', WORK_ITEM_LIMITS.externalLinksPerItem)
-  const id = Bun.randomUUIDv7()
+  await requireRoomForLink(tx, c, row.id, body.kind)
   const at = new Date(c.now())
-  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
-    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
-    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, ${body.kind}, ${JSON.stringify(ref)}::text::jsonb, ${origin}, ${actor.userId}::uuid, ${at})
-    on conflict do nothing
-    returning id`
-  if (!inserted[0]) {
+  const link: LinkRow = { id: Bun.randomUUIDv7(), itemId: row.id, kind: body.kind, ref, origin, createdBy: actor.userId, createdAt: at }
+  if (!(await insertLink(tx, row, link))) {
     const other = await sameLink(tx, row.id, body.kind, ref)
     if (other) return { link: other, created: false }
     throw new ApiError('conflict')
   }
-  const link: LinkRow = { id, itemId: row.id, kind: body.kind, ref, origin, createdBy: actor.userId, createdAt: at }
   await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: null, new: linkSummary(link) }], at, clientRefOf(actor))
   await recordLink(tx, c, 'specs.work_item.linked', row, actor, link)
   // JSY-2: a ticket's address makes the two a pair

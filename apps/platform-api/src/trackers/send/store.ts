@@ -48,7 +48,9 @@ export async function forgetWriter(tx: OrgTx, connectionId: string): Promise<str
   const rows = await tx.named('trackers.writer.stop')<{ id: string }>`
     update tracker_sync s set sending = 'off' from tracker_projects p
     where p.org_id = ${tx.orgId} and p.connection_id = ${connectionId} and s.org_id = p.org_id and s.tracker_id = p.id and s.sending <> 'off' returning s.tracker_id as id`
-  return rows.map((r) => r.id)
+  const ids = rows.map((r) => r.id)
+  await noneStarts(tx, ids)
+  return ids
 }
 
 // ── whose turn it is ─────────────────────────────────────────────────────────
@@ -56,9 +58,19 @@ export async function forgetWriter(tx: OrgTx, connectionId: string): Promise<str
 /** A sender that says nothing for so long is none any more. Longer than any one call to Jira. */
 const TURN_MS = 3 * 60_000
 
+/** A new ticket that did not get the item's values yet is a pair like others once nothing is sent. */
+const noneStarts = (tx: OrgTx, trackerIds: readonly string[]) => tx.named('trackers.sending.none_starts')`
+  update tracker_links set starts = false where org_id = ${tx.orgId} and starts and tracker_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(trackerIds)}::text::jsonb))`
+
 export async function setSending(tx: OrgTx, trackerId: string, on: boolean): Promise<void> {
-  await tx.named('trackers.sending.set')`
-    update tracker_sync set sending = ${on ? 'on' : 'off'}, send_at = case when send_by is null then null else send_at end, send_problem = null where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  if (!on) await noneStarts(tx, [trackerId])
+  await tx.named('trackers.sending.set')`update tracker_sync set sending = ${on ? 'on' : 'off'} where org_id = ${tx.orgId} and tracker_id = ${trackerId}`
+  await letSend(tx, trackerId)
+}
+/** What held the sending up counts no more, because a person did something about it. A time that Jira named is kept. */
+export async function letSend(tx: OrgTx, trackerId: string): Promise<void> {
+  await tx.named('trackers.sending.let')`
+    update tracker_sync set send_at = null, send_problem = null where org_id = ${tx.orgId} and tracker_id = ${trackerId} and send_by is null and coalesce(send_problem, '') not in ('too_many_requests', 'unreachable')`
 }
 
 /** Takes the turn to send for a project; false: it is stopped, another job is at it, or Jira asked to wait. */
@@ -85,6 +97,7 @@ export async function endTurn(tx: OrgTx, trackerId: string, holder: string, end:
 
 export interface PairToSend {
   id: string
+  trackerId: string
   itemId: string
   externalId: string
   key: string
@@ -92,13 +105,15 @@ export interface PairToSend {
   digest: string
   known: Known
   problems: WorkItemTicket['problems']
+  /** The ticket was just made of the item: it gets what Jira sets from now on, too. */
+  starts: boolean
   ticket: Omit<TicketNow, 'state'> & { category: TrackerCategory | null; resolution: string | null }
 }
 
 /** Where a pair is one to send for: it holds, its ticket is there, and one of the two is another than when they were compared last. */
 const due = (tx: OrgTx, trackerId: string) => tx.fragment`
   from tracker_links l join work_items w on w.org_id = l.org_id and w.id = l.item_id join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-  where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and (l.sent_version is distinct from w.version or l.sent_seen is distinct from i.digest)
+  where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and (l.starts or l.sent_version is distinct from w.version or l.sent_seen is distinct from i.digest)
     and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
 
 /** Pairs to compare, the item that changed first comes first; `only` for some of them, whether they are due or not. */
@@ -112,7 +127,7 @@ export async function pairsToSend(tx: OrgTx, trackerId: string, of: { limit: num
       where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and l.state = 'linked' and i.state = 'here' and l.id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(only)}::text::jsonb))
         and exists (select 1 from work_item_links k where k.id = l.link_id and k.org_id = l.org_id and k.unlinked_at is null)`
   const rows = await tx.named('trackers.sending.pairs')<Omit<PairToSend, 'ticket'> & { title: string; statusId: string; status: string; category: TrackerCategory | null; body: string; leftOut: string | null; dueOn: string | null; facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[] } }>`
-    select l.id, l.item_id as "itemId", l.external_id::text as "externalId", i.key, w.version, encode(i.digest, 'hex') as digest, l.known, l.send_problems as problems,
+    select l.id, l.tracker_id as "trackerId", l.item_id as "itemId", l.external_id::text as "externalId", i.key, w.version, encode(i.digest, 'hex') as digest, l.known, l.send_problems as problems, l.starts,
       i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
     ${from} and l.id not in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(except)}::text::jsonb))
     order by w.updated_at, l.id limit ${'limit' in of ? of.limit : of.only.length}`
@@ -149,11 +164,15 @@ export async function noteOnItsWay(tx: OrgTx, pairId: string, sent: Known): Prom
   await tx.named('trackers.sending.on_its_way')`update tracker_links set known = known || ${JSON.stringify(sent)}::text::jsonb where org_id = ${tx.orgId} and id = ${pairId}`
 }
 
-/** What the two were when they were compared, and what Jira did not take. */
-export async function settleSent(tx: OrgTx, pairId: string, to: { version: number; digest: string; known: Known; forget?: readonly string[]; problems: WorkItemTicket['problems'] }): Promise<void> {
+/**
+ * What the two were when they were compared, and what Jira did not take. `started`: a new ticket has the item's values, all
+ * of them or not; what Jira sets, and did not take, is applied to the item then.
+ */
+export async function settleSent(tx: OrgTx, pairId: string, to: { version: number; digest: string; known: Known; forget?: readonly string[]; problems: WorkItemTicket['problems']; started?: 'all' | 'some' }): Promise<void> {
   await tx.named('trackers.sending.settle')`
     update tracker_links set sent_version = ${to.version}, sent_seen = decode(${to.digest}, 'hex'), send_problems = ${JSON.stringify(to.problems)}::text::jsonb,
-      known = (known - array(select jsonb_array_elements_text(${JSON.stringify(to.forget ?? [])}::text::jsonb))) || ${JSON.stringify(to.known)}::text::jsonb
+      known = (known - array(select jsonb_array_elements_text(${JSON.stringify(to.forget ?? [])}::text::jsonb))) || ${JSON.stringify(to.known)}::text::jsonb,
+      starts = false, seen = case ${to.started ?? null}::text when 'all' then decode(${to.digest}, 'hex') when 'some' then null else seen end
     where org_id = ${tx.orgId} and id = ${pairId}`
 }
 

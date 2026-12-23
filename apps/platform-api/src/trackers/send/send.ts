@@ -19,7 +19,7 @@
  * Logs hold ids, counts and codes, never a key, a name or Jira's words.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import type { PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
+import type { PersonalDataPolicy, TrackerConnectionKind, TrackerOwners } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
@@ -38,7 +38,7 @@ import { jiraWriter, type TicketWriter } from '../jira/writer.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
 import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
 import { applySoon, enqueueHear } from '../sync/queue.ts'
-import { sendsOf } from '../sync/rules.ts'
+import { sendsOf, type Known } from '../sync/rules.ts'
 import { syncOf, wantRead } from '../sync/store.ts'
 import { compare, meantBy, ticketNow, type Compared, type Meant } from './compare.ts'
 import { deliver, type Delivered } from './deliver.ts'
@@ -114,16 +114,24 @@ interface Sent extends Compared {
 }
 
 /** Stores what became of the tickets that were changed, once they were read again. */
-export async function settle(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, trackerId: string, sent: readonly Sent[], meant: Meant): Promise<void> {
+export async function settle(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, trackerId: string, sent: readonly Sent[], owners: TrackerOwners, meant: Meant): Promise<void> {
   const after = new Map((await pairsToSend(tx, trackerId, { only: sent.map((s) => s.pair.id) })).map((p) => [p.id, p]))
   for (const { pair, item, plan, delivered } of sent) {
     const now = after.get(pair.id)
     if (!now) continue
-    const problems = [...plan.problems, ...delivered.problems]
     const known = knownAfter(plan, pair.known, delivered.took, ticketNow(now, meant))
-    await settleSent(tx, pair.id, { version: pair.version, digest: now.digest, known, forget: Object.keys(plan.sent), problems })
-    if (!Bun.deepEquals(problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: problems.map((p) => p.field) })
+    await keep(tx, deps, ctx, { pair: { ...pair, digest: now.digest }, item }, owners, { known, forget: Object.keys(plan.sent), problems: [...plan.problems, ...delivered.problems] })
   }
+}
+
+/** What is known of a pair now. Of a ticket that was just made, what Jira sets from now on is none of the sender's business any more. */
+async function keep(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob'>, ctx: Pick<SendContext, 'log' | 'now'>, { pair, item }: Pick<Compared, 'pair' | 'item'>, owners: TrackerOwners, to: { known: Known; forget?: string[]; problems: Compared['pair']['problems'] }): Promise<void> {
+  const sends = new Set<string>(sendsOf(owners))
+  const problems = to.problems.filter((p) => sends.has(p.field))
+  const known = Object.fromEntries(Object.entries(to.known).filter(([field]) => sends.has(field)))
+  await settleSent(tx, pair.id, { version: pair.version, digest: pair.digest, known, ...(to.forget ? { forget: to.forget } : {}), problems, ...(pair.starts ? { started: problems.length < to.problems.length ? 'some' : 'all' } : {}) })
+  if (problems.length < to.problems.length) await applySoon(tx, pair.trackerId)
+  if (!Bun.deepEquals(problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: problems.map((p) => p.field) })
 }
 
 export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
@@ -143,14 +151,13 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
       const tracker = await findTracker(tx, trackerId)
       if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findLiveProject(tx, tracker.projectId))) return null
       const sync = await syncOf(tx, trackerId)
-      const sends = sendsOf(sync.owners)
       // Jira told a run through the same connection to wait: the schedule comes again
       if (await heldUntil(tx, tracker, ctx.now(), null)) return null
-      if (sends.length === 0 || !(await moreToSend(tx, trackerId, [])) || !(await takeTurn(tx, trackerId, holder, ctx.now()))) return null
-      return { tracker, sends, meant: await meantBy(tx, tracker, sync), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null, address: await itemAddress(tx, deps.publicUrl, tracker.projectId) }
+      if (!(await moreToSend(tx, trackerId, [])) || !(await takeTurn(tx, trackerId, holder, ctx.now()))) return null
+      return { tracker, owners: sync.owners, meant: await meantBy(tx, tracker, sync), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null, address: await itemAddress(tx, deps.publicUrl, tracker.projectId) }
     })
     if (!ready) return 'off'
-    const { tracker, sends, meant, policy, address } = ready
+    const { tracker, owners, meant, policy, address } = ready
 
     const results: Record<SendResult, number> = { sent: 0, refused: 0, failed: 0 }
     let sentAt: Date | null = null
@@ -217,22 +224,21 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
         const pairs = await pairsToSend(tx, tracker.id, { limit: COMPARED, except: [...passed] })
         if (pairs.length === 0) return null
         const wanting: Compared[] = []
-        for (const one of await compare(tx, pairs, sends, meant, ctx.now())) {
+        for (const one of await compare(tx, pairs, owners, meant, ctx.now())) {
           if (one.plan.steps.length > 0) wanting.push(one)
           else await nothingToSend(tx, one)
         }
         return wanting.slice(0, RECONCILED)
       })
     }
-    async function nothingToSend(tx: OrgTx, { pair, item, plan }: Compared): Promise<void> {
-      await settleSent(tx, pair.id, { version: pair.version, digest: pair.digest, known: plan.known, problems: plan.problems })
-      if (!Bun.deepEquals(plan.problems, pair.problems)) await recordTicketChange(tx, contextOf(deps, ctx), item, { there: true, problems: plan.problems.map((p) => p.field) })
+    async function nothingToSend(tx: OrgTx, compared: Compared): Promise<void> {
+      await keep(tx, deps, ctx, compared, owners, compared.plan)
     }
 
     /** One ticket, as both sides are now. Null: it needs nothing any more, or Jira does not show it. */
     async function one(to: TicketWriter, pairId: string): Promise<Sent | 'stopped' | null> {
       const found = await inTx('send_one', async (tx) => {
-        const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), sends, meant, ctx.now())
+        const [now] = await compare(tx, await pairsToSend(tx, tracker.id, { only: [pairId] }), owners, meant, ctx.now())
         if (!now) {
           passed.add(pairId)
           return null
@@ -260,7 +266,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     async function readBack(reader: TrackerClient, sent: readonly Sent[]): Promise<void> {
       if (sent.length === 0) return
       await readAgain(ctx.db, orgId, tracker, reader, sent.map((s) => s.pair.externalId), policy, ctx.now)
-      await inTx('send_settle', (tx) => settle(tx, deps, ctx, tracker.id, sent, meant))
+      await inTx('send_settle', (tx) => settle(tx, deps, ctx, tracker.id, sent, owners, meant))
     }
 
     /** Jira does not show these tickets: the job that reads named tickets finds out whether they are gone. */

@@ -183,6 +183,9 @@ export async function addPairs(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'proj
   return rows.length
 }
 
+/** Where the ticket of a pair is to be applied: it is another one than the one applied last, or gone, or back. One that Nexgile just made gets the item's values first (JSY-2.2). */
+const IS_DUE = (tx: OrgTx) => tx.fragment`case when i.state = 'here' then not l.starts and (l.seen is distinct from i.digest or l.state <> 'linked') else l.state <> 'gone' end`
+
 export interface DuePair {
   id: string
   itemId: string
@@ -192,12 +195,12 @@ export interface DuePair {
 export async function duePairs(tx: OrgTx, trackerId: string, limit: number): Promise<DuePair[]> {
   return tx.named('trackers.pairs.due')<DuePair>`
     select l.id, l.item_id as "itemId" from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-    where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and case when i.state = 'here' then l.seen is distinct from i.digest or l.state <> 'linked' else l.state <> 'gone' end
+    where l.org_id = ${tx.orgId} and l.tracker_id = ${trackerId} and ${IS_DUE(tx)}
     order by i.changed_on, l.external_id limit ${limit}`
 }
 
-export interface PairTicket {
-  state: 'here' | 'gone'
+/** A ticket as the copy has it. */
+export interface CopiedTicket {
   digest: string
   key: string
   title: string
@@ -208,6 +211,12 @@ export interface PairTicket {
   leftOut: string | null
   dueOn: string | null
   facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[]; sprint?: string }
+}
+const COPIED = (tx: OrgTx) => tx.fragment`
+  encode(i.digest, 'hex') as digest, i.key, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts`
+
+export interface PairTicket extends CopiedTicket {
+  state: 'here' | 'gone'
   /** What the pair said so far. */
   before: { state: string; problems: WorkItemTicket['problems'] }
 }
@@ -219,10 +228,10 @@ export interface PairTicket {
 export async function takePair(tx: OrgTx, pairId: string): Promise<PairTicket | null> {
   await tx.named('trackers.pairs.lock')`select 1 from tracker_links where org_id = ${tx.orgId} and id = ${pairId} for update`
   const [row] = await tx.named('trackers.pairs.take')<PairTicket>`
-    select i.state, encode(i.digest, 'hex') as digest, i.key, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts,
+    select i.state, ${COPIED(tx)},
       jsonb_build_object('state', l.state, 'problems', l.problems) as before
     from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
-    where l.org_id = ${tx.orgId} and l.id = ${pairId} and case when i.state = 'here' then l.seen is distinct from i.digest or l.state <> 'linked' else l.state <> 'gone' end`
+    where l.org_id = ${tx.orgId} and l.id = ${pairId} and ${IS_DUE(tx)}`
   return row ?? null
 }
 
@@ -236,6 +245,48 @@ export async function settlePair(tx: OrgTx, pairId: string, to: { digest: string
 /** The ticket is not in its project any more: the pair says so, and the work item stays as it is. */
 export async function pairGone(tx: OrgTx, pairId: string): Promise<void> {
   await tx.named('trackers.pairs.gone')`update tracker_links set state = 'gone', problems = '[]'::jsonb where org_id = ${tx.orgId} and id = ${pairId}`
+}
+
+// ── new tickets (JSY-2.2) ────────────────────────────────────────────────────
+
+export interface Arrival {
+  externalId: string
+  typeId: string
+  type: string
+  statusId: string
+  status: string
+  category: 'todo' | 'doing' | 'done' | null
+  resolution: string | null
+}
+
+/** Tickets that the rule for new ones is for: made in Jira since it is on, of its types and with one of its labels, and in no pair. */
+export async function arrivals(tx: OrgTx, trackerId: string, rule: Pick<SyncRow, 'newTickets' | 'newSince'>): Promise<Arrival[]> {
+  const { types, labels } = rule.newTickets
+  return tx.named('trackers.arrivals')<Arrival>`
+    select i.external_id::text as "externalId", i.type_id as "typeId", i.type, i.status_id as "statusId", i.status, i.category, i.facts->>'resolution' as resolution
+    from tracker_items i
+    where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here' and i.item_made_at is null and i.created_on >= ${rule.newSince}
+      and (${types.length === 0} or i.type_id in (select value from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb)))
+      and (${labels.length === 0} or exists (select 1 from jsonb_array_elements_text(coalesce(i.facts->'labels', '[]'::jsonb)) has join jsonb_array_elements_text(${JSON.stringify(labels)}::text::jsonb) wanted on lower(wanted) = lower(has)))
+      and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
+    order by i.external_id`
+}
+
+/** The ticket of an arrival for whoever makes its work item, once: null when somebody did meanwhile, or Jira does not show it any more. */
+export async function takeArrival(tx: OrgTx, trackerId: string, externalId: string, now: Date): Promise<CopiedTicket | null> {
+  const [row] = await tx.named('trackers.arrivals.take')<CopiedTicket>`
+    update tracker_items i set item_made_at = ${now}
+    where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.external_id = ${externalId}::bigint and i.state = 'here' and i.item_made_at is null
+      and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
+    returning ${COPIED(tx)}`
+  return row ?? null
+}
+
+/** The pair of a work item and the ticket that it was made of, or that was made of it. */
+export async function pairOf(tx: OrgTx, trackerId: string, itemId: string, externalId: string): Promise<{ id: string } | null> {
+  const [row] = await tx.named('trackers.pairs.of')<{ id: string }>`
+    select id from tracker_links where org_id = ${tx.orgId} and tracker_id = ${trackerId} and item_id = ${itemId} and external_id = ${externalId}::bigint`
+  return row ?? null
 }
 
 export async function noteChange(tx: OrgTx, trackerId: string, now: Date): Promise<void> {

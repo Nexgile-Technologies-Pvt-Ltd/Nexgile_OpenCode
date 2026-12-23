@@ -3,7 +3,7 @@
  * that shows what would be sent. Nothing here calls Jira or changes a row.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_SENDING_LIMITS, WORK_ITEM_STATUSES, type TrackerChanges, type TrackerSending, type WorkItemTicketField } from '@nexgile/platform-client'
+import { TRACKER_SENDING_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerChanges, type TrackerOwners, type TrackerSending } from '@nexgile/platform-client'
 import { keyOf, readItemsByIds, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { ticketAddress } from '../client.ts'
 import { stateOf, type ResolvedMapping } from '../mapping.ts'
@@ -69,12 +69,13 @@ export interface Compared {
   item: WorkItemRow
   plan: Plan
 }
-/** Each of these pairs with what its ticket needs; one whose item is gone meanwhile is left out. */
-export async function compare(tx: OrgTx, pairs: readonly PairToSend[], sends: readonly WorkItemTicketField[], meant: Meant, now: Date): Promise<Compared[]> {
+/** Each of these pairs with what its ticket needs; one whose item is gone meanwhile is left out. A ticket that starts gets each field that one side sets. */
+export async function compare(tx: OrgTx, pairs: readonly PairToSend[], owners: TrackerOwners, meant: Meant, now: Date): Promise<Compared[]> {
+  const [sends, all] = [sendsOf(owners), WORK_ITEM_TICKET_FIELDS.filter((field) => owners[field] !== 'none')]
   const items = new Map((await readItemsByIds(tx, pairs.map((p) => p.itemId))).map((item) => [item.id, item]))
   return pairs.flatMap((pair) => {
     const item = items.get(pair.itemId)
-    return item ? [{ pair: { ...pair, version: item.version }, item, plan: planFor(sends, ticketNow(pair, meant), itemNow(item), pair.known, meant.there, now) }] : []
+    return item ? [{ pair: { ...pair, version: item.version }, item, plan: planFor(pair.starts ? all : sends, ticketNow(pair, meant), itemNow(item), pair.known, meant.there, now) }] : []
   })
 }
 
@@ -88,12 +89,12 @@ export async function changesToSend(tx: OrgTx, tracker: TrackerRow, sync: SyncRo
   const sends = sync.on ? sendsOf(sync.owners) : []
   /** What stops a change is found by comparing, too: in a test nothing was sent that Jira could refuse. */
   const found = new Set<string>()
-  if (sends.length > 0) {
+  if (sync.on) {
     const meant = await meantBy(tx, tracker, sync)
     const seen: string[] = []
     while (!out.moreChanges) {
       const pairs = await pairsToSend(tx, tracker.id, { limit: SCANNED_AT_ONCE, except: seen })
-      for (const { pair, item, plan } of await compare(tx, pairs, sends, meant, now)) {
+      for (const { pair, item, plan } of await compare(tx, pairs, sync.owners, meant, now)) {
         const about = of({ key: keyOf(item), title: item.title }, pair.key)
         for (const step of plan.steps) {
           if (out.changes.length < shown) out.changes.push({ ...about, ...step })

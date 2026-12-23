@@ -7,10 +7,12 @@
 -- a person chose for one here ({state: id}). `new_tickets` is the rule by which tickets become work items ({on, types,
 -- labels}), for tickets made since `new_since`. One job sends for a project at a time: `send_by` is that job's turn, and
 -- before `send_at` no other one sends, because this one is at it or Jira asked to wait. `send_problem` says why nothing
--- gets through, `sent_at` when Jira last took a change.
+-- gets through, `sent_at` when Jira last took a change. `making`: the tickets that are being made of work items ({item: {at,
+-- title, ticket}}, with a digest of the title), so that one whose answer was lost finds its item and none is made twice.
 --
 -- tracker_links: `sent_version` and `sent_seen` are the version of the item and the digest of the ticket that were compared
--- last; a pair with others is looked at again. `send_problems`: what Jira did not take, by field.
+-- last; a pair with others is looked at again. `send_problems`: what Jira did not take, by field. `starts`: the ticket was
+-- just made of the item, and gets what Jira sets later on, too, before anything of it counts.
 --
 -- tracker_items.item_made_at: when the rule made a work item of the ticket, so that it makes no second one when that is deleted.
 --
@@ -39,6 +41,7 @@ alter table tracker_sync
   add column statuses jsonb not null default '{}'::jsonb check (jsonb_typeof(statuses) = 'object' and octet_length(statuses::text) <= 4096),
   add column new_tickets jsonb not null default '{}'::jsonb check (jsonb_typeof(new_tickets) = 'object' and octet_length(new_tickets::text) <= 32768),
   add column new_since timestamptz,
+  add column making jsonb not null default '{}'::jsonb check (jsonb_typeof(making) = 'object' and octet_length(making::text) <= 65536),
   add column send_at timestamptz,
   add column send_by uuid,
   add column send_problem text check (send_problem ~ '^[a-z][a-z0-9_]{0,59}$'),
@@ -47,6 +50,7 @@ alter table tracker_sync
 alter table tracker_links
   add column sent_version integer,
   add column sent_seen bytea check (octet_length(sent_seen) = 16),
-  add column send_problems jsonb not null default '[]'::jsonb check (jsonb_typeof(send_problems) = 'array' and octet_length(send_problems::text) <= 32768);
+  add column send_problems jsonb not null default '[]'::jsonb check (jsonb_typeof(send_problems) = 'array' and octet_length(send_problems::text) <= 32768),
+  add column starts boolean not null default false;
 
 alter table tracker_items add column item_made_at timestamptz;

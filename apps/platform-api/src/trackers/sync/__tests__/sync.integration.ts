@@ -319,7 +319,10 @@ describe('the settings', () => {
       return [a.status, a.body.error.details?.[0]?.path ?? a.body.error.code]
     }
     expect(await refused({})).toEqual([400, expect.any(String)])
-    expect(await refused({ owners: { status: 'nexgile' } })).toEqual([400, 'body.owners.status'])
+    // a sprint of Jira is never set from here (JSY-2.2 sends the others)
+    expect(await refused({ owners: { phase: 'nexgile' } })).toEqual([400, 'body.owners.phase'])
+    expect(await refused({ statuses: [{ from: 'done', to: '1' }] })).toEqual([400, 'statuses.0.to'])
+    expect(await refused({ newTickets: { on: true, types: ['1'], labels: [] } })).toEqual([400, 'newTickets.types.0'])
     expect(await refused({ owners: { colour: 'jira' } })).toEqual([400, expect.any(String)])
     expect(await refused({ people: [{ accountId: 'nobody', userId: P.editor.userId }] })).toEqual([400, 'people.0.accountId'])
     expect(await refused({ people: [{ accountId: mia.accountId, userId: P.viewer.userId }] })).toEqual([400, 'people.0.userId'])

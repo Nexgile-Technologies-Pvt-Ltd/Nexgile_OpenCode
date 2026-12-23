@@ -25,6 +25,7 @@ import { jiraClient } from './jira/client.ts'
 import { mayReadProject } from './places.ts'
 import { enqueueRemoval } from './queue.ts'
 import { findTracker, insertTracker, listTrackers, lockTracker, sameTracker, setAsked, setFields, setNextRead, setState, startRun, stopRuns, trackerDetail, type TrackerRow } from './store.ts'
+import { setSending } from './send/store.ts'
 
 /** A person waits for these calls. */
 const CALL_TIMEOUT_MS = 25_000
@@ -231,6 +232,7 @@ export async function removeTracker(tx: OrgTx, deps: TrackerDeps, caller: Connec
   const now = new Date(deps.now())
   const { tickets, gone } = await trackerDetail(tx, row)
   await setState(tx, trackerId, copy === 'keep' ? 'disconnected' : 'removing', now, null)
+  await setSending(tx, trackerId, false)
   await stopRuns(tx, [trackerId], now)
   if (copy === 'delete') await enqueueRemoval(tx, trackerId, 1)
   await record(tx, deps, caller, 'specs.tracker.removed', trackerId, { project_id: row.projectId, copy, tickets: tickets + gone })

@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { enqueueRemoval } from './queue.ts'
+import { setSending } from './send/store.ts'
 import { stopRuns } from './store.ts'
 
 /** The projects of a connection, locked, with how many tickets each has here. */
@@ -36,6 +37,7 @@ export async function letTrackersGo(tx: OrgTx, connectionId: string, copies: 'ke
   await tx.named('trackers.let_go')`
     update tracker_projects set state = ${copies === 'keep' ? 'disconnected' : 'removing'}, connection_id = null, next_read_at = null, updated_at = ${now} where org_id = ${tx.orgId} and connection_id = ${connectionId}`
   await stopRuns(tx, trackers.map((t) => t.id), now)
+  for (const { id } of trackers) await setSending(tx, id, false)
   if (copies === 'delete') for (const { id } of trackers) await enqueueRemoval(tx, id, 1)
   return { projects: trackers.length, tickets: trackers.reduce((n, t) => n + t.tickets, 0) }
 }

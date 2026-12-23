@@ -643,6 +643,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate above, trackers/sync/routes.ts (a change of the settings other than turning the sync off), and trackers/sync (each application of tickets, each message of a webhook and each look at one, per organisation)',
   },
   {
+    key: 'specs.tracker_sending',
+    description:
+      'Sending changes of work items to their Jira tickets (JSY-2): while off, nothing is changed in any Jira, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What Jira says is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket'] },
+    enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
+  },
+  {
     key: 'specs.agent_tracker_items',
     description:
       'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',

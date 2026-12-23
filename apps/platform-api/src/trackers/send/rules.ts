@@ -18,7 +18,7 @@ import { TRACKER_SENDING_LIMITS, type TrackerCategory, type WorkItemPriority, ty
 import { adfToMarkdown } from '../jira/adf.ts'
 import { cut } from '../jira/fields.ts'
 import { markdownToAdf } from '../jira/texts.ts'
-import { sameLabels, short, type Known, type KnownField } from '../sync/rules.ts'
+import { labelsHere, sameLabels, short, textHere, type Known, type KnownField } from '../sync/rules.ts'
 
 /** The longest title of a ticket: Jira refuses one more. */
 const TITLE_CHARS = 255
@@ -110,8 +110,8 @@ export function labelsThere(labels: readonly string[]): string[] {
   return [...byName.values()]
 }
 
-/** Whether a ticket's text is the item's: also when it only went through Jira's format. */
-const sameText = (theirs: string, ours: string): boolean => theirs.trim() === ours.trim() || theirs === adfToMarkdown(markdownToAdf(ours))
+/** Whether a ticket's text is the item's: also when it only went through Jira's format, or is longer than an item can hold and was cut here. */
+const sameText = (theirs: string, ours: string): boolean => theirs.trim() === ours.trim() || textHere(theirs) === ours || theirs === adfToMarkdown(markdownToAdf(ours))
 
 // ── the status ───────────────────────────────────────────────────────────────
 
@@ -129,13 +129,13 @@ export function statusesFor(state: WorkItemStatus, { statuses, chosen }: Pick<Me
 }
 
 /** Whether a ticket is where an item of this status wants it. */
-function isThere(state: WorkItemStatus, ticket: Pick<TicketNow, 'state' | 'statusId'>, to: readonly MeantStatus[]): boolean {
+function isThere(state: WorkItemStatus, ticket: Pick<TicketNow, 'state' | 'statusId'>, { to, decided }: ReturnType<typeof statusesFor>): boolean {
   if (ticket.state === state) return true
   // closed is told apart by the resolution, not only by the status
   if (state === 'canceled') return to[0]?.means === 'canceled' && to.some((s) => s.id === ticket.statusId)
   if (state === 'done') return ticket.state !== 'canceled' && to.some((s) => s.id === ticket.statusId)
   // an item that is blocked where Jira has no word for it: its ticket stays where it is while it is open
-  if (state === 'blocked' && to[0]?.means !== 'blocked') return ticket.state !== 'done' && ticket.state !== 'canceled'
+  if (state === 'blocked' && !decided && to[0]?.means !== 'blocked') return ticket.state !== 'done' && ticket.state !== 'canceled'
   return to.some((s) => s.id === ticket.statusId)
 }
 
@@ -173,12 +173,13 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
   for (const field of sends) {
     switch (field) {
       case 'status': {
-        const { to } = statusesFor(item.status, mean)
+        const found = statusesFor(item.status, mean)
+        const { to } = found
         if (to.length === 0) {
           problem('status', 'no_status', item.status)
           break
         }
-        const same = isThere(item.status, ticket, to)
+        const same = isThere(item.status, ticket, found)
         const closes = item.status === 'canceled' ? 'dropped' : item.status === 'done' ? 'built' : null
         if (goes('status', { theirs: ticket.statusName, ours: item.status, same, from: ticket.statusName, to: to[0]!.name })) plan.status = { wanted: to.map(({ id, name }) => ({ id, name })), closes, byResolution: closes === 'dropped' && to[0]!.means !== 'canceled' }
         break
@@ -231,7 +232,7 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
       case 'labels': {
         const labels = labelsThere(item.labels)
         const inOrder = (names: readonly string[]) => (names.length === 0 ? null : names.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(', '))
-        if (goes('labels', { theirs: inOrder(ticket.labels), ours: inOrder(labels), same: sameLabels(ticket.labels, labels), from: inOrder(ticket.labels), to: inOrder(labels) })) plan.edit.labels = labels
+        if (goes('labels', { theirs: inOrder(ticket.labels), ours: inOrder(labels), same: sameLabels(ticket.labels, labels) || sameLabels(labelsHere(ticket.labels) ?? ticket.labels, item.labels), from: inOrder(ticket.labels), to: inOrder(labels) })) plan.edit.labels = labels
         break
       }
       case 'phase':
