@@ -790,6 +790,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/overlaps/job.ts (the subscriber after a change), per organisation',
   },
   {
+    key: 'specs.impact',
+    description:
+      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push. Reports that are there stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.impact.get', 'specs.impact.look'] },
+    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), per organisation',
+  },
+  {
     key: 'specs.rule_evidence',
     description:
       'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',

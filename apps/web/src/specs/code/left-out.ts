@@ -2,9 +2,11 @@
  * The words of what the code index left out (CIX-1), for the Design page's Code coverage panel and the workspaces' Code
  * index dialog: one phrase per row of `leftOut.groups`, such as "300 .xyz (unknown type)" or "100 in node_modules
  * (downloaded libraries)". A repository's own rule file (CIX-5: `.gitattributes`, `.nexgileignore`) is named as what
- * left the files out, and so is Oracle where its `wrap` encoded them (CIX-4). Extensions and folder names come from the repository: they are React text, never HTML.
+ * left the files out, and so is Oracle where its `wrap` encoded them (CIX-4). The configuration of a platform that holds no rule
+ * (CIX-7) has a phrase of its own. Extensions and folder names come from the repository: they are React text, never HTML.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
+import { METADATA_LABEL } from '@nexgile/shared/codebase-index/file-rules'
 import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { formatNumber } from '../../format'
 
@@ -40,6 +42,7 @@ function keyOf({ reason, label }: LeftOutRow): string {
       return label ? 'specs.leftOut.settingIn' : 'specs.leftOut.setting'
     case 'ignored':
       if (label === IGNORE_FILE) return 'specs.leftOut.ignoredBy'
+      if (label === METADATA_LABEL) return 'specs.leftOut.metadata'
       return label ? 'specs.leftOut.ignoredIn' : 'specs.leftOut.ignored'
     case 'binary':
       return 'specs.leftOut.binary'

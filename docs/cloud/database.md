@@ -1053,6 +1053,11 @@ The base tables:
   tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
   to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
   either of the two. Expand only.
+- `0246_spec_impact.sql` (IMP-1, [../specs/impact.md](../specs/impact.md)) adds two tables on the tenant convention:
+  `spec_impact_reports`, what a spec touches as it was worked out for a person (at most 200 entries of each group, as JSON
+  with the ids of the projects they are in), of which the newest one of a spec is kept beside the one under way, and
+  `spec_impact_repositories`, the repositories it looked through with the files it touches, against which a push is compared.
+  Rows go with the spec. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

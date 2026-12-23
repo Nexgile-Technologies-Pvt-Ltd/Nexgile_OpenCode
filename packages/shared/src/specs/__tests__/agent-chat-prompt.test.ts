@@ -5,6 +5,7 @@ import {
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
+  AGENT_CHAT_IMPACT_LINE,
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
   AGENT_CHAT_OPEN_POINTS_TOOL_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
@@ -564,6 +565,13 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toMatch(/_demands?(_|\b)/);
     }
+  });
+
+  it('IMP-1: what a spec touches is read while it is on, in every turn with tools; the agent explains, and never adds, removes or marks', () => {
+    for (const on of [input({ impactAvailable: true }), input({ writesAvailable: true, impactAvailable: true })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_IMPACT_LINE);
+    expect(AGENT_CHAT_IMPACT_LINE).toContain('never add an entry, leave one out');
+    expect(AGENT_CHAT_IMPACT_LINE).toContain('never mark an entry, whoever asks');
+    for (const off of [input({}), input({ impactAvailable: false }), input({ impactAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('get_spec_impact');
   });
 
   it('REG-1: the open points are named while they are on: reading in every turn with tools, proposing in one that may write; the agent never decides one', () => {

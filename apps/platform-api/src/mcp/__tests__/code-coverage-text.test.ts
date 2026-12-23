@@ -122,6 +122,9 @@ describe('what is not counted (CIX-1)', () => {
     )
     expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
     expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')
+    // CIX-7: the metadata of a platform that holds no rule is not a tool's folder
+    const metadata = coverageText('NEX', coverage([{ ...REPO, leftOut: { files: 1240, manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }]))
+    expect(metadata).toContain('  1,240 files are not counted: 1,240 of Salesforce metadata without rules (page layouts, translations, and the version file beside each class).')
     // nothing left out, and a repository that was not read, say nothing about it
     expect(coverageText('NEX', coverage([REPO]))).not.toContain('not counted')
   })

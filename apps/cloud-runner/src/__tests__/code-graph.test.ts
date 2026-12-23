@@ -243,10 +243,17 @@ END payroll_api;
       expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4', 'reads PAYROLL_API.NET_SALARY hr/payroll_api.pkb:9', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
       expect(await uses()).toMatchObject({ graph: { commit: 'c1', newer: false }, target: { what: 'table', match: 'hr/employees.tab:1' } })
       expect(named(await uses({ column: 'salary', kind: 'writes' }))).toEqual(['writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4'])
+      // IMP-1: what a change to a column and to a routine's lines reaches, in one answer
+      const reach = async () => await runner.reach({ repository: 'acme-dev/ledger', starts: [{ symbol: 'employees', column: 'salary' }, { file: 'hr/fire.prc', from: 3 }] }, workspace)
+      const reached = await reach()
+      expect(reached).toMatchObject({ state: 'answered', graph: { commit: 'c1' }, starts: [{ state: 'found', column: { name: 'salary' }, direct: 2 }, { state: 'found', things: [{ name: 'FIRE' }], direct: 0 }], groups: { code: { total: 2 }, tests: { total: 0 } } })
+      expect(reached.state === 'answered' && reached.groups.code.entries.map(entry => `${entry.how} ${entry.name} ${entry.from}`)).toEqual(['writes RAISE_SALARY 0', 'reads NET_SALARY 0'])
       writeFileSync(join(root.mountPath, '.nexgileignore'), 'hr/payroll_api.*\n')
+      expect(await reach()).toMatchObject({ groups: { code: { total: 0 } }, places: [] })
       expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
       setDisabledFeatures([CODE_GRAPH_FEATURE])
       expect(await uses()).toEqual({ state: 'failed', code: 'off' })
+      expect(await reach()).toEqual({ state: 'failed', code: 'off' })
     } finally {
       resetDisabledFeatures()
       await runner.dispose()

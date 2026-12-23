@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_OUTSIDE_WRITER, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -2339,6 +2339,68 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // what the skill asks for
     expect(reSkill.markdown).toContain('A condition in a page is a rule of the product')
     expect(reSkill.markdown).toContain('When the service behind the page does not check the same')
+  })
+
+  test('CIX-7: on Salesforce a rule of a validation rule, one of a flow and one of Apex are found by the code index, and are said in a feature document whose design links the three', async () => {
+    const desk = loadSkillFixture('brownfield-platforms')
+    expect([desk.key, desk.repository]).toEqual(['PLT', 'acme-dev/platforms-demo'])
+    const index = new CodebaseIndex(join(import.meta.dir, '../../../../infra/dev/fixtures/platforms-demo'), { watch: false, cacheDir: null })
+    const linesOf = (path: string) => repositoryFileText(desk, desk.repository!, path)!.split('\n')
+    /** The rule that a hit shows: a formula with its message, a decision of a flow, or what Apex refuses; each with its lines. */
+    const ruleOf = (path: string, symbols: readonly string[]): ReRule[] => {
+      const lines = linesOf(path)
+      const at = (what: RegExp, from = 0) => lines.findIndex((l, i) => i >= from && what.test(l))
+      const refusal = symbols.map((s) => /^\S+ \((\S+)\): (.+) → "(.+)"$/.exec(s)).find((m) => m !== null)
+      if (path.endsWith('.validationRule-meta.xml') && refusal) return [{ says: `A record of ${refusal[1]} is refused when ${refusal[2]}: "${refusal[3]}"`, code: [{ file: path, from: at(/<errorConditionFormula>/) + 1, to: at(/<\/errorMessage>/) + 1 }] }]
+      const decision = symbols.map((s) => /^(.+) \(\w+\): (.+)$/.exec(s)).find((m) => m !== null)
+      if (path.endsWith('.flow-meta.xml') && decision) return [{ says: `${decision[1]}: ${decision[2]}.`, code: [{ file: path, from: at(/<rules>/) + 1, to: at(/<\/rules>/) + 1 }] }]
+      if (!/\.(?:cls|trigger)$/.test(path)) return []
+      return lines.flatMap((line, i): ReRule[] => {
+        const message = /throw new \w+\('([^']+)'\)/.exec(line)?.[1]
+        return message ? [{ says: `${message}.`, code: [{ file: path, from: i, to: i + 1 }] }] : []
+      })
+    }
+    const run = async (only: (path: string) => boolean) => {
+      const seen = new Map<string, readonly string[]>()
+      for (const query of ['order refused discount reason', 'which orders go to a manager, by amount', 'cancel an order after days']) {
+        for (const hit of (await index.search(query)).hits) if (only(hit.path)) seen.set(hit.path, [...(seen.get(hit.path) ?? []), ...hit.symbols])
+      }
+      const rules = [...seen].flatMap(([path, symbols]) => ruleOf(path, symbols))
+      const files = [...new Set(rules.flatMap((r) => r.code.map((c) => c.file)))]
+      const project: ReProject = {
+        fixture: desk,
+        areas: [{ name: 'Orders', paths: ['force-app'], files: 12 }],
+        leftOut: [{ name: 'The old client and its letters', paths: ['client', 'letters'] }],
+        features: [{ title: 'Order entry', name: 'order-entry', paths: ['force-app'], requirements: rules, files }],
+        steering: { product: 'The order desk of a trading company.', tech: 'Salesforce (API 58) with Apex, and SAP for the credit check.', structure: '`force-app/` is the order desk on Salesforce, `sap/` the credit check.' },
+      }
+      const chat = await runReCooperative(project)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      return chat.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>))
+    }
+    const problems = (proposals: Array<Record<string, unknown>>) => REVERSE_ENGINEERING_PLATFORM_RULES.map((rule) => reverseEngineeringPageRuleProblem(proposals, rule))
+    const [validation, flow, apex] = REVERSE_ENGINEERING_PLATFORM_RULES.map((rule) => rule.page)
+    try {
+      const proposals = await run(() => true)
+      expect(problems(proposals)).toEqual([null, null, null])
+      const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
+      expect(feature).toMatch(/^- REQ-OE-\d+: Amount greater than 10,000: Large order: .* → Ask the sales manager; otherwise /m)
+      expect(feature).toMatch(/^- REQ-OE-\d+: An order can be cancelled for 14 days only\.$/m)
+      // a run that reads the code alone loses what was configured
+      expect(problems(await run((path) => /\.(?:cls|trigger)$/.test(path)))).toEqual([`no feature document says the rule of ${validation}`, `no feature document says the rule of ${flow}`, null])
+      // said, but without the place it stands at
+      const unlinked = proposals.map((x) => (x.type === 'system_design' ? { ...x, markdown: String(x.markdown).split('\n').filter((l) => !l.includes('OrderService.cls')).join('\n') } : x))
+      expect(problems(unlinked)).toEqual([null, null, `no design document links ${apex}`])
+    } finally {
+      index.dispose()
+    }
+    // what the skill asks for: a part for each platform, with what is standard, configured and code
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**A platform the team bought.**'), reSkill.markdown.indexOf('**A sheet for each outside system.**'))
+    expect(part).toContain('section **Standard, configured, code**')
+    const [salesforce, sap] = [part.slice(part.indexOf('- **Salesforce**'), part.indexOf('- **SAP**')), part.slice(part.indexOf('- **SAP**'))]
+    for (const of of [salesforce, sap]) for (const kind of ['*Standard:*', '*Configured:*', '*Code:*']) expect(of).toContain(kind)
+    expect(salesforce).toContain('**when its formula is true**')
+    expect(sap).toContain('never guess them')
   })
 
   test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {

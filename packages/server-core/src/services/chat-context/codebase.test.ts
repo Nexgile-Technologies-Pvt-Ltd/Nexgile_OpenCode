@@ -79,6 +79,18 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect((await suggestCodebaseArguments(desk, 'returnForm')).map(s => s.detail)).toEqual(['form · src/main/webapp/returns.xhtml:7'])
   })
 
+  it('shows a rule of Salesforce and a message of SAP in words, and offers both by name (CIX-7)', async () => {
+    const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/platforms-demo')
+    const { body } = await resolveCodebaseContext('why does an order need a reason for its rebate?', undefined, desk)
+    expect(body).toContain('/Discount_Needs_Reason.validationRule-meta.xml:1-11 (Discount_Needs_Reason (Order__c): AND( Discount__c > 0.15, ISBLANK(Discount_Reason__c) ) → "Please say why the customer gets a rebate above fifteen per cent.")\n```xml\n')
+    expect((await suggestCodebaseArguments(desk, 'Discount_Needs')).map(s => [s.value, s.detail])).toEqual([
+      ['Discount_Needs_Reason', 'rule in Order__c · force-app/main/default/objects/Order__c/validationRules/Discount_Needs_Reason.validationRule-meta.xml:2'],
+    ])
+    expect((await resolveCodebaseContext('release_order', undefined, desk)).body).toContain("AUTHORITY-CHECK OBJECT 'Z_CREDIT'")
+    // where the metadata places a box on the screen says nothing to a reader
+    expect((await resolveCodebaseContext('amount 10000', undefined, desk)).body).not.toContain('locationX')
+  })
+
   it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
     const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
     expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')

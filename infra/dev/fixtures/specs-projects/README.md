@@ -52,6 +52,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `brownfield-payroll/`: **Payroll** (`PRL`), for Reverse engineering on a system whose tables are changed from several
   folders (DBR-4): the `payroll-demo` repository, where only the code graph names `HRFEED` among what writes the
   employees, and the same starter documents.
+- `brownfield-platforms/`: **Order platforms** (`PLT`), for Reverse engineering on a system built on platforms that were
+  bought (CIX-7): the `platforms-demo` repository, whose rules are in Salesforce's metadata and in Apex, and the same
+  starter documents.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

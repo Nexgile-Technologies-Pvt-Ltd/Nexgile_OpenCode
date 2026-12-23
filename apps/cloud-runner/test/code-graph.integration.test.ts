@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
-import type { CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
+import type { CodeReachAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
@@ -102,14 +102,15 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     return llm.requests.slice(from).flatMap(request => toolResultTexts(request.body)).at(-1) ?? ''
   }
   /** Asks as platform-api does for a person. */
-  const uses = async (request: Partial<CodeUsesRequest> = {}): Promise<CodeUsesAnswer> => {
+  const asPlatform = async <T>(channel: 'codeGraph:uses' | 'codeGraph:reach', request: object): Promise<T> => {
     const service = await connectRpc(runner.rpcUrl, await platform.mintPlatformCall({ service: 'code-index', actSub: randomUUID() }), { workspaceId: wsId })
     try {
-      return await service.invoke<CodeUsesAnswer>('codeGraph:uses', wsId, { repository: REPO, symbol: 'applyDiscount', ...request })
+      return await service.invoke<T>(channel, wsId, request)
     } finally {
       await service.close()
     }
   }
+  const uses = async (request: Partial<CodeUsesRequest> = {}) => await asPlatform<CodeUsesAnswer>('codeGraph:uses', { repository: REPO, symbol: 'applyDiscount', ...request })
   const storyIt = storySteps()
 
   beforeAll(async () => {
@@ -219,6 +220,17 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     await expect(uses({ repository: 'acme-dev/another' })).rejects.toThrow(/unknown_repository/)
     await expect(uses({ symbol: '' })).rejects.toThrow(/invalid_argument/)
     await expect(owner.invoke('codeGraph:uses', wsId, { repository: REPO, symbol: 'applyDiscount' })).rejects.toThrow()
+
+    // IMP-1: what a change to its lines reaches, over the same way
+    const reached = await asPlatform<CodeReachAnswer>('codeGraph:reach', { repository: REPO, starts: [{ file: 'src/discount.ts', from: 2 }, { symbol: 'nothing_of_that_name' }] })
+    expect(reached).toMatchObject({
+      state: 'answered',
+      starts: [{ state: 'found', things: [{ name: 'applyDiscount' }], direct: 1 }, { state: 'not_found' }],
+      groups: { code: { total: 1, entries: [{ name: 'checkoutTotal', file: 'src/checkout.ts', from: [0] }] } },
+    })
+    expect(JSON.stringify(reached)).not.toContain('total * 0.9')
+    await expect(asPlatform('codeGraph:reach', { repository: REPO, starts: [] })).rejects.toThrow(/invalid_argument/)
+    await expect(owner.invoke('codeGraph:reach', wsId, { repository: REPO, starts: [{ symbol: 'applyDiscount' }] })).rejects.toThrow()
   }, 60_000)
 
   storyIt('answers a chat that works above the repositories, as Specs questions do', async () => {

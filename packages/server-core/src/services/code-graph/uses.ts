@@ -27,17 +27,14 @@ function failureOf(code: CodeGraphFailure): CodeUsesFailure {
   return code === 'not_started' ? 'not_available' : code
 }
 
-export async function answerCodeUses(access: CodeGraphAccess, { request, folder, workspaceRootPath }: CodeUsesQuestion): Promise<CodeUsesAnswer> {
-  const place = access.locate(folder, request.repository)
+type AskedAnswer<T> = { state: 'answered'; found: T; graph: { commit: string | null; builtAt: number; files: number; newer: boolean } } | Exclude<CodeUsesAnswer, { state: 'answered' }>
+
+/** Asks the graph of a repository for data (`uses`, `reach`), with the files left out that the agent may not see. */
+export async function askForData<T>(access: CodeGraphAccess, tool: 'uses' | 'reach', args: object, { repository, folder, workspaceRootPath }: { repository: string; folder: string; workspaceRootPath: string }): Promise<AskedAnswer<T>> {
+  const place = access.locate(folder, repository)
   if (place === 'preparing') return { state: 'building', phase: 'waiting', current: 0, total: 0 }
   if (!place || 'choose' in place) return { state: 'failed', code: 'not_available' }
   const { root, view } = place
-  const args: UsesArguments = {
-    symbol: request.symbol,
-    steps: request.steps,
-    ...(request.match !== undefined ? { match: request.match } : {}),
-    ...(request.column !== undefined ? { column: request.column } : {}),
-  }
 
   // Twice: a newer graph may take the place of the one whose files were listed
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -45,36 +42,45 @@ export async function answerCodeUses(access: CodeGraphAccess, { request, folder,
     const files = manifest ? await access.graphs.files(root, root.path, manifest) : null
     const hidden = manifest && files ? hiddenFiles(files, manifest.file, view, { folder, workspaceRootPath }) : []
     const at = new Map(hidden.length > 0 ? files!.map((file, index) => [file, index]) : [])
-    const reply = await access.graphs.ask(root, root.path, 'uses', { ...args, hidden: hidden.map(file => at.get(file)!) }, { waitMs: WAIT_MS })
+    const reply = await access.graphs.ask(root, root.path, tool, { ...args, hidden: hidden.map(file => at.get(file)!) }, { waitMs: WAIT_MS })
     if (reply.state === 'building') return { state: 'building', phase: reply.progress.phase, current: reply.progress.current, total: reply.progress.total }
     if (reply.state === 'failed') return { state: 'failed', code: failureOf(reply.code) }
     if (reply.state === 'error') return { state: 'error', code: reply.code }
     // Answered from another graph than the one the hidden files were looked up in: they could be in it
     if (!files || reply.manifest.file !== manifest!.file) continue
-    let found: UsesOfThing
     try {
-      found = JSON.parse(reply.text) as UsesOfThing
+      return {
+        state: 'answered',
+        found: JSON.parse(reply.text) as T,
+        graph: {
+          commit: reply.manifest.commit,
+          builtAt: reply.manifest.builtAt,
+          files: reply.manifest.files,
+          newer: root.commit !== undefined && root.commit !== reply.manifest.commit,
+        },
+      }
     } catch {
       return { state: 'error', code: 'engine_error' }
-    }
-    const { rows, ...thing } = found
-    return {
-      state: 'answered',
-      graph: {
-        commit: reply.manifest.commit,
-        builtAt: reply.manifest.builtAt,
-        files: reply.manifest.files,
-        newer: root.commit !== undefined && root.commit !== reply.manifest.commit,
-      },
-      ...thing,
-      ...pageOf(rows, request),
     }
   }
   return { state: 'error', code: 'engine_error' }
 }
 
+export async function answerCodeUses(access: CodeGraphAccess, { request, folder, workspaceRootPath }: CodeUsesQuestion): Promise<CodeUsesAnswer> {
+  const args: UsesArguments = {
+    symbol: request.symbol,
+    steps: request.steps,
+    ...(request.match !== undefined ? { match: request.match } : {}),
+    ...(request.column !== undefined ? { column: request.column } : {}),
+  }
+  const answer = await askForData<UsesOfThing>(access, 'uses', args, { repository: request.repository, folder, workspaceRootPath })
+  if (answer.state !== 'answered') return answer
+  const { rows, ...thing } = answer.found
+  return { state: 'answered', graph: answer.graph, ...thing, ...pageOf(rows, request) }
+}
+
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** The uses a request asks for, in the order they are read: by kind, then folder, file and line. */
 export function pageOf(rows: readonly CodeUse[], request: Pick<CodeUsesQuestion['request'], 'tests' | 'kind' | 'offset' | 'limit'>): { uses: CodeUse[]; total: number; counts: Record<CodeUseKind, number>; inTests: number } {

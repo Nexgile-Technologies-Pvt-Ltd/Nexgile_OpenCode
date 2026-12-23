@@ -200,6 +200,11 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
+- **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
+  with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
+  the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
+  has a section **Standard, configured, code** that tells the three apart. Settings that a team made inside SAP and did
+  not export are in no file: the run says so and asks for them.
 - **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
   [Many repositories](#many-repositories).
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
@@ -318,7 +323,8 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
 - **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
-  `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
+  that reads only the code loses two of them. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes

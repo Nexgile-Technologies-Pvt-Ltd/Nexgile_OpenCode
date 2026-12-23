@@ -5,7 +5,7 @@
  * the code graph does is named with its language, so the agent asks the graph before it reads such files one by one.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
-import { fileTypeOf, INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
@@ -48,6 +48,8 @@ function rowText(row: LeftOutRow): string {
       return inFolder(row.label, "left out by the project's settings", "left out by the project's settings")
     case 'ignored':
       if (row.label === IGNORE_FILE) return `left out by ${codeSpan(IGNORE_FILE)}`
+      // CIX-7: nothing to read for a rule there
+      if (row.label === METADATA_LABEL) return 'of Salesforce metadata without rules (page layouts, translations, and the version file beside each class)'
       return inFolder(row.label, "a tool's folder", 'ignored (settings of tools and keys)')
     case 'binary':
       return 'binary (pictures, fonts, archives, office files)'

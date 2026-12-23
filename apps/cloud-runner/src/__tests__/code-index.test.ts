@@ -689,6 +689,24 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(reads.at(-1)!.report).toEqual({})
   })
 
+  it('an order desk on Salesforce and SAP: the rules in its metadata are found, a LaTeX class is no Apex, layouts are counted as metadata without rules (CIX-7)', async () => {
+    const r = repo('acme/platforms', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/platforms-demo'), work, { recursive: true }))
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 17, leftOut: { files: 5, groups: [{ reason: 'ignored', label: 'metadata', files: 4 }, { reason: 'unknown_type', label: '.cls', files: 1 }] } })
+    expect(reads).toEqual([{ commit: status.commit, report: { unknown_type: ['letters/'] }, cut: false }])
+    const find = async (query: string) => (await index.indexes.search({ repository: 'acme/platforms', query, maxHits: 5, maxChars: 20_000 })).hits
+    const flow = (await find('amount 10000'))[0]!
+    expect(flow.path).toBe('force-app/main/default/flows/Order_Approval.flow-meta.xml')
+    expect(flow.symbols).toContain('Amount greater than 10,000 (Order_Approval): Large order: $Record.Amount__c > 10000 → Ask the sales manager; otherwise Everyday order → Set to approved')
+    expect((await find('say why the customer gets a rebate'))[0]!.path).toEndWith('Discount_Needs_Reason.validationRule-meta.xml')
+    expect((await find('who releases more than 25000'))[0]!.path).toBe('sap/zcredit/zcredit.msag.xml')
+    expect((await find('days until an order is urgent'))[0]!.path).toBe('client/COrder.cls')
+    expect(await find('deskletter graphicx')).toEqual([])
+  })
+
   it('an older .NET shop: pages, settings and projects are searched, the designer file is generated, no password leaves the runner (CIX-2)', async () => {
     const r = repo('acme/shop', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/dotnet-demo'), work, { recursive: true }))
     const index = make(r)

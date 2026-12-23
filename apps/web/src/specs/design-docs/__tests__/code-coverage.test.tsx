@@ -152,6 +152,10 @@ describe('the Code coverage panel', () => {
     const encoded = view({ repositories: [{ ...REPO, leftOut: { files: 3, manyUnknown: false, groups: [{ reason: 'generated', label: 'wrapped', files: 3 }] } }] })
     expect(encoded).toContain('3 encoded by Oracle (wrapped PL/SQL, not readable)')
     expect(encoded).toContain('aria-label="Show files: 3 encoded by Oracle (wrapped PL/SQL, not readable)"')
+    // the configuration of a platform that holds no rule is no folder of a tool and no setting (CIX-7)
+    const metadata = view({ repositories: [{ ...REPO, leftOut: { files: 1240, manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }] })
+    expect(metadata).toContain('1,240 of Salesforce metadata without rules (page layouts, translations, version files)')
+    expect(metadata).not.toContain('a tool&#x27;s folder')
     // everything is counted: nothing is said
     expect(view({})).not.toContain('not counted')
   })

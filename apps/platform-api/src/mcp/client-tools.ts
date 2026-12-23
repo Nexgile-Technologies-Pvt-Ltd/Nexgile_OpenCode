@@ -69,6 +69,8 @@
  * (`agentOnly`): a weakness the agent came across goes to the project's security contacts instead of its answer. A turn
  * that only reads (Plan first, `specs.agent_writes` off) reports too, and so does an automation's run, whose settings
  * cannot take it away (`automationToolPolicy`).
+ * IMP-1 adds the read tool `get_spec_impact` (what a spec touches, from the report a person had made; coding agents have
+ * it too). No tool of any client has a spec looked at, or marks an entry.
  * REG-1 adds the read tool `list_open_points` (what is not settled in a project; coding agents have it too) and the
  * chat's `propose_open_point` (two sources that contradict each other, which waits for a person), chat-only.
  * DSI-4 adds the read tool `list_terms` (the project's word for each thing; coding agents have it too) and the chat's
@@ -121,6 +123,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_parity_folder',
   'list_repository_templates',
   'read_demand_section',
+  'get_spec_impact',
   'list_open_points',
   'list_demands',
   'read_shared_chats',

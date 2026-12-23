@@ -28,6 +28,7 @@ import type {
   SPECS_PROJECT_REQUEST_ROUTES,
   SPECS_PROGRAMME_ROUTES,
   GUEST_ROUTES,
+  SPECS_IMPACT_ROUTES,
   SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_RULE_CHECK_ROUTES,
@@ -82,6 +83,7 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { impactHandlers } from './impact/routes.ts'
 import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
 import { programmeHandlers } from './programmes/routes.ts'
@@ -184,7 +186,8 @@ export function specsHandlers(
     typeof SPECS_DEPUTY_ROUTES &
     typeof SPECS_PROGRAMME_ROUTES &
     typeof GUEST_ROUTES &
-    typeof SPECS_OVERLAP_ROUTES
+    typeof SPECS_OVERLAP_ROUTES &
+    typeof SPECS_IMPACT_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -250,6 +253,7 @@ export function specsHandlers(
     ...programmeHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),
+    ...impactHandlers(deps),
   })
 }
 

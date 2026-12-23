@@ -2579,6 +2579,13 @@ export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Recor
   return linked.some((path) => rule.page === path || rule.page.startsWith(`${path}/`) || path.endsWith(`//${rule.page}`)) ? null : `no design document links ${rule.page}`;
 }
 
+/** CIX-7: the rules of `platforms-demo` about an order: one is configured, one is drawn as a flow, one is code. */
+export const REVERSE_ENGINEERING_PLATFORM_RULES = [
+  { page: 'force-app/main/default/objects/Order__c/validationRules/Discount_Needs_Reason.validationRule-meta.xml', words: [/\b(?:0\.15|15|fifteen)\b/i, /reason/i] },
+  { page: 'force-app/main/default/flows/Order_Approval.flow-meta.xml', words: [/\b10[,.\s]?000\b/, /\bmanager\b/i] },
+  { page: 'force-app/main/default/classes/OrderService.cls', words: [/\bcancel/i, /\b14\b/] },
+] as const;
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 
