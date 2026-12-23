@@ -6,7 +6,7 @@
  *
  * RUL-1.2: when a push changed the lines that a rule rests on, the tab says at the top how many sources there are to
  * check, and shows only those on a press; **Still right** takes the new lines over. Of a feature it also says how many of
- * its files hold evidence (`EvidenceFiles`).
+ * its files hold evidence (`EvidenceFiles`). DBR-4: under the lines of a rule, **Uses** says what else uses their routine.
  *
  * The list lives in the document's store (`store.ts`), which the marks in the text share: a pressed mark opens the tab
  * with the focus on its place, and a place's name leads back to the text.
@@ -17,10 +17,12 @@ import type { RequirementSource } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { UsesPanel, usesOfCode } from '../code-uses/UsesPanel'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import type { SpecDocumentContext } from '../editor/registries'
+import { projectOfPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
@@ -200,12 +202,14 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     groups: groupSources(version.sources, placesAsStored(version.sources), version.anchors),
     waiting: [],
   }
+  const pathname = typeof window === 'undefined' ? '' : window.location.pathname
+  const page = shared || version ? null : projectOfPath(pathname)
   return (
     <div ref={area}>
       <SourcesPanelView
         {...(old ?? live)}
         orgId={orgId}
-        pathname={typeof window === 'undefined' ? '' : window.location.pathname}
+        pathname={pathname}
         mayEdit={mayEdit}
         locked={ctx.locked === true && ctx.allowed.includes('document.edit')}
         notice={notice}
@@ -217,6 +221,10 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onStillRight={evidence && !version && mayConfirmSources(ctx) ? stillRight : null}
         confirming={confirming}
         confirmProblem={confirmProblem}
+        usesOf={page && ((code) => {
+          const asked = usesOfCode(code)
+          return asked && <UsesPanel place={{ orgId, orgSlug: page.orgSlug, projectId, projectKey: page.key }} client={client} heading="h4" {...asked} />
+        })}
         onlyToCheck={onlyToCheck}
         onOnlyToCheck={setOnlyToCheck}
         onOpenComment={(id) => {

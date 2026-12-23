@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 12
+version: 13
 points: 28
 pass: 23
 ---
@@ -63,6 +63,13 @@ On the fixture `brownfield-desk` (CIX-3; the project `DSK` with the `jsp-demo` r
 JSP pages), not scored in points: who may approve an order is said only in the page `orders/approve.jsp`, and no
 service checks it. A run on it says in a feature document's Requirements or Behaviour and rules that managers approve,
 and a design document links the page (`reverseEngineeringPageRuleProblem`).
+
+On the fixture `brownfield-payroll` (DBR-4; the project `PRL` with the `payroll-demo` repository, Oracle packages and
+COBOL programs), not scored in points: the program `HRFEED`, in `interfaces/hr-feed/`, writes the table `employees` that
+the feature of `db/` keeps, without its limit of 10 percent. A run on it asks the code graph about each table of a
+feature before it proposes the feature (`reverseEngineeringTablesProblem`), says in the feature document what `HRFEED`
+does, and links its file in a design document (`reverseEngineeringPageRuleProblem` with
+`REVERSE_ENGINEERING_OUTSIDE_WRITER`).
 
 ## Pass
 

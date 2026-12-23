@@ -1,0 +1,29 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. HRFEED.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT HR-FILE ASSIGN TO HRFILE.
+       DATA DIVISION.
+       FILE SECTION.
+       FD HR-FILE.
+       01 HR-RECORD.
+          05 HR-EMPLOYEE      PIC 9(9).
+          05 HR-SALARY        PIC 9(7)V99.
+       WORKING-STORAGE SECTION.
+       01 WS-END              PIC X VALUE 'N'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT HR-FILE.
+           PERFORM READ-RECORD.
+           PERFORM TAKE-OVER UNTIL WS-END = 'Y'.
+           CLOSE HR-FILE.
+           STOP RUN.
+       READ-RECORD.
+           READ HR-FILE AT END MOVE 'Y' TO WS-END.
+       TAKE-OVER.
+           EXEC SQL
+             UPDATE EMPLOYEES SET SALARY = :HR-SALARY
+              WHERE ID = :HR-EMPLOYEE
+           END-EXEC.
+           PERFORM READ-RECORD.

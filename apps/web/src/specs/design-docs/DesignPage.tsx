@@ -10,15 +10,17 @@
  * order, with a table of contents). RPO-1: links that are missing here and may be in another repository get a note
  * (MissingHereNote.tsx). RPO-13: while no automation compares those documents with the code, one line offers to turn it on
  * (DriftOfferLine). DBR-1.2: under them, how an imported database differs from the project's repositories
- * (DatabaseComparison.tsx). Read again on the project's events.
+ * (DatabaseComparison.tsx). DBR-4: a link to **Uses**, what uses a table or a routine in the code. Read again on the
+ * project's events.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { formatDate, formatDateTime } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -29,7 +31,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designComponentPath, designDocPath } from '../paths'
+import { codeUsesPath, designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
@@ -267,6 +269,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const round = useRef(0)
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
+  const usesOn = useFlag('cloud.code_graph', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
@@ -344,6 +347,15 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       />
       {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
       {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
+      {usesOn && (
+        <section aria-labelledby="design-uses" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-uses="">
+          <div className="min-w-0">
+            <h2 id="design-uses" className="text-label-lg font-semibold">{t('specs.codeUses.link.title')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.codeUses.link.intro')}</p>
+          </div>
+          <ShellLink href={codeUsesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.codeUses.link.open')}</ShellLink>
+        </section>
+      )}
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} client={client} />
       {creating && (

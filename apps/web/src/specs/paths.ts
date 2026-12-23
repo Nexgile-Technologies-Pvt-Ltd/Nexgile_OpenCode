@@ -37,6 +37,8 @@
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
  *                                        an address that ends in `.sql` is answered with a file of the web app's build
+ *   '<KEY>/uses'                         what uses a table or a routine in the code (DBR-4), the question in
+ *                                        `?repository=…&name=…&match=…&column=…&kind=…&tests=false`
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -128,6 +130,8 @@ export type SpecsRoute =
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
+  /** DBR-4: what uses a table or a routine; the question is in the query. */
+  | { page: 'codeUses'; key: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -289,6 +293,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return { page: 'designDoc', key, name: third }
   }
   if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
+  if (second === 'uses') return third === undefined ? { page: 'codeUses', key } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -449,6 +454,25 @@ export function databaseFilePath(orgSlug: string, key: string, importId: string,
   const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
   const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
   return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
+}
+
+/** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */
+export interface CodeUsesQuestion {
+  /** The connection's id. */
+  repository?: string | null
+  name?: string
+  /** Which of several things of that name (`match` of an answer). */
+  match?: string | null
+  column?: string | null
+  kind?: string | null
+  /** False leaves uses in tests out. */
+  tests?: boolean
+}
+export function codeUsesPath(orgSlug: string, key: string, q: CodeUsesQuestion = {}): string {
+  const query = new URLSearchParams()
+  for (const name of ['repository', 'name', 'match', 'column', 'kind'] as const) if (q[name]) query.set(name, q[name])
+  if (q.tests === false) query.set('tests', 'false')
+  return `${projectPath(orgSlug, key)}/uses${query.size > 0 ? `?${query}` : ''}`
 }
 
 /** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */
