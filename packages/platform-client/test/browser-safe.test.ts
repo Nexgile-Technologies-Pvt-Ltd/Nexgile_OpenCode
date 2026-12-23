@@ -829,6 +829,11 @@
  * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
  * which the web app reads, add 6,798 bytes minified and 1,711 gzip (815,449 and 190,672 on Linux before them, with
  * RUL-6; 822,247 and 192,383 with them). The budget is now 804 KB minified (798 before); 188 KB gzip holds.
+ *
+ * RPO-16 (2026-12-23): the same capability in several systems (the features that may be the same, a person's answer,
+ * the comparison of their rules with its evidence, the limits and the words of the job), add 5,669 bytes minified and
+ * 1,399 gzip (822,247 and 192,383 on Linux before them, with DBR-2; 827,916 and 193,782 with them). The budget is now
+ * 811 KB minified and 190 KB gzip (804 and 188 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -844,7 +849,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 804 * 1024, gzipBytes: 188 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 811 * 1024, gzipBytes: 190 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

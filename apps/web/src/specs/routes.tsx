@@ -90,6 +90,8 @@ const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
+const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
+const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
@@ -109,7 +111,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
@@ -158,6 +160,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OwnTopicsPage />
     case 'orgControls':
       return <OrgControlsPage />
+    case 'compareSystems':
+      return <Suspense fallback={null}><CompareSystemsPage /></Suspense>
+    case 'comparison':
+      return <Suspense fallback={null}><ComparisonPage key={route.comparisonId} comparisonId={route.comparisonId} /></Suspense>
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':

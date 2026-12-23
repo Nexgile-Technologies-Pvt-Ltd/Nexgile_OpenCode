@@ -124,6 +124,14 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'fr1' || row_to_json(t)::text from feature_rechecks t where org_id = ${a}
       union all select 'fr2' || row_to_json(t)::text from feature_recheck_items t where org_id = ${a}
       union all select 'fr3' || row_to_json(t)::text from feature_code_commits t where org_id = ${a}
+      union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
+      union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
+      union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}
+      union all select 'fc4' || row_to_json(t)::text from feature_pair_refusals t where org_id = ${a}
+      union all select 'fc5' || row_to_json(t)::text from feature_comparisons t where org_id = ${a}
+      union all select 'fc6' || row_to_json(t)::text from feature_comparison_features t where org_id = ${a}
+      union all select 'fc7' || row_to_json(t)::text from feature_comparison_rows t where org_id = ${a}
+      union all select 'fc8' || row_to_json(t)::text from feature_comparison_cells t where org_id = ${a}
       union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
       union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
       union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}

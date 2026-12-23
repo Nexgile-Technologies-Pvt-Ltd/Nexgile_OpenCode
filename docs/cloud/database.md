@@ -1238,6 +1238,13 @@ The base tables:
   `requirement_source_config_rows`: the cell a source rests on, and what is there since. `requirement_sources.kind` may be
   `config_row`, whose digest names the cell, also of an empty one; both checks are added `not valid` and then validated.
   Expand only.
+- `0290_feature_comparisons.sql` (RPO-16, [../specs/compare-systems.md](../specs/compare-systems.md)) adds eight tables on the
+  tenant convention. `feature_vectors`: what the language model of the search by meaning makes of a feature document.
+  `feature_looks` with `feature_look_pairs`: the newest look for features that may be the same in two or three projects, and the
+  pairs it found. `feature_pair_refusals`: pairs that somebody said are not the same. `feature_comparisons` with
+  `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
+  `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
+  goes with its project, document or rule. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

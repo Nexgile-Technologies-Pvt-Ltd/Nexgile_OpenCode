@@ -24,6 +24,8 @@ second or two.
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
 Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md).
+agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Compare with another system** finds the
+same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md).
 
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
 you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",

@@ -136,6 +136,8 @@ export type SpecsRoute =
   /** SCP-12: the topics projects are checked for. */
   | { page: 'orgTopics' }
   | { page: 'orgControls' }
+  | { page: 'compareSystems' }
+  | { page: 'comparison'; comparisonId: string }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -279,6 +281,8 @@ const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
 /** The Skills Library's part of the address (SAG-03); a project key is upper case, so it can never be one. */
 const SKILLS_LIBRARY_SEGMENT = 'skills-library'
+/** Comparing systems (RPO-16). */
+const COMPARE_SEGMENT = 'compare'
 /** A shared document's part of the address (EDT-7); lower case, so never a project key either. */
 const SHARED_SEGMENT = 'shared'
 /** A knowledge note's part of the address (KB-3); lower case, so never a project key either. */
@@ -320,6 +324,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
   if (first === 'regulations' && parts.length === 1) return { page: 'orgControls' }
+  if (first === COMPARE_SEGMENT) {
+    if (second === undefined) return { page: 'compareSystems' }
+    return third === undefined && UUID.test(second) ? { page: 'comparison', comparisonId: second.toLowerCase() } : NOT_FOUND
+  }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -507,6 +515,17 @@ export function orgTopicsPath(orgSlug: string): string {
 /** The organisation's lists of controls (SCP-7). */
 export function orgControlsPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/regulations`
+}
+
+/** The same capability in several systems (RPO-16), with these projects chosen; '' leaves a place empty. */
+export function compareSystemsPath(orgSlug: string, projectKeys: readonly string[] = []): string {
+  const named = projectKeys.map(enc).join(',').replace(/,+$/, '')
+  return `${specsHomePath(orgSlug)}/${COMPARE_SEGMENT}${named ? `?projects=${named}` : ''}`
+}
+
+/** One comparison: its table (RPO-16). */
+export function comparisonPath(orgSlug: string, comparisonId: string): string {
+  return `${specsHomePath(orgSlug)}/${COMPARE_SEGMENT}/${enc(comparisonId)}`
 }
 
 /** The organisation's own knowledge files, a page of its settings (SAG-02). */

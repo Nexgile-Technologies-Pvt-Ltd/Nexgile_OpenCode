@@ -118,6 +118,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   feature_recheck: 'specs.agent.panel.kindFeatureRecheck',
   // RUL-6: the agent reads the code of a feature again without seeing its rules
   feature_second_look: 'specs.agent.panel.kindSecondLook',
+  // RPO-16: the agent compares the rules of features in several projects
+  compare_features: 'specs.agent.panel.kindCompareFeatures',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

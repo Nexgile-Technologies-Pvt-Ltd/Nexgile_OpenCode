@@ -31,6 +31,8 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
+import { answerPair as answerFeaturePair, openComparison as openFeatureComparison, rulesOf as rulesOfComparison } from '../src/specs/comparisons/service.ts'
+import { replaceRows as replaceComparisonRows } from '../src/specs/comparisons/store.ts'
 import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
@@ -1302,6 +1304,40 @@ function recheckFixture(make: (p: { projectId: string; recheckId: string; docume
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/changed', 'a-secret-changed.ts', 'A secret feature that changed', 'SECRET-R1', 'A secret rule before', 'A secret rule after', 'A secret reason for the change'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPO-16: two features of two of A's projects that are compared with a row of the agent, and a third one that somebody said is not the same. */
+function comparisonFixture(make: (p: { projects: string; projectIds: [string, string]; comparisonId: string; features: [string, string] }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, q] = [await aSpecProject(ctx), await aSpecProject(ctx)]
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const words = { rule: `A secret rule that is compared ${crypto.randomUUID()}`, about: `A secret subject ${crypto.randomUUID()}`, note: `A secret difference ${crypto.randomUUID()}` }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const feature = async (of: ASpecProject, name: string) => {
+            const doc = await createProjectDoc(tx, sctx, actor, of.projectId, { kind: 'feature', name: `${name}-${of.key.toLowerCase()}`, title: `A secret ${name}` })
+            await writeMarkdown(tx, doc.id, `# ${name}\n\n## Requirements\n\n- ${words.rule}\n`)
+            return doc.id
+          }
+          const [a, b, other] = [await feature(p, 'compared-feature'), await feature(q, 'compared-feature'), await feature(q, 'refused-feature')]
+          await answerFeaturePair(tx, sctx, actor, { features: [a, other], answer: 'different' })
+          const { comparisonId } = await answerFeaturePair(tx, sctx, actor, { features: [a, b], answer: 'same' })
+          const open = await openFeatureComparison(tx, owner, comparisonId!)
+          const rules = [...(await rulesOfComparison(tx, open.members, new Date(sctx.now()))).values()].flat()
+          await replaceComparisonRows(tx, comparisonId!, [{ about: words.about, result: 'different', note: words.note, rules: rules.map(({ id, textKey }) => ({ id, textKey })) }], owner, new Date(sctx.now()))
+          return { comparisonId: comparisonId!, features: [a, b] as [string, string], other }
+        },
+        { userId: owner },
+      )
+      const input = make({ projects: `${p.projectId},${q.projectId}`, projectIds: [p.projectId, q.projectId], ...made }, ctx)
+      const isList = Object.keys(input.params).length === 1 && !input.query && !input.body
+      return { input, ids: [p.projectId, p.name, q.projectId, q.name, made.comparisonId, ...made.features, made.other, ...Object.values(words), 'A secret compared-feature', 'A secret refused-feature'], ...(isList ? {} : { mixed: underB(ctx, input) }) }
     },
   }
 }
@@ -3348,6 +3384,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cutover.startRun': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'rehearsal' } })),
   'specs.cutover.run': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
   'specs.cutover.act': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId }, body: { action: 'start', stepId: p.stepId } })),
+  'specs.comparisons.candidates': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx) }, query: { projects: p.projects } })),
+  'specs.comparisons.look': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx) }, body: { projects: p.projectIds } })),
+  'specs.comparisons.answer': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx) }, body: { features: p.features, answer: 'same' } })),
+  'specs.comparisons.list': comparisonFixture((_p, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.comparisons.get': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.comparisons.delete': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.comparisons.removeFeature': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId, documentId: p.features[0] } })),
+  'specs.comparisons.compare': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.comparisons.export': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
   'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),

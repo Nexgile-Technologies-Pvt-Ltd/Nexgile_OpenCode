@@ -362,6 +362,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.comparisons.answer` (PUT /api/v1/orgs/:orgId/feature-comparisons/pairs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.candidates` (GET /api/v1/orgs/:orgId/feature-comparisons/candidates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.compare` (POST /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.delete` (DELETE /api/v1/orgs/:orgId/feature-comparisons/:comparisonId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.export` (GET /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/export.md) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.get` (GET /api/v1/orgs/:orgId/feature-comparisons/:comparisonId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.list` (GET /api/v1/orgs/:orgId/feature-comparisons) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.look` (POST /api/v1/orgs/:orgId/feature-comparisons/look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.removeFeature` (DELETE /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/features/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
 | `specs.configTables.candidates` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/candidates) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.configTables.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
@@ -1496,6 +1505,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |
+| Systems of one look for the same capability, and of one comparison | look, comparison | 3 | — | 400 `validation_failed`; a feature of a fourth project makes a comparison of its own | RPO-16 |
+| Features of one comparison of systems | comparison | 9 | — | the next pair makes a comparison of its own | RPO-16 |
+| Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
+| Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
+| Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
 | Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
 | Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |

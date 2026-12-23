@@ -1845,6 +1845,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.compare_systems',
+    description:
+      'The same capability in several systems (RPO-16): while off, the comparisons there are can be read and downloaded, nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a comparison or has the agent compare the rules (403 feature_disabled), a look at work ends as failed, and what an agent job answers then is not used.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.comparisons.look', 'specs.comparisons.answer', 'specs.comparisons.delete', 'specs.comparisons.removeFeature', 'specs.comparisons.compare'] },
+    enforcedIn: 'the route gates above, specs/comparisons/look.ts (the look) and specs/comparisons/compare.ts (the agent job)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

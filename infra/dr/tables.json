@@ -190,6 +190,30 @@
   "feature_code_commits": {
     "optional": true
   },
+  "feature_comparison_cells": {
+    "optional": true
+  },
+  "feature_comparison_features": {
+    "optional": true
+  },
+  "feature_comparison_rows": {
+    "optional": true
+  },
+  "feature_comparisons": {
+    "optional": true
+  },
+  "feature_look_pairs": {
+    "optional": true
+  },
+  "feature_looks": {
+    "optional": true
+  },
+  "feature_pair_refusals": {
+    "optional": true
+  },
+  "feature_vectors": {
+    "optional": true
+  },
   "feature_recheck_items": {
     "optional": true
   },
