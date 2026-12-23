@@ -165,7 +165,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare releases | RPO-10 (#984) | Yes, version 1 |
-| Compare old specs | BRN-7 (#718) | Yes, version 2 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point) |
+| Compare old specs | BRN-7 (#718) | Yes, version 3 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point; RUL-9, #1005: for more than ten files it names the page that compares all of them) |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
@@ -1621,7 +1621,8 @@ name the old specs to compare first. The drawer suggests the skill on the Knowle
 1. takes the old specs the person named, else every file in a folder named Old specs or Legacy specs, of the project
    and of the organisation (`list_knowledge_folders`); with none, it says so in two sentences (naming the files it saw)
    and stops. Any other knowledge file (interview notes, research, meeting notes) is not an old spec. It reads each
-   whole (`read_knowledge_file`), at most 10 a run;
+   whole (`read_knowledge_file`), at most 10 a run. With more it says that the page [Old specs](old-specs.md) compares all
+   of them over several runs (RUL-9, version 3);
 2. takes the current documents: the feature document the chat is on, else for each subject the feature documents and
    specs' requirements and designs about it (and product, steering and system design documents);
 3. reads their open threads first (`list_document_comments`): a disagreement an open thread already raises is not

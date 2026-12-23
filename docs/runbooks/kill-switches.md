@@ -729,6 +729,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   no rule: change the system of their run to another one and back, or run the cases again. Guide:
   [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today).
 
+### specs.old_specs
+
+- **When**: the comparison of all old specs (RUL-9) misbehaves: runs cost more than they should, the agent finds differences that are
+  none, or its proposed points fill the list of open points.
+- **What stops**: nobody sorts the files of a folder or source, starts a comparison or goes on with one (403 `feature_disabled`),
+  and Knowledge and Open points have no link to it. A comparison that runs pauses with the reason `feature_disabled` before its next
+  run, and what the run at work answers is not used: its files wait again.
+- **What stays**: results can be read at their address, a comparison can be stopped and deleted, and the open points it made wait as
+  any others. The skill Compare old specs in the chat goes on working. Turning off `specs.open_points`, `specs.agent_drafting`,
+  `specs.agent_job_tools` or `specs.mcp` pauses the comparisons too: the agent cannot work without them.
+- **Command and back on**: `kill specs.old_specs`, then `set specs.old_specs --enabled true`. A comparison that paused goes on, with
+  the files that are left, when a person presses **Continue**. Guide: [../specs/old-specs.md](../specs/old-specs.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread

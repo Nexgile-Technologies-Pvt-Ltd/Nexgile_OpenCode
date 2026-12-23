@@ -1125,6 +1125,33 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
   `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
   `test/skill-harness/expert-interview.test.ts`.
 
+**All old specs of a folder or a source, compared with today's documents (RUL-9, `src/specs/old-specs/`, migration
+`0336_old_specs.sql`).** What people read about it: [docs/specs/old-specs.md](../../docs/specs/old-specs.md). All paths are under
+`/spec-projects/:projectId/old-specs`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.oldSpecs.list` | `specs.document.read` |
+| `POST …` | `specs.oldSpecs.create` | `specs.document.edit` |
+| `GET …/:planId`, `…/:planId/findings` | `specs.oldSpecs.get`, `.findings` | `specs.document.read` |
+| `POST …/:planId/start`, `/stop` | `specs.oldSpecs.start`, `.stop` | `specs.document.edit` |
+| `DELETE …/:planId` | `specs.oldSpecs.delete` | `specs.document.edit` |
+
+- **Which files** (`sort.ts`, pure; `store.ts` `filesNow`): the folder with those in it, or the source, as far as the person may read.
+  Files without a text are left out; of near-copies (`knowledge_similar_files`) the newest is read whole and of the others only the
+  paragraphs it does not have (`ownParagraphs` in `packages/spec-model/src/old-specs.ts`), or nothing.
+- **The runs** (`work.ts`, job `specs.old_specs.work`): one agent job at a time, as the person who started the plan, with up to ten
+  files. The job looks at the plan when it starts, when a run ended (`old_specs.job_finished`), when a file of it has a new version
+  (`onTextChanged` of `knowledge/version-texts.ts`), and every 15 minutes while it waits for the day's limit or for room for
+  points. Budget, pauses and tries are those of a long recovery run; its tables are its own, since that one is about areas of code.
+- **The agent job** `compare_old_specs` (`kind.ts`): the old texts are in the prompt, today's documents are read with the Specs
+  tools, the code in a checkout of the first repository. A statement, a passage or lines of code that are not where the answer says
+  do not count.
+- **Open points** (`points.ts`): `behaviour` for a rule of a feature, else `contradiction`. The same statement of near-copies, and
+  another old spec about the same passage, are more sources of one point (`addSide` in `open-points/service.ts`).
+- **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
+  `packages/spec-model/src/__tests__/old-specs.test.ts`.
+
 **Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
 [docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
 

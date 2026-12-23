@@ -37,6 +37,8 @@ import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
 import { answerPair as answerFeaturePair, openComparison as openFeatureComparison, rulesOf as rulesOfComparison } from '../src/specs/comparisons/service.ts'
 import { replaceRows as replaceComparisonRows } from '../src/specs/comparisons/store.ts'
 import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
+import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.ts'
+import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
@@ -66,6 +68,7 @@ import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync
 import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
+import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -1516,6 +1519,46 @@ function recheckFixture(make: (p: { projectId: string; recheckId: string; docume
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/changed', 'a-secret-changed.ts', 'A secret feature that changed', 'SECRET-R1', 'A secret rule before', 'A secret rule after', 'A secret reason for the change'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RUL-9: the old specs of a folder of A, compared with today's documents: one file that says otherwise, and something no document says. */
+function oldSpecsFixture(make: (p: { projectId: string; folderId: string; planId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const [folderId, words] = [crypto.randomUUID(), { quote: 'A secret statement of an old spec', only: 'A secret that only an old spec has', today: 'A secret passage of today', title: 'Which secret holds?' }]
+      const fileId = await addKnowledgeFile(ctx.world.t.admin, { orgId: ctx.orgA.id, projectId: p.projectId, name: 'a-secret-old-spec.md', createdBy: owner, chunks: [{ path: ['Old'], text: words.quote }] })
+      await ctx.world.t.admin`insert into knowledge_folders (id, org_id, project_id, name) values (${folderId}, ${ctx.orgA.id}, ${p.projectId}, 'A secret folder of old specs')`
+      await ctx.world.t.admin`update knowledge_files set folder_id = ${folderId} where id = ${fileId}`
+      const planId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const plan = await createOldSpecPlan(tx, sctx, actor, p.projectId, { place: { kind: 'folder', id: folderId } })
+          const at = new Date(sctx.now())
+          const [file] = await readOldSpecFiles(tx, plan.id)
+          await writeOldSpecFiles(tx, plan, [{ ...file!, state: 'done', version: 1, covered: true, run: 1, comparedAt: at }], at)
+          const finding = { planFileId: file!.id, headingPath: ['Old'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null }
+          const [one, two] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+          await insertOldSpecFindings(
+            tx,
+            plan,
+            [
+              { ...finding, id: one, sameId: one, kind: 'differs', title: words.title, quote: words.quote, documentQuote: words.today, pointState: 'waiting', codeState: null, code: [] },
+              { ...finding, id: two, sameId: two, kind: 'only_old', title: null, quote: words.only, documentQuote: null, pointState: null, codeState: 'found', code: [{ repository: 'a-secret/old', path: 'a-secret-old.ts', from: 1, to: 2, commit: 'a'.repeat(40) }] },
+            ],
+            at,
+          )
+          return plan.id
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, folderId, planId }, ctx)
+      return { input, ids: [...p.ids, folderId, fileId, planId, 'a-secret-old-spec.md', 'A secret folder of old specs', 'a-secret/old', 'a-secret-old.ts', ...Object.values(words)], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3804,6 +3847,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comparisons.removeFeature': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId, documentId: p.features[0] } })),
   'specs.comparisons.compare': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
   'specs.comparisons.export': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.oldSpecs.list': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.oldSpecs.create': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { place: { kind: 'folder', id: p.folderId } } })),
+  'specs.oldSpecs.get': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.findings': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.start': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { budgetUsd: 5 } })),
+  'specs.oldSpecs.stop': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.delete': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),

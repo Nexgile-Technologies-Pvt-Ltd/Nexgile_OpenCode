@@ -60,7 +60,7 @@ export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_it
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */
-export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording', 'test'] as const
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording', 'test', 'side'] as const
 export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {

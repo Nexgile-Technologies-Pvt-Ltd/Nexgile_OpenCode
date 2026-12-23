@@ -72,6 +72,8 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  OLD_SPEC_CHANGES,
+  OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   COMPARISON_ANSWERS,
   COMPARISON_CHANGES,
@@ -1622,6 +1624,12 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody looked what changed in the code since the rules of the feature documents were read, the look was done or failed, the reading of what changed was started, stopped or done, or somebody said that a feature is right as the code is now, by the person of the entry or by the service. `features`: those looked at, or read; `changed`: those whose code may do something else now; `suggestions`: those the agent made. The entry holds no path, no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'looked', features: 42, changed: 3 },
   },
+  'specs.old_specs.changed': {
+    targetType: 'old_spec_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional() }),
+    description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `run`: its number; `reason`: why it paused. The entry holds no name of a file and no statement.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', files: 10, run: 3 },
+  },
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',
     details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
@@ -2321,7 +2329,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.open_point.updated': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'relied_on_by', 'code', 'owner', 'due', 'bug', 'wording', 'test'])).min(1).max(12) }),
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'relied_on_by', 'code', 'owner', 'due', 'bug', 'wording', 'test', 'side'])).min(1).max(13) }),
     description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed; RUL-4: the bug of a rule that is to be fixed was filed later, or its new words were suggested; IMP-7: who relies on an oddity, the places of its code or its date were changed, or a test that holds it was planned (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
   },

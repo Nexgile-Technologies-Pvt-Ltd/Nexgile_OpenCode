@@ -1000,6 +1000,11 @@
  * feature tree read, add 5,666 bytes minified and 1,445 gzip (946,554 and 222,423 on Linux before them, with SRC-15;
  * 952,220 and 223,868 with them), past 926 KB by 3,996 bytes and past 218 KB gzip by 636. The budget is now 930 KB
  * minified and 219 KB gzip.
+ *
+ * RUL-9 (2026-12-23): old specs compared with today's documents (schemas/specs-old-specs.ts: seven routes, a comparison with
+ * its files and what was found in them, its limits, states and refusals), which the page Old specs reads,
+ * add 5,357 bytes minified and 1,262 bytes gzip to the client's own code: 952,220 / 223,868 bytes on main before, 957,577 /
+ * 225,130 with it. The budget is now 937 KB minified and 221 KB gzip (930 and 219 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1015,7 +1020,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 930 * 1024, gzipBytes: 219 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 937 * 1024, gzipBytes: 221 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -370,6 +370,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   expertInterviews: 'specs',
   // RUL-7: what changed in the code since the rules of the features were read.
   whatChanged: 'specs',
+  // RUL-9: all old specs of a folder or a source, compared with today's documents.
+  oldSpecs: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).

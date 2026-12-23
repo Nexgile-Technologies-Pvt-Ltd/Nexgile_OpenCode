@@ -58,8 +58,8 @@ or that a source sent, cannot be deleted. Give it another rule.
 ### "Do not copy"
 
 With this rule neither the text nor the file stays here: the earlier versions go, the pictures, the descriptions an agent wrote, and
-the words that requirements and open points quote from it. Before that happens you see how many files it is about, and the button
-says **Remove and save**. You cannot undo it here.
+the words that requirements, open points and [comparisons of old specs](old-specs.md) quote from it. Before that happens you see
+how many files it is about, and the button says **Remove and save**. You cannot undo it here.
 
 What stays is one line in the list with the file's name, its label and the link to the original. So people still learn that the
 document exists, and where. Leave a folder out when even the names in it are confidential

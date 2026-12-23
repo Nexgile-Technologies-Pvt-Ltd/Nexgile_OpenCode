@@ -1,6 +1,6 @@
 ---
 skill: builtin/compare-old-specs
-version: 2
+version: 3
 points: 20
 pass: 15
 ---

@@ -99,6 +99,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
   // RUL-7: somebody looked what changed in the code, or had the agent read it
   'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
+  // RUL-9: the old specs of a folder or a source are compared with the documents
+  'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   // RPL-7: where the features are live (the entry names no place)
   'specs.places.changed': 'specs.project.activity.placesChanged',
   'specs.places.exported': 'specs.project.activity.placesExported',

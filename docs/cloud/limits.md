@@ -710,6 +710,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.newCode.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/new-code) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.putBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/:folderId/put-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
+| `specs.oldSpecs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.findings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -1711,6 +1718,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Old specs that are compared together | folder or source | 1,000 | — | the ones after that, by name, are left out, and the page says how many | RUL-9 |
+| Old specs that the agent compares in one run | run | 10; 120,000 characters | — | the others, and the rest of a long one, wait for the next run | RUL-9 |
+| Folders and sources of old specs that are compared | project | 50 | — | 409 `conflict` (`details.reason`: `too_many_plans`) | RUL-9 |
+| What the comparison of a folder or source may cost | folder or source | the amount who starts it says, 1 to 10,000 US dollars | — | it pauses until somebody allows more | RUL-9 |
+| Runs over old specs that fail one after another | folder or source | 3 | — | it pauses until somebody goes on with it; a file fails after as many tries of its own | RUL-9 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
 | Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
 | Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |

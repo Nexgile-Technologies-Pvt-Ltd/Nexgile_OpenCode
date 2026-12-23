@@ -11912,6 +11912,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "bug",
                       "wording",
                       "test",
+                      "side",
                     ],
                     "type": "string",
                   },

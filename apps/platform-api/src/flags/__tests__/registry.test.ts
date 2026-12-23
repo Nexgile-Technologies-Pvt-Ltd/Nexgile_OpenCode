@@ -583,6 +583,8 @@ describe('the registry', () => {
       'specs.comparisons.delete': 'specs.compare_systems',
       'specs.comparisons.removeFeature': 'specs.compare_systems',
       'specs.comparisons.compare': 'specs.compare_systems',
+      'specs.oldSpecs.create': 'specs.old_specs',
+      'specs.oldSpecs.start': 'specs.old_specs',
       'specs.testRuns.importResults': 'specs.rule_tests',
       'specs.testRuns.exportCases': 'specs.rule_tests',
       'specs.testAccounts.environments': 'specs.rule_tests',

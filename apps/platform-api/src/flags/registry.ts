@@ -2219,6 +2219,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
   },
   {
+    key: 'specs.old_specs',
+    description:
+      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start'] },
+    enforcedIn: 'the route gates above, specs/old-specs/service.ts (what the answers let a person do), specs/old-specs/work.ts (each run) and specs/old-specs/kind.ts (the agent job and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

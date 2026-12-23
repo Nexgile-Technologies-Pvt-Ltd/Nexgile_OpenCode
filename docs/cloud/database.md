@@ -1421,6 +1421,12 @@ The base tables:
   product does today, and its text cannot be changed (`lock` is `approved`). `feature_retirements`: the plans to retire a feature; at
   most one of them is not over (a partial unique index), and the others are its history. `feature_retirement_work`: what becomes of
   an open spec or work item. Both go with the feature's document. Expand only.
+- `0336_old_specs.sql` (RUL-9, [../specs/old-specs.md](../specs/old-specs.md)) adds three tables on the tenant convention for the
+  comparison of all old specs of a folder or a connected source with the documents of today. `old_spec_plans`: one for a place in a
+  project, with its state, why it pauses and what it may cost and did. `old_spec_files`: how far each file was compared, in which
+  version, and of which other file it is a near-copy. `old_spec_findings`: a statement of a file with the passage of today's document
+  that contradicts it and its open point, or without one, and where the code does it; near-copies share `same_id`. What names
+  a file goes with the file, everything with the project. `open_point_events.event` may be `side`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

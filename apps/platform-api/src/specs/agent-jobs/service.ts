@@ -175,6 +175,8 @@ export interface CreateAgentJobInput {
   urgentFixId?: string
   /** RUL-7's `feature_recheck`: the look the feature is read for (never taken from a request body). */
   recheckId?: string
+  /** RUL-9's `compare_old_specs`: the repository in which the agent looks for what only an old spec says (never taken from a request body). */
+  oldSpecs?: { repository: { fullName: string; defaultBranch: string } | null }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */

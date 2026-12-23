@@ -2,7 +2,7 @@
 name: compare-old-specs
 description: "Use when the person asks to compare old specs (earlier specs, requirements or PRDs kept as knowledge files) with the project's current documents, or what an old spec says against them: reads each old spec, finds every statement that a current feature, requirements or design document contradicts, and raises it with the old file and section: as an open point for a rule of a feature, else as a comment on the current document's passage. Never edits, and never takes either side."
 category: knowledge
-version: 2
+version: 3
 ---
 
 # Compare old specs
@@ -19,7 +19,7 @@ This skill is the project's own copy: edit it to compare the way your team does.
 
 A knowledge file that is in no such folder and that the person did not pick is not an old spec (interview notes, research, meeting notes): never compare it.
 
-Read each old spec whole with `read_knowledge_file` (read on with `cursor` while `next` is set). Compare at most 10 old specs in one run: when there are more, take the ones the person named, else the first 10 by name, and list the others in your answer.
+Read each old spec whole with `read_knowledge_file` (read on with `cursor` while `next` is set). Compare at most 10 old specs in one run: when there are more, take the ones the person named, else the first 10 by name, and list the others in your answer. Say there that a person can have all of them compared, a whole folder or connected source over several runs: **Compare old specs** on the project's Knowledge page.
 
 ## 2. The current documents
 
