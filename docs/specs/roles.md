@@ -138,6 +138,9 @@ The same capability in several projects (RPO-16, [compare-systems.md](compare-sy
 projects reads a comparison of them and downloads it; Editors and above in one of them look for the same features, answer the
 pairs and have the agent compare.
 
+What the forks of a product do differently (RPO-15, [product-forks.md](product-forks.md#who-may-do-what)): every role of the project
+reads it; Editors and above compare and have the agent read; Admins and Owners say which repositories are forks.
+
 ## Demands
 
 Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the

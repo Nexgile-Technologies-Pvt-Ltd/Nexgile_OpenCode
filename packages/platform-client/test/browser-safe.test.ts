@@ -994,6 +994,10 @@
  * routes, the labels of a file, what an answer did not get) and the switch, which the settings and the files' pages read,
  * add 4,260 bytes minified and 957 gzip (942,294 and 221,466 on Linux before them, with SRC-13; 946,554 and 222,423 with
  * them). The budget is now 926 KB minified and 218 KB gzip (921 and 217 before).
+ *
+ * RPO-15 (2026-12-23): the forks of a product, their comparison and the evidence of a cell add 5,868 bytes minified and
+ * 1,518 gzip (946,554 and 222,423 on Linux before them, with SRC-15; 952,422 and 223,941 with them). The budget is now
+ * 933 KB minified and 219 KB gzip (926 and 218 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1009,7 +1013,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 926 * 1024, gzipBytes: 218 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 933 * 1024, gzipBytes: 219 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -283,6 +283,12 @@
   "file_transfers": {
     "optional": true
   },
+  "fork_comparison_items": {
+    "optional": true
+  },
+  "fork_comparisons": {
+    "optional": true
+  },
   "gateway_connections": {
     "optional": true,
     "counts": false
@@ -634,6 +640,9 @@
     "optional": true
   },
   "programme_weeks": {
+    "optional": true
+  },
+  "project_forks": {
     "optional": true
   },
   "project_places": {

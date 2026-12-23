@@ -36,7 +36,7 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'fork_comparison_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
@@ -47,6 +47,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, c.proposal_text, c.proposal_why, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
           from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(i.findings, i.unsaid)) from feature_recheck_items i where i.org_id = d.org_id and i.document_id = d.id),
+        (select jsonb_agg(i.findings) from fork_comparison_items i where i.org_id = d.org_id and i.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(o.about, o.note)) from feature_comparison_features m join feature_comparison_rows o on o.org_id = m.org_id and o.comparison_id = m.comparison_id
           where m.org_id = d.org_id and m.document_id = d.id and (not exists (select 1 from feature_comparison_cells c where c.org_id = o.org_id and c.row_id = o.id)
             or exists (select 1 from feature_comparison_cells c join feature_rules f on f.org_id = c.org_id and f.id = c.rule_id where c.org_id = o.org_id and c.row_id = o.id and f.document_id = d.id))),

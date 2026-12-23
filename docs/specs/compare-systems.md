@@ -8,6 +8,9 @@ their rules side by side, with the code of each (RPO-16).
 A system is a **project**: the features and rules of two repositories of one project are not compared with each other here. The
 features have to be written down first, by hand or [from the code](reverse-engineering.md).
 
+When the systems are copies of one product that went on by themselves, their code can be compared line by line:
+[product-forks.md](product-forks.md).
+
 This page only says where systems differ. To make one product of several, with a choice for each feature, see
 [merge-products.md](merge-products.md).
 

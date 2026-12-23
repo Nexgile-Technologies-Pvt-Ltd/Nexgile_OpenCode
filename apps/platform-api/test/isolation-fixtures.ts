@@ -38,6 +38,8 @@ import { answerPair as answerFeaturePair, openComparison as openFeatureCompariso
 import { replaceRows as replaceComparisonRows } from '../src/specs/comparisons/store.ts'
 import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
+import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
+import { setForks } from '../src/specs/product-forks/service.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
@@ -1485,6 +1487,41 @@ function recheckFixture(make: (p: { projectId: string; recheckId: string; docume
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/changed', 'a-secret-changed.ts', 'A secret feature that changed', 'SECRET-R1', 'A secret rule before', 'A secret rule after', 'A secret reason for the change'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPO-15: a repository of A's project that is a fork of another one, compared, with what the agent found. */
+function forkFixture(make: (p: { projectId: string; baseId: string; forkId: string; comparisonId: string; cellId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const other = await aInstallation(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const words = { name: `A secret customer ${p.key}`, title: 'A secret difference', base: 'A secret thing the base does', fork: 'A secret thing the fork does' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const doc = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `a-secret-forked-${p.key.toLowerCase()}`, title: 'A secret feature of a fork' })
+          const fork = await connectRepository(tx, sctx, actor, p.projectId, { gitRepositoryId: other.repoId })
+          await setForks(tx, sctx, actor, p.projectId, { baseId: p.connectionId!, forks: [{ repositoryId: fork.id, name: words.name }] })
+          const at = new Date(sctx.now())
+          await insertComparison(tx, { projectId: p.projectId, repositoryId: fork.id, createdBy: owner, at })
+          const [comparison] = await readComparisons(tx, p.projectId)
+          const code = { path: 'a-secret-forked.ts', from: 1, to: 2 }
+          const files = { same: 0, changed: 1, missing: 0, only: 0 }
+          await insertCells(tx, comparison!, [{ position: 1, documentId: doc.id, area: null, verdict: 'different', cause: 'fork', reason: null, files, pairs: [{ base: code.path, fork: code.path, cause: 'fork' }], places: [{ kind: 'different', cause: 'fork', base: code, fork: code }], morePlaces: 0, digest: '0'.repeat(64), state: 'waiting', error: null, findings: [] }], at)
+          const [cell] = await readCells(tx, [comparison!.id])
+          await writeCell(tx, { ...cell!, state: 'failed', error: 'no_answer', findings: [{ kind: 'different', cause: 'fork', title: words.title, ref: null, rule: null, ruleText: null, valueName: null, suggestionId: null, base: { says: words.base, code }, fork: { says: words.fork, code } }] }, at)
+          await writeComparison(tx, { ...comparison!, state: 'reading', baseCommit: 'a'.repeat(40), forkCommit: 'b'.repeat(40), history: 'none', files, lookedAt: at }, at)
+          return { baseId: p.connectionId!, forkId: fork.id, comparisonId: comparison!.id, cellId: cell!.id, documentId: doc.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), other.fullName, ...Object.values(words), 'A secret feature of a fork', 'a-secret-forked.ts'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3773,6 +3810,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comparisons.removeFeature': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId, documentId: p.features[0] } })),
   'specs.comparisons.compare': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
   'specs.comparisons.export': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.forks.get': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.forks.set': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { baseId: p.baseId, forks: [{ repositoryId: p.forkId, name: 'Renamed' }] } })),
+  'specs.forks.compare': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.forks.start': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { comparisonIds: [p.comparisonId] } })),
+  'specs.forks.stop': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, comparisonId: p.comparisonId } })),
+  'specs.forks.cell': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, cellId: p.cellId } })),
+  'specs.forks.suggest': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, cellId: p.cellId }, body: { finding: 0 } })),
   'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),

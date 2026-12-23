@@ -41,6 +41,9 @@
  * (`releaseCode`). Such a list of files is read when it is asked for and kept for some minutes only (tree-cache.ts); of a
  * host that gives it in pages (GitLab) at most `CODE_COVERAGE_LIMITS.releasePages` are read, and the answer says that it is a part.
  *
+ * RPO-15: a repository that is a fork of another one of the project is left out: the documents describe the base, and what a
+ * fork does differently is in its own table (product-forks).
+ *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
  * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
  * RPL-4: `projectLastChanges` says when folders were last changed (`get_code_coverage` with `lastChanged`: one read of
@@ -480,7 +483,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   const enabled = env.enabled(orgId)
   const covering = new Set<string>()
   const repositories = await Promise.all(
-    project.repositories.filter((repo) => !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
+    project.repositories.filter((repo) => !repo.forkOf && !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
       // what the code search holds is the default branch
       const index = release ? null : partlyIndexed(indexes.get(repo.gitRepositoryId))

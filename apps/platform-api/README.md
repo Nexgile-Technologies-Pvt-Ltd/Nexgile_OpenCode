@@ -1052,6 +1052,32 @@ takes `specs.document.edit` on at least one.
 - **Audit** `specs.feature_pair.answered`, `specs.feature_comparison.changed`: ids and counts. Kill switch
   `specs.compare_systems`. Tests: `comparisons/__tests__/`, `test/skill-harness/compare-systems.test.ts`.
 
+**The forks of a product (RPO-15, `src/specs/product-forks/`, migration `0335_product_forks.sql`).** What people read about it:
+[docs/specs/product-forks.md](../../docs/specs/product-forks.md). All paths are under
+`/api/v1/orgs/:orgId/spec-projects/:projectId/forks`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …`, `GET …/cells/:cellId` | `specs.forks.get`, `.cell` | `specs.document.read` |
+| `PUT …` | `specs.forks.set` | `specs.repositories.manage` |
+| `POST …/comparisons`, `…/comparisons/start`, `…/comparisons/:comparisonId/stop` | `specs.forks.compare`, `.start`, `.stop` | `specs.document.edit` |
+| `POST …/cells/:cellId/suggestions` | `specs.forks.suggest` | `specs.document.suggest` |
+
+- **The look** (`look.ts`, job `specs.forks.look`, one fork of a project at a time) costs nothing. `history.ts` reads both histories
+  page by page (`GitHostClient.historyPage`) until a commit is in both. `files.ts` (pure) follows each file from that commit to both
+  sides, which says who changed it, and sorts the pairs by feature and folder. `cells.ts` reads those that differ and takes out what
+  only looks different, with the comparison of RUL-7 (`feature-rechecks/differences.ts`).
+- **The reading** (`reading.ts`, job `specs.forks.read`, agent job `fork_difference`) takes three cells at a time. The code is read from
+  both hosts again while the prompt is made, and secrets are taken out. `packages/spec-model/src/fork-differences.ts` writes the
+  prompt and reads the answer; lines that the prompt did not show are not kept. A cell with the same `digest` in the next comparison
+  takes over what was said, so only what changed costs again.
+- **The variants** (`variants.ts`): one difference becomes suggestions in the feature through `suggestDifferences` of SCP-10. The id
+  of the suggestion is kept with the finding, so the page says what became of it.
+- **Left out elsewhere**: a fork is not the project's own code for the coverage, the list of new code and recovery runs
+  (`forkOf` of `design-docs/code-rules.ts`).
+- **Audit** `specs.product_fork.changed`: ids, codes and counts. Kill switch `specs.product_forks`. Tests: `product-forks/__tests__/`
+  (the made-up product with three forks is `test/fakes/product-forks.ts`), `test/skill-harness/compare-forks.test.ts`.
+
 **What changed since the rules were read (RUL-7, `src/specs/feature-rechecks/`, migration `0282_feature_rechecks.sql`).** What
 people read about it: [docs/specs/feature-rechecks.md](../../docs/specs/feature-rechecks.md). All paths are under
 `/spec-projects/:projectId/feature-rechecks`.

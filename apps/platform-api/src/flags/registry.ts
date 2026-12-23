@@ -2153,6 +2153,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
   },
   {
+    key: 'specs.product_forks',
+    description:
+      'The forks of a product (RPO-15): while off, the table can be read, nobody says which repositories are forks, compares them, has the agent read what is different, stops it or has a difference suggested in a feature (403 feature_disabled), a comparison at work ends as failed, and a reading stops before its next feature; what the agent answers then is not used. Forks stay out of the code coverage, the list of new code and long recovery runs.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.forks.set', 'specs.forks.compare', 'specs.forks.start', 'specs.forks.stop', 'specs.forks.suggest'] },
+    enforcedIn: 'the route gates above, specs/product-forks/look.ts (the comparison) and specs/product-forks/reading.ts (each feature the agent reads, and its answer)',
+  },
+  {
     key: 'specs.second_look',
     description:
       'A second look at the code of a feature (RUL-6): while off, what was found can be read, nobody has the code read again and nothing of it is taken over (403 feature_disabled), and a look at work ends without a result (feature_disabled). Suggestions and open points that were made before stay.',

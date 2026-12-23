@@ -157,6 +157,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/lost-programs', { page: 'lostPrograms', key: 'NEX' }],
     ['NEX/lost-programs/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'lostProgram', key: 'NEX', programId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     ['NEX/what-changed', { page: 'whatChanged', key: 'NEX' }],
+    ['NEX/forks', { page: 'forks', key: 'NEX' }],
     // RUL-3: the reader's rules to check, and how far those that were sent are
     ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
     ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],

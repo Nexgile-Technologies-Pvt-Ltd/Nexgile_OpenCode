@@ -378,6 +378,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.
+- `fork_difference` (RPO-15) is started on the page **Forks** ([product-forks.md](product-forks.md#what-the-fork-does-differently)), one
+  job for each feature or folder in which a fork's code is different. It gets the feature's rules and the lines of both repositories
+  that differ, and has no tools and no repository. The person who started it must be able to open both on their Git host.
 - Nor are `expert_questions` and `expert_answers` (RUL-5): **Ask an expert** starts the first, which may read the project's
   repositories and writes questions for one person; each answer starts the second, unless one reads already. It has no tools
   and no repository. What they write waits for a person ([expert-interviews.md](expert-interviews.md)).

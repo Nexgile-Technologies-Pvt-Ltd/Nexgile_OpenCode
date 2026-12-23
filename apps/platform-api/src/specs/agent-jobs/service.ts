@@ -175,6 +175,8 @@ export interface CreateAgentJobInput {
   urgentFixId?: string
   /** RUL-7's `feature_recheck`: the look the feature is read for (never taken from a request body). */
   recheckId?: string
+  /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
+  forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */

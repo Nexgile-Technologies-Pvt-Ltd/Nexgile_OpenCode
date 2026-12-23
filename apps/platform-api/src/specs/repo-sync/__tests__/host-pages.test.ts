@@ -1,6 +1,6 @@
 /** RPO-3.2 and RPO-4: the addresses of commits, lines and pull requests on each host (`../host-pages.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { commitPage, filePage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
+import { commitPage, filePage, folderPage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
 
 const SHA = 'a'.repeat(40)
 const github = { provider: 'github', htmlUrl: 'https://github.com/acme/shop' }
@@ -56,6 +56,27 @@ describe('the page of a commit, a file and a pull request', () => {
     const place = { path: 'a b/#x?.ts', commit: null }
     expect([null, 'main', 'work/ä#b'].map((branch) => filePage(bitbucket, { ...place, branch }))).toEqual(['HEAD/a%20b/%23x%3F.ts', 'main/a%20b/%23x%3F.ts', 'HEAD/a%20b/%23x%3F.ts?at=work%2F%C3%A4%23b'].map((rest) => `${bitbucket.htmlUrl}/src/${rest}`))
     expect([null, 'work/ä#b'].map((branch) => filePage(server, { ...place, branch }))).toEqual(['', '?at=refs%2Fheads%2Fwork%2F%C3%A4%23b'].map((rest) => `${server.htmlUrl}/browse/a%20b/%23x%3F.ts${rest}`))
+  })
+
+  test('a folder, and the whole repository', () => {
+    expect([github, gitlab, azure, bitbucket, server].map((r) => folderPage(r, { path: 'src/my shop', commit: SHA }))).toEqual([
+      `https://github.com/acme/shop/tree/${SHA}/src/my%20shop`,
+      `https://git.example.test/tools/gitlab/acme/web/shop/-/tree/${SHA}/src/my%20shop`,
+      `${azure.htmlUrl}?path=/src/my%20shop&version=GC${SHA}`,
+      `${bitbucket.htmlUrl}/src/${SHA}/src/my%20shop`,
+      `${server.htmlUrl}/browse/src/my%20shop?at=${SHA}`,
+    ])
+    expect([github, gitlab, azure, bitbucket, server].map((r) => folderPage(r, { path: '', commit: SHA }))).toEqual([
+      `https://github.com/acme/shop/tree/${SHA}`,
+      `https://git.example.test/tools/gitlab/acme/web/shop/-/tree/${SHA}`,
+      `${azure.htmlUrl}?path=/&version=GC${SHA}`,
+      `${bitbucket.htmlUrl}/src/${SHA}/`,
+      `${server.htmlUrl}/browse/?at=${SHA}`,
+    ])
+    // an import has no page of a folder
+    expect(folderPage({ provider: 'import', htmlUrl: 'https://app.example.test/code-imports/1' }, { path: 'src', commit: SHA })).toBeNull()
+    expect(folderPage(github, { path: 'a'.repeat(5000), commit: SHA })).toBeNull()
+    expect(folderPage({ provider: 'generic', htmlUrl: 'https://git.example.test/a' }, { path: 'src', commit: SHA })).toBeNull()
   })
 
   test('nothing for a host without known pages, a repository without an address, a wrong one, and an address that is too long', () => {

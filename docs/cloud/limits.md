@@ -548,6 +548,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.forks.cell` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks/cells/:cellId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/comparisons) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/forks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/forks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/comparisons/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/comparisons/:comparisonId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
+| `specs.forks.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/forks/cells/:cellId/suggestions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-15 |
 | `specs.guests.confirm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.endGrant` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.invite` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -1699,6 +1706,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Forks of a product | project | 20 | — | 400 `validation_failed` | RPO-15 |
+| Newest commits in which the last one that a fork and its base have in common is looked for | repository | 20,000 | — | the files are compared as they are, and the page says that nobody can tell who changed them | RPO-15 |
+| Files of a fork that differ and whose text is compared | comparison | 2,000 | — | the features after that say that too many files are different | RPO-15 |
+| Files that differ of one feature or folder of a fork | feature or folder | 300 | — | it is not compared, and the page says so | RPO-15 |
+| Folders of code that no feature describes, in the table of the forks | project | 60 | — | the rest is in one row, "Other files" | RPO-15 |
+| Differences that the agent names, and places in the code that a cell opens | feature or folder | 40 and 20 | — | the first are there; the page counts the other places | RPO-15 |
+| Features and folders of forks that the agent reads at the same time | project | 3 | — | the others wait | RPO-15 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
 | Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
 | Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |
