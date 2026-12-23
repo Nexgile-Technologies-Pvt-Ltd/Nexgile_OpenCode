@@ -83,7 +83,9 @@ export function useDocumentDemands(editor: Editor | null, target: { orgId: strin
   const translate = useRef(t)
   translate.current = t
   const { orgId, projectId, documentId, kind } = target
-  const on = useFlag('specs.demands', orgId) && answersDemands(kind) && !target.shared
+  // a guest is refused the organisation's switches, so nobody asks for them where the answer does not count
+  const isAnswering = answersDemands(kind) && !target.shared
+  const on = useFlag('specs.demands', isAnswering ? orgId : null) && isAnswering
   useEffect(() => {
     if (!on) return
     const store = documentDemandsFor(client, orgId, documentId)

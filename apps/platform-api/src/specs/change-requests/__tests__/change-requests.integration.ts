@@ -544,7 +544,7 @@ describe('reopening after a frozen version', () => {
     expect([await lockOf(spec), await lockOf(spec, 'design')]).toEqual(['none', 'none'])
     const history = SpecApprovals.parse((await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/specs/${spec.id}/approvals`)).body).history.reopens
     expect(history).toMatchObject([{ phase: 'requirements', cause: 'person', changeRequest: { number: yes.number, key: yes.key, title: yes.title } }])
-    expect(await row(w.t.admin`select data -> 'changeRequest' as key from spec_activity where spec_id = ${spec.id} and verb = 'specs.phase.reopened'`)).toEqual({ key: yes.key })
+    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'changeRequest' as key from spec_activity where spec_id = ${spec.id} and verb = 'specs.phase.reopened'`)).toEqual({ key: yes.key })
     expect((await get(yes)).request.reopens).toMatchObject([{ specId: spec.id, phase: 'requirements', approvedAgain: false }])
     await approve(spec)
     // the Design is still open
@@ -714,7 +714,7 @@ describe('the whole list', () => {
     expect(lines[4]).toContain(`"'=HYPERLINK(""http://x.test"")",Postponed`)
     expect(lines[4]).toContain('"Line one\nline ""two"""')
     expect(lines[6]).toStartWith('Urgent fix,2027-Q2,Payments work again,Open,')
-    expect(await row(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported'`)).toEqual({ rows: 6 })
+    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported'`)).toEqual({ rows: 6 })
   })
 
   test('places: requirements and documents by their words, with the suggestions that wait', async () => {
@@ -742,7 +742,7 @@ describe('the whole list', () => {
     const changes = (await w.t.admin`select data from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.settings_changed'`) as Array<{ data: unknown }>
     expect(changes.map((x) => x.data)).toEqual([{ project_id: projectId, fields: ['required'], required: true, template_id: null }])
     // the other settings of the project are as they were
-    expect(await row(w.t.admin`select settings -> 'changeRequests' as mine from spec_projects where id = ${projectId}`)).toEqual({ mine: { required: true, templateId: null } })
+    expect(await row<Record<string, unknown>>(w.t.admin`select settings -> 'changeRequests' as mine from spec_projects where id = ${projectId}`)).toEqual({ mine: { required: true, templateId: null } })
   })
 })
 

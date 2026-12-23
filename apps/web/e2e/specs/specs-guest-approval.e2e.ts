@@ -14,18 +14,18 @@
  *   320 px, and none of them has a serious or critical axe issue.
  */
 import { randomBytes } from 'node:crypto'
-import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { GUEST_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { deleteOrg, type TestOrg } from '../support/fixtures.ts'
-import { ConsoleGuard } from '../support/guards.ts'
 import { mailTo, NEEDS_LOCAL_STACK, localStack, waitForMail } from '../support/notifications.ts'
-import { recordOrg, signInNew } from '../support/people.ts'
+import { recordOrg } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 
 const WORDS = 'send the invoice within three days'
 const REQUIREMENTS = [
@@ -49,65 +49,17 @@ const REQUIREMENTS = [
 
 const dialogOf = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const guestDocument = (page: Page, documentId: string) => page.locator(`[data-guest-document="${documentId}"]`)
-const sharedPath = (orgSlug: string, documentId?: string) => `/shared/${orgSlug}${documentId ? `/${documentId}` : ''}`
-const newAddress = (label: string, domain = 'client.test') => `${label}-${randomBytes(4).toString('hex')}@${domain}`
 const day = (inDays: number) => new Date(Date.now() + inDays * 86_400_000).toISOString().slice(0, 10)
 /** A last day as the pages write it. */
 const inWords = (value: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`))
 
-interface Guest {
-  email: string
-  context: BrowserContext
-  page: Page
-  consoleGuard: ConsoleGuard
-  /** The answers of the API and the web app that refused something, with the page's address then. */
-  refused: string[]
-}
-
-const opened: Guest[] = []
-
-async function newGuest(browser: Browser, email: string, options: { width?: number } = {}): Promise<Guest> {
-  const context = await browser.newContext(options.width ? { viewport: { width: options.width, height: 640 } } : {})
-  const page = await context.newPage()
-  const guest: Guest = { email, context, page, consoleGuard: new ConsoleGuard().attach(page), refused: [] }
-  context.on('response', response => {
-    if (response.status() >= 400) guest.refused.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname} on ${new URL(page.url()).pathname}`)
-  })
-  opened.push(guest)
-  return guest
-}
-
-/** The requests before the sign-in are refused as they should be: what a guest's own pages ask starts after it. */
-function signedInNow(guest: Guest): void {
-  guest.refused.length = 0
-}
-
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
-test.afterEach(async () => {
-  const guests = opened.splice(0)
-  for (const guest of guests) await guest.context.close().catch(() => {})
-  for (const guest of guests) guest.consoleGuard.check()
-})
+test.afterEach(closeGuests)
 
 async function setUp(team: SpecsTeam): Promise<{ target: EditorSpec; documentId: string }> {
   const target = await editorSpec(team, {}, 'GU')
   await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
   return { target, documentId: target.documents.requirements! }
-}
-
-/** Invites through the API and signs the guest in on the page the invitation leads to. */
-async function letIn(browser: Browser, owner: Page, org: Pick<TestOrg, 'id' | 'slug'>, projectId: string, documentId: string, options: { role?: 'approver' | 'commenter' | 'viewer'; email?: string; width?: number } = {}): Promise<Guest> {
-  const email = options.email ?? newAddress('guest')
-  const invited = await platformClient(owner.request).call('specs.guests.invite', { params: { orgId: org.id, projectId }, body: { email, documentIds: [documentId], role: options.role ?? 'approver' } })
-  if (invited.result !== 'invited') throw new Error(`${email} was a guest already`)
-  const guest = await newGuest(browser, email, options)
-  await signInNew(guest.page, email, '/account')
-  await guest.page.goto(invited.acceptUrl)
-  signedInNow(guest)
-  await guest.page.locator('[data-guest-open]').click()
-  await expect(guest.page).toHaveURL(`${stack.web}${sharedPath(org.slug, documentId)}`)
-  await expect(guest.page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  return guest
 }
 
 /** The page and everything named by `parts` stay within 320 px (polled: the first read after a resize may be the old layout). */
