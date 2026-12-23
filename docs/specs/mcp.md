@@ -1837,6 +1837,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
+  descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
   `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
   pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.

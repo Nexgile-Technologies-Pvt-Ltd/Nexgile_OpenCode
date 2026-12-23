@@ -342,16 +342,22 @@ export function installToolCalls(
   })
 }
 
+/** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
+const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+
 /**
- * A definition without the pattern zod writes for each UUID and each date: 190 characters next to `"format": "uuid"`,
- * which says the same, some fifty times in what the tools of one chat take. The arguments are checked by the tool's own
- * schema all the same.
+ * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
+ * which says that a text is not empty. The last two were 1,400 of the 32,000 tokens that the tools of one chat may take.
+ * The arguments are checked by the tool's own schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
   if (Array.isArray(value)) return value.map(shortDefinition) as T
   if (value === null || typeof value !== 'object') return value
-  const said = 'format' in value && (value.format === 'uuid' || value.format === 'date')
-  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (said && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
+  const definition = value as Record<string, unknown>
+  const saidTwice = (k: string) =>
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || (typeof definition.description === 'string' && SAID_IN_WORDS.includes(definition.pattern)))) || (k === 'minLength' && definition.minLength === 1)
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
 /**

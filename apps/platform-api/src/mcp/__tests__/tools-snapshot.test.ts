@@ -13,7 +13,7 @@ import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTool
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
-import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
+import { shortDefinition, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
 import { principal } from './helpers.ts'
 
@@ -73,6 +73,20 @@ describe('the tools clients see', () => {
     expect(found).toEqual([])
     // an answer's schema is checked by clients, and keeps its draft
     expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
+  })
+
+  test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {
+    const written = JSON.stringify((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.inputSchema))
+    expect(written).toContain('"format":"uuid"')
+    expect(written).toContain('"minLength":8')
+    expect(written).not.toContain('"minLength":1,')
+    expect(written).not.toMatch(/"minLength":1\}/)
+    // the server still checks them, and refuses with the same words (an organisation's slug, a request id, an empty title)
+    expect(SPECS_MCP_TOOLS.list_projects.input.safeParse({ organisation: 'Not a slug' }).success).toBe(false)
+    expect(shortDefinition({ type: 'string', pattern: '^[A-Za-z0-9_-]+$', minLength: 1 })).toEqual({ type: 'string', pattern: '^[A-Za-z0-9_-]+$' } as never)
+    expect(shortDefinition({ type: 'string', description: 'letters', pattern: '^[A-Za-z0-9_-]+$', minLength: 8 })).toEqual({ type: 'string', description: 'letters', minLength: 8 } as never)
+    // an argument that is called pattern stays
+    expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
   })
 
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {

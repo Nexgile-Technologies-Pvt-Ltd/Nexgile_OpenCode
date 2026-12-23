@@ -128,7 +128,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
       },
@@ -221,7 +220,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
         "document": {
@@ -237,7 +235,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -248,7 +245,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "status": {
@@ -528,7 +524,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
         "from": {
@@ -544,7 +539,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -555,7 +549,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "to": {
@@ -833,7 +826,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
       },
@@ -1380,7 +1372,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -1391,7 +1382,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -1557,7 +1547,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -1568,13 +1557,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "release": {
           "description": "The name of a frozen release or baseline of the project, such as "June": the document as it was then, also one that was renamed or deleted since. Without it, the document now",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -2065,13 +2052,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "place": {
           "description": "With project: a place such as France, for the state of features there",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "project": {
@@ -2082,7 +2067,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words to find, as in a web search: every word must match; "a phrase" in quotes, or between alternatives, -word to leave out. Filters: in:documents|comments|items, project:KEY, spec:slug, kind:requirements|design|tasks|bugfix|product|steering|system_design, status:<item status>, assignee:me, is:open|resolved",
           "maxLength": 800,
-          "minLength": 1,
           "type": "string",
         },
         "type": {
@@ -2349,7 +2333,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -2360,7 +2343,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words to find, as in a web search: every word must match; "a phrase" in quotes, or between alternatives, -word to leave out",
           "maxLength": 500,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -2637,7 +2619,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "section": {
@@ -2781,13 +2762,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "section": {
           "description": "Only this section: its id (from read_knowledge_outline or moreHits), or a heading of the file",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -2992,7 +2971,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -3163,7 +3141,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "picture": {
@@ -3356,7 +3333,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "wireframe": {
@@ -3480,13 +3456,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "place": {
           "description": "Only the frames of this requirement and its criteria, or of this criterion: 2, 2.1, REQ-CHK-003",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -3696,7 +3670,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
       },
@@ -3869,7 +3842,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -3994,7 +3966,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -4110,7 +4081,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -4121,7 +4091,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Only the terms that hold these letters in one of their words",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -4456,7 +4425,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -4794,7 +4762,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "plan": {
           "description": "The id or the name of the parity plan of the project of this chat; not needed when it has one",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "with": {
@@ -5156,7 +5123,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
         "feature": {
@@ -5174,13 +5140,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "plan": {
           "description": "The id or the name of the parity plan; not needed when the project has one",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "project": {
@@ -5191,7 +5155,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words of a name, an id or a rule",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "show": {
@@ -6098,24 +6061,20 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 20,
-          "minLength": 1,
           "type": "string",
         },
         "feature": {
           "description": "One feature by name; without place: its state in every place",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "place": {
           "description": "The name or id of one place, such as France",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "project": {
@@ -6126,7 +6085,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "With place: words of a name or a rule",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -6614,13 +6572,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 64,
-          "minLength": 1,
           "type": "string",
         },
         "group": {
           "description": "The id of a group in the answer: its tickets, one by one",
           "maxLength": 255,
-          "minLength": 1,
           "type": "string",
         },
         "groupBy": {
@@ -6633,7 +6589,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -6653,13 +6608,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "ticket": {
           "description": "One ticket by its key, with its whole text",
           "maxLength": 255,
-          "minLength": 1,
           "type": "string",
         },
         "tracker": {
           "description": "The Jira project: its key, name or id in the answer's trackers; not needed when only one is copied",
           "maxLength": 255,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -7283,12 +7236,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "name": {
           "description": "The name you propose for the new repository: the answer says whether it follows the rule for names",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -7659,7 +7610,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -7670,7 +7620,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -8129,7 +8078,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "document": {
@@ -8148,7 +8096,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "point": {
@@ -8165,7 +8112,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "Only the points that concern this spec, one of its documents or a place in one: its slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "state": {
@@ -8729,7 +8675,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the last answer, for more",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "kind": {
@@ -8750,7 +8695,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words that are all in the demand or its answer, or its number",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "requirement": {
@@ -9094,7 +9038,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
       },
@@ -9253,7 +9196,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "What to search for: a few general words on one line, at most 300 characters. Never text, names, ids or numbers from the project, its code or a person's data, and never a secret: the query goes to a public search engine",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -9324,7 +9266,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "url": {
           "description": "The page: an address from search_web, a link on a page read_web_page read in this answer, or one the person wrote, exactly as given (http or https)",
           "maxLength": 2048,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -9433,12 +9374,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "label": {
           "description": "Only the themes with this label (the project's work item labels, any case)",
           "maxLength": 50,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "priority": {
@@ -9810,7 +9749,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -10039,7 +9977,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -10706,7 +10643,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
         "document": {
@@ -10722,7 +10658,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "status": {
@@ -10908,7 +10843,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "cursor": {
           "description": "nextCursor of the previous page",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
         "limit": {
@@ -10919,7 +10853,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -10930,7 +10863,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words of the title, or a key such as TC-12",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "status": {
@@ -11120,7 +11052,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -11419,7 +11350,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Also say when these folders or files were last changed (at most 15): paths from the root of a repository, such as src/billing, or owner/name//src/billing when several repositories are connected",
           "items": {
             "maxLength": 820,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 15,
@@ -11428,7 +11358,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -11691,7 +11620,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "path": {
                       "maxLength": 4096,
-                      "minLength": 1,
                       "type": "string",
                     },
                   },
@@ -11711,7 +11639,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "fullName": {
                 "maxLength": 512,
-                "minLength": 1,
                 "type": "string",
               },
               "leftOut": {
@@ -11834,7 +11761,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             },
                             "folder": {
                               "maxLength": 1000,
-                              "minLength": 1,
                               "type": "string",
                             },
                             "indexed": {
@@ -11935,7 +11861,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "anyOf": [
                         {
                           "maxLength": 2048,
-                          "minLength": 1,
                           "type": "string",
                         },
                         {
@@ -11945,14 +11870,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "path": {
                       "maxLength": 1000,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "repository": {
                       "anyOf": [
                         {
                           "maxLength": 2048,
-                          "minLength": 1,
                           "type": "string",
                         },
                         {
@@ -11991,7 +11914,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "uncovered": {
                 "items": {
                   "maxLength": 4096,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 200,
@@ -12132,7 +12054,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -12198,7 +12119,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "folder": {
                       "maxLength": 1000,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "indexed": {
@@ -12402,7 +12322,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "anyOf": [
                         {
                           "maxLength": 2048,
-                          "minLength": 1,
                           "type": "string",
                         },
                         {
@@ -12412,14 +12331,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "path": {
                       "maxLength": 1000,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "repository": {
                       "anyOf": [
                         {
                           "maxLength": 2048,
-                          "minLength": 1,
                           "type": "string",
                         },
                         {
@@ -12508,7 +12425,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "repository": {
           "description": "The repository to open, as owner/name (or its id), one of the repositories connected to the project of this chat",
           "maxLength": 512,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -12689,14 +12605,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "query": {
           "description": "Words or names from the code, such as applyVat or "late invoice reminder"",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
         "repositories": {
           "description": "Only these connected repositories, as owner/name; without it all of them",
           "items": {
             "maxLength": 512,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 20,
@@ -12908,13 +12822,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "repository": {
           "description": "The repository's id (repositoryId of a code push run) or its owner/name (as get_work_item lists it)",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -13092,14 +13004,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "paths": {
           "description": "Changed file paths from the repository root (from get_push_changes), 1 to 500; without them, every document of the project that has code links",
           "items": {
             "maxLength": 1024,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 500,
@@ -13114,7 +13024,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "repository": {
           "description": "Only the code links that point into this repository (its id or owner/name), and their documents; without it, the links of every document of the project",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -13502,7 +13411,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "sinceVersion": {
@@ -13785,7 +13693,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
       },
@@ -14090,19 +13997,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "note": {
           "description": "Added as a comment; required for blocked, where it is also the reason shown on the item",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "status": {
@@ -14222,14 +14126,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "url": {
@@ -14310,7 +14212,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "body": {
           "description": "Markdown, 1 to 4000 characters",
           "maxLength": 4000,
-          "minLength": 1,
           "type": "string",
         },
         "item": {
@@ -14321,14 +14222,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
       },
@@ -14424,7 +14323,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "part": {
                 "description": "A word or two for what these lines show when a rule has several pieces: the limit, the exception",
                 "maxLength": 80,
-                "minLength": 1,
                 "type": "string",
               },
               "path": {
@@ -14435,25 +14333,21 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "quote": {
                 "description": "These lines, copied from the file as they are (spaces do not count)",
                 "maxLength": 8000,
-                "minLength": 1,
                 "type": "string",
               },
               "repository": {
                 "description": "owner/name of the connected repository; without it, the project's first one",
                 "maxLength": 512,
-                "minLength": 1,
                 "type": "string",
               },
               "routine": {
                 "description": "The function, method, paragraph or procedure the lines are in",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "rule": {
                 "description": "The rule it is for, by the id its line begins with once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -14479,12 +14373,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "note": {
           "description": "Why the change is needed",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "quote": {
@@ -14494,7 +14386,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "exact": {
               "description": "The text to change (insert: the text after which to insert), exactly as in the document",
               "maxLength": 2000,
-              "minLength": 1,
               "type": "string",
             },
             "prefix": {
@@ -14517,7 +14408,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "sources": {
@@ -14528,7 +14418,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "anchor": {
                 "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "fileId": {
@@ -14569,13 +14458,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "reason": {
                 "description": "concluded only: from what, in one sentence",
                 "maxLength": 300,
-                "minLength": 1,
                 "type": "string",
               },
               "rule": {
                 "description": "The rule, by the id its line begins with, as in evidence",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "state": {
@@ -14669,7 +14556,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "body": {
           "description": "Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)",
           "maxLength": 4000,
-          "minLength": 1,
           "type": "string",
         },
         "document": {
@@ -14679,7 +14565,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "quote": {
@@ -14689,7 +14574,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "exact": {
               "description": "The passage, exactly as in the document",
               "maxLength": 2000,
-              "minLength": 1,
               "type": "string",
             },
             "prefix": {
@@ -14712,7 +14596,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
       },
@@ -14805,7 +14688,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "part": {
                 "description": "A word or two for what these lines show when a rule has several pieces: the limit, the exception",
                 "maxLength": 80,
-                "minLength": 1,
                 "type": "string",
               },
               "path": {
@@ -14816,25 +14698,21 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "quote": {
                 "description": "These lines, copied from the file as they are (spaces do not count)",
                 "maxLength": 8000,
-                "minLength": 1,
                 "type": "string",
               },
               "repository": {
                 "description": "owner/name of the connected repository; without it, the project's first one",
                 "maxLength": 512,
-                "minLength": 1,
                 "type": "string",
               },
               "routine": {
                 "description": "The function, method, paragraph or procedure the lines are in",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "rule": {
                 "description": "The rule it is for, by the id its line begins with once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -14880,7 +14758,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "scope": {
@@ -14902,7 +14779,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "anchor": {
                 "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "fileId": {
@@ -14951,13 +14827,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "reason": {
                 "description": "concluded only: from what, in one sentence",
                 "maxLength": 300,
-                "minLength": 1,
                 "type": "string",
               },
               "rule": {
                 "description": "The rule, by the id its line begins with, as in evidence",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "state": {
@@ -14981,13 +14855,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
         "title": {
           "description": "The spec's or document's title; a note's name",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "type": {
@@ -15119,7 +14991,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "description": "WI-1: the acceptance checks, one observable check a line, at most 10",
                 "items": {
                   "maxLength": 300,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 10,
@@ -15128,13 +14999,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "assignee": {
                 "description": "The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one",
                 "maxLength": 320,
-                "minLength": 1,
                 "type": "string",
               },
               "blockedReason": {
                 "description": "Needed with status blocked: what it waits for, as the ticket says",
                 "maxLength": 300,
-                "minLength": 1,
                 "type": "string",
               },
               "link": {
@@ -15144,7 +15013,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "title": {
                     "description": "What the link is, such as the ticket's key: SHOP-12",
                     "maxLength": 200,
-                    "minLength": 1,
                     "type": "string",
                   },
                   "url": {
@@ -15181,7 +15049,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "title": {
                 "maxLength": 300,
-                "minLength": 1,
                 "type": "string",
               },
               "type": {
@@ -15207,14 +15074,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "phase": {
           "description": "The phase the items go in, by its name: one of the project's phases, or a new phase that Create makes. Propose the items of each phase separately",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "source": {
@@ -15225,13 +15090,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "spec": {
           "description": "The spec the items belong to (its slug or id); without it, the project's backlog, or the spec of source",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -15313,25 +15176,21 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
         "title": {
           "description": "The new title",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -15445,13 +15304,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -15538,19 +15395,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "spec": {
           "description": "A spec's slug or id",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -15641,7 +15495,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "anyOf": [
                   {
                     "maxLength": 100,
-                    "minLength": 1,
                     "type": "string",
                   },
                   {
@@ -15653,7 +15506,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "reason": {
                 "description": "Why, in one sentence the person reads next to the change",
                 "maxLength": 300,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -15671,13 +15523,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -15752,24 +15602,20 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "html": {
           "description": "The whole page: one self-contained HTML document with its CSS and script inline, every state of the screens reachable by clicking, nothing loaded from another site, at most 1 MB",
           "maxLength": 1048576,
-          "minLength": 1,
           "type": "string",
         },
         "label": {
           "description": "The embed's label, such as "Wireframe: sign-in"",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "note": {
           "description": "What the wireframe shows (or what changed in this version), for the person who reviews the suggestion",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "quote": {
@@ -15779,7 +15625,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "exact": {
               "description": "The passage, exactly as in the document",
               "maxLength": 2000,
-              "minLength": 1,
               "type": "string",
             },
             "prefix": {
@@ -15802,7 +15647,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "wireframe": {
@@ -15928,14 +15772,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "path": {
               "description": "The file's path in the repository, such as api/openapi.yaml",
               "maxLength": 400,
-              "minLength": 1,
               "pattern": "^(?!\\/)(?!.*\\/\\/)(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))(?!.*(?:^|\\/)\\.git(?:\\/|$))[^\\\\]+\\.(?:yaml|yml|json)$",
               "type": "string",
             },
             "repository": {
               "description": "Which connected repository (owner/name), when the project has more than one",
               "maxLength": 512,
-              "minLength": 1,
               "type": "string",
             },
             "requirements": {
@@ -15947,7 +15789,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "description": "The ids of the acceptance criteria the route is for, such as 1.2",
                     "items": {
                       "maxLength": 64,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "maxItems": 20,
@@ -15957,7 +15798,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "route": {
                     "description": "A route of the file: its method and path, such as GET /orders/{id}, or for events sends orders.created",
                     "maxLength": 1000,
-                    "minLength": 1,
                     "type": "string",
                   },
                 },
@@ -15980,25 +15820,21 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "spec": {
           "description": "The slug (or id) of the spec the contract belongs to, from list_spec_documents",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
         "text": {
           "description": "A contract you draft: the whole file, OpenAPI 3.1 or AsyncAPI 3.0, with x-requirements (the ids of the acceptance criteria it is for, such as ["1.2"]) on every route",
           "maxLength": 100000,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -16180,19 +16016,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "spec": {
           "description": "The spec whose acceptance criteria the cases check (its slug or id); leave it out only for cases that check no criterion, such as cases the person pasted",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "summary": {
           "description": "One line the person reads on the proposal: what it does and why",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
         "update": {
@@ -16267,7 +16100,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "called": {
           "description": "What the sentences call the system, such as shop; in a German or French document with its article (der Shop, la boutique). Default a general word for the kind of system",
           "maxLength": 80,
-          "minLength": 1,
           "type": "string",
         },
         "document": {
@@ -16283,13 +16115,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "question": {
                 "maxLength": 60,
-                "minLength": 1,
                 "type": "string",
               },
               "reason": {
                 "description": "The person's reason, in one sentence",
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -16305,14 +16135,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "note": {
           "description": "Where the answers come from",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "system": {
@@ -16337,7 +16165,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "answers": {
                 "additionalProperties": {
                   "maxLength": 200,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "description": "The answer for each blank of its sentence, by the id of the blank: a number as digits, a time as 22:00, words in the language of the document",
@@ -16350,13 +16177,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "measuredBy": {
                 "description": "What measures it, such as nightly load test, only when the person named it",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "question": {
                 "description": "The id of the question from list_quality_questions",
                 "maxLength": 60,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -16474,13 +16299,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "acceptance": {
                 "description": "In a contract: how it is accepted",
                 "maxLength": 1000,
-                "minLength": 1,
                 "type": "string",
               },
               "deliverable": {
                 "description": "In a contract: what is handed over, in a few words",
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string",
               },
               "due": {
@@ -16500,7 +16323,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "number": {
                 "description": "With quote: the demand's own number as the section writes it, such as 3.2.1 or REQ-012; leave it out when it has none",
                 "maxLength": 60,
-                "minLength": 1,
                 "type": "string",
               },
               "penalty": {
@@ -16516,7 +16338,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "quote": {
                 "description": "Otherwise the exact words of the demand, copied from the section; never your own words, never a translation",
                 "maxLength": 4000,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -16537,7 +16358,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "section": {
@@ -16759,13 +16579,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "place": {
                 "description": "A criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or in a feature document the words of a heading",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "reason": {
                 "description": "Why this requirement answers the demand, in one sentence; say what it leaves open",
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -16790,7 +16608,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
       },
@@ -16918,7 +16735,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "note": {
                 "description": "One sentence for the person: why they belong together, or what you looked for",
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string",
               },
               "rules": {
@@ -16930,7 +16746,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "description": "The new rule or rules that stand for it",
                       "items": {
                         "maxLength": 80,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "maxItems": 10,
@@ -16940,13 +16755,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "note": {
                       "description": "What differs, in one sentence; needed for different",
                       "maxLength": 500,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "old": {
                       "description": "The old rule: its id, or its own id such as REQ-CART-003",
                       "maxLength": 80,
-                      "minLength": 1,
                       "type": "string",
                     },
                     "result": {
@@ -16993,14 +16806,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "plan": {
           "description": "The id or the name of the parity plan; not needed when the project has one",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
       },
@@ -17229,14 +17040,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "plan": {
           "description": "The id or the name of the plan; not needed when the project has one",
           "maxLength": 200,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "steps": {
@@ -17245,14 +17054,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "check": {
                 "maxLength": 2000,
-                "minLength": 1,
                 "type": "string",
               },
               "conditions": {
                 "default": [],
                 "items": {
                   "maxLength": 300,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 20,
@@ -17275,17 +17082,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "name": {
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "owner": {
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "undo": {
                 "maxLength": 2000,
-                "minLength": 1,
                 "type": "string",
               },
               "waitsFor": {
@@ -17456,7 +17260,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "assumed": {
           "description": "For an assumption: what you go on with, one sentence that can be true or false",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "concerns": {
@@ -17472,13 +17275,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "place": {
                 "description": "With documentId: the criterion (1.2), requirement or heading of it that rests on the answer",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "spec": {
                 "description": "A spec, by its slug or id",
                 "maxLength": 100,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -17490,13 +17291,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "howToCheck": {
           "description": "For an assumption: who can tell, or where it can be looked up",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "ifWrong": {
           "description": "For an assumption: what changes if it does not hold",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "kind": {
@@ -17517,7 +17316,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "rule": {
@@ -17532,7 +17330,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "rule": {
               "description": "Its id (REQ-BIL-014), or its words when it has none",
               "maxLength": 4000,
-              "minLength": 1,
               "type": "string",
             },
           },
@@ -17584,7 +17381,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "title": {
           "description": "What has to be decided, as a question both sides answer: Which refund limit holds? For a question the person skipped: its own words",
           "maxLength": 300,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -17653,7 +17449,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "terms": {
@@ -17665,7 +17460,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "description": "Other words that are fine for the same thing",
                 "items": {
                   "maxLength": 100,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 20,
@@ -17675,7 +17469,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "description": "Words the documents use for the same thing that should not be used",
                 "items": {
                   "maxLength": 100,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 20,
@@ -17684,14 +17477,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "codeName": {
                 "description": "What the code calls it, when you read it there",
                 "maxLength": 200,
-                "minLength": 1,
                 "type": "string",
               },
               "exceptions": {
                 "description": "Phrases that hold a word of avoid and are right as they are, such as HTTP client",
                 "items": {
                   "maxLength": 100,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 20,
@@ -17709,13 +17500,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "meaning": {
                 "description": "What it means in this project, in one or two sentences, from what the documents say",
                 "maxLength": 1000,
-                "minLength": 1,
                 "type": "string",
               },
               "term": {
                 "description": "The word to use, as the documents write it in the middle of a sentence",
                 "maxLength": 100,
-                "minLength": 1,
                 "type": "string",
               },
             },
@@ -17813,7 +17602,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "description": "2 to 6 short answers to choose from; leave out for a question the person answers in their own words",
                 "items": {
                   "maxLength": 200,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "maxItems": 6,
@@ -17831,7 +17619,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "question": {
                 "description": "The question, one or two sentences",
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string",
               },
               "recommended": {
@@ -17892,7 +17679,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "description": {
           "description": "What somebody could do with it, what the code does and what is missing, and how to put it right, for a developer who has not read the code. Never copy a password, a key or personal data into it",
           "maxLength": 16000,
-          "minLength": 1,
           "type": "string",
         },
         "evidence": {
@@ -17908,7 +17694,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "path": {
                 "description": "The file, from the repository's root",
                 "maxLength": 400,
-                "minLength": 1,
                 "type": "string",
               },
               "place": {
@@ -17954,7 +17739,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -17975,7 +17759,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "title": {
           "description": "What the weakness is, in one line of at most 200 characters",
           "maxLength": 400,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -18023,7 +17806,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -18093,7 +17875,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "properties": {
                   "name": {
                     "maxLength": 200,
-                    "minLength": 1,
                     "type": "string",
                   },
                   "status": {
@@ -18218,7 +17999,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "document": {
                                 "description": "The name of its folder in the feature tree: the area's feature document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "lastChanged": {
@@ -18228,14 +18008,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "name": {
                                 "description": "The area's name, as people say it",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "paths": {
                                 "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
-                                  "minLength": 1,
                                   "type": "string",
                                 },
                                 "maxItems": 20,
@@ -18259,19 +18037,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "featureDocument": {
                                 "description": "The name of the feature's document, once it exists",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "name": {
                                 "description": "The feature's name, as people say it",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "spec": {
                                 "description": "The slug of the feature's spec, once it exists",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "step": {
@@ -18297,7 +18072,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "note": {
                           "description": "What the next chat should know to carry on, for people to read too",
                           "maxLength": 2000,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "product": {
@@ -18352,32 +18126,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "designDocument": {
                                 "description": "The name of its design document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "featureDocument": {
                                 "description": "The name of its feature document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "name": {
                                 "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "parent": {
                                 "description": "The name of the feature it belongs under in the tree; none for a top-level feature",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "paths": {
                                 "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
-                                  "minLength": 1,
                                   "type": "string",
                                 },
                                 "maxItems": 20,
@@ -18410,19 +18179,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "from": {
                                 "description": "Where the one side calls or reads: owner/name//path#L12",
                                 "maxLength": 300,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "to": {
                                 "description": "Where the other side answers or writes it; none while it was not found",
                                 "maxLength": 300,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "what": {
                                 "description": "What goes between them, such as POST /charges or the topic order.paid",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                             },
@@ -18446,19 +18212,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "note": {
                           "description": "What the next chat should know to carry on, for people to read too",
                           "maxLength": 2000,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "overview": {
                           "description": "The name of the Overview design that has the links, once proposed",
                           "maxLength": 200,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "report": {
                           "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
                           "maxLength": 200,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "scope": {
@@ -18479,14 +18242,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "name": {
                                     "description": "The area's name, as people say it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                   "paths": {
                                     "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
-                                      "minLength": 1,
                                       "type": "string",
                                     },
                                     "maxItems": 20,
@@ -18495,7 +18256,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "repository": {
                                     "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                 },
@@ -18521,7 +18281,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "description": "What the project already covers, by the names of its documents",
                               "items": {
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "maxItems": 60,
@@ -18545,14 +18304,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "name": {
                                     "description": "The area's name, as people say it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                   "paths": {
                                     "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
-                                      "minLength": 1,
                                       "type": "string",
                                     },
                                     "maxItems": 20,
@@ -18561,7 +18318,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "repository": {
                                     "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                 },
@@ -18696,7 +18452,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -18708,7 +18463,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "state": {
@@ -18734,7 +18488,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "document": {
                         "description": "The name of its folder in the feature tree: the area's feature document, once proposed",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "lastChanged": {
@@ -18744,14 +18497,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "name": {
                         "description": "The area's name, as people say it",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "paths": {
                         "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                         "items": {
                           "maxLength": 300,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "maxItems": 20,
@@ -18775,19 +18526,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "featureDocument": {
                         "description": "The name of the feature's document, once it exists",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "name": {
                         "description": "The feature's name, as people say it",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "spec": {
                         "description": "The slug of the feature's spec, once it exists",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "step": {
@@ -18813,7 +18561,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "note": {
                   "description": "What the next chat should know to carry on, for people to read too",
                   "maxLength": 2000,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "product": {
@@ -18868,32 +18615,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "designDocument": {
                         "description": "The name of its design document, once proposed",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "featureDocument": {
                         "description": "The name of its feature document, once proposed",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "name": {
                         "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "parent": {
                         "description": "The name of the feature it belongs under in the tree; none for a top-level feature",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "paths": {
                         "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                         "items": {
                           "maxLength": 300,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "maxItems": 20,
@@ -18926,19 +18668,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "from": {
                         "description": "Where the one side calls or reads: owner/name//path#L12",
                         "maxLength": 300,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "to": {
                         "description": "Where the other side answers or writes it; none while it was not found",
                         "maxLength": 300,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "what": {
                         "description": "What goes between them, such as POST /charges or the topic order.paid",
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                     },
@@ -18962,19 +18701,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "note": {
                   "description": "What the next chat should know to carry on, for people to read too",
                   "maxLength": 2000,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "overview": {
                   "description": "The name of the Overview design that has the links, once proposed",
                   "maxLength": 200,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "report": {
                   "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
                   "maxLength": 200,
-                  "minLength": 1,
                   "type": "string",
                 },
                 "scope": {
@@ -18995,14 +18731,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "name": {
                             "description": "The area's name, as people say it",
                             "maxLength": 200,
-                            "minLength": 1,
                             "type": "string",
                           },
                           "paths": {
                             "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
-                              "minLength": 1,
                               "type": "string",
                             },
                             "maxItems": 20,
@@ -19011,7 +18745,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "repository": {
                             "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                             "maxLength": 200,
-                            "minLength": 1,
                             "type": "string",
                           },
                         },
@@ -19037,7 +18770,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "description": "What the project already covers, by the names of its documents",
                       "items": {
                         "maxLength": 200,
-                        "minLength": 1,
                         "type": "string",
                       },
                       "maxItems": 60,
@@ -19061,14 +18793,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "name": {
                             "description": "The area's name, as people say it",
                             "maxLength": 200,
-                            "minLength": 1,
                             "type": "string",
                           },
                           "paths": {
                             "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
-                              "minLength": 1,
                               "type": "string",
                             },
                             "maxItems": 20,
@@ -19077,7 +18807,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "repository": {
                             "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                             "maxLength": 200,
-                            "minLength": 1,
                             "type": "string",
                           },
                         },
@@ -19197,7 +18926,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "properties": {
                   "name": {
                     "maxLength": 200,
-                    "minLength": 1,
                     "type": "string",
                   },
                   "status": {
@@ -19322,7 +19050,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "document": {
                                 "description": "The name of its folder in the feature tree: the area's feature document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "lastChanged": {
@@ -19332,14 +19059,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "name": {
                                 "description": "The area's name, as people say it",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "paths": {
                                 "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
-                                  "minLength": 1,
                                   "type": "string",
                                 },
                                 "maxItems": 20,
@@ -19363,19 +19088,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "featureDocument": {
                                 "description": "The name of the feature's document, once it exists",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "name": {
                                 "description": "The feature's name, as people say it",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "spec": {
                                 "description": "The slug of the feature's spec, once it exists",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "step": {
@@ -19401,7 +19123,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "note": {
                           "description": "What the next chat should know to carry on, for people to read too",
                           "maxLength": 2000,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "product": {
@@ -19456,32 +19177,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "designDocument": {
                                 "description": "The name of its design document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "featureDocument": {
                                 "description": "The name of its feature document, once proposed",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "name": {
                                 "description": "The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "parent": {
                                 "description": "The name of the feature it belongs under in the tree; none for a top-level feature",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "paths": {
                                 "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
-                                  "minLength": 1,
                                   "type": "string",
                                 },
                                 "maxItems": 20,
@@ -19514,19 +19230,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "from": {
                                 "description": "Where the one side calls or reads: owner/name//path#L12",
                                 "maxLength": 300,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "to": {
                                 "description": "Where the other side answers or writes it; none while it was not found",
                                 "maxLength": 300,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "what": {
                                 "description": "What goes between them, such as POST /charges or the topic order.paid",
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                             },
@@ -19550,19 +19263,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "note": {
                           "description": "What the next chat should know to carry on, for people to read too",
                           "maxLength": 2000,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "overview": {
                           "description": "The name of the Overview design that has the links, once proposed",
                           "maxLength": 200,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "report": {
                           "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
                           "maxLength": 200,
-                          "minLength": 1,
                           "type": "string",
                         },
                         "scope": {
@@ -19583,14 +19293,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "name": {
                                     "description": "The area's name, as people say it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                   "paths": {
                                     "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
-                                      "minLength": 1,
                                       "type": "string",
                                     },
                                     "maxItems": 20,
@@ -19599,7 +19307,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "repository": {
                                     "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                 },
@@ -19625,7 +19332,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "description": "What the project already covers, by the names of its documents",
                               "items": {
                                 "maxLength": 200,
-                                "minLength": 1,
                                 "type": "string",
                               },
                               "maxItems": 60,
@@ -19649,14 +19355,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "name": {
                                     "description": "The area's name, as people say it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                   "paths": {
                                     "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
-                                      "minLength": 1,
                                       "type": "string",
                                     },
                                     "maxItems": 20,
@@ -19665,7 +19369,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "repository": {
                                     "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
                                     "maxLength": 200,
-                                    "minLength": 1,
                                     "type": "string",
                                   },
                                 },
@@ -19801,7 +19504,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "description": {
           "description": "What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown",
           "maxLength": 40000,
-          "minLength": 1,
           "type": "string",
         },
         "execution": {
@@ -19811,14 +19513,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "title": {
@@ -19923,7 +19623,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "result": {
@@ -20014,7 +19713,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "body": {
           "description": "What happened or what is missing, 1 to 10000 characters of Markdown",
           "maxLength": 20000,
-          "minLength": 1,
           "type": "string",
         },
         "metadata": {
@@ -20041,7 +19739,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -20053,13 +19750,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "title": {
           "description": "A one-line summary, 1 to 200 characters",
           "maxLength": 400,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -20125,7 +19820,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Acceptance: the item's own acceptance criteria, one line each (at most 100)",
           "items": {
             "maxLength": 2000,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 100,
@@ -20147,7 +19841,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Label names of the project (a new name becomes a new label), at most 20",
           "items": {
             "maxLength": 50,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 20,
@@ -20155,7 +19848,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "outOfScope": {
@@ -20194,19 +19886,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "spec": {
           "description": "The spec the item belongs to (its slug or id); without it, the project's backlog",
           "maxLength": 100,
-          "minLength": 1,
           "type": "string",
         },
         "title": {
           "description": "What is to be done, one line of 1 to 300 characters",
           "maxLength": 600,
-          "minLength": 1,
           "type": "string",
         },
         "type": {
@@ -20363,7 +20052,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "The item's own acceptance criteria, replacing them all, one line each",
           "items": {
             "maxLength": 2000,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 100,
@@ -20397,7 +20085,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "The item's labels, replacing them all ([] removes every label)",
           "items": {
             "maxLength": 50,
-            "minLength": 1,
             "type": "string",
           },
           "maxItems": 20,
@@ -20405,7 +20092,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "outOfScope": {
@@ -20444,12 +20130,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "title": {
           "maxLength": 600,
-          "minLength": 1,
           "type": "string",
         },
         "type": {
@@ -20621,7 +20305,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "markdown": {
           "description": "The text, as Markdown (at most 20000 characters). The note is made empty, and each top-level section becomes a suggestion a person accepts or rejects in the editor.",
           "maxLength": 20000,
-          "minLength": 1,
           "type": "string",
         },
         "name": {
@@ -20631,7 +20314,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -20643,7 +20325,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
       },
@@ -20738,12 +20419,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "note": {
           "description": "Why the change is needed",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "quote": {
@@ -20752,7 +20431,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "exact": {
               "description": "The text to change (insert: the text after which to insert), exactly as in the note",
               "maxLength": 2000,
-              "minLength": 1,
               "type": "string",
             },
             "prefix": {
@@ -20775,7 +20453,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "text": {
@@ -20866,7 +20543,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -20878,13 +20554,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "title": {
           "description": "What the users ask for, one line of 1 to 200 characters",
           "maxLength": 400,
-          "minLength": 1,
           "type": "string",
         },
       },
@@ -20977,13 +20651,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "feature": {
               "description": "The feature document it concerns, by name (list_spec_documents)",
               "maxLength": 64,
-              "minLength": 1,
               "type": "string",
             },
             "title": {
               "description": "What the users ask for, one line of 1 to 200 characters",
               "maxLength": 400,
-              "minLength": 1,
               "type": "string",
             },
           },
@@ -20994,7 +20666,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -21005,20 +20676,17 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "quote": {
           "description": "The words of the item that matter, copied exactly from its text (one passage, at most 1000 characters): quoted in the theme",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "reason": {
           "description": "Why, in a sentence or two the person reads before applying it",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "theme": {
@@ -21177,7 +20845,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "audience": {
               "description": "Who has the problem",
               "maxLength": 1000,
-              "minLength": 1,
               "type": "string",
             },
             "cost": {
@@ -21229,7 +20896,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "unit": {
                       "maxLength": 40,
-                      "minLength": 1,
                       "type": "string",
                     },
                   },
@@ -21246,13 +20912,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "doNothing": {
               "description": "What happens if we do nothing",
               "maxLength": 4000,
-              "minLength": 1,
               "type": "string",
             },
             "measure": {
               "description": "How that is measured; leave it out when nobody can say yet",
               "maxLength": 1000,
-              "minLength": 1,
               "type": "string",
             },
             "people": {
@@ -21294,18 +20958,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "problem": {
               "description": "The problem, in the words of the people who have it",
               "maxLength": 4000,
-              "minLength": 1,
               "type": "string",
             },
             "risks": {
               "maxLength": 4000,
-              "minLength": 1,
               "type": "string",
             },
             "value": {
               "description": "What gets better",
               "maxLength": 4000,
-              "minLength": 1,
               "type": "string",
             },
             "valueAmount": {
@@ -21339,7 +21000,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
                 "unit": {
                   "maxLength": 40,
-                  "minLength": 1,
                   "type": "string",
                 },
               },
@@ -21357,7 +21017,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "anyOf": [
             {
               "maxLength": 64,
-              "minLength": 1,
               "type": "string",
             },
             {
@@ -21368,7 +21027,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "priority": {
@@ -21390,14 +21048,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "reason": {
           "description": "Why, in a sentence or two the person reads before applying it",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "status": {
@@ -21529,7 +21185,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "organisation": {
           "description": "The organisation's slug (from whoami); without it, all of yours are searched",
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$",
           "type": "string",
         },
         "project": {
@@ -21540,14 +21195,12 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "reason": {
           "description": "Why, in a sentence or two the person reads before applying it",
           "maxLength": 2000,
-          "minLength": 1,
           "type": "string",
         },
         "requestId": {
           "description": "8 to 64 letters, digits, _ or -, new for each change: a retry with the same one writes nothing twice",
           "maxLength": 64,
           "minLength": 8,
-          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
         "themes": {
