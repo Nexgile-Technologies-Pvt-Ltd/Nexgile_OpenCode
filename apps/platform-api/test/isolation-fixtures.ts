@@ -747,6 +747,32 @@ const QUALITY_ENTRY_OF_B = {
   proof: 'The invoice.',
 }
 
+/** SCP-1: a list of demands of A's project with one section and one demand, and B's request with its ids. */
+function demandFixture(make: (at: { listId: string; sectionId: string; demandId: string }, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [listId, sectionId, demandId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+      const hash = 'a'.repeat(64)
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.demand_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${p.projectId}, 'A secret tender', 'tender')`
+          await tx.named('test.demand_section')`
+            insert into demand_sections (id, org_id, list_id, edition, position, file_version, title, text_hash, chars, places)
+            values (${sectionId}, ${tx.orgId}, ${listId}, 1, 0, 1, 'A secret chapter', ${hash}, 20, 1)`
+          await tx.named('test.demand')`
+            insert into demands (id, org_id, list_id, section_id, edition, position, body, text_key, kind, status, pending, source)
+            values (${demandId}, ${tx.orgId}, ${listId}, ${sectionId}, 1, 0, 'A secret demand', ${hash}, 'must', 'found', 'add', 'agent')`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ listId, sectionId, demandId }, p, ctx)
+      return { input, ids: [...p.ids, listId, sectionId, demandId, 'A secret tender', 'A secret chapter', 'A secret demand'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-5: an entry of A's own in its quality targets. */
 function qualityFixture(make: (entryId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -2781,6 +2807,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.quality.create': qualityFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.put': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id }, body: { revision: 1, hidden: true, entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.reset': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id } })),
+  // SCP-1: A's list of demands, its sections and its demands
+  'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),
+  'specs.demandLists.get': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.demandLists.update': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { name: 'Written by B', revision: 1 } })),
+  'specs.demandLists.delete': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.demandLists.newEdition': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { fileIds: [crypto.randomUUID()], revision: 1 } })),
+  'specs.demandSections.list': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.demandSections.get': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, sectionId: at.sectionId } })),
+  'specs.demandSections.read': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { sectionIds: [at.sectionId], take: 'none' } })),
+  'specs.demands.list': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId } })),
+  'specs.demands.create': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { text: 'Written by B' } })),
+  'specs.demands.update': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId, demandId: at.demandId }, body: { revision: 0, state: 'open', answer: 'Written by B' } })),
+  'specs.demands.decide': demandFixture((at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, listId: at.listId }, body: { decision: 'accept', demandIds: [at.demandId] } })),
   // SGN-1: A's approval templates (B's caller is not A's member) and the one A's project starts new specs with
   'specs.approvalTemplates.list': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) } })),
   'specs.approvalTemplates.create': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { name: 'Written by B', policy: DEFAULT_APPROVAL_POLICY } })),

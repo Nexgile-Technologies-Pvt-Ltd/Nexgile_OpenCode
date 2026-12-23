@@ -288,6 +288,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contracts.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contracts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.replace` (PUT /api/v1/orgs/:orgId/contracts/:documentId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.update` (PATCH /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.demandLists.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.newEdition` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/editions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandSections.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections/:sectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandSections.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandSections.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demands.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demands.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demands.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demands.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.designCategories.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.delete` (DELETE /api/v1/orgs/:orgId/design-categories/:categoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1046,6 +1059,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
+| Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |
+| Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
+| Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |
+| Demands accepted or declined at once; sections a person reads at once | request | 200; 200 | — | 400 `validation_failed`; the answer says how many sections are left | SCP-1 |
 | Repository templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `repository_templates_per_org`) | SCP-9 |
 | New repositories from a template that wait to be connected | project | 20 | — | 422 `limit_reached` (`details.limit`: `repository_creations_per_project`) | SCP-9 |
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
@@ -1085,7 +1102,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
-| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
+| An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
 | An Ask the agent answer that runs a workflow skill | answer | 15 min (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step | BRN-1 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead) | SAG-09 |

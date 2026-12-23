@@ -91,6 +91,15 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.term.created': 'specs.project.activity.termCreated',
   'specs.term.updated': 'specs.project.activity.termUpdated',
   'specs.term.deleted': 'specs.project.activity.termDeleted',
+  // SCP-1: lists of demands (the entry holds counts and states, never a demand or an answer)
+  'specs.demand_list.created': 'specs.project.activity.demandListCreated',
+  'specs.demand_list.updated': 'specs.project.activity.demandListUpdated',
+  'specs.demand_list.deleted': 'specs.project.activity.demandListDeleted',
+  'specs.demand_list.edition_started': 'specs.project.activity.demandListEdition',
+  'specs.demands.found': 'specs.project.activity.demandsFound',
+  'specs.demands.decided': 'specs.project.activity.demandsDecided',
+  'specs.demand.created': 'specs.project.activity.demandCreated',
+  'specs.demand.updated': 'specs.project.activity.demandUpdated',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

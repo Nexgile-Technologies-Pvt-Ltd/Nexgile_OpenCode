@@ -58,7 +58,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -86,7 +86,7 @@ import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/p
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
-import type { SkillRun, SkillRunAnswer, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
@@ -94,7 +94,11 @@ import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
+import { FORBIDDEN as DEMANDS_FORBIDDEN, namedDemands, NO_LIST as NO_DEMAND_LIST, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
+import { matchFound, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
+import { missedPlaces, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
@@ -162,6 +166,8 @@ export interface SkillChatSwitches {
   terms?: boolean
   /** SCP-5: `specs.quality_targets`, `list_quality_questions` and `suggest_quality_targets`. */
   quality?: boolean
+  /** SCP-1: `specs.demands`, `read_demand_section` and `propose_demands`. */
+  demands?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -174,7 +180,7 @@ export interface SkillChatSwitches {
   security?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -201,6 +207,42 @@ export interface SkillProjectStore {
   findings: SkillSecurityFinding[]
   /** RPO-13: the repositories whose pushes Detect code drift checks, by full name (none until a person turns it on). */
   codeDriftOn?: readonly string[]
+  /** SCP-1: the project's list of demands (`skillDemandList`); null: none. */
+  demands: SkillDemandList | null
+}
+
+/** SCP-1: a list of demands and what the chats found in the sections of its source. */
+export interface SkillDemandList {
+  id: string
+  name: string
+  sections: Array<{ id: string; position: number; source: SourceSection; found: Array<KnownDemand & { kind: string }>; isRead: boolean }>
+  /** What the chats proposed, and how many of those were refused. */
+  proposed: number
+  refused: number
+}
+
+/** A list of demands as a person makes it from the sections of a file. */
+export function skillDemandList(name: string, sections: readonly DemandSection[]): SkillDemandList {
+  const id = (what: string) => fixtureId('demands', name, what)
+  return {
+    id: id('list'),
+    name,
+    sections: sections.map((s, i) => ({ id: id(`section ${i}`), position: i, source: { ...s, fileId: id('file'), fileVersion: 1, hash: sha256(s.text) }, found: [], isRead: false })),
+    proposed: 0,
+    refused: 0,
+  }
+}
+
+/** SCP-1: the list as a run record names it (`SkillRun.demandList`), beside what its source asks for. */
+export function skillRunDemandList(list: SkillDemandList, wanted: readonly SkillRunDemand[]): SkillRunDemandList {
+  return {
+    wanted: wanted.map((d) => ({ number: d.number, text: d.text, kind: d.kind })),
+    found: list.sections.flatMap((s) => s.found.map((d) => ({ number: d.number, text: d.body, kind: d.kind }))),
+    sections: list.sections.length,
+    read: list.sections.filter((s) => s.isRead).length,
+    proposed: list.proposed,
+    refused: list.refused,
+  }
 }
 
 /** IMP-10: a weakness reported with `report_security_finding`, which only the project's security contacts see. */
@@ -234,7 +276,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], demands: null }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -769,6 +811,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       contracts: switches.tools && switches.writes && switches.contracts !== false,
       terms: switches.tools && switches.terms !== false,
       quality: switches.tools && switches.quality !== false,
+      demands: switches.tools && switches.demands !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
       followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
@@ -860,6 +903,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   function featureTree() {
     return arrangeFeatures(docs().filter((d) => d.kind === 'feature' && !d.spec).map((d) => ({ id: d.id, name: d.name ?? '', title: d.title, parentId: d.parentId ?? null, position: null, updatedAt: new Date(0) })))
   }
+
+  /** SCP-1: the project's list of demands, else the tool's own refusal. */
+  function demandListOf(id: string | undefined): SkillDemandList {
+    const list = store.demands
+    if (!list || (id !== undefined && id !== list.id)) throw new Refusal('not_found', id === undefined ? NO_DEMAND_LIST : `The list ${id} was not found in this chat's project.`)
+    return list
+  }
+  const missedIn = (at: SkillDemandList['sections'][number]) => missedPlaces(at.source.places, at.found.map((d) => ({ number: d.number, text: d.body })))
+  const demandProgressOf = (list: SkillDemandList) => ({ read: list.sections.filter((s) => s.isRead).length, total: list.sections.length, waiting: list.sections.reduce((n, s) => n + s.found.length, 0) })
 
   /** SCP-5: a document that holds quality targets, else the tool's own refusal. */
   function qualityDocumentOf(id: string): FixtureDocument {
@@ -1100,6 +1152,31 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'read_demand_section': {
+        // SCP-1 (mcp/tools/demands.ts): the next section nobody read, with the tool's own text
+        const list = demandListOf(str('list'))
+        const at = str('section') === undefined ? list.sections.find((s) => !s.isRead) : list.sections.find((s) => s.id === str('section'))
+        const about = { id: list.id, name: list.name, kind: 'tender', edition: 1 }
+        const progress = demandProgressOf(list)
+        if (!at) return { list: about, section: null, progress }
+        return { list: about, section: sectionAnswer({ listId: list.id, id: at.id, position: at.position, found: at.found.length }, at.source, missedIn(at), progress).section, progress }
+      }
+      case 'propose_demands': {
+        // SCP-1: what is named is looked for in the section, as the platform does
+        const list = demandListOf(str('list'))
+        const at = list.sections.find((s) => s.id === str('section'))
+        if (!at) throw new Refusal('not_found', `The section ${str('section')} is not one of this list, or of an earlier version of its source.`)
+        if (!may('document.edit')) throw new Refusal('forbidden', DEMANDS_FORBIDDEN)
+        const named = namedDemands(input.demands as Parameters<typeof namedDemands>[0], at.source)
+        const known = named.filter((d) => d !== null)
+        const { results, added } = matchFound(at.source, at.found, known, at.position, DEMAND_LIMITS.perList - list.sections.reduce((n, s) => n + s.found.length, 0))
+        at.found.push(...added.map((d) => ({ id: d.id, number: d.number, numberKey: d.number_key, body: d.body, textKey: d.text_key, position: d.position, kind: d.kind })))
+        at.isRead ||= known.length === named.length && results.every((r) => r.result === 'added' || r.result === 'exists')
+        const { result } = proposedAnswer(named, results, at.source, missedIn(at), demandProgressOf(list))
+        list.proposed += named.length
+        list.refused += result.refused.length
+        return result
       }
       case 'list_quality_questions': {
         // SCP-5 (mcp/tools/list-quality-questions.ts): the product's catalogue, as no organisation changed it
@@ -2325,6 +2402,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&
+      (switches.demands !== false || (t !== 'read_demand_section' && t !== 'propose_demands')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding'),

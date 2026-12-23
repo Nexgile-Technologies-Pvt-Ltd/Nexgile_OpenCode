@@ -43,6 +43,7 @@ import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
+import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
@@ -129,6 +130,7 @@ export const ROUTES = {
   ...SPECS_PARITY_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
+  ...SPECS_DEMAND_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,

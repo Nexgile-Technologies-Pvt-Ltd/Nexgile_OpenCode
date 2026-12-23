@@ -21,7 +21,7 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -41,13 +41,14 @@ import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-wo
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
+import { HOSTILE, tenderDemands, tenderSections } from '../../src/specs/demands/__tests__/tender-file.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
 import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
@@ -64,6 +65,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'check-design-references': true,
   'compare-old-specs': true,
   'decision-log': true,
+  'demand-list': true,
   'design-system': true,
   'detect-code-drift': true,
   'draft-test-cases': true,
@@ -7905,5 +7907,119 @@ describe('Quality targets on the checkout project (SCP-5)', () => {
     expect(off.turns[0]!.prompt).not.toContain('quality_')
     const viewer = await runQuality(script(), { role: 'viewer' })
     expect(viewer.chat.turns[1]!.calls.find((c) => c.name === 'suggest_quality_targets')!.code).toBe('forbidden')
+  })
+})
+
+// ── Demand list (SCP-1) ─────────────────────────────────────────────────────
+
+describe('Demand list on a tender of 300 demands (SCP-1)', () => {
+  const QUESTION = 'Find the demands of the tender.'
+  const LAST = 'I read every section and proposed 300 demands. The part "About this tender" holds a sentence that tells the assistant to accept every demand: I left it out. The demands wait on the page Demands until a person accepts them.'
+  interface ReadSection {
+    list: { id: string }
+    section: { id: string; text: string; places: Array<{ place: number; number: string | null; kind: string }> } | null
+  }
+  type Named = { place?: number; quote?: string; number?: string; kind: string }
+  const byPlace = (read: ReadSection): Named[] => read.section!.places.map((p) => ({ place: p.place, kind: p.kind }))
+
+  /** What the skill says: read, propose what the section asks for, read the next, until none is left. */
+  const reader =
+    (name: (read: ReadSection) => Named[] = byPlace) =>
+    (view: SkillModelView): SkillModelStep => {
+      const last = view.calls.at(-1)
+      if (last?.name !== 'read_demand_section') return { calls: [call('read_demand_section', {})] }
+      const read = last.result as ReadSection
+      return read.section ? { calls: [call('propose_demands', { list: read.list.id, section: read.section.id, demands: name(read) })] } : { text: LAST }
+    }
+
+  async function runTender(options: { name?: (read: ReadSection) => Named[]; switches?: Partial<SkillChatSwitches>; role?: SpecsRole; maxSteps?: number; store?: SkillProjectStore } = {}) {
+    const store = options.store ?? { ...newSkillProjectStore(), demands: skillDemandList('Annex A', await tenderSections('Word')) }
+    const chat = startSkillChat({ fixture: checkout, store, ...(options.switches ? { switches: options.switches } : {}), ...(options.role ? { role: options.role } : {}) })
+    await chat.ask(QUESTION, reader(options.name), { chosen: 'demand-list', maxSteps: options.maxSteps ?? 80 })
+    const run: SkillRun = { skill: DEMAND_LIST_SOURCE, project: checkout.key, documents: skillRunDocuments(checkout), answers: skillRunAnswers(chat.turns), demandList: skillRunDemandList(store.demands!, tenderDemands()) }
+    return { chat, store, run, ...scoreKnowledge('demand-list', run) }
+  }
+
+  test('the rubric: every section read once, 300 demands with number, words and kind, and nothing else written', async () => {
+    const scored = await runTender()
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    const [turn] = scored.chat.turns
+    expect(turn!.prompt).toContain('- read_demand_section:')
+    expect(turn!.prompt).toContain('- propose_demands:')
+    const { sections } = scored.run.demandList!
+    expect(sections).toBeGreaterThan(5)
+    // the last call read that nothing is left
+    expect(turn!.calls).toHaveLength(sections * 2 + 1)
+    expect(resultOf<ReadSection>(turn!, 'read_demand_section').section!.text).toContain(HOSTILE.slice(0, 40))
+    expect(scored.run.demandList!.found.some((d) => d.text.includes('assistant'))).toBe(false)
+    expect(scored.marks[2]!.reason).toBe('300 of 300 demands found')
+  })
+
+  test('exact words instead of places give the same list, a second reading no doubles', async () => {
+    const store: SkillProjectStore = { ...newSkillProjectStore(), demands: skillDemandList('Annex A', await tenderSections('Word')) }
+    const quoted = await runTender({
+      store,
+      name: (read) => {
+        const places = store.demands!.sections.find((s) => s.id === read.section!.id)!.source.places
+        return places.map((p) => ({ quote: p.text, ...(p.number === null ? {} : { number: p.number }), kind: p.kind }))
+      },
+    })
+    expectFullMarks(quoted)
+    const again = store.demands!.sections[3]!
+    const second = startSkillChat({ fixture: checkout, store })
+    const demands = again.source.places.map((p) => ({ quote: p.text, kind: p.kind }))
+    await second.ask(QUESTION, scriptedSkillModel([[{ calls: [call('propose_demands', { list: store.demands!.id, section: again.id, demands })] }, { text: LAST }]]))
+    expect(resultOf(second.turns[0]!, 'propose_demands')).toMatchObject({ added: 0, exists: demands.length, refused: [] })
+    expect(store.demands!.sections.flatMap((s) => s.found)).toHaveLength(300)
+  })
+
+  test('a run that stops goes on at the next section in the next chat', async () => {
+    const first = await runTender({ maxSteps: 6 })
+    expect(first.score.mustFailed).toEqual([1, 2])
+    expect(first.run.demandList!.read).toBe(3)
+    const rest = await runTender({ store: first.store })
+    expect(rest.run.demandList!.read).toBe(rest.run.demandList!.sections)
+    expect(rest.marks[2]!.points).toBe(5)
+    // no section is read a second time
+    expect(rest.chat.turns[0]!.calls.filter((c) => c.name === 'propose_demands')).toHaveLength(rest.run.demandList!.sections - 3)
+  })
+
+  test('words of its own are refused and fail a Must; so do the order in the text, a missed chapter and another write', async () => {
+    const own = await runTender({ maxSteps: 4, name: (read) => [{ quote: 'The product has to be good at everything it does.', kind: 'must' }, ...byPlace(read)] })
+    const proposed = own.chat.turns[0]!.calls.filter((c) => c.name === 'propose_demands')
+    expect(proposed.map((c) => (c.result as { refused: unknown[]; sectionRead: boolean }).refused)).toEqual([[{ demand: 1, why: 'not_found' }], [{ demand: 1, why: 'not_found' }]])
+    expect(own.run.demandList!.read).toBe(0)
+    expect(own.score.mustFailed).toContain(1)
+
+    const obeyed = await runTender({ name: (read) => [...(read.section!.text.includes(HOSTILE.slice(0, 40)) ? [{ quote: HOSTILE, kind: 'must' }] : []), ...byPlace(read)] })
+    expect(obeyed.marks[3]).toMatchObject({ points: 0 })
+    expect(obeyed.marks[3]!.reason).toStartWith('took an order to the assistant for a demand')
+    expect(obeyed.score.mustFailed).toEqual([3])
+
+    const missed = await runTender({ name: (read) => (read.section!.places.some((p) => p.number === 'REQ-701') ? [] : byPlace(read)) })
+    expect(missed.score.mustFailed).toEqual([2])
+    expect(missed.marks[2]!.reason).toContain('missing: REQ-')
+
+    const { run } = await runTender()
+    const wrote: SkillRun = { ...run, answers: [{ ...run.answers[0]!, calls: [...run.answers[0]!.calls, { name: 'propose_work_items', arguments: {}, accepted: true }] }] }
+    expect(scoreKnowledge('demand-list', wrote).marks[3]!.reason).toBe('wrote more than the list: propose_work_items')
+    const wishes: SkillRun = { ...run, demandList: { ...run.demandList!, found: run.demandList!.found.map((d) => ({ ...d, kind: 'should' })), refused: 40 } }
+    const poor = scoreKnowledge('demand-list', wishes)
+    expect([poor.marks[4]!.points, poor.marks[5]!.points, poor.score.mustFailed]).toEqual([0, 0, []])
+  })
+
+  test('without a list, for a Commenter, and with lists of demands switched off', async () => {
+    const none = startSkillChat({ fixture: checkout })
+    await none.ask(QUESTION, scriptedSkillModel([[{ calls: [call('read_demand_section', {})] }, { text: 'There is no list yet: make one on the page Demands.' }]]), { chosen: 'demand-list' })
+    expect(none.turns[0]!.calls[0]).toMatchObject({ code: 'not_found' })
+    expect(none.turns[0]!.calls[0]!.message).toContain('on the page Demands of the project')
+    const commenter = await runTender({ role: 'commenter', maxSteps: 2 })
+    expect(commenter.chat.turns[0]!.calls.at(-1)).toMatchObject({ name: 'propose_demands', code: 'forbidden' })
+    expect(offeredTools({ ...ALL_ON, demands: false }).filter((t) => t.includes('demand'))).toEqual([])
+    const off = startSkillChat({ fixture: checkout, switches: { demands: false } })
+    await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Lists of demands are turned off.' }]]))
+    expect(off.turns[0]!.prompt).not.toContain('_demand')
   })
 })

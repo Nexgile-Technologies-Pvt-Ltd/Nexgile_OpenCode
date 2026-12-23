@@ -856,6 +856,12 @@ The base tables:
   `knowledge_source_nodes` on the tenant convention: the pages, folders and attached files of a connected space with the
   one each is below, which the next listing of the source writes again and which go with the source or its connection.
   `knowledge_sources.settings` says what of a connection a source reads. Expand only.
+- `0201_demands.sql` (SCP-1, [../specs/demands.md](../specs/demands.md)) adds four tables on the tenant convention.
+  `demand_lists`: one list for each tender, contract or regulation of a project, with the version of its source that is read
+  now. `demand_sections`: what a version is read in; the text stays in the knowledge file, and its hash finds it there again.
+  `demands`: one row for each demand in the words of the source, with where it stands, whether a person accepted it and what
+  waits for a decision. `demand_answers`: a project's answer to each. Everything goes with the list or the project; a deleted
+  file and a deleted person are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

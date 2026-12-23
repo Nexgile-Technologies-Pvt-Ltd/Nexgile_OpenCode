@@ -40,6 +40,7 @@ import type {
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
+  SPECS_DEMAND_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_PAST_VERSION_ROUTES,
@@ -89,6 +90,7 @@ import { parityHandlers } from './parity/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
+import { demandHandlers } from './demands/handlers.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -132,6 +134,7 @@ export function specsHandlers(
     typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
+    typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
@@ -179,6 +182,7 @@ export function specsHandlers(
     ...parityHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
+    ...demandHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

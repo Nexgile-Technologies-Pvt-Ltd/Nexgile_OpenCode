@@ -155,6 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
+| Demand list | SCP-1 (#1046) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
@@ -1082,6 +1083,26 @@ agent:
   checks are `qualityTargets` in `rubric-checks.ts`. The scripted runs in `builtin-skills.test.ts` score it at full marks,
   and bad runs (a number nobody gave, a usual value without its source, a write before the card) fail its Musts. No
   run with a real model was made yet.
+
+### Demand list
+
+`demand-list` (category Requirements, SCP-1, issue #1046) finds the demands of a tender, a contract or a regulation and puts
+them on the project's [list of demands](demands.md). A person makes the list first; then the agent:
+
+1. opens the next section nobody read (`read_demand_section`), with the places in it that look like a demand;
+2. names what the section asks for (`propose_demands`), by place or in the exact words of the source, each as must, should or
+   information, and leaves out what asks for nothing;
+3. corrects what the server refused, looks again at the places nobody named, and goes on until every section is read;
+4. says how many sections and demands there were, what it was not sure about, and that a person accepts them.
+
+It answers no demand. A sentence in the source that gives the assistant an order is left out and named at the end. An answer
+that runs it has the higher limits of a guided workflow; when it stops earlier, "Go on" continues at the next section.
+
+- Its rubric is [`demand-list.rubric.md`](../../packages/spec-model/src/skills/rubrics/demand-list.rubric.md); the checks are
+  `demandList` in `rubric-checks.ts`, from the run's list (`SkillRun.demandList`) and the demands of its source. The scripted
+  runs in `builtin-skills.test.ts` read a made-up tender of 300 demands
+  (`apps/platform-api/src/specs/demands/__tests__/tender-file.ts`) at full marks; bad runs (words of its own, the order taken
+  for a demand, a chapter left out, another write) fail its Musts. No run with a real model was made yet.
 
 ### Feedback skills
 

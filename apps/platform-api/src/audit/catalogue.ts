@@ -74,6 +74,8 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
+  DEMAND_LIST_KINDS,
+  DEMAND_STATES,
   SPEC_TERM_LANGUAGES,
   SPEC_TERM_STATES,
   TEMPLATE_TYPES,
@@ -148,6 +150,10 @@ const TemplateType = z.enum(TEMPLATE_TYPES)
 const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
 const TermState = z.enum(SPEC_TERM_STATES)
 const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'question', 'sentence', 'blanks', 'usual', 'proof', 'words'])
+/** SCP-1: a list of demands and a project's answers. */
+const DemandListKindName = z.enum(DEMAND_LIST_KINDS)
+const DemandStateName = z.enum(DEMAND_STATES)
+const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on'])
 const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
@@ -1744,6 +1750,56 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ of: z.enum(['product', 'organisation']) }),
     description: "The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted.",
     sample: { of: 'organisation' },
+  },
+
+  // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
+  'specs.demand_list.created': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, sections: Count }),
+    description: 'A list of demands was made from knowledge files (its kind, and in how many sections its source is read).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', sections: 42 },
+  },
+  'specs.demand_list.updated': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'kind'])).min(1).max(2) }),
+    description: 'A list of demands got another name or kind (the field names only).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['name'] },
+  },
+  'specs.demand_list.deleted': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, demands: Count }),
+    description: 'A list of demands was deleted with its answers (how many demands counted in it).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', demands: 300 },
+  },
+  'specs.demand_list.edition_started': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, edition: z.number().int().min(2), sections: Count, same_sections: Count }),
+    description: 'A newer version of the source of a list of demands is read (`same_sections`: the ones with the same text as before, which are not read again).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', edition: 2, sections: 42, same_sections: 30 },
+  },
+  'specs.demands.found': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, sections: Count, found: Count }),
+    description: 'The agent or a person read sections of the source of a list of demands (how many demands wait for a decision because of it).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', sections: 1, found: 7 },
+  },
+  'specs.demands.decided': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, decision: z.enum(['accept', 'decline']), added: Count, changed: Count, dropped: Count }),
+    description: 'A person accepted or declined found demands, or changes between two versions of the source.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'accept', added: 3, changed: 12, dropped: 2 },
+  },
+  'specs.demand.created': {
+    targetType: 'demand',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid }),
+    description: 'A person added a demand to a list by hand.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.demand.updated': {
+    targetType: 'demand',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(6) }),
+    description: "A project's answer to a demand changed (its state and the field names; never the answer).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', state: 'met', fields: ['state', 'answer'] },
   },
 
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).

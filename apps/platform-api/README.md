@@ -1681,7 +1681,7 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started` or `builtin/reverse-engineering`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering` or `builtin/demand-list`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -2778,6 +2778,29 @@ files byte for byte, a second export on it, the `_dev` merge and its webhook, a 
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+
+### Demands
+
+`src/specs/demands/` (SCP-1, #1047; migration `0201_demands.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
+`source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
+its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
+`found`, and compares a later version of the source with the list once all of it is read. `lists.ts` has the lists and their
+versions, `answers.ts` what people decide and answer, `store.ts` the reads.
+
+| Route | Who | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/demand-lists`, `GET …/:listId`, `…/demands` | `specs.document.read` | Lists with their numbers; demands by state, kind, section, owner and words |
+| `GET …/:listId/sections`, `…/sections/:sectionId` | `specs.document.read` | The text only for who may open the file; 120 a minute a person |
+| `POST …/demand-lists`, `PATCH …/:listId`, `POST …/:listId/editions` | `specs.document.edit` | Make, rename, read a newer version of the source |
+| `POST …/sections/read`, `POST …/decisions` | `specs.document.edit` | Take the marked places of a section; accept or decline |
+| `POST …/demands`, `PATCH …/demands/:demandId` | `specs.document.edit` | Add one; answer one (`revision`: 409 `stale_revision`) |
+| `DELETE …/:listId` | `specs.project.manage` | With its answers |
+
+Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and
+`refused` in the tool `propose_demands`), and the section stays unread. The same section read twice gives no doubles
+(`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
+(`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
 
 ### Parity plans
 

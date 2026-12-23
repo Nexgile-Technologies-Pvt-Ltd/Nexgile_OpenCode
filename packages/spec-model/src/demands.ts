@@ -1,0 +1,496 @@
+/**
+ * SCP-1: the demands of a tender, a contract or a regulation (docs/specs/demands.md).
+ *
+ * - `demandSections` cuts a file's text into sections that are read one at a time, each with the places that look like a
+ *   demand. Whoever reads the file (the agent, or a person) is measured against them: a section with 14 demands and 15
+ *   places shows that one may be missed.
+ * - `demandPlaces` finds those places: a row of a table with a number, a paragraph or a list item with "shall", "must" or
+ *   "should" in the five writing languages, a line with a number such as `3.2.1` or `REQ-012`.
+ * - `compareDemands` tells what changed between two versions of the source, by number and text.
+ *
+ * Everything here reads text only: a place is never an instruction, whatever it says. Pure and browser-safe.
+ */
+import { ruleSimilarity } from './feature-rules.ts';
+import { quoteIndex, quoteKey, type QuotePassage, type QuoteProblem } from './quote-find.ts';
+
+/** What the source asks for. `information` is something to know, not to do. */
+export type DemandKind = 'must' | 'should' | 'information';
+
+/** Characters a section has at most; a longer one is cut between two paragraphs or rows. */
+export const DEMAND_SECTION_MAX_CHARS = 8_000;
+/** Short sections of one chapter are read together, up to this many characters. */
+const JOINED_CHARS = 4_000;
+/** The longest demand; the longest number. */
+export const DEMAND_TEXT_MAX_CHARS = 4_000;
+export const DEMAND_NUMBER_MAX_CHARS = 60;
+
+/** A piece of a file's text as the knowledge module has it: the headings that are new before it, and its text. */
+export interface DemandSourcePiece {
+  headingPath: readonly string[];
+  headings: ReadonlyArray<{ depth: number; text: string }>;
+  text: string;
+}
+
+/** A place of a text that looks like a demand. */
+export interface DemandPlace {
+  /** As the source writes it, or the number of the heading it stands under; null when it has none. */
+  number: string | null;
+  text: string;
+  kind: DemandKind;
+  /** The row of the sheet, for a file that was a table. */
+  row: number | null;
+}
+
+export interface DemandSection {
+  /** The headings all of its text stands under. */
+  headingPath: string[];
+  /** Its first and its last heading, for a person to find it; empty in a file without headings. */
+  title: string;
+  /** The text with its headings, as it is read and quoted. */
+  text: string;
+  places: DemandPlace[];
+}
+
+// ── what a line says ────────────────────────────────────────────────────────
+
+const word = (alternatives: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, 'iu');
+const WHO = '(?:supplier|contractor|provider|vendor|bidder|tenderer|system|solution|software|application|platform|product|service)s?';
+/** The words for what must be, in the five writing languages. "Will" counts only for what the supplier or the system will do. */
+const MUST = word(
+  [
+    'must|shall|(?:is|are) required to|(?:has|have) to|(?:is|are) to be|mandatory',
+    `${WHO} will`,
+    'muss|müssen|darf nicht|dürfen nicht|darf kein\\p{L}*|(?:ist|sind|hat|haben)(?: \\p{L}+){0,6} zu|verpflichtet|zwingend',
+    'doit|doivent|devra|devront|est tenue?|sont tenue?s|obligatoire',
+    'debe|deben|deberá|deberán|tienen? que|obligatorio',
+    'deve|devem|deverá|deverão|tem (?:de|que)|têm (?:de|que)|obrigatório',
+  ].join('|'),
+);
+const SHOULD = word('should|recommended|desirable|soll|sollen|sollte|sollten|wünschenswert|devrait|devraient|souhaitable|debería|deberían|recomendable|deveria|deveriam|desejável|recomendável');
+
+/** Must or should, by the words of a sentence; null when it asks for nothing. */
+export function demandKindOf(text: string): Exclude<DemandKind, 'information'> | null {
+  if (MUST.test(text)) return 'must';
+  return SHOULD.test(text) ? 'should' : null;
+}
+
+/** `3.2.1`, `REQ-012`, `Requirement 3`, `A.1.4`, `§ 5`, `(b)`, `iv)` at the start of a line. */
+const NUMBER = /^\[?((?:\p{L}{1,12}[-_ .]?)?\d+(?:[.\-/]\d+)*(?:\.?\p{Ll}(?![\p{L}\p{N}]))?|\p{Lu}{1,6}(?:[-.]\p{Lu}{1,6})*(?:[-.]\d+)+(?:\.\d+)*|§ ?\d+\p{Ll}?|\([\p{L}\p{N}]{1,5}\)|(?:[ivxl]{1,6}|\p{Ll})\))\]?([.:)]?)(?:\s+[-\u2013\u2014])?\s+(?=\S)/u;
+const DATE = /^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})$/;
+/** What follows an amount, not a number: `99.9 %`, `1.5 GB`. */
+const UNIT = /^(?:[%‰€$£]|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
+/** A number that is a name of its own in the document: `3.2.1`, `REQ-12`; not `3.` or `(b)`, which every list has. */
+const OWN_NUMBER = /^(?=.*\d)(?:.*\p{L}.*|\d+[.\-/]\d+.*)$/u;
+
+/** Markdown's marks around a line, and what it escapes, gone. */
+const plain = (line: string) =>
+  line
+    .replace(/^\s{0,12}(?:[-*+]\s+(?:\[[ xX]\]\s+)?|>\s?)+/, '')
+    .replace(/\\([^\p{L}\p{N}\s])/gu, '$1')
+    .replace(/\*{2,3}|(?<![\p{L}\p{N}])_{1,2}(?=\S)|(?<=\S)_{1,2}(?![\p{L}\p{N}])|`/gu, '')
+    .trim();
+
+/** A line's number and the rest of it; a number needs a mark after it, a capital, or parts of its own: "14 days after" has none. */
+export function splitDemandNumber(line: string): { number: string | null; text: string } {
+  const text = plain(line);
+  const found = NUMBER.exec(text);
+  if (!found) return { number: null, text };
+  const [all, number, mark] = found as unknown as [string, string, string];
+  const rest = text.slice(all.length);
+  const isMarked = mark !== '' || /[)\]§]|\d[.\-/]\d/.test(all) || /^["'\u201C\u201E\u00AB]?\p{Lu}/u.test(rest);
+  // "Phase 2 The supplier" is a number with its word, "In 2027 The" is not worth a rule of its own
+  if (!isMarked || UNIT.test(rest) || DATE.test(number) || number.length > DEMAND_NUMBER_MAX_CHARS) return { number: null, text };
+  return { number, text: rest };
+}
+
+// ── tables ──────────────────────────────────────────────────────────────────
+
+const RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+/** What the converter calls the column with the number of the sheet's row. */
+const ROW_HEADING = 'Row';
+
+/** The cells of a table's row, without their bars. */
+export function tableCells(line: string): string[] {
+  const inside = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  return inside.split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, ' ').trim());
+}
+
+const NUMBER_HEADING = /^(?:(?:req(?:uirement)?|demand|item|clause|control|anforderungs?|lfd|exigence|requisito)?[\s.\-_]*(?:no|nr|nº|n°|n|num|number|nummer|numéro|número|id|ref|reference|referenz|référence|referencia|pos|position|ziffer|key|code)\.?|#|item|clause|control)$/i;
+const TEXT_HEADING = /require|demand|descri|obligation|clause text|control text|anforderung|beschreib|forderung|exigence|requisito|exigência|text$|^text/i;
+const KIND_HEADING = /priorit|must|mandatory|^kind$|^type$|muss|verbindlich|obligat|moscow|wichtigkeit|obligatorio|obrigat/i;
+const NUMBER_CELL = /^(?=.*\p{N})[\p{L}\p{N}§#][\p{L}\p{N}.\-_/§# ()]{0,59}$/u;
+
+/** Must or should as a table's own column says it. */
+function kindInCell(cell: string): DemandKind | null {
+  const text = cell.trim().toLowerCase();
+  if (!text) return null;
+  if (/^(?:m|must(?: have)?|mandatory|shall|required|yes|ja|oui|sí|sim|a|muss|high|pflicht|obligatoire|obligatorio|obrigatório)$/.test(text)) return 'must';
+  if (/^(?:s|c|should(?: have)?|could(?: have)?|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|medium|low|wunsch)$/.test(text)) return 'should';
+  return /^(?:i|info|information|note|hinweis)$/.test(text) ? 'information' : null;
+}
+
+interface Table {
+  headings: string[];
+  rows: string[][];
+}
+
+/** The rows of a table that are demands: those with a number, or with a sentence that asks for something. */
+function placesInTable({ headings, rows }: Table): DemandPlace[] {
+  const rowColumn = headings[0] === ROW_HEADING && rows.every((r) => /^\d*$/.test(r[0] ?? '')) ? 0 : -1;
+  const columns = headings.map((_, i) => i).filter((i) => i !== rowColumn);
+  const cellsOf = (column: number) => rows.map((r) => r[column] ?? '').filter((cell) => cell !== '');
+  const looksNumbered = (column: number) => {
+    const cells = cellsOf(column);
+    return cells.length > 0 && cells.filter((cell) => NUMBER_CELL.test(plain(cell)) && cell.length <= 24).length >= cells.length * 0.6 && new Set(cells).size >= cells.length * 0.9;
+  };
+  const numbers = columns.find((i) => NUMBER_HEADING.test(headings[i]!.trim()) && looksNumbered(i)) ?? (looksNumbered(columns[0] ?? -1) && columns.length > 1 ? columns[0]! : -1);
+  const others = columns.filter((i) => i !== numbers);
+  const lengthOf = (column: number) => cellsOf(column).reduce((n, cell) => n + cell.length, 0);
+  const longest = [...others].sort((a, b) => lengthOf(b) - lengthOf(a))[0];
+  const named = others.filter((i) => TEXT_HEADING.test(headings[i]!) && lengthOf(i) * 3 >= lengthOf(longest ?? i));
+  const texts = named[0] ?? longest;
+  if (texts === undefined) return [];
+  const kinds = others.find((i) => i !== texts && KIND_HEADING.test(headings[i]!) && cellsOf(i).some((cell) => kindInCell(cell)));
+  /** A row with a name alone, in a table whose rows say more, is the heading of the rows below it. */
+  const saysMore = rows.filter((r) => others.filter((i) => (r[i] ?? '') !== '').length > 1).length * 2 > rows.length;
+  return rows.flatMap((r): DemandPlace[] => {
+    const text = plain(r[texts] ?? '');
+    const number = numbers === -1 ? '' : plain(r[numbers] ?? '');
+    const asks = demandKindOf(text);
+    if ((text.match(/\p{L}/gu)?.length ?? 0) < 5 || (!number && !asks)) return [];
+    const isGroup = !asks && text.split(/\s+/).length < 6 && (saysMore ? others.every((i) => i === texts || (r[i] ?? '') === '') : false);
+    if (isGroup) return [];
+    // a table of names with numbers (a list of ports, of people) asks for nothing
+    if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!)) return [];
+    const kind = (kinds === undefined ? null : kindInCell(r[kinds] ?? '')) ?? asks ?? 'must';
+    return [{ number: number || null, text, kind, row: rowColumn === 0 && r[0] ? Number(r[0]) : null }];
+  });
+}
+
+// ── the text ────────────────────────────────────────────────────────────────
+
+const FENCE = /^\s{0,3}(?:```|~~~)/;
+const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
+const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
+/** What the converter of Excel files writes about a sheet: its formulas and rules are no demands. */
+export const NOT_DEMAND_HEADINGS: readonly string[] = ['Formulas on this sheet', 'What can be entered on this sheet', 'Drawn on this sheet', 'Named ranges'];
+
+/** The places of a section's text that look like a demand, in its order. */
+export function demandPlaces(text: string, headingPath: readonly string[] = []): DemandPlace[] {
+  const out: DemandPlace[] = [];
+  const lines = text.split('\n');
+  let heading = headingPath.at(-1) ?? '';
+  /** The places under the heading now. */
+  let under: DemandPlace[] = [];
+  const closeHeading = () => {
+    const { number } = splitDemandNumber(heading);
+    // the number of a heading is that of the one demand under it
+    if (number && under.length === 1) under[0]!.number ??= number;
+    under = [];
+  };
+  const add = (source: string, isHeading = false) => {
+    const { number, text: words } = splitDemandNumber(source);
+    const asks = demandKindOf(words);
+    const isNamed = number !== null && OWN_NUMBER.test(number) && !isHeading && words.split(/\s+/).length >= 3;
+    if (!asks && !isNamed) return;
+    const place: DemandPlace = { number, text: words, kind: asks ?? 'must', row: null };
+    out.push(place);
+    if (!isHeading) under.push(place);
+  };
+  for (let i = 0; i < lines.length; ) {
+    const line = lines[i]!;
+    if (FENCE.test(line)) {
+      for (i++; i < lines.length && !FENCE.test(lines[i]!); ) i++;
+      i++;
+      continue;
+    }
+    const isHeading = HEADING.exec(line);
+    if (isHeading) {
+      closeHeading();
+      heading = isHeading[1]!;
+      add(heading, true);
+      i++;
+      continue;
+    }
+    if (!line.trim() || NOT_DEMAND_HEADINGS.includes(heading)) {
+      i++;
+      continue;
+    }
+    if (line.includes('|') && RULE.test(lines[i + 1] ?? '') && lines[i + 1]!.includes('|')) {
+      const rows: string[][] = [];
+      let at = i + 2;
+      for (; at < lines.length && lines[at]!.includes('|'); at++) rows.push(tableCells(lines[at]!));
+      out.push(...placesInTable({ headings: tableCells(line), rows }));
+      i = at;
+      continue;
+    }
+    // a paragraph or a list item with the lines that go on with it
+    const parts = [line];
+    for (i++; i < lines.length && lines[i]!.trim() && !ITEM.test(lines[i]!) && !HEADING.test(lines[i]!) && !FENCE.test(lines[i]!); i++) parts.push(lines[i]!.trim());
+    add(parts.join(' '));
+  }
+  closeHeading();
+  return out;
+}
+
+/** A text in parts of at most `max` characters: cut between paragraphs, between the rows of a table (each part with its heading row), and only then inside a line. */
+function cutText(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const units: string[] = [];
+  for (const block of text.split(/\n[ \t]*\n+/)) {
+    if (block.length <= max) {
+      units.push(block);
+      continue;
+    }
+    const lines = block.split('\n');
+    const table = lines.findIndex((line, i) => line.includes('|') && RULE.test(lines[i + 1] ?? ''));
+    const head = table === -1 ? '' : `${lines[table]}\n${lines[table + 1]}`;
+    let part = '';
+    lines.forEach((line, i) => {
+      if (table !== -1 && i > table + 1 && part === '' && head.length < max / 2) part = head;
+      for (let rest = line; rest !== ''; ) {
+        const joined = part === '' ? rest : `${part}\n${rest}`;
+        if (joined.length <= max) {
+          part = joined;
+          break;
+        }
+        if (part !== '' && part !== head) units.push(part);
+        part = table !== -1 && i > table + 1 && head.length < max / 2 && head.length + rest.length < max ? head : '';
+        if (part !== '') continue;
+        // never inside a character of two code units
+        const cut = rest.slice(0, /[\uD800-\uDBFF]$/.test(rest.slice(0, max)) ? max - 1 : max);
+        units.push(cut);
+        rest = rest.slice(cut.length);
+      }
+    });
+    if (part !== '' && part !== head) units.push(part);
+  }
+  const out: string[] = [];
+  for (const unit of units) {
+    const joined = out.length === 0 ? unit : `${out.at(-1)}\n\n${unit}`;
+    if (out.length > 0 && joined.length <= max) out[out.length - 1] = joined;
+    else out.push(unit);
+  }
+  return out;
+}
+
+const commonPath = (a: readonly string[], b: readonly string[]) => {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return a.slice(0, n);
+};
+
+/**
+ * The sections of a file, in its order. Short ones that stand beside each other in one chapter are one section, a long one
+ * is several: each can be read in one go, and what one holds can be compared with what was found in it.
+ */
+export function demandSections(pieces: readonly DemandSourcePiece[], maxChars = DEMAND_SECTION_MAX_CHARS): DemandSection[] {
+  interface Group {
+    path: string[];
+    /** The headings of the pieces, for the title. */
+    names: string[];
+    depth: number;
+    text: string;
+  }
+  const groups: Group[] = [];
+  for (const piece of pieces) {
+    const heads = piece.headings.map((h) => `${'#'.repeat(Math.min(Math.max(h.depth, 1), 6))} ${h.text}`);
+    const text = [...heads, piece.text.trim()].filter((part) => part !== '').join('\n\n');
+    if (text === '') continue;
+    const last = groups.at(-1);
+    const path = last ? commonPath(last.path, piece.headingPath) : [];
+    const isBeside = last !== undefined && path.length >= Math.max(last.depth, piece.headingPath.length) - 1 && (path.length > 0 || (last.path.length === 0 && piece.headingPath.length === 0));
+    const name = piece.headingPath.at(-1);
+    if (last && isBeside && last.text.length + text.length + 2 <= Math.min(JOINED_CHARS, maxChars)) {
+      last.text = `${last.text}\n\n${text}`;
+      last.path = path;
+      last.depth = Math.max(last.depth, piece.headingPath.length);
+      if (name !== undefined) last.names.push(name);
+    } else groups.push({ path: [...piece.headingPath], names: name === undefined ? [] : [name], depth: piece.headingPath.length, text });
+  }
+  return groups.flatMap((group) => {
+    const [first, last] = [group.names[0] ?? '', group.names.at(-1) ?? ''];
+    const title = first === last ? first : `${first} \u2013 ${last}`;
+    const parts = cutText(group.text, maxChars);
+    return parts.map((text, i) => ({ headingPath: group.path, title: parts.length === 1 ? title : `${title} (${i + 1}/${parts.length})`.trim(), text, places: demandPlaces(text, group.path) }));
+  });
+}
+
+// ── a demand somebody names ─────────────────────────────────────────────────
+
+/** Why a demand is not taken from a section: `number_not_found` when its words are there, but not the number given with them. */
+export type DemandProblem = QuoteProblem | 'number_not_found';
+
+export interface FoundDemand {
+  number: string | null;
+  /** The words as the source writes them. */
+  text: string;
+  headingPath: string[];
+  /** Its line in the section, for the order. */
+  line: number;
+  row: number | null;
+}
+
+/** A section's text prepared for several demands. */
+export interface DemandFinder {
+  find(quote: string, number?: string | null): FoundDemand | DemandProblem;
+}
+
+interface Line extends QuotePassage {
+  row: number | null;
+}
+
+/** The lines of a section, each with the headings above it and, in a sheet, its row. */
+function linesOf(section: Pick<DemandSection, 'headingPath' | 'text'>): Line[] {
+  let path = [...section.headingPath];
+  let hasRows = false;
+  const lines = section.text.split('\n');
+  return lines.map((text, i) => {
+    const heading = HEADING.exec(text);
+    if (heading) path = [...path.slice(0, /#+/.exec(text)![0].length - 1), heading[1]!.trim()];
+    if (!text.includes('|')) hasRows = false;
+    else if (RULE.test(lines[i + 1] ?? '')) hasRows = tableCells(text)[0] === ROW_HEADING;
+    const row = hasRows ? /^\|\s*(\d+)\s*\|/.exec(text) : null;
+    return { headingPath: path, text, row: row ? Number(row[1]) : null };
+  });
+}
+
+/**
+ * Looks demands up in a section by their exact words. A number counts only when the section, or a heading above it, has it;
+ * without one, the demand gets the number of the place its words are in.
+ */
+export function demandFinder(section: Pick<DemandSection, 'headingPath' | 'text' | 'places'>): DemandFinder {
+  const lines = linesOf(section);
+  const index = quoteIndex(lines, DEMAND_TEXT_MAX_CHARS);
+  const places = section.places.map((place) => ({ place, key: demandTextKey(place.text) }));
+  /** The numbers each line has: a whole cell, or what stands at its start. */
+  const numbersIn = (text: string): string[] =>
+    (text.includes('|') ? tableCells(text) : [text]).flatMap((cell) => {
+      const { number } = splitDemandNumber(cell.replace(/^\s{0,3}#{1,6}\s+/, ''));
+      return [demandNumberKey(plain(cell)), ...(number === null ? [] : [demandNumberKey(number)])];
+    });
+  const numbers = lines.map((line) => new Set(numbersIn(line.text)));
+  const written = new Set([...section.headingPath.flatMap(numbersIn), ...numbers.flatMap((n) => [...n])]);
+  /** The line with these words that has the number too, when the first one with the words has another. */
+  const lineOf = (passage: number, words: string, number: string) => {
+    if (number === '' || numbers[passage]!.has(number)) return passage;
+    const other = lines.findIndex((line, i) => numbers[i]!.has(number) && demandTextKey(line.text).includes(words));
+    return other === -1 ? passage : other;
+  };
+  return {
+    find(quote, number = null) {
+      const found = index.find(quote);
+      if (typeof found === 'string') return found;
+      // the words may begin with the number itself
+      const own = splitDemandNumber(found.exact);
+      const text = own.number !== null && own.text !== '' ? own.text : found.exact;
+      const key = demandTextKey(text);
+      const at = lineOf(found.passage, key, demandNumberKey(number === null ? null : plain(number)));
+      const line = lines[at]!;
+      const place = places.find((p) => p.key === key && (line.row === null || p.place.row === line.row)) ?? places.find((p) => (p.key.includes(key) || key.includes(p.key)) && (line.row === null || p.place.row === line.row));
+      const given = number === null || number.trim() === '' ? null : plain(number).slice(0, DEMAND_NUMBER_MAX_CHARS);
+      if (given !== null && !written.has(demandNumberKey(given))) return 'number_not_found';
+      return { number: given ?? own.number ?? place?.place.number ?? null, text, headingPath: [...line.headingPath], line: at, row: line.row };
+    },
+  };
+}
+
+// ── found and missed ────────────────────────────────────────────────────────
+
+/** A demand's words as two are compared: without spaces, marks, capitals and the full stop at the end. */
+export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,]+$/, '');
+/** A number as two are compared: `3.2.1.` is `3.2.1`, `Req 12` is `REQ-12`. */
+export const demandNumberKey = (number: string | null): string =>
+  (number ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\-_()[\]]+/g, '')
+    .replace(/[.:]+$/, '');
+
+/** The places no demand covers: neither its words nor its own number stands among `found`. */
+export function missedPlaces(places: readonly DemandPlace[], found: ReadonlyArray<{ number: string | null; text: string }>): DemandPlace[] {
+  const texts = found.map((f) => demandTextKey(f.text)).filter((key) => key !== '');
+  const numbers = new Set(found.flatMap((f) => (f.number !== null && OWN_NUMBER.test(f.number) ? [demandNumberKey(f.number)] : [])));
+  return places.filter((place) => {
+    if (place.number !== null && OWN_NUMBER.test(place.number) && numbers.has(demandNumberKey(place.number))) return false;
+    const key = demandTextKey(place.text);
+    return !texts.some((text) => key.includes(text) || text.includes(key));
+  });
+}
+
+// ── two versions of the source ──────────────────────────────────────────────
+
+export interface ComparedDemand {
+  id: string;
+  number: string | null;
+  text: string;
+  headingPath: readonly string[];
+}
+
+export interface DemandComparison {
+  /** The same words: its answer stays. `renumbered`: under another number. */
+  same: Array<{ before: string; after: string; renumbered: boolean }>;
+  /** Other words, by its number or because they are nearly the same. */
+  changed: Array<{ before: string; after: string }>;
+  added: string[];
+  dropped: string[];
+}
+
+/** With its number, a demand is the same one when it shares this much of its words: below, another took the number. */
+const SAME_NUMBER = 0.3;
+/** Without a number to go by, it needs this much. */
+const SAME_WORDS = 0.7;
+/** At most this many pairs are compared word by word. */
+const PAIRS_MAX = 250_000;
+
+/**
+ * What is the same, changed, new and dropped in a newer version of the source. The same words come first, whatever their
+ * number: a demand that moved keeps its answer. Then the same number with other words, then nearly the same words.
+ */
+export function compareDemands(before: readonly ComparedDemand[], after: readonly ComparedDemand[]): DemandComparison {
+  const out: DemandComparison = { same: [], changed: [], added: [], dropped: [] };
+  const [openBefore, openAfter] = [new Map(before.map((d) => [d.id, d])), new Map(after.map((d) => [d.id, d]))];
+  const renumbered = (a: ComparedDemand, b: ComparedDemand) => demandNumberKey(a.number) !== demandNumberKey(b.number);
+  const place = (d: ComparedDemand) => demandTextKey(d.headingPath.at(-1) ?? '');
+  const [number, words] = [(d: ComparedDemand) => demandNumberKey(d.number), (d: ComparedDemand) => demandTextKey(d.text)];
+  // the same words: with the same number under the same heading, then with either, then anywhere
+  const same: Array<(d: ComparedDemand) => string> = [
+    (d) => `${words(d)}\n${number(d)}\n${place(d)}`,
+    (d) => `${words(d)}\n${number(d)}`,
+    (d) => `${words(d)}\n${place(d)}`,
+    words,
+  ];
+  for (const keyOf of same) {
+    const known = new Map<string, ComparedDemand[]>();
+    for (const d of openBefore.values()) known.set(keyOf(d), [...(known.get(keyOf(d)) ?? []), d]);
+    for (const d of [...openAfter.values()]) {
+      const match = known.get(keyOf(d))?.shift();
+      if (!match) continue;
+      out.same.push({ before: match.id, after: d.id, renumbered: renumbered(match, d) });
+      openBefore.delete(match.id);
+      openAfter.delete(d.id);
+    }
+  }
+  // other words: the most alike pairs first
+  const pairs: Array<{ a: ComparedDemand; b: ComparedDemand; score: number }> = [];
+  const byNumber = new Map<string, ComparedDemand[]>();
+  for (const a of openBefore.values()) if (number(a)) byNumber.set(number(a), [...(byNumber.get(number(a)) ?? []), a]);
+  const compareAll = openBefore.size * openAfter.size <= PAIRS_MAX;
+  for (const b of openAfter.values()) {
+    const named = number(b) ? (byNumber.get(number(b)) ?? []) : [];
+    for (const a of compareAll ? openBefore.values() : named) {
+      const isNamed = named.includes(a);
+      const likeness = ruleSimilarity(a.text, b.text);
+      if (likeness >= (isNamed ? SAME_NUMBER : SAME_WORDS)) pairs.push({ a, b, score: likeness + (isNamed ? 1 : 0) + (place(a) === place(b) ? 0.1 : 0) });
+    }
+  }
+  for (const { a, b } of pairs.sort((x, y) => y.score - x.score)) {
+    if (!openBefore.has(a.id) || !openAfter.has(b.id)) continue;
+    out.changed.push({ before: a.id, after: b.id });
+    openBefore.delete(a.id);
+    openAfter.delete(b.id);
+  }
+  out.added = [...openAfter.keys()];
+  out.dropped = [...openBefore.keys()];
+  return out;
+}

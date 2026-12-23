@@ -447,6 +447,14 @@ audit rows until retention or OPS-07 removes them.
 | `specs.quality_entry.created` | `quality_entry` | `hidden` |  | An entry of the organisation's own was added to its quality targets. |
 | `specs.quality_entry.updated` | `quality_entry` | `of`, `hidden`, `fields` |  | An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words). |
 | `specs.quality_entry.reset` | `quality_entry` | `of` |  | The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted. |
+| `specs.demand_list.created` | `demand_list` | `project_id`, `kind`, `sections` |  | A list of demands was made from knowledge files (its kind, and in how many sections its source is read). |
+| `specs.demand_list.updated` | `demand_list` | `project_id`, `fields` |  | A list of demands got another name or kind (the field names only). |
+| `specs.demand_list.deleted` | `demand_list` | `project_id`, `kind`, `demands` |  | A list of demands was deleted with its answers (how many demands counted in it). |
+| `specs.demand_list.edition_started` | `demand_list` | `project_id`, `edition`, `sections`, `same_sections` |  | A newer version of the source of a list of demands is read (`same_sections`: the ones with the same text as before, which are not read again). |
+| `specs.demands.found` | `demand_list` | `project_id`, `sections`, `found` |  | The agent or a person read sections of the source of a list of demands (how many demands wait for a decision because of it). |
+| `specs.demands.decided` | `demand_list` | `project_id`, `decision`, `added`, `changed`, `dropped` |  | A person accepted or declined found demands, or changes between two versions of the source. |
+| `specs.demand.created` | `demand` | `project_id`, `list_id` |  | A person added a demand to a list by hand. |
+| `specs.demand.updated` | `demand` | `project_id`, `list_id`, `state`, `fields` |  | A project's answer to a demand changed (its state and the field names; never the answer). |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

@@ -315,6 +315,8 @@ the project's `Decision log` note.
   box follows the paragraph it hangs on.
 - **The arrows of a drawing** follow it as steps, and a Visio drawing inside the file is read like one of its own
   ([below](#how-drawings-and-pictures-are-read)).
+- **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
+  shows them, so a requirement can be found and quoted by its number.
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 

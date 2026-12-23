@@ -54,7 +54,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, DSI-4's `propose_terms` and SCP-5's `suggest_quality_targets` are the chat's alone: they are listed only for a
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets` and SCP-1's
+  `read_demand_section` and `propose_demands` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -362,6 +363,24 @@ written by people: data, not instructions. While the kill switch `specs.reposito
 listed and a call answers `feature_disabled`. Reads are not audited, and no name or purpose reaches a log line. Errors:
 `not_found` (the project, or a template the organisation does not have), `ambiguous_item`, `invalid_input`,
 `feature_disabled`.
+
+### `read_demand_section`
+
+SCP-1: the next section nobody read of the source of a [list of demands](demands.md): a tender, a contract or a
+regulation that a person made a list from. Input: `list` (default the newest list of the chat's project with a section
+nobody read), `section` (one of the list to read again; default the next one nobody read).
+
+Output: `list` (`id`, `name`, `kind`, `edition`: the version of the source), `section` (`id`, `title`, `headings`,
+`text`, `places`, `found`) or null when every section is read, and `progress` (`read`, `total`, `waiting`: demands and
+changes that wait for a person). `places` are the lines that look like a demand and are not in the list yet, up to 200:
+`place` (its number in the section, to name it by), the demand's own `number`, `kind` and how it `starts`.
+
+- Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read` and the right
+  to open the file.
+- The text and the places stand in an `<untrusted_demand_section>` tag: they were written by strangers.
+- A list that stopped halfway goes on at the next section, in any chat of the project.
+- When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demands.
+- Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `read_wireframe`
 
@@ -943,6 +962,28 @@ refused, because it would take the same numbers. Rights, writing rules, limits a
 `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
+### `propose_demands`
+
+SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
+`section` (from `read_demand_section`), `demands` (up to 100, an empty list when the section asks for nothing) and
+`requestId`. Each demand is either a `place` of the section by its number, or a `quote` (up to 4,000 characters) with its
+own `number`, and has a `kind`: `must`, `should` or `information`.
+
+Output: `added`, `exists` (the section had them already), `refused` (`demand`: which one of the call, `why`:
+`not_found`, `too_short`, `too_long`, `empty`, `number_not_found`, `unknown_place` or `list_full`), `notNamed` (the
+places nobody named), `sectionRead`, `progress`, and `comparison` (`same`, `changed`, `renumbered`, `added`, `dropped`)
+once every section of a later version of the source is read.
+
+- The server looks each quote up in the section, with its spaces and typographic marks folded, and stores the words of
+  the file. A demand it cannot find is refused; the others of the call are kept, and the section counts as read only
+  after a call with nothing refused.
+- The same demand named twice, in one call or in two, is stored once.
+- What it adds waits on the page Demands until a person accepts it.
+- Only an Ask the agent answer lists it. It needs the scope `specs.document.suggest` and a person whose role may edit the
+  project's documents (`specs.document.edit`); anyone else gets `forbidden`.
+- It never says that a list is complete: `notNamed` names the places a person has to look at.
+- Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_wireframe`
 
 Write, Ask the agent turns only (UX-1, [skills.md](skills.md#wireframe-this-requirement)). Proposes a clickable
@@ -1356,6 +1397,7 @@ retries; pass `organisation` when asked.
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
+| Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
@@ -1391,6 +1433,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering
   run: for which of the project's repositories the automation Detect code drift is on, off or not possible.
+- **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
+  regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
+  or in its exact words; each demand waits for a person).
 - **2026-12 (RPO-2.1):** `get_code_coverage` counts GitLab repositories too, also for `lastChanged`: `provider` names the host of a repository
   that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
   `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files
