@@ -44,6 +44,7 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
 import { anOverlap, AREA_KEY } from '../../../test/helpers/overlaps.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { anEntry, anImpactReport } from '../../../test/helpers/impact.ts'
 import { anUrgentFix } from '../../../test/helpers/urgent-fixes.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
@@ -1422,7 +1423,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1518,6 +1519,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
             // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
             !(id in SPECS_PARITY_RUN_ROUTES) &&
+            // RPL-9's have their own role test, with who keeps the dates of a closed project (parity-closing.integration.ts)
+            !(id in SPECS_CLOSING_ROUTES) &&
             // RPL-7's have their own role test, with who sees the names (places.integration.ts)
             !(id in SPECS_PLACE_ROUTES) &&
             // RPL-3's have their own role test (transition.integration.ts)
@@ -1549,6 +1552,32 @@ describe('the permission matrix over HTTP', () => {
     }
     expect(problems).toEqual([])
     expect(calls).toBe(Object.keys(MATRIX).length * CALLERS.length)
+  }, 300_000)
+
+  test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
+    w.clock.now += 3_601_000
+    const other = await scene()
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
+    await switchOff(w.t.admin, A, shared.projectId, other.projectId)
+    const kept: string[] = []
+    const problems: string[] = []
+    for (const [id, route] of Object.entries(MATRIX)) {
+      const s = route.fresh ? await scene(route.fresh) : shared
+      const turnOn = route.fresh ? await switchOff(w.t.admin, A, s.projectId, other.projectId) : null
+      const ofProject = !['org.read', 'project.create', 'org.manage', 'project.copy'].includes(route.action)
+      // a run or job of their own is stopped, and a view only they see is theirs: neither changes the project
+      const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
+      const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
+      if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
+      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      const before = want >= 400 ? await count('spec_activity', {}) : 0
+      const answer = await route.call(s, P.owner)
+      if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)
+      if (want === 403 && (await count('spec_activity', {})) !== before) problems.push(`${id}: a refused call wrote activity`)
+      await turnOn?.()
+    }
+    expect(problems).toEqual([])
+    expect(kept.sort()).toEqual(['specs.members.put', 'specs.members.remove', 'specs.shares.list', 'specs.shares.put', 'specs.shares.remove'])
   }, 300_000)
 
   test('an organisation editor creates a project and is its owner; the view-only member gets 403', async () => {

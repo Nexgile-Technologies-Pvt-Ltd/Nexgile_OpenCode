@@ -110,6 +110,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', planId: Bun.randomUUIDv7(), level: 'feature', actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.closing.due') {
+        // RPL-9: the project of the plan
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', planId: Bun.randomUUIDv7(), kind: 'read_sample', dueOn: '2027-12-24', role: 'admin', system: 'Old shop' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.open_point.')) {
         // REG-1: the project of the point
         const projectId = Bun.randomUUIDv7()

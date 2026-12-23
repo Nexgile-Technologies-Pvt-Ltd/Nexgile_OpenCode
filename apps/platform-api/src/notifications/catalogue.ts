@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -132,6 +132,15 @@ export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, bu
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** `documents`: those that nobody created yet. */
 export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many })
+/** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
+export const ClosingDuePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  planId: Id,
+  kind: z.enum(CLOSING_DATE_KINDS),
+  dueOn: z.iso.date(),
+  system: z.string().max(200),
+})
 
 /** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
 const HandoverPayload = z.strictObject({
@@ -672,6 +681,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryEndedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RPL-9: an archive to read, or data to delete, years after its system was switched off; to whoever has the role then
+  'specs.closing.due': {
+    category: 'specs',
+    owner: 'RPL-9',
+    payload: ClosingDuePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

@@ -58,7 +58,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -118,6 +118,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.source_questions.')) return sourceQuestionsPath(org.slug, key, true)
   // RPL-1: a drop that waits for the person who was named
   if (item.type.startsWith('specs.parity.')) return parityWaitingPath(org.slug, key, payloadString(item, 'planId'), payloadString(item, 'level') === 'rule' ? 'rule' : 'feature')
+  // RPL-9: an archive to read, or data to delete, of a system that was switched off
+  if (item.type === 'specs.closing.due') return closingPath(org.slug, key, payloadString(item, 'planId'))
   // SCP-3: a request to decide, or decided
   if (item.type.startsWith('specs.change_request.')) {
     const number = /^CR-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'requestKey') ?? '')?.[1]

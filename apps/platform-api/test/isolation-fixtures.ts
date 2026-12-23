@@ -32,6 +32,8 @@ import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/c
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
+import { closingJson } from '../src/specs/parity/closing/reads.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
@@ -1269,6 +1271,36 @@ function cutoverFixture(make: (p: { projectId: string; planId: string; stepId: s
         ids: [...p.ids, ...Object.values(made), 'A secret switch-over', 'A secret contact', 'A secret step of the night', 'A secret person', 'A secret way back of the night', 'A secret proposed step', 'A secret note of the night'],
         mixed: underB(ctx, input),
       }
+    },
+  }
+}
+
+/** RPL-9: the list for closing the old system of a plan of A's, with a point, a later date and what the agent proposed; `closed`: closed too. */
+function closingFixture(make: (p: { projectId: string; planId: string; pointId: string; dateId: string; proposalId: string; version: number }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { closed?: boolean } = {}): IsolationFixture {
+  const base = parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } }))
+  return {
+    setup: async (ctx) => {
+      const plan = await base.setup!(ctx)
+      const { projectId, planId } = plan.input.params as { projectId: string; planId: string }
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const list = async () => (await closingJson(tx, { userId: owner }, projectId, planId, { enabled: true, now: ctx.world.clock.now })).list!
+          await startClosing(tx, sctx, actor, projectId, planId, { sheets: false })
+          await addClosingPoint(tx, sctx, actor, projectId, planId, { kind: 'data_keep', name: 'A secret archive', details: { where: 'A secret cellar', keepYears: 10 } })
+          await addClosingDate(tx, sctx, actor, projectId, planId, { kind: 'other', name: 'A secret date', dueOn: '2030-01-01', role: 'owner' })
+          await proposeClosing(tx, sctx, actor, projectId, planId, [{ kind: 'job', name: 'A secret job', unknown: 'A secret question', sources: [] }])
+          const open = await list()
+          if (opts.closed) await closeSystem(tx, sctx, actor, projectId, planId, { version: open.version, on: '2026-12-01', reason: 'A secret reason to close it' })
+          return { pointId: open.points.find((x) => x.name === 'A secret archive')!.id, dateId: open.dates[0]!.id, proposalId: open.proposal!.id, version: (await list()).version }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId, planId, ...made }, ctx)
+      return { input, ids: [...plan.ids, made.pointId, made.dateId, made.proposalId, 'A secret archive', 'A secret cellar', 'A secret date', 'A secret job', 'A secret question', 'A secret reason to close it'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3171,6 +3203,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.updateArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, name: 'B was here' } })),
   'specs.recovery.splitArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, paths: ['a-secret-folder/'] } })),
   'specs.recovery.mergeAreas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, areaId: p.otherId, areaVersion: 1 } })),
+  'specs.closing.get': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.closing.start': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.closing.addPoint': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'job', name: 'B was here' } })),
+  'specs.closing.updatePoint': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, pointId: p.pointId }, body: { version: 1, name: 'B was here' } })),
+  'specs.closing.deletePoint': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, pointId: p.pointId } })),
+  'specs.closing.prove': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, pointId: p.pointId }, body: { version: 1, proof: { kind: 'text', text: 'B was here' } } })),
+  'specs.closing.confirm': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, pointId: p.pointId }, body: { version: 1 } })),
+  'specs.closing.makeItems': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { points: [p.pointId] } })),
+  'specs.closing.acceptProposal': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { proposalId: p.proposalId } })),
+  'specs.closing.dropProposal': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, query: { proposalId: p.proposalId } })),
+  'specs.closing.close': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { version: p.version, on: '2026-12-01', reason: 'B was here' } })),
+  'specs.closing.reopen': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { version: p.version } }), { closed: true }),
+  'specs.closing.addDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'other', name: 'B was here', dueOn: '2030-01-01', role: 'owner' } })),
+  'specs.closing.updateDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1, name: 'B was here' } })),
+  'specs.closing.deleteDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId } })),
+  'specs.closing.doneDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1, worked: true, note: 'B was here' } })),
+  'specs.closing.confirmDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1 } })),
   'specs.parityRuns.get': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.parityRuns.import': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, query: { day: '2026-12-02', cases: '10' }, body: [{ case: 1, field: 'B was here', old: '1', new: '2' }] })),
   'specs.parityRuns.delete': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),

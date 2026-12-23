@@ -98,6 +98,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   urgent_fix: 'specs.handover.kinds.urgentFix',
   parity_check: 'specs.handover.kinds.parityCheck',
   cutover_step: 'specs.handover.kinds.cutoverStep',
+  closing_point: 'specs.handover.kinds.closingPoint',
   rule_check: 'specs.handover.kinds.ruleCheck',
   security_contact: 'specs.handover.kinds.securityContact',
   request_contact: 'specs.handover.kinds.requestContact',

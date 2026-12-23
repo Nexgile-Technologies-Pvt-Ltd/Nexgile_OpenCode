@@ -71,7 +71,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition, type ClosingProposedPoint } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -159,6 +159,8 @@ import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNam
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
+import { checkPoints } from '../../src/specs/parity/closing/fill.ts'
+import type { PointRow } from '../../src/specs/parity/closing/store.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
@@ -219,6 +221,8 @@ export interface SkillChatSwitches {
   topics?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
+  /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
+  closing?: boolean
   /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
@@ -403,6 +407,8 @@ export interface SkillParityPlan {
   proposals: Map<string, CheckedProposal>
   /** RPL-3: its transition steps, for questions such as "Who owns the address after step 2?". */
   transition?: Transition
+  /** RPL-9: the list for closing the old system, and the points that wait for a person. */
+  closing?: { points: PointRow[]; proposed: ClosingProposedPoint[] }
 }
 
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
@@ -1002,6 +1008,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         securityFindingsAvailable: switches.tools && switches.security !== false,
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
+        ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
@@ -2522,6 +2529,24 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}`,
         }
       }
+      case 'propose_closing': {
+        // RPL-9 (mcp/tools/propose-closing.ts): the points are checked as the service checks them, and wait for a person
+        const plan = parityPlan()
+        const { closing } = plan
+        if (!closing) throw new Refusal('not_found', 'Nobody has started the list for closing the old system of this plan.')
+        const points = input.points as ClosingProposedPoint[] | undefined
+        if (points) {
+          const checked = checkPoints(points, new Set(closing.points.map((p) => p.id)), new Map(docs().map((d) => [d.id, d.markdown])))
+          if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.slice(0, 10).join(' ')}`)
+          closing.proposed = checked.points
+        }
+        return {
+          plan: { id: plan.id, name: plan.name },
+          points: closing.points.map((p) => ({ point: p.id, kind: p.kind, name: p.name, unknown: p.unknown, proved: p.proofKind !== null })),
+          proposed: points?.length ?? null,
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
+        }
+      }
       default:
         return NOT_SIMULATED
     }
@@ -3091,6 +3116,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'propose_difference_reasons' &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
+      (switches.closing === true || t !== 'propose_closing') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&

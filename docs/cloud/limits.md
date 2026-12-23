@@ -307,6 +307,23 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.changeRequests.takeBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `specs.changeRequests.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/change-requests/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.closing.acceptProposal` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.addDate` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.addPoint` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.close` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.confirm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.confirmDate` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.deleteDate` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.deletePoint` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.doneDate` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId/done) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.dropProposal` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.makeItems` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.prove` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId/proof) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.reopen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.updateDate` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/dates/:dateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
+| `specs.closing.updatePoint` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/closing/points/:pointId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-9 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
@@ -1423,6 +1440,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Expected differences of a parity plan | plan | 200 | — | 422 `limit_reached` (`details.limit`: `parity_run_rules`) | RPL-6 |
 | Kinds of differences one parity plan keeps | plan | 5,000 | — | new ones go by their kind (more, less, to zero) and not by their values | RPL-6 |
 | Documents of one area of a long recovery run that its page lists | area | 500 | — | the first are listed; the others are in the chat of the area | RPO-7 |
+| Points of the list for closing an old system | parity plan | 200 | — | 422 `limit_reached` (`details.limit`: `closing_points`) | RPL-9 |
+| Later dates of a closed system | parity plan | 500 | — | 422 `limit_reached` (`details.limit`: `closing_dates`) | RPL-9 |
+| Points the agent proposes for closing an old system, and the passages of each | call | 100 and 5 | — | refused (`invalid_input`) | RPL-9 |
+| Reminders of a later date that nobody ticked | date | one | 30 days | the next one comes after that | RPL-9 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
@@ -1438,6 +1459,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Demands changed at once; proposed requirements decided at once | request | 200; 200 | — | 400 `validation_failed` | SCP-1 |
 | Requirements that answer a demand, proposed ones too | demand | 20 | — | 422 `limit_reached` (`details.limit`: `requirements_per_demand`) | SCP-1 |
 | Proofs a person added | control and project | 20 | — | 422 `limit_reached` (`details.limit`: `proofs_per_control`) | SCP-7 |
+| Files of a proof that a point of closing an old system is done | point | 1 | — | 422 `limit_reached` (`details.limit`: `attachments_per_closing_point`) | RPL-9 |
 | Files of a proof | proof | 1 | — | 422 `limit_reached` (`details.limit`: `attachments_per_control_proof`) | SCP-7 |
 | The organisation's lists of controls a project uses; the projects that use one | project; list | 50; 100 | — | 422 `limit_reached` (`details.limit`: `control_lists_per_project`); 422 `limit_reached` (`details.limit`: `projects_per_control_list`) | SCP-7 |
 | The customer's Excel file that is filled in with the answers | file | 20 MiB | — | 422 `demands_refused` (`details.problem`: `too_large`) | SCP-1 |

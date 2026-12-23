@@ -1190,6 +1190,12 @@ The base tables:
   needs: `recovery_documents` gets the document that a person created from a proposal, filled for those that were
   created already, and `recovery_runs` what the person it works for was told (areas that are ready, most of the budget, the limit of the
   day). Expand only.
+- `0280_parity_closings.sql` (RPL-9, [../specs/close-old-system.md](../specs/close-old-system.md)) adds four tables on the tenant
+  convention for closing the old system of a parity plan. `parity_closings`: one row for a plan; while `closed_at` is set, the project in
+  `read_only_project_id` can only be read, which `specs/authz.ts` asks with every check of a role (a partial index answers it).
+  `parity_closing_points`: what has to be done, with its proof. `parity_closing_dates` and `parity_closing_checks`: what comes years later, and each
+  time it was done. A file as a proof is a `spec_attachments` row with the target `closing_point`; its two checks are
+  written again. The function `guest_documents_of` of 0211 is replaced: a guest of a project that can only be read is a Viewer. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

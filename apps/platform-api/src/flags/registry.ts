@@ -1335,6 +1335,35 @@ export const FLAGS = [
     enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
   },
   {
+    key: 'specs.closing',
+    description:
+      'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.closing.start',
+        'specs.closing.addPoint',
+        'specs.closing.updatePoint',
+        'specs.closing.deletePoint',
+        'specs.closing.prove',
+        'specs.closing.confirm',
+        'specs.closing.makeItems',
+        'specs.closing.acceptProposal',
+        'specs.closing.dropProposal',
+        'specs.closing.close',
+        'specs.closing.addDate',
+        'specs.closing.updateDate',
+        'specs.closing.deleteDate',
+        'specs.closing.doneDate',
+        'specs.closing.confirmDate',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/parity/closing/routes.ts (the answers say that nothing may be changed), specs/parity/closing/reminders.ts, specs/attachments.ts and mcp/tools/propose-closing.ts',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',

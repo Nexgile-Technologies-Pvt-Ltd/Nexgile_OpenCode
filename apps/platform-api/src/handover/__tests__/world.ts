@@ -153,6 +153,11 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into cutover_plans (id, org_id, project_id, name, time_zone, starts_at, ends_at) values (${switchOver}, ${orgId}, ${projectId}, 'The weekend', 'UTC', '2027-03-06T08:00', '2027-03-07T20:00')`
   await sql`insert into cutover_steps (id, org_id, project_id, plan_id, position, kind, name, owner_id, minutes) values (${copying}, ${orgId}, ${projectId}, ${switchOver}, 0, 'work', 'Copy the orders', ${me}, 30)`
   add('cutover_step', copying)
+  const closing = id()
+  const archive = id()
+  await sql`insert into parity_closings (id, org_id, project_id, plan_id) values (${closing}, ${orgId}, ${projectId}, ${plan})`
+  await sql`insert into parity_closing_points (id, org_id, project_id, closing_id, kind, made_by, name, owner_id) values (${archive}, ${orgId}, ${projectId}, ${closing}, 'data_keep', 'person', 'The invoices', ${me})`
+  add('closing_point', archive)
   const asks = id()
   const check = id()
   await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${asks}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${++n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`

@@ -1680,6 +1680,17 @@ for everyone who reads the project, whoever may open the original: do not turn i
   it is loaded again. A script has to send the days it missed. A run can only be deleted while the switch is on. Guide:
   [../specs/parallel-runs.md](../specs/parallel-runs.md).
 
+### specs.closing
+
+- **When**: closing an old system (RPL-9) misbehaves: a change fails or loads the service, or its reminders go to the wrong people or come too often.
+- **What stops**: nobody starts or changes a list, gives a proof or closes a system (403 `feature_disabled`), the agent loses `propose_closing`,
+  and no reminder of a later date is sent.
+- **What stays**: the lists can be read. A project that was closed **stays read-only**, and an owner or admin can still open it again:
+  `POST …/parity/<plan>/closing/reopen` works while the switch is off.
+- **Command and back on**: `kill specs.closing`, then `set specs.closing --enabled true`; a page shows the change when it is loaded again. The first
+  run of the job `specs.closing.due` (every six hours) sends the reminders that waited. Guide:
+  [../specs/close-old-system.md](../specs/close-old-system.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts

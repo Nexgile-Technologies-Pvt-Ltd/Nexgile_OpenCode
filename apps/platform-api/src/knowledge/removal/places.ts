@@ -242,6 +242,17 @@ export const SCANS: readonly Scan[] = [
       from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
+    kind: 'parity_plan',
+    tables: ['parity_closings', 'parity_closing_points', 'parity_closing_dates', 'parity_closing_checks'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.closings')<ScanRow>`
+      select c.id::text as id, c.plan_id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.open_reason, c.proposal,
+        (select jsonb_agg(jsonb_build_array(p.name, p.note, p.unknown, p.details, p.sources, p.proof)) from parity_closing_points p where p.org_id = c.org_id and p.closing_id = c.id),
+        (select jsonb_agg(d.name) from parity_closing_dates d where d.org_id = c.org_id and d.closing_id = c.id)) as text,
+        (select jsonb_agg(k.note) from parity_closing_checks k join parity_closing_dates d on d.org_id = k.org_id and d.id = k.date_id where d.org_id = c.org_id and d.closing_id = c.id) as old
+      from parity_closings c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
     kind: 'cutover_plan',
     tables: ['cutover_plans', 'cutover_steps', 'cutover_runs', 'cutover_entries'],
     rows: 50,

@@ -446,6 +446,18 @@
   "organizations": {
     "optional": false
   },
+  "parity_closing_checks": {
+    "optional": true
+  },
+  "parity_closing_dates": {
+    "optional": true
+  },
+  "parity_closing_points": {
+    "optional": true
+  },
+  "parity_closings": {
+    "optional": true
+  },
   "parity_events": {
     "optional": true
   },

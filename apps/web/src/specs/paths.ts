@@ -828,6 +828,11 @@ export function parityWaitingPath(orgSlug: string, key: string, planId: string |
   return `${parityPath(orgSlug, key)}${plan}`
 }
 
+/** Closing the old system of one of the project's parity plans (RPL-9), as its reminders and the closed project open it; the plans without a usable id. */
+export function closingPath(orgSlug: string, key: string, planId: string | null): string {
+  return `${parityPath(orgSlug, key)}${planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}&view=closing` : ''}`
+}
+
 /** The topics of the project: covered, missing and the rest (SCP-12). */
 export function topicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/topics`

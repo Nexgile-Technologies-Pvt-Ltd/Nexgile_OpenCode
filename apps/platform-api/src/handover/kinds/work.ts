@@ -199,6 +199,18 @@ const cutoverStep = columnKind({
   set: (tx, g) => tx.fragment`owner_name = null, ${versioned(tx, g)}`,
 })
 
+/** Points of closing an old system that this person looks after (RPL-9), until there is a proof. */
+const closingPoint = columnKind({
+  kind: 'closing_point',
+  covers: 'parity_closing_points.owner_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`parity_closing_points`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`x.proof_at is null`,
+  title: (tx) => tx.fragment`x.name`,
+  set: versioned,
+})
+
 /** Rules of a feature that wait for this person's answer (RUL-3). */
 const ruleCheck: OwnedKind = (() => {
   const column = columnKind({
@@ -277,4 +289,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, ruleCheck]

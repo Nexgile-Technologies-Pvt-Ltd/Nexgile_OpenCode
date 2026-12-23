@@ -76,6 +76,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'source_sign_in.lookup',
       'source_sign_ins.sweep',
       'specs.approvals.remind',
+      'specs.closing.due',
       'specs.controls',
       'specs.figma_due',
       'specs.new_code',

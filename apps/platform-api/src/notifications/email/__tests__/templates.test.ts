@@ -87,6 +87,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
+  // RPL-9: data to delete, and another date of a closed system
+  for (const kind of ['delete', 'other'] as const) one('specs.closing.due', { ...SAMPLE_PAYLOADS['specs.closing.due'], kind }, ctx)
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
   one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
@@ -299,7 +301,7 @@ describe('escaping and header values', () => {
     expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
-    expect(headerValue('a b\u0000c\td')).toBe('a b c d')
+    expect(headerValue('ab\u0000c\td')).toBe('a b c d')
   })
 
   test('a subject is at most 120 characters', () => {

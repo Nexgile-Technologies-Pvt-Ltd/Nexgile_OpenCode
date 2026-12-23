@@ -67,6 +67,7 @@ import { PARITY_RUN_LIMITS } from './schemas/specs-parity-runs.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
 import { PROGRAMME_RELEASE_LIMITS, PROGRAMME_WEEK_WRITERS, ProgrammeNumbers } from './schemas/specs-programme-releases.ts'
 import { PROGRAMME_LIMITS } from './schemas/specs-programmes.ts'
+import { CLOSING_KINDS, CLOSING_LIMITS, ClosingProposedPoint } from './schemas/specs-closing.ts'
 import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverProposedStep } from './schemas/specs-cutover.ts'
 import { PLACE_LIMITS, PLACE_STATES } from './schemas/specs-places.ts'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_SHARES, TRANSITION_USES } from './schemas/specs-transition.ts'
@@ -414,7 +415,7 @@ const oneLine = (v: string) => !CONTROL.test(v)
 const multiLine = (v: string) => !CONTROL_BUT_BREAKS.test(v)
 
 /** An organisation's slug, to say where a key is looked up. */
-const Organisation = Slug.describe("The organisation's slug (whoami); without it, all of yours")
+const Organisation = Slug.describe('Its slug (whoami); without it, all of yours')
 /** A work item's key (`NEX-12`) or id. */
 const ItemRef = z
   .string()
@@ -437,7 +438,7 @@ const RequestId = z
   .min(SPECS_MCP_LIMITS.requestIdMin)
   .max(SPECS_MCP_LIMITS.requestIdMax)
   .regex(/^[A-Za-z0-9_-]+$/, { message: 'must be 8 to 64 letters, digits, underscores or dashes' })
-  .describe('New for each change: a retry with the same one writes nothing twice')
+  .describe('New for each change, the same on a retry')
 /** An `https://` address of at most 500 characters. */
 const HttpsUrl = z
   .string()
@@ -883,6 +884,12 @@ const ReadParityFolderInput = z.strictObject({
 const ProposeCutoverInput = z.strictObject({
   plan: ParityPlanRef.optional().describe('The id or the name of the plan; not needed when the project has one'),
   steps: z.array(CutoverProposedStep).min(1).max(CUTOVER_LIMITS.proposedSteps).optional(),
+  requestId: RequestId.optional(),
+})
+
+const ProposeClosingInput = z.strictObject({
+  plan: ParityPlanRef.optional().describe('The id or the name of the parity plan; not needed when the project has one'),
+  points: z.array(ClosingProposedPoint).min(1).max(CLOSING_LIMITS.proposedPoints).optional(),
   requestId: RequestId.optional(),
 })
 
@@ -1505,13 +1512,13 @@ const SubmitFeedbackInput = z.strictObject({
 const ListFeedbackThemesInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef,
-  status: z.enum(THEME_STATUSES).optional().describe('open, planned, shipped or archived; every status without it'),
+  status: z.enum(THEME_STATUSES).optional().describe('Every status without it'),
   sort: z
     .enum(THEME_SORTS)
     .optional()
     .describe('number (the default, oldest first), quotes or items (most first), priority (urgent first), type, or by feature, assignee or first label (A first)'),
-  type: z.enum([...THEME_TYPES, 'none']).optional().describe('bug, feature_request, enhancement or other; none: themes without a type'),
-  priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('urgent, high, medium, low or none'),
+  type: z.enum([...THEME_TYPES, 'none']).optional().describe('none: themes without a type'),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
   assignee: z.enum(['me', 'none']).optional().describe('me: the themes assigned to you; none: unassigned themes'),
   label: z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).optional().describe("Only the themes with this label (the project's work item labels, any case)"),
 })
@@ -1566,7 +1573,7 @@ const CreateWorkItemInput = z.strictObject({
   acceptance: WorkItemAcceptance.optional().describe("Acceptance: the item's own acceptance criteria, one line each (at most 100)"),
   outOfScope: WorkItemSection.optional().describe('Out of scope: what this item does not do, Markdown (at most 16 KB)'),
   type: z.enum(WORK_ITEM_TYPES).optional().describe('feature (the default; bug in a bugfix spec), bug, chore, test or docs'),
-  priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('urgent, high, medium, low or none (the default)'),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('none without it'),
   labels: WorkItemLabels.optional().describe("Label names of the project (a new name becomes a new label), at most 20"),
   parent: ItemRef.optional().describe('An item of the same project this one is part of'),
   dependsOn: ItemRefs.optional().describe('Items of the same project this one waits for, at most 20'),
@@ -1738,9 +1745,9 @@ const UpdateFeedbackThemeInput = z
       .optional()
       .describe('The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it'),
     feature: z.string().min(1).max(64).nullable().optional().describe("The feature document the theme concerns, by name (list_spec_documents); null: none"),
-    type: z.enum(THEME_TYPES).nullable().optional().describe('bug, feature_request, enhancement or other; null: not set'),
-    priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('urgent, high, medium, low or none'),
-    status: z.enum(THEME_STATUSES).optional().describe('open, planned, shipped or archived (a stale theme nobody asks for any more)'),
+    type: z.enum(THEME_TYPES).nullable().optional().describe('null: not set'),
+    priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+    status: z.enum(THEME_STATUSES).optional().describe('archived: a stale theme nobody asks for any more'),
     case: ThemeCaseDraftInput.optional().describe(
       "A draft of the theme's business case: the fields you give, the others stay as they are. Mark every number in its own sentence: (FB-12) after a number that item says, (THM-3) for one the theme itself says (its texts, or how many items it has), (guess) for any other; a number without a mark, or one its source does not have, is refused. You never decide: a person does",
     ),
@@ -1827,7 +1834,7 @@ const ListTestCasesInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef,
   query: z.string().trim().min(1).max(TEST_LIMITS.queryChars).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words of the title, or a key such as TC-12'),
-  status: z.enum(TEST_CASE_STATUSES).optional().describe('draft, active or deprecated; every status without it'),
+  status: z.enum(TEST_CASE_STATUSES).optional().describe('Every status without it'),
   workItem: ItemRef.optional().describe('Only cases linked to this work item (NEX-12)'),
   criterion: z.string().max(100).regex(CRITERION_REF_PATTERN, { message: 'is not a criterion such as cart:2.3' }).optional().describe('Only cases checking this acceptance criterion, as <spec slug>:<criterion id> (cart:2.3)'),
   limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.testCasesPageMax).optional().describe('At most this many cases (50 without it)'),
@@ -3317,6 +3324,16 @@ const ProposeCutoverOutput = z.strictObject({
   url: z.string(),
 })
 
+const ProposeClosingOutput = z.strictObject({
+  plan: z.strictObject({ id: Id, name: z.string() }),
+  /** The points people have in the list; a proposal is not among them. */
+  points: z.array(z.strictObject({ point: Id, kind: z.enum(CLOSING_KINDS), name: z.string(), unknown: z.string().nullable(), proved: z.boolean() })).max(CLOSING_LIMITS.points),
+  /** How many points were proposed; null: the call only read. */
+  proposed: z.number().int().min(1).nullable(),
+  /** Where the person answers it. */
+  url: z.string(),
+})
+
 const ProposeDifferenceReasonsOutput = z.strictObject({
   plan: z.strictObject({ id: Id, name: z.string() }),
   /** The kinds nobody decided on, the most cases first. */
@@ -4219,7 +4236,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * `list_parity` (what an old system did and whether the new one does it, as people decided; no tool decides), and the
  * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept), RPL-5 the
  * chat's `propose_cutover` (the steps of a switch-over, for a person to accept), RPL-6 the chat's
- * `propose_difference_reasons` (why both systems answer differently, for a person to decide),
+ * `propose_difference_reasons` (why both systems answer differently, for a person to decide), RPL-9 the chat's
+ * `propose_closing` (what has to be done to close the old system, for a person to accept),
  * SCP-1 the chat's `read_demand_section` (the next section of a tender nobody read), `list_demands` (the demands that
  * count), `propose_demands` (what it asks for) and `propose_demand_links` (what answers a demand),
  * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there),
@@ -4833,6 +4851,15 @@ export const SPECS_MCP_TOOLS = {
       'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.',
     input: ProposeCutoverInput,
     output: ProposeCutoverOutput,
+  }),
+  propose_closing: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose what closing the old system needs',
+    description:
+      'Without points: the list for closing the old system of a parity plan; read it first. With points: propose what the documents of both projects name, one point for each data to keep or delete, account, job, interface, certificate, licence and so on, with the passage word for word. fills: the point of the list it completes. unknown: what nobody wrote down, such as how long to keep it; never guess it. A person accepts them, proves each point and closes the system.',
+    input: ProposeClosingInput,
+    output: ProposeClosingOutput,
   }),
   propose_open_point: tool({
     access: 'write',

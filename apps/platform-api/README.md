@@ -3490,6 +3490,25 @@ the plan's row. The digest of the rows makes the same file count once; another o
 `replace`. The numbers of a run stay as they were found: a decision moves only the rows of the newest run under its rule. At most 200
 rules and 5,000 kinds a plan. Kill switch `specs.parity_runs`.
 
+**Closing the old system (RPL-9, #1045; migration `0280_parity_closings.sql`; guide
+[docs/specs/close-old-system.md](../../docs/specs/close-old-system.md)).** `src/specs/parity/closing/`: `service.ts` (the list, its proofs, closing, the
+later dates), `store.ts` (the rows), `reads.ts` (the page), `agent.ts` (checks what `propose_closing` brings), `switched-off.ts` (the note on the closed
+project), `reminders.ts` (the worker's job `specs.closing.due`, every six hours).
+
+| Route below `…/parity/:planId/closing` | Who | |
+| --- | --- | --- |
+| `GET` | `specs.document.read` | The whole list; also while the kill switch is off |
+| `POST`, `POST /points`, `PATCH` and `DELETE /points/:pointId` | `specs.document.edit` | Starts the list; a point |
+| `PUT /points/:pointId/proof`, `POST /points/:pointId/confirm` | `specs.document.edit` | A proof, and the second person who looked at it |
+| `POST /work-items`, `POST` and `DELETE /proposal` | `specs.document.edit` | Work items for the open points; takes over what the agent proposed, or refuses it |
+| `POST /close`, `POST /reopen` | `specs.project.manage` on both projects | Closes the system, or opens it again; the latter also while the kill switch is off |
+| `POST /dates`, `PATCH` and `DELETE /dates/:dateId`, `POST /dates/:dateId/done` and `/confirm` | who edits the plan's project, also once that one is closed itself | What comes later |
+
+While a system is closed, `specs/authz.ts` lowers every role on its project to viewer (`heldRole` keeps the real one), so no route needs a rule of its own;
+managing who sees the project and taking back what is one's own go by the role people hold. Every change holds the list's row; points, dates and the list have versions (409
+`version_conflict`). What does not fit the state is a 409 with one of `CLOSING_REFUSALS`. The reminder looks up who has the role on the day it is sent.
+At most 200 points and 500 dates a list (422 `limit_reached`). Kill switch `specs.closing`.
+
 **The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
 [docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
 agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).

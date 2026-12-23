@@ -296,6 +296,8 @@ describe('what the report reads', () => {
     parity_steps: 'features records places_answer',
     parity_run_rules: 'field condition groups',
     parity_run_groups: 'field pattern key state again',
+    parity_closing_points: 'kind made_by proof_kind',
+    parity_closing_dates: 'kind made_by role',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',

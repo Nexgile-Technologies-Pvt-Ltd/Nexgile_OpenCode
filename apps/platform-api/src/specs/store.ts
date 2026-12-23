@@ -89,6 +89,9 @@ export type SpecsLimitName =
   | 'places'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
+  // RPL-9: what has to be done to close the old system of a plan, and its later dates (`CLOSING_LIMITS`)
+  | 'closing_points'
+  | 'closing_dates'
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
   | 'transition_records'

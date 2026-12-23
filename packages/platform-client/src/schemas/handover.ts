@@ -51,6 +51,7 @@ export const HANDOVER_KINDS = [
   'urgent_fix',
   'parity_check',
   'cutover_step',
+  'closing_point',
   'rule_check',
   'security_contact',
   'request_contact',

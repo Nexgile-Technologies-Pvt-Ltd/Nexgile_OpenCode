@@ -5,6 +5,7 @@ import {
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE,
+  AGENT_CHAT_CLOSING_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_PROGRAMME_READ_LINE,
@@ -600,6 +601,11 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ writesAvailable: true, runDifferencesAvailable: true }))).toContain(AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE);
     for (const without of [input({ writesAvailable: true }), input({ runDifferencesAvailable: true }), input({ writesAvailable: true, runDifferencesAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_difference_reasons');
+    }
+    // RPL-9: and with a list for closing the old system
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, closingAvailable: true }))).toContain(AGENT_CHAT_CLOSING_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ closingAvailable: true }), input({ writesAvailable: true, closingAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('propose_closing');
     }
   });
 

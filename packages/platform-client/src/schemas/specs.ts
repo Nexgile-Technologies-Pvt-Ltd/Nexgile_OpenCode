@@ -124,6 +124,11 @@ export const SpecProject = z.strictObject({
   visibility: SpecProjectVisibilitySchema,
   /** SGN-4: it is a programme (schemas/specs-programmes.ts). Absent for every other project. */
   kind: z.literal('programme').optional(),
+  /**
+   * RPL-9: the system it describes was switched off on this day, so the project can only be read. `replacedBy`: the
+   * project of the system that took its place, null when the caller may not see it. Absent for every other project.
+   */
+  switchedOff: z.strictObject({ on: z.string(), replacedBy: z.strictObject({ key: z.string(), name: z.string(), planId: Id }).nullable() }).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

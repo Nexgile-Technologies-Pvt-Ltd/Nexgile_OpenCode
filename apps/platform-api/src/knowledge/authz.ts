@@ -36,7 +36,7 @@ import type { Action } from '../authz/actions.ts'
 import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { combineRoles, effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, effectiveRole, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { isFolderShown } from './readers/folders.ts'
 
 export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
@@ -108,7 +108,10 @@ async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promi
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
   const { userId, serviceRole } = callerOf(caller)
-  return { kind: 'project', role: serviceRole ? combineRoles(serviceRole, null, project.visibility) : await effectiveRole(tx, { userId }, project) }
+  if (!serviceRole) return { kind: 'project', role: await effectiveRole(tx, { userId }, project) }
+  const role = combineRoles(serviceRole, null, project.visibility)
+  // RPL-9: a service token reads the project of a system that was switched off, as everybody does
+  return { kind: 'project', role: role && (await isReadOnly(tx, project.id)) ? lowerRole(role, 'viewer') : role }
 }
 
 /** KB-2: where a folder lives (its project, null for one of the organisation's own); null when the organisation has no such folder. */

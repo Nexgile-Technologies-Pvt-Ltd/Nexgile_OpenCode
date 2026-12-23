@@ -104,8 +104,9 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram, MetricsRegistry } from '../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
 import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVerdict } from './attachment-inspect.ts'
-import { allowedSpecsActions, findLiveDocumentProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
+import { allowedSpecsActions, findLiveDocumentProject, isReadOnly, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
 import { controlsOff, controlsOn } from './controls/switch.ts'
+import { closingOff, closingOn } from './parity/closing/switch.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
@@ -289,6 +290,7 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
   if (a.targetType === 'test_execution') return (await liveExecution(tx, a.targetId)) !== null
   if (a.targetType === 'test_bug') return (await liveTestBug(tx, a.targetId)) !== null
   if (a.targetType === 'control_proof') return (await fileProof(tx, a.targetId)) !== null
+  if (a.targetType === 'closing_point') return (await closingPoint(tx, a.targetId)) !== null
   return true
 }
 
@@ -299,6 +301,15 @@ async function fileProof(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = 
   const rows = await tx.named('specs.attachments.control_proof')<{ projectId: string }>`
     select p.project_id as "projectId" from control_proofs p join demands d on d.org_id = p.org_id and d.id = p.demand_id join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
     where p.id = ${id} and p.org_id = ${tx.orgId} and p.kind = 'file' ${lock}`
+  return rows[0] ?? null
+}
+
+/** RPL-9: a point of closing an old system whose proof is a file, with its project (locked for an upload's count), and whether somebody confirmed it. */
+async function closingPoint(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string; confirmed: boolean } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const rows = await tx.named('specs.attachments.closing_point')<{ projectId: string; confirmed: boolean }>`
+    select project_id as "projectId", second_at is not null as confirmed from parity_closing_points where id = ${id} and org_id = ${tx.orgId} and proof_kind = 'file' ${lock}`
   return rows[0] ?? null
 }
 
@@ -351,7 +362,7 @@ async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: Spe
   else if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') {
     // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
     if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
-  } else if (a.targetType === 'control_proof') await check(tx, actor, 'document.read', { projectId: a.projectId })
+  } else if (a.targetType === 'control_proof' || a.targetType === 'closing_point') await check(tx, actor, 'document.read', { projectId: a.projectId })
   else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
 }
 
@@ -459,7 +470,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
-  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug' || a.targetType === 'control_proof') return null
+  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug' || a.targetType === 'control_proof' || a.targetType === 'closing_point') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -592,6 +603,7 @@ const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   test_execution: { max: ATTACHMENT_LIMITS.perTestExecution, limit: 'attachments_per_test_execution' },
   test_bug: { max: ATTACHMENT_LIMITS.perTestBug, limit: 'attachments_per_test_bug' },
   control_proof: { max: ATTACHMENT_LIMITS.perControlProof, limit: 'attachments_per_control_proof' },
+  closing_point: { max: ATTACHMENT_LIMITS.perClosingPoint, limit: 'attachments_per_closing_point' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -648,6 +660,13 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
     const found = await fileProof(tx, targetId, { forUpdate: true })
     if (!found || found.projectId !== projectId) throw new ApiError('not_found')
     await check(tx, actor, 'document.edit', { projectId })
+    return { documentId: null }
+  }
+  if (targetType === 'closing_point') {
+    const found = await closingPoint(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.edit', { projectId })
+    if (found.confirmed) throw new ApiError('conflict', 'Somebody confirmed the proof: give another one to change its file.', { details: { reason: 'closing_confirmed' } })
     return { documentId: null }
   }
   const item = await findItem(tx, targetId)
@@ -873,6 +892,11 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
         (select a.org_id, a.id, 'orphaned', null from spec_attachments a
          where a.target_type = 'control_proof' and a.status <> 'refused'
            and not exists (select 1 from control_proofs p where p.id = a.target_id and p.org_id = a.org_id)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'closing_point' and a.status <> 'refused'
+           and not exists (select 1 from parity_closing_points p where p.id = a.target_id and p.org_id = a.org_id and p.proof_kind = 'file')
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -1063,6 +1087,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
           throw new ApiError('feature_disabled', 'Tests are turned off for now in this organisation.', { details: { flag: 'specs.tests' } })
         }
         if (body.targetType === 'control_proof' && !controlsOn(deps.flags, params.orgId, actor.userId)) throw controlsOff()
+        if (body.targetType === 'closing_point' && !closingOn(deps.flags, params.orgId, actor.userId)) throw closingOff()
         if (body.targetType === 'test_execution') {
           // TST-3.2: evidence is a work item's types and videos (a screen recording); a prototype goes into a document
           if (isAttachmentEmbedType(body.contentType) && !isEvidenceAttachmentType(body.contentType)) {
@@ -1220,7 +1245,9 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         await checkRead(tx, actor.userId, a, check)
         if (a.deletedAt) return undefined
         if (evidence?.row.runStatus === 'completed') throw evidenceLocked()
-        const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
+        // RPL-9: a proof is replaced or taken back on its point, which starts the second person's look again
+        if (a.targetType === 'closing_point' && a.status === 'ready') throw new ApiError('conflict', 'This file is the proof of a point: take the proof back, or give another one.', { details: { reason: 'closing_proof' } })
+        const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS && !(await isReadOnly(tx, a.projectId))
         if (!own) {
           let may: boolean
           if (a.targetType === 'test_case' || a.targetType === 'test_bug') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')

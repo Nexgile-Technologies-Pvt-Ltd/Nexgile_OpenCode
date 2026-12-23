@@ -125,6 +125,9 @@ live, and leads from a feature that is not live there to the old one that its pa
 **Compared results** beside the steps takes what both systems answered differently on the same input, night by night, sorts out what
 is expected, and asks for one decision for each new kind of difference: [parallel-runs.md](parallel-runs.md).
 
+When the old system goes, **Close the old system** lists what it leaves behind, asks for a proof of each point, and reminds people of the
+archive years later: [close-old-system.md](close-old-system.md).
+
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they

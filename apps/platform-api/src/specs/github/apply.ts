@@ -21,6 +21,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItemStatus } from '@nexgile/platform-client'
+import { readOnlyRow } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { applyStatusFromGitHub, linkPullRequestFromGitHub } from '../work-items/service.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
@@ -93,12 +94,12 @@ export function quotedTextArray(values: readonly string[]): string {
   return `{${values.map((v) => `"${v.replace(/[\\"]/g, (ch) => `\\${ch}`)}"`).join(',')}}`
 }
 
-/** The projects of the transaction's organisation connected to the repository, not archived. */
+/** The projects of the transaction's organisation connected to the repository, not archived and not read only (RPL-9). */
 export async function connectedProjects(tx: OrgTx, repositoryId: string): Promise<ConnectedProject[]> {
   const rows = await tx.named('specs.pr_sync.connected_projects')<{ projectId: string; key: string; settings: unknown }>`
     select p.id as "projectId", p.key, p.settings
     from spec_project_repositories c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId} and p.archived_at is null
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId} and p.archived_at is null and not ${readOnlyRow(tx)}
     order by p.key`
   return rows.map((r) => ({ projectId: r.projectId, key: r.key, settings: prSyncSettingsOf(r.settings) }))
 }

@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_FEEDBACK_ROUTES } from '@nexgile/platform-client'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
@@ -344,6 +345,20 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await formPost(off, item(1))).status).toBe(404)
     expect((await itemsOf(off.id)).length).toBe(0)
     expect((await itemsOf(p.id)).length).toBe(0)
+  })
+
+  test('RPL-9: a project whose system was switched off takes no feedback, from nobody; what is there is read, and it takes some again once it is open', async () => {
+    const p = await project()
+    expect((await submit(P.viewer, p, item(1))).status).toBe(201)
+    const turnOn = await switchOff(w.t.admin, A, p.id)
+    for (const who of [P.owner, P.editor, P.viewer]) expect((await submit(who, p, item(2))).status).toBe(403)
+    expect((await call(null, 'GET', formPath(p))).status).toBe(404)
+    expect((await formPost(p, item(3))).status).toBe(404)
+    const inbox = await call(P.viewer, 'GET', `${org()}/spec-projects/${p.id}/feedback`)
+    expect([inbox.status, inbox.body.items.length]).toEqual([200, 1])
+    await turnOn()
+    expect((await submit(P.viewer, p, item(4))).status).toBe(201)
+    expect((await formPost(p, item(5))).status).toBe(201)
   })
 
   test('Rotate link: the old link answers 404 at once, the new one works, the audit row has ids only (A13)', async () => {

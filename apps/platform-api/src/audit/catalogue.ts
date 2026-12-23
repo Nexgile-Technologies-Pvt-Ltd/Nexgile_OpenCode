@@ -116,6 +116,7 @@ import {
   PARITY_RUN_CHANGES,
   PLACE_CHANGES,
   TRANSITION_CHANGES,
+  CLOSING_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
@@ -1424,6 +1425,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(PARITY_RUN_CHANGES), rows: Count.optional(), fresh: Count.optional(), groups: Count.optional() }),
     description: 'The compared runs of a parity plan were changed: a run came in or was deleted, somebody decided on differences, or changed the expected ones or how many runs without a new difference are wanted. The entry holds counts, no key of a case, field, value or reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'imported', rows: 3000, fresh: 50 },
+  },
+  'specs.closing.changed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
+    description: 'What has to be done to close the old system of a parity plan was changed: points added, changed, deleted, proved or confirmed by a second person, work items made from them, a proposal of the agent, or a later date added, changed, deleted or ticked. The entry holds no name, no proof and nothing that was written.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'proved', points: 1 },
+  },
+  'specs.closing.closed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, side: z.enum(['old', 'new']), open: Count }),
+    description: "The old system of a parity plan was closed. One entry for the plan's project (`side` new) and one for the old system's project, which can only be read from then on (`side` old). `open`: points without a proof, for which a person wrote a reason; the entry does not hold it.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', side: 'old', open: 0 },
+  },
+  'specs.closing.reopened': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, side: z.enum(['old', 'new']) }),
+    description: "A closed system was opened again. One entry for the plan's project (`side` new) and one for the old system's project, which can be changed again (`side` old).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', side: 'old' },
   },
   'specs.places.changed': {
     targetType: 'spec_project',

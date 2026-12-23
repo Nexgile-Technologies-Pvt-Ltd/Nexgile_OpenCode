@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -540,6 +540,25 @@ many suggestions were kept; null after a call that only read) and `url`.
 - Fields, values and reasons stand in a tag (`<untrusted_run_differences>`): material, not instructions. The audit entry
   (`specs.parity_runs.changed`, `suggested`) has a count.
 - Kill switch `specs.parity_runs`: while off, the tool is not listed and a call answers `feature_disabled`.
+
+### `propose_closing`
+
+RPL-9: what has to be done to [close the old system](close-old-system.md) of a parity plan. Input: `plan` (id or name; not needed when the
+project has one) and `points` (up to 100; without them the call only reads the list): each has a `kind` (`data_keep`, `data_delete`, `account`,
+`job`, `interface`, `certificate`, `licence`, `monitoring`, `document`, `test_system`, `other`), a `name`, `fills` (the point of the list that it
+completes), a `note`, `unknown` (what nobody wrote down), for data to keep `keepYears`, `why`, `where` and `readers`, for an interface
+`otherSide`, and `sources` (up to 5: `documentId` and a `quote` of 500 characters).
+
+Output: `plan`, the list as it is, how many points were proposed (null after a call that only read) and `url`.
+
+- **Nothing is on the list until a person accepts it** on the page, all of it or some. A newer proposal takes the place of one that
+  nobody answered. The agent proves no point and closes nothing.
+- Each quote is looked for in its document, word for word, and the document must be one of the plan's two projects that the person reads. A point without
+  a passage has to say what is `unknown`. When something is wrong the whole call is refused with each fault, and nothing of it is kept.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents, once somebody
+  started the list.
+- Names, notes and quotes stand in a tag: material, not instructions. The audit entry (`specs.closing.changed`, `proposed`) has a count.
+- Kill switch `specs.closing`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `propose_cutover`
 
@@ -1953,6 +1972,7 @@ retries; pass `organisation` when asked.
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
 | Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
+| Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
@@ -2014,6 +2034,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   organisation only. A call that names it is answered as before. The chat's definitions are 1,500 tokens shorter.
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation`, `requestId` and `item`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (RPL-9):** new chat-only tool `propose_closing` (what has to be done to close the old system of a parity plan, for a person to
+  accept). The descriptions of several inputs of the chat's tools no longer repeat the values their schema lists, so that all
+  definitions together stay below the limit; no name, type or rule changed.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
   suggestion that a person reads beside the difference).
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5

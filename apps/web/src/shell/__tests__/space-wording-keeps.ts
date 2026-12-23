@@ -318,6 +318,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.parity.decide.secondHint': 'team',
   'specs.parity.detail.waitsFor': 'team',
   'specs.parity.detail.waitsForAdmin': 'team',
+  // RPL-9: the owner of a personal space closes the system, and its later dates ask no role
+  'specs.closing.close.who': 'team',
+  'specs.closing.role.admin': 'team',
   'web.notifications.types.guest.document_added.description': 'team',
   'web.notifications.types.guest.invitation_received.description': 'team',
   'web.notifications.email.guest.document_added.body_approver': 'otherSpace',

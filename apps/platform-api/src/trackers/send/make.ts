@@ -13,7 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { openConnection, type ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import { keyOf, readItem, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { addLink, requireRoomForLink, type WorkItemActor, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { ticketAddress } from '../client.ts'
@@ -44,7 +44,7 @@ const TYPE_OF: Readonly<Record<WorkItemType, TrackerTypeTarget>> = { feature: 's
 
 /** The projects that take new tickets of the item: kept in step, sent to, and with a token that may write. */
 async function targetsOf(tx: OrgTx, item: WorkItemRow): Promise<TrackerRow[]> {
-  if (item.ticket || item.status === 'canceled' || !(await findLiveProject(tx, item.projectId))) return []
+  if (item.ticket || item.status === 'canceled' || !(await findOpenProject(tx, item.projectId))) return []
   const out: TrackerRow[] = []
   for (const tracker of await trackersOf(tx, item.projectId)) {
     if (tracker.state !== 'active') continue

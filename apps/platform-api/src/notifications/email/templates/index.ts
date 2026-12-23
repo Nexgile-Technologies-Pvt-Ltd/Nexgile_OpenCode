@@ -348,6 +348,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.recovery_run.budget_low': (data, ctx) => recoveryEmail('budget_low', data, ctx, { spent: usd(data.spentUsd), budget: usd(data.budgetUsd) }),
   'specs.recovery_run.paused': (data, ctx) => recoveryEmail(`paused.${data.reason}`, data, ctx, {}),
   'specs.recovery_run.ended': recoveryEndedEmail,
+  'specs.closing.due': closingDueEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
@@ -533,6 +534,19 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
   return {
     ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.state}.subject`, params: { projectKey: data.projectKey } }),
     paragraphs: [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }, ...about('failed', data.failed), ...about('documents', data.documents)],
+  }
+}
+
+/** RPL-9: a later date of a system that was switched off has come. Never what is kept or deleted. */
+function closingDueEmail(data: NotificationPayload<'specs.closing.due'>, ctx: RenderContext): EmailBody {
+  const params = { system: data.system, projectKey: data.projectKey, dueOn: data.dueOn }
+  const subject: Msg = { key: `${P}.specs.closing.due.subject.${data.kind}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.closing.due.body.${data.kind}`, params }, { key: `${P}.specs.closing.due.role`, params }],
+    action: { label: { key: `${P}.specs.closing.due.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}&view=closing` },
+    reason: reason(ctx),
   }
 }
 
