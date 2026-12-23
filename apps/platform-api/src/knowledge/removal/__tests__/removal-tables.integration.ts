@@ -89,7 +89,8 @@ const HOLDS_NONE: Record<string, string> = {
     knowledge_never_copied feature_place_changes control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
-  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks`,
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks
+    recovery_documents recovery_jobs`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
@@ -314,6 +315,9 @@ describe('what the report reads', () => {
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error',
+    programme_releases: 'state',
+    programme_release_projects: 'project_name project_release_name numbers',
+    programme_weeks: 'numbers written_by',
   }
 
   /** Tables that a query needs for the project of a row; they hold none of the words. */
