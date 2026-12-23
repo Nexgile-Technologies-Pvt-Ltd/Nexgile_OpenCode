@@ -118,7 +118,7 @@ export function pushChangesText(p: { fullName: string; before: string; after: st
 const HOST_NAMES: Record<HostProvider, string> = { github: 'GitHub', gitlab: 'GitLab' }
 
 /** `feature_disabled` while Specs' reads of repositories (OPS-16's `specs.repo_sync`), or of GitLab's (RPO-2.1), are off for the organisation. */
-function requireReads(deps: McpToolDeps, ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>, provider: string): void {
+export function requireReads(deps: McpToolDeps, ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>, provider: string): void {
   const off = (flag: 'specs.repo_sync' | 'specs.gitlab_code') => !deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId })
   if (off('specs.repo_sync')) throw new McpToolFailure('feature_disabled', 'Reading repositories is turned off for now in this organisation.', { flag: 'specs.repo_sync' })
   if (provider === 'gitlab' && off('specs.gitlab_code')) {
@@ -126,8 +126,11 @@ function requireReads(deps: McpToolDeps, ctx: McpToolContext, org: Pick<McpOrgan
   }
 }
 
-/** A failure of the host or of its credential as a tool error (never the host's own message, which may name paths). */
-function hostFailure(err: unknown): McpToolFailure | null {
+/** The host as a person knows it. */
+export const hostNameOf = (provider: string): string => HOST_NAMES[provider as HostProvider] ?? 'Nexgile'
+
+/** A failure of the host or of its credential as a tool error (never the host's own message, which may name paths); `could not` what. */
+export function hostFailure(err: unknown, what = 'compare these commits'): McpToolFailure | null {
   const f = hostFailureOf(err)
   if (!f) return null
   const host = HOST_NAMES[f.provider]
@@ -145,9 +148,9 @@ function hostFailure(err: unknown): McpToolFailure | null {
     case 'unavailable':
       if (f.status === null) return new McpToolFailure('unavailable', `${host} refused access to this repository for now.`, reason('refused'))
       if (f.retry) return new McpToolFailure('unavailable', `${host} did not answer: try again in a moment.`, reason('unavailable'))
-      return new McpToolFailure('unavailable', `${host} could not compare these commits.`, { ...reason('error'), status: f.status })
+      return new McpToolFailure('unavailable', `${host} could not ${what}.`, { ...reason('error'), status: f.status })
     case 'gone':
-      return new McpToolFailure('unavailable', `${host} could not compare these commits.`, { ...reason('error'), status: f.status })
+      return new McpToolFailure('unavailable', `${host} could not ${what}.`, { ...reason('error'), status: f.status })
   }
 }
 

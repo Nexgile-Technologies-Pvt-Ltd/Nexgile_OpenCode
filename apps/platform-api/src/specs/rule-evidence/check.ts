@@ -11,6 +11,8 @@
  * - The host has `budgetMs` in all. What it did not answer by then, or cannot answer (rate limit, 5xx, no access, no
  *   token), is no refusal: the piece is kept as `unchecked` with what was copied, and `later` says when it is worth
  *   another try (jobs.ts). After one such answer a repository is not asked again for the rest of the call.
+ * - A file of rules (CIX-8: a process, a decision table) is read in words by agents: a quote may be a line of those, as
+ *   long as it comes from the lines named (in-words.ts). The file's own lines are kept.
  * - The file's lines are kept with credentials masked (`redactSecretsInText`), as snippets of code are everywhere.
  *
  * Nothing of a file is logged, and no more of it is kept than the lines named.
@@ -18,8 +20,9 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodePage, type RequirementSourceProblem } from '@nexgile/platform-client'
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
+import { workbookText, type RulesText } from '@nexgile/shared/codebase-index/readers'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
+import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheck, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { ApiError } from '../../http/errors.ts'
 import { GitHubError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
@@ -29,6 +32,7 @@ import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError } from '../repo-sync/gitlab-host-client.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
+import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
 
 /** The longest a call waits for the host, in all: the rest is checked later. */
@@ -95,9 +99,12 @@ export function hostFailure(err: unknown, now: number): TryLater {
   return 'backoff'
 }
 
-/** A file's text, read as the code index reads it (CIX-9), EBCDIC with the repository's code page; null for one that is not text. */
-export function codeFileText(bytes: Uint8Array, codePage?: CodePage | null): string | null {
-  return decodeSource(bytes, codePage)?.text ?? null
+/**
+ * A file's text, read as the code index reads it (CIX-9), EBCDIC with the repository's code page; null for one that is
+ * not text. A workbook has a line for each row of its first sheet, where Drools keeps its decision tables (CIX-8).
+ */
+export function codeFileText(path: string, bytes: Uint8Array, codePage?: CodePage | null): string | null {
+  return /\.xlsx$/i.test(path) ? workbookText(bytes) : (decodeSource(bytes, codePage)?.text ?? null)
 }
 
 export interface CodeRepository extends ConnectedRepository {
@@ -119,7 +126,8 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
   })
 }
 
-type FileRead = { lines: string[]; sha: string | null } | { refused: CodeRefusal } | { silent: TryLater }
+/** `inWords`: its rules in words, worked out when it is first asked. */
+type FileRead = { lines: string[]; sha: string | null; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
 
 /** Runs `fn` at most `size` at a time. */
 export function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
@@ -222,8 +230,10 @@ class CodeFiles {
       return { refused: { problem: there ? 'file_not_found' : 'commit_not_found' } }
     }
     if (!got.value.bytes) return { refused: { problem: 'file_too_large' } }
-    const text = codeFileText(got.value.bytes, repo.codePage)
-    return text === null ? { refused: { problem: 'no_text' } } : { lines: codeLinesOf(text), sha: got.value.sha }
+    const text = codeFileText(path, got.value.bytes, repo.codePage)
+    if (text === null) return { refused: { problem: 'no_text' } }
+    let words: RulesText | null | undefined
+    return { lines: codeLinesOf(text), sha: got.value.sha, inWords: () => (words ??= rulesInWords(path, text)) }
   }
 }
 
@@ -242,6 +252,16 @@ export function refusedAtOnce(range: CodeRange, quote: string | null): CodeRefus
 function maskedMatch(lines: readonly string[], range: CodeRange, quote: string): string | null {
   const text = checkCode(lines, range, null)
   return text.ok && codeSigns(redactSecretsInText(text.text)).includes(codeSigns(quote)) ? text.text : null
+}
+
+/** `checkCode`, where the quote may also be a line of the file in words (in-words.ts) that comes from the lines named. */
+export function checkQuote(file: { lines: readonly string[]; inWords: () => RulesText | null }, range: CodeRange, quote: string | null): CodeCheck {
+  const asWritten = checkCode(file.lines, range, quote)
+  if (asWritten.ok || quote === null || (asWritten.problem !== 'quote_not_found' && asWritten.problem !== 'lines_outside')) return asWritten
+  const rules = file.inWords()
+  const places = rules ? placesInWords(rules, quote) : []
+  if (places.length === 0) return asWritten
+  return places.some((p) => overlaps(p, range)) ? checkCode(file.lines, range, null) : { ...asWritten, problem: 'lines_wrong', places }
 }
 
 /**
@@ -282,7 +302,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const file = await files.read(repo, head, n.path)
     if ('silent' in file) return unchecked(head, file.silent)
     if ('refused' in file) return file
-    const found = checkCode(file.lines, range, quote)
+    const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
     return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit } }

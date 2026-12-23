@@ -49,6 +49,9 @@ export type SymbolKind =
   | 'rule'
   /** A field of a table or an object. */
   | 'field'
+  /** A process of BPMN, and a decision of DMN or a decision table (readers/). */
+  | 'process'
+  | 'decision'
 
 export interface CodeSymbol {
   name: string

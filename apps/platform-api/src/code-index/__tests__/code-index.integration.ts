@@ -545,15 +545,16 @@ describe('GET …/code-index', () => {
       { reason: 'unknown_type', label: '', files: 4 },
       { reason: 'over_limit', label: null, files: 2 },
     ]
-    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 7, leftOut: { files: 406, groups } })
+    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 7, leftOut: { files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] } })
     const live = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(live.body.repositories[0].leftOut).toEqual({ files: 406, groups })
+    // CIX-8: the files that are searched as plain text only, by their type
+    expect(live.body.repositories[0].leftOut).toEqual({ files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] })
     // the runner silent: the kept copy says the same
     statusFails = () => {
       throw new RunnerCallError('timeout', 'The runner did not answer in time.', 'timeout')
     }
     const kept = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(kept.body).toMatchObject({ cached: true, repositories: [{ leftOut: { files: 406, groups } }] })
+    expect(kept.body).toMatchObject({ cached: true, repositories: [{ leftOut: { files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] } }] })
     statusFails = null
 
     // a runner that sends a path, a reason nobody knows, or no numbers: only what is usable is kept
@@ -567,11 +568,12 @@ describe('GET …/code-index', () => {
           { reason: 'unknown_type', label: 'a\nb', files: 1 },
           null,
         ],
+        asText: [{ label: 'DMN', files: 1 }, { label: `${RUNNER_PATH}/a.bpmn`, files: 1 }, { label: 'BPMN', files: 0 }, { label: 7, files: 1 }, null],
         path: RUNNER_PATH,
       },
     })
     const odd = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(odd.body.repositories[0].leftOut).toEqual({ files: 9, groups: [{ reason: 'dependency', label: null, files: 5 }, { reason: 'unknown_type', label: null, files: 1 }] })
+    expect(odd.body.repositories[0].leftOut).toEqual({ files: 9, groups: [{ reason: 'dependency', label: null, files: 5 }, { reason: 'unknown_type', label: null, files: 1 }], asText: [{ label: 'DMN', files: 1 }] })
     expect((await row(ws)).statusText).not.toContain('cix-secret-folder')
     for (const leftOut of ['x', { files: 3 }, { files: 'many', groups: 'all' }]) {
       Object.assign(indexOf(ws, names.app), { leftOut })

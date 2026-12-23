@@ -44,6 +44,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   `-meta.xml` file that can hold a rule, and the same types in the older format (`.object`, `.flow`, `.profile`,
   `.permissionset` …). Visual Basic 6 (`.cls`, `.bas`, `.frm`, `.ctl`), whose classes end as Apex's do. How they are
   read: [below](#sap-and-salesforce-the-rules-in-the-configuration).
+- Processes and decision tables (CIX-8): BPMN (`.bpmn`, `.bpmn2`), DMN (`.dmn`), `.xml` files that hold either; rules of
+  Drools (`.drl`, `.dslr`) and its decision tables in Excel (`.xlsx`, `.csv`). How they are read:
+  [below](#processes-and-decision-tables-in-words).
 
 ### What is left out
 
@@ -54,10 +57,15 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | source code, a database's files, page templates and the metadata of Salesforce over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
+| `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
+
+A file that is in the index as plain text only is not left out, and is said apart (CIX-8): a process or a decision table
+that [cannot be read as what it is](#processes-and-decision-tables-in-words). `leftOut.asText` has those by their type
+(`BPMN`, `DMN`), with `files`; the index dialog, the coverage and the agent's tools say "1 file is searched as plain
+text only, because it is damaged" beside the numbers above.
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
 files. Symbolic links are no files, and a submodule is another repository ([below](#submodules)). The runner counts them from Git's own list of the commit after each
@@ -271,6 +279,30 @@ code:
 
 Settings that a team made inside SAP and did not export are in no file, so they are not in the index. The code graph reads
 ABAP, Apex, Visualforce, Aura and most of the metadata too.
+
+### Processes and decision tables: in words
+
+A process or a decision table is XML whose elements stand in the order a modeller saved them, not in that of the steps.
+`packages/shared/src/codebase-index/readers/` turns such a file into words, and those are what is searched and shown:
+
+- **A process** (`bpmn.ts`): who takes part, then its steps in the order they are taken, numbered: `3. Decision: Large order?`,
+  `If amount > 25000 ("Yes"): go to 4. Ask the manager`, `Otherwise ("No"): go to 7.`, `7. Wait: Time to pay, after 14 days
+  (timer P14D)`. The steps of a part of the process are `4.1`, `4.2`; a step that nothing leads to is said to be one.
+- **A decision** (`dmn.ts`): what it needs, how its rows work together ("the first rule that holds counts"), then the table, a line
+  for each row. Other expressions, functions and allowed values too.
+- **Drools** (`drools.ts`, `workbook.ts`): a `.drl` file keeps its own text, with each rule as a symbol. A decision table in Excel is
+  read from the first sheet; a line is a row of the sheet. A `.xlsx` or `.csv` file is a decision table when it holds the word
+  `RuleTable`, and only a file whose name says so (`returns.drl.xlsx`) or that lies in a project of Drools (below a folder with
+  `META-INF/kmodule.xml`) is opened to look. Every other workbook stays `binary`. The older `.xls` cannot be read: it is `binary` too.
+- **A hit** says that it is in words (`inWords`: `BPMN`, `DMN`, `Drools decision table`), and its lines are those of the file, so it opens the
+  element in the XML. Two processes or decisions in one file are two entries, each with its name and its id.
+- **Nothing is fetched.** The XML reader resolves no entity, reads at most 200 elements inside each other, and refuses a file that
+  declares a document type: such a declaration can name other files and addresses.
+- **A file that is damaged, too deep or refused** is searched as plain text, and counted as such ([what is left out](#what-is-left-out)).
+
+An agent reads a whole file in words with [`read_code_file_as_rules`](../specs/mcp.md#read_code_file_as_rules) (kill switch
+`specs.rule_files`), and a line of it can be the quote of a rule's [evidence](../specs/rule-evidence.md#a-line-in-words). Nothing
+runs a process or changes one of these files.
 
 ### Which files are the repository's own code
 

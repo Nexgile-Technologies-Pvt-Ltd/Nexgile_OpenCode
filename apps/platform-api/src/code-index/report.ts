@@ -38,6 +38,7 @@ export function codeIndexReportHandlers(deps: AppDeps): { 'runner.codeIndex.repo
           too_large: body.tooLarge.length,
           unknown_type: body.unknownType?.length ?? 0,
           pointers: body.pointers?.length ?? 0,
+          damaged: body.damaged?.length ?? 0,
           cut: body.cut,
         })
         return { kept: true }

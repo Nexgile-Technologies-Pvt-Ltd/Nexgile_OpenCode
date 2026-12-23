@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 17
+version: 18
 points: 28
 pass: 23
 ---
@@ -80,6 +80,12 @@ rule (a discount of more than 15 percent needs a reason), a flow (more than 10,0
 (cancelling ends after 14 days). A run on it says each of the three in a feature document's Requirements or Behaviour
 and rules, and a design document links the file of each (`reverseEngineeringPageRuleProblem` with each of
 `REVERSE_ENGINEERING_PLATFORM_RULES`).
+
+On the fixture `brownfield-rules` (CIX-8; the project `RUL` with the `rules-demo` repository, a shop that keeps its rules
+in a process, a decision table and rules of Drools), not scored in points: the discount table of
+`decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
+of it, each with the lines of its own row as evidence, and links the file in a design document
+(`reverseEngineeringTableRulesProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

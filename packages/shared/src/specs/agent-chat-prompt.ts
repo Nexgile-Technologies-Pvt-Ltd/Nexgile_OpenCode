@@ -744,6 +744,8 @@ export interface AgentChatPromptInput {
   cutoverAvailable?: boolean;
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
+  /** CIX-8: processes and decision tables are read in words (`specs.rule_files`, `read_code_file_as_rules`); only said with a repository. */
+  ruleFilesAvailable?: boolean;
   /**
    * RPL-7: the project says where each feature is live, by country, customer or site (and `specs.places` is on): the agent
    * answers for one of them with `list_live_features`.
@@ -947,6 +949,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
   '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its Impact tab. Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
+
+/** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
+export const AGENT_CHAT_RULE_FILES_LINE =
+  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN) or rules of Drools in a repository, in words, with the lines of the file that each step and each row is from. Use it for a .bpmn, .dmn or .drl file, for an .xml file with such definitions and for a decision table in Excel, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
@@ -1203,6 +1209,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
     if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
+    if (input.ruleFilesAvailable === true && input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_RULE_FILES_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if (input.programmeAvailable === true) lines.push(AGENT_CHAT_PROGRAMME_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");

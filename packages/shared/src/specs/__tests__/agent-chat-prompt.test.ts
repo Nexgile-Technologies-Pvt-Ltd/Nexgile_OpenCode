@@ -10,6 +10,7 @@ import {
   AGENT_CHAT_PROGRAMME_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_IMPACT_LINE,
+  AGENT_CHAT_RULE_FILES_LINE,
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
   AGENT_CHAT_OPEN_POINTS_TOOL_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
@@ -623,6 +624,13 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toMatch(/_demands?(_|\b)/);
     }
+  });
+
+  it('CIX-8: processes and decision tables are read in words while it is on, in a project with a repository', () => {
+    const repositories = ['acme/shop'];
+    for (const on of [input({ ruleFilesAvailable: true, repositories }), input({ writesAvailable: true, ruleFilesAvailable: true, repositories })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_RULE_FILES_LINE);
+    expect(AGENT_CHAT_RULE_FILES_LINE).toContain('instead of reading the XML with your file tools');
+    for (const off of [input({ repositories }), input({ ruleFilesAvailable: false, repositories }), input({ ruleFilesAvailable: true, repositories: [] }), input({ ruleFilesAvailable: true, repositories, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('read_code_file_as_rules');
   });
 
   it('IMP-1: what a spec touches is read while it is on, in every turn with tools; the agent explains, and never adds, removes or marks', () => {

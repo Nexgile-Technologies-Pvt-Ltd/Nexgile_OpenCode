@@ -15,7 +15,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { AreaList } from '../../specs/code/IndexedPart'
-import { LeftOutList } from '../../specs/code/LeftOutList'
+import { AsTextFiles, LeftOutList } from '../../specs/code/LeftOutList'
 import { Submodules } from '../../specs/code/Submodules'
 import { canRebuildNow, codeIndexLine, type CodeIndexText } from './code-index-model'
 
@@ -75,6 +75,7 @@ export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebu
                       <LeftOutList groups={repo.leftOut.groups} labelledBy={`code-index-left-out-${repo.repositoryId}`} />
                     </div>
                   )}
+                  {repo.leftOut && <AsTextFiles asText={repo.leftOut.asText} />}
                   {repo.submodules && <div className="mt-1"><Submodules submodules={repo.submodules} connect={null} /></div>}
                 </div>
                 {manager && running && (

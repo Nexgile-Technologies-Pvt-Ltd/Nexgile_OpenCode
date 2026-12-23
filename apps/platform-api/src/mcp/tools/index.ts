@@ -56,6 +56,8 @@
  * RPO-5.1 added the turn's `open_repository` (the chat's client's alone, and only for a turn), not listed while
  * `specs.open_repository` is off; RPO-5.2 the same with `search_code_all`, not listed while `specs.search_all_code` is off
  * either.
+ * CIX-8 added the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words), for every
+ * client, not listed while `specs.rule_files` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -114,6 +116,7 @@ import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { FRAMES_OFF, framesToolOn, readFramesTool } from './read-frames.ts'
+import { readCodeFileAsRulesTool, RULE_FILES_OFF, ruleFilesOn } from './read-code-file-as-rules.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
@@ -186,6 +189,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getTestCaseTool,
   getCodeCoverageTool,
   getCodeIndexStatusTool,
+  readCodeFileAsRulesTool,
   openRepositoryTool,
   searchCodeAllTool,
   getPushChangesTool,
@@ -297,7 +301,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SGN-4.2: a programme's numbers and its weekly page only while the kill switch is on
   const programmesOff = (name: string) => isProgrammeTool(name) && !programmeToolsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
+  // CIX-8: processes and decision tables in words only while their kill switch is on
+  const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -350,6 +356,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                   ? OPEN_REPOSITORY_OFF
                                   : searchAllOff(name)
                                   ? SEARCH_CODE_ALL_OFF
+                                  : ruleFilesOff(name)
+                                  ? RULE_FILES_OFF
                                   : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

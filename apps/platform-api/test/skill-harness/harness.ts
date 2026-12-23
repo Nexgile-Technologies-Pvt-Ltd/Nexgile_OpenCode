@@ -93,7 +93,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sourceAnchorsOf, type Passage } from '@nexgile/spec-model'
-import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
+import { codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -133,13 +133,15 @@ import { CODE_READING_LIMITS } from '@nexgile/shared/protocol'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { repositoryNamed } from '../../src/mcp/tools/open-repository.ts'
 import { searchCodeAllResult } from '../../src/mcp/tools/search-code-all.ts'
+import { readInWords } from '../../src/mcp/tools/read-code-file-as-rules.ts'
 import { readingSplit } from '../../src/specs/agent-jobs/project-repositories.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { draftRefusal, knownRequirements, readContractDraft } from '../../src/specs/contracts/draft-reading.ts'
 import { QUOTE_PROBLEMS, type NamedSource, type RefusedSource } from '../../src/specs/requirement-sources.ts'
-import { CODE_PROBLEMS, refusedAtOnce } from '../../src/specs/rule-evidence/check.ts'
+import { checkQuote, CODE_PROBLEMS, refusedAtOnce } from '../../src/specs/rule-evidence/check.ts'
+import { rulesInWords } from '../../src/specs/rule-evidence/in-words.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
@@ -2147,6 +2149,15 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             : {}),
         }
       }
+      case 'read_code_file_as_rules': {
+        // CIX-8's tool: a file of the fixture's repository in words, its own text for the rest
+        project(str('project'))
+        const repository = connectedNamed(str('repository') ?? repositories[0]?.fullName ?? '')
+        const text = repositoryFileText(fixture, repository.fullName, str('path')!)
+        if (text === null) throw new Refusal('not_found', `GitHub has no file \`${str('path')}\` in ${repository.fullName}.`)
+        const { id, fullName } = repository
+        return { project: projectOut(), repository: { id, fullName }, commit: FIXTURE_COMMIT, path: str('path')!, ...readInWords(str('path')!, text, str('cursor')) }
+      }
       case 'open_repository': {
         // RPO-5.1's tool, without its waits: at most five open at a time in the chat, the one used longest ago gives way
         const { id, fullName } = connectedNamed(str('repository')!)
@@ -2626,7 +2637,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         files: n.files,
         covered: n.covered,
         rootFiles: n.rootFiles,
-        leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        leftOut: { ...n.leftOut, asText: n.leftOut.asText ?? [], manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
         newlyLeftOut: null,
         documents: n.documents.size,
         links: own.length,
@@ -2706,7 +2717,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (!repository) return { problem: 'repository_not_connected' }
       const text = repositoryFileText(fixture, repository.fullName, e.path)
       if (text === null) return { problem: 'file_not_found' }
-      const found = checkCode(codeLinesOf(text), range, quote)
+      const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
       return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
     })
     const places = sourceAnchorsOf(markdown, kind)

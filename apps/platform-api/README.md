@@ -2861,6 +2861,15 @@ project may have 200 repositories; its agent workspace checks five out and opens
 Kill switch `specs.open_repository`. Tests: `specs/__tests__/open-repository.integration.ts` (12 repositories, a fake
 runner and agent, every role), `test/workspaces.integration.ts` ("RPO-5.1").
 
+**Processes and decision tables in words** (CIX-8, [docs/cloud/code-index.md](../../docs/cloud/code-index.md#processes-and-decision-tables-in-words)).
+`@nexgile/shared/codebase-index/readers` turns BPMN, DMN and Drools files into lines of words that know their lines of the file.
+
+- `mcp/tools/read-code-file-as-rules.ts`: the tool of every client (`specs:read`, Viewers and above): one file of a connected repository at a
+  commit, in pages. Kill switch `specs.rule_files`; with it on, the turn's prompt names the tool (`ruleFiles`, `specs/agent-chat/turn-prompt.ts`).
+- `specs/rule-evidence/in-words.ts`: a quote of evidence may be a line in words; `check.ts` keeps the file's own lines.
+- Tests: `mcp/__tests__/read-code-file-as-rules.integration.ts` (every role, another organisation, a fake GitHub that fails),
+  `mcp/__tests__/read-code-file-as-rules.test.ts`, `specs/rule-evidence/__tests__/in-words.test.ts`.
+
 Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
 `code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
 

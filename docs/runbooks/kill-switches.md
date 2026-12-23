@@ -546,6 +546,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.rule_files
+
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8) misbehaves: it answers with wrong rules, uses up a Git host's
+  rate limit, or a file makes it slow.
+- **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
+  reads the XML of a process or a decision table itself.
+  **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
+  still checked and followed.
+- **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
+  tool again. Per organisation with a rule. Guide:
+  [code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words).
+
 ### specs.code_rules
 
 - **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in

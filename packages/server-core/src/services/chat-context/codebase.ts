@@ -71,7 +71,9 @@ function formatHit(hit: CodebaseSearchHit): string {
   const related = (hit.related ?? []).map(r => `The ${HALF_WORDS[r.half]} of ${r.name}: ${r.path}:${r.line}\n`).join('')
   // The passage is shown converted; who changes the file has to write its character set again (CIX-9)
   const charset = hit.charset ? `The file is in ${hit.charset}, not in UTF-8. Keep that when you change it.\n` : ''
-  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+  // A process or a decision table is shown in words, with the lines of the file (CIX-8)
+  const words = hit.inWords ? `This says in words what the file holds (${hit.inWords}); the lines are those of the file.\n` : ''
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${words}${fence}${hit.inWords ? 'markdown' : fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
 }
 
 function plural(count: number, word: string): string {

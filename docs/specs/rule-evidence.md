@@ -71,6 +71,16 @@ whatever number of pieces name it.
 If the words then stand at exactly one other place of the file, that place is taken; if they are not there, the
 evidence says so and stays, so that a person sees what was claimed.
 
+### A line in words
+
+An agent reads a process or a decision table in words ([`read_code_file_as_rules`](mcp.md#read_code_file_as_rules), CIX-8):
+the row `| 10 | [1000..5000[ | "gold" | 9.5 |` instead of the twelve lines of XML it stands in. Such a line can be the quote
+of the evidence. It counts when it comes from the lines that the evidence names; when it comes from others, the answer is
+`lines_wrong` with those. What is kept and shown are the file's own lines, so a push is followed as for all other code. For
+a decision table in Excel these are the rows of its first sheet, with a tab between the cells.
+
+A file whose XML stands in one line has no evidence: that line is longer than 4,000 characters (`lines_too_long`).
+
 ### Who gives it
 
 - **Agents**, in a chat and through the MCP server: `evidence` of

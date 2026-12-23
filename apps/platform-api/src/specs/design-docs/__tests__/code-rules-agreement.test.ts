@@ -15,6 +15,7 @@ import { LeftOutCounter, type LeftOutReason } from '@nexgile/shared/codebase-ind
 import type { CodePage } from '@nexgile/shared/codebase-index/charset'
 import type { FolderChoice } from '@nexgile/shared/codebase-index/repository-rules'
 import { ABAPGIT_FILES, SALESFORCE_FILES } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-platforms.ts'
+import { DAMAGED, DECISION_CSV, DECISION_WORKBOOK, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL, RULES_DRL, TWO_PROCESSES, workbook } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import type { GitHostClient, GitTreeEntry } from '../../repo-sync/git-host.ts'
 import { codeOfChange, repositoryCode, type CodeRulesEnv, type ProjectRepository, type StoredContent } from '../code-rules.ts'
@@ -256,6 +257,36 @@ const FIXTURES: Fixture[] = [
     leftOut: ['Vendor/lib1/generated/b.php', 'Vendor/lib1/x.min.js', 'archive/2019/old.php', 'conf/Generated/web.php', 'dist/node_modules/a/index.js', 'images/a.png', 'plsql/secret.plb', 'plsql/delivered/one.plb', 'net/Order.aspx.designer.vb', 'net/Reference.vb'],
   },
   {
+    // CIX-8: processes and decision tables; a damaged one counts, a workbook only in a project of Drools
+    name: 'acme/shop-rules',
+    choices: [{ folder: 'made', choice: 'count' }],
+    files: {
+      'processes/approval.bpmn': ORDER_APPROVAL,
+      'processes/purchase.xml': TWO_PROCESSES,
+      'processes/cut.bpmn': DAMAGED,
+      'processes/old.bpmn2': DAMAGED,
+      'processes/hostile.dmn': HOSTILE,
+      'decisions/discount.dmn': DISCOUNT_TABLE,
+      'decisions/plain.xml': '<a/>\n',
+      'decisions/Budget.xlsx': workbook([['Month', 'Cost']]),
+      'decisions/returns.drl.xlsx': DECISION_WORKBOOK(),
+      'decisions/returns.drl.csv': DECISION_CSV,
+      'rules/src/main/resources/META-INF/kmodule.xml': '<kmodule xmlns="http://www.drools.org/xsd/kmodule"/>\n',
+      'rules/src/main/resources/pay/surcharge.drl': RULES_DRL,
+      'rules/src/main/resources/pay/Returns.xlsx': DECISION_WORKBOOK(),
+      'rules/src/main/resources/pay/Costs.xlsx': workbook([['Month', 'Cost']]),
+      'rules/src/main/resources/pay/Old.xls': new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0]),
+      'rules/src/main/resources/pay/Broken.xlsx': new Uint8Array([80, 75, 3, 4, 0]),
+      'rules/src/main/resources/pay/people.csv': 'name,age\nAda,36\n',
+      'data/people.csv': 'name,age\nAda,36\n',
+      'vendor/modules.txt': 'x\n',
+      'vendor/lib/x.bpmn': ORDER_APPROVAL,
+      'src/Main.java': 'class Main {}\n',
+    },
+    counted: ['processes/approval.bpmn', 'processes/purchase.xml', 'processes/cut.bpmn', 'processes/old.bpmn2', 'processes/hostile.dmn', 'decisions/discount.dmn', 'decisions/returns.drl.xlsx', 'decisions/returns.drl.csv', 'rules/src/main/resources/pay/surcharge.drl', 'rules/src/main/resources/pay/Returns.xlsx'],
+    leftOut: ['decisions/Budget.xlsx', 'rules/src/main/resources/pay/Costs.xlsx', 'rules/src/main/resources/pay/Old.xls', 'rules/src/main/resources/pay/Broken.xlsx', 'rules/src/main/resources/pay/people.csv', 'vendor/lib/x.bpmn'],
+  },
+  {
     // CIX-7: endings that several programs use, told apart by the runner, and metadata without rules, told by its name
     name: 'acme/two-platforms',
     choices: [{ folder: 'force-app/main/default/layouts', choice: 'count' }],
@@ -403,6 +434,7 @@ const contentOf = (read: CodeIndexContentRead): StoredContent => ({
   tooLarge: [...(read.report.too_large ?? [])],
   unknownType: [...(read.report.unknown_type ?? [])],
   pointers: [...(read.report.pointer ?? [])],
+  damaged: [...(read.report.damaged ?? [])],
 })
 
 describe('the index and the coverage agree on every path', () => {

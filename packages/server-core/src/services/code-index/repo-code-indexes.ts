@@ -548,7 +548,7 @@ export class RepoCodeIndexes {
       ...(pending && pending !== repo.commit ? { pendingCommit: pending } : {}),
       ...(repo.lastError ? { lastError: { ...repo.lastError } } : {}),
       ...(root?.submodules?.length ? { submodules: root.submodules.map(s => ({ ...s })) } : {}),
-      ...(repo.leftOut ? { leftOut: { files: repo.leftOut.files, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
+      ...(repo.leftOut ? { leftOut: { ...repo.leftOut, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
     }
   }
 

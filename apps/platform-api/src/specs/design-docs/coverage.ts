@@ -50,9 +50,10 @@ import {
   type CoverageFolder,
   type CoverageLeftOutFiles,
   type CoverageLeftOutReason,
+  type CoverageLeftOutRow,
   type RepositoryCoverage,
 } from '@nexgile/platform-client'
-import { classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
+import { asTextLabel, classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
 import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
@@ -80,7 +81,7 @@ export interface CoverageExclusions {
   folders: readonly string[]
   files: ReadonlySet<string>
   /** CIX-5: what the repository's rules say of its files; by the path and size alone when they are not known. */
-  code?: (path: string, size: number | null) => Pick<RuleVerdict, 'verdict' | 'label'>
+  code?: (path: string, size: number | null) => Pick<RuleVerdict, 'verdict' | 'label' | 'asText'>
 }
 
 export type CoverageTree = Pick<RepositoryTree, 'files' | 'folders' | 'truncated'>
@@ -106,15 +107,25 @@ const NO_EXCLUSIONS: CoverageExclusions = { folders: [], files: new Set() }
 /** Whether an entry of the tree is a file of the repository: no submodule and no symbolic link. */
 export const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.link
 
-/** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
-export function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
+/**
+ * The row of a file that the coverage says something about: why it is not counted, with what tells it apart, or `as_text`
+ * for one that is counted although the index has it as plain text only (CIX-8). Null for every other file that is counted.
+ */
+function rowOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutRow['reason']; label: string | null } | null {
   if (excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))) return { reason: 'project_document', label: null }
   if (excluded.code) {
-    const { verdict, label } = excluded.code(path, file.size)
+    const { verdict, label, asText } = excluded.code(path, file.size)
+    if (asText) return { reason: 'as_text', label: asTextLabel(path) }
     return verdict === 'indexed' ? null : { reason: verdict, label }
   }
   const verdict = classifyPath(path, file.size)
   return verdict === 'indexed' ? null : { reason: verdict, label: leftOutLabel(path, verdict) }
+}
+
+/** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
+export function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
+  const row = rowOf(path, file, excluded)
+  return row === null || row.reason === 'as_text' ? null : { reason: row.reason, label: row.label }
 }
 
 /** Whether a file of the tree is counted: a file the index takes, not one of the project's documents. */
@@ -124,11 +135,11 @@ export function isCodeFile(path: string, file: CoverageFile, excluded: CoverageE
 
 /**
  * The files of one row of `leftOut.groups`, by path: those of the reason with that label or, without one, those that no
- * other row of the reason names.
+ * other row of the reason names. The rows of `leftOut.asText` have the reason `as_text`.
  */
 export function leftOutFiles(
   tree: Pick<CoverageTree, 'files'>,
-  row: { reason: CoverageLeftOutReason; label?: string | null },
+  row: { reason: CoverageLeftOutRow['reason']; label?: string | null },
   excluded: CoverageExclusions = NO_EXCLUSIONS,
   limit: number = CODE_COVERAGE_LIMITS.leftOutFiles,
 ): { items: Array<{ path: string; size: number | null }>; files: number } {
@@ -137,9 +148,9 @@ export function leftOutFiles(
   const ofReason: Array<{ path: string; size: number | null; label: string | null }> = []
   for (const [path, file] of tree.files) {
     if (!isFile(file)) continue
-    const out = leftOutOf(path, file, excluded)
+    const out = rowOf(path, file, excluded)
     if (!out) continue
-    counter.add(out.reason, out.label)
+    if (out.reason !== 'as_text') counter.add(out.reason, out.label)
     if (out.reason === row.reason) ofReason.push({ path, size: file.size, label: out.label })
   }
   const named = new Set(counter.result().groups.filter((g) => g.reason === row.reason && g.label !== null).map((g) => g.label))
@@ -182,11 +193,12 @@ export function coverageOf(
   const leftOut = new LeftOutCounter<CoverageLeftOutReason>()
   for (const [path, file] of tree.files) {
     if (!isFile(file)) continue
-    const out = leftOutOf(path, file, excluded)
-    if (out) {
+    const out = rowOf(path, file, excluded)
+    if (out && out.reason !== 'as_text') {
       leftOut.add(out.reason, out.label)
       continue
     }
+    if (out) leftOut.addAsText(path)
     files++
     let isCovered = false
     for (const whole of [path, '']) {
@@ -434,7 +446,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         files: n.files,
         covered: n.covered,
         rootFiles: n.rootFiles,
-        leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        leftOut: { ...n.leftOut, asText: n.leftOut.asText ?? [], manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
         newlyLeftOut: repo.codeRulesNote ? noLongerCounted(tree, code) : null,
         documents: n.documents.size,
         links: links.length,
@@ -465,7 +477,7 @@ export async function projectLeftOut(
   env: CoverageEnv,
   orgId: string,
   projectId: string,
-  row: { repositoryId: string; reason: CoverageLeftOutReason; label?: string },
+  row: CoverageLeftOutRow & { repositoryId: string },
 ): Promise<CoverageLeftOutFiles | null> {
   const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.left_out' })
   const repo = project.repositories.find((r) => r.id === row.repositoryId.toLowerCase())

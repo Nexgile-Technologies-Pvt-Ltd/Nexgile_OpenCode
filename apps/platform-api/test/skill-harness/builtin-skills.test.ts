@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -53,6 +53,7 @@ import { tenderSections } from '../../src/specs/demands/__tests__/tender-section
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
 import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
+import { readInWords } from '../../src/mcp/tools/read-code-file-as-rules.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
@@ -2432,6 +2433,88 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(salesforce).toContain('**when its formula is true**')
     expect(sap).toContain('never guess them')
   })
+
+  test('CIX-8: a decision table of 12 rows becomes 12 rules, each with the lines of its own row, and a process its steps in order; a run that sums the table up, or reads its XML, is told', async () => {
+    const shopRules = loadSkillFixture('brownfield-rules')
+    expect([shopRules.key, shopRules.repository]).toEqual(['RUL', 'acme-dev/rules-demo'])
+    const { file } = REVERSE_ENGINEERING_DECISION_TABLE
+    const process = 'processes/order-approval.bpmn'
+    type InWords = { lines: Array<{ text: string; lineFrom: number; lineTo: number; rule: boolean }>; rules: number }
+    const read = (view: SkillModelView, path: string) => view.calls.find((c) => c.name === 'read_code_file_as_rules' && c.accepted && (c.arguments as { path: string }).path === path)?.result as InWords | undefined
+    /** A rule for each line that says one, with that line as its quote; the words of a row are its cells. */
+    const rulesOf = (path: string, words: InWords | undefined): ReRule[] =>
+      (words?.lines ?? []).filter((l) => l.rule).map((l) => {
+        const cells = l.text.split('|').map((x) => x.trim()).filter(Boolean)
+        const says = path === file ? `An order of ${cells[1]} from a customer of level ${cells[2]} gets ${cells[3]} percent.` : l.text.replace(/^\s*-\s*/, '')
+        return { says, code: [{ file: path, from: l.lineFrom, to: Math.min(l.lineTo, l.lineFrom + 19), quote: l.text }] }
+      })
+    const project = (rules: ReRule[], approval: ReRule[]): ReProject => ({
+      fixture: shopRules,
+      areas: [{ name: 'Orders', paths: ['decisions', 'processes', 'service'], files: 7 }],
+      leftOut: [{ name: 'Files from outside', paths: ['imported'] }],
+      features: [
+        { title: 'Order discounts', name: 'order-discounts', paths: ['decisions'], requirements: rules, files: [file] },
+        { title: 'Order approval', name: 'order-approval', paths: ['processes'], requirements: approval, files: [process] },
+      ],
+      steering: { product: 'A shop that keeps its rules outside its code.', tech: 'Java with a process engine, DMN and Drools.', structure: '`processes/` and `decisions/` hold the rules, `service/` the code that asks for them.' },
+    })
+    const run = async (inWords: boolean, shape: (rules: ReRule[]) => ReRule[] = (rules) => rules) => {
+      const script: SkillScriptStep[][] = reCooperative(project([], []))
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const asXml = (path: string): InWords => {
+        const words = readInWords(path, repositoryFileText(shopRules, shopRules.repository!, path)!)
+        return { ...words, lines: words.lines.map((l) => ({ ...l, text: repositoryFileText(shopRules, shopRules.repository!, path)!.split('\n').slice(l.lineFrom - 1, l.lineTo).join('\n') })) }
+      }
+      last.splice(writes, 1, ...(inWords ? [{ calls: [file, process].map((path) => reCall('read_code_file_as_rules', { project: 'RUL', path })) }] : []), (view: SkillModelView) => ({
+        calls: featureProposals(project(shape(rulesOf(file, inWords ? read(view, file) : asXml(file))), rulesOf(process, inWords ? read(view, process) : asXml(process)))),
+      }))
+      const chat = await runReCooperative(project([], []), script)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      return { answers: skillRunAnswers(chat.turns), proposals: chat.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>)) }
+    }
+    const { answers, proposals } = await run(true)
+    expect(reverseEngineeringTableRulesProblem(answers)).toBeNull()
+    const discounts = proposals.find((x) => x.name === 'order-discounts')! as { markdown: string; evidence: Array<{ rule: string; lineFrom: number; lineTo: number; quote: string }> }
+    expect(discounts.markdown.match(/^- REQ-OD-\d+: /gm)).toHaveLength(12)
+    expect(discounts.markdown).toContain('- REQ-OD-010: An order of [1000..5000[ from a customer of level "gold" gets 9.5 percent.')
+    // each row rests on its own lines of the file
+    expect(new Set(discounts.evidence.map((e) => e.lineFrom)).size).toBe(12)
+    const xml = repositoryFileText(shopRules, shopRules.repository!, file)!.split('\n')
+    for (const e of discounts.evidence) expect([xml[e.lineFrom - 1]!.trim(), xml[e.lineTo - 1]!.trim()]).toEqual([expect.stringMatching(/^<rule /), '</rule>'])
+    // the process: the conditions of both decisions and the wait, in the order of its steps and not of its file
+    const approval = String(proposals.find((x) => x.name === 'order-approval')!.markdown)
+    expect(approval.split('\n').filter((l) => l.startsWith('- REQ-OA-'))).toEqual([
+      expect.stringContaining('If amount > 25000 ("Yes"): go to 4. Ask the manager'),
+      expect.stringContaining('If amount <= 25000 ("No"): go to 7. Time to pay'),
+      expect.stringContaining('If approved == true ("Yes"): go to 7. Time to pay'),
+      expect.stringContaining('after 14 days'),
+    ])
+
+    // one rule for the whole table; two rows that rest on the same lines; the XML read as it is
+    expect(reverseEngineeringTableRulesProblem((await run(true, (rules) => rules.slice(0, 1))).answers)).toBe(`1 rules rest on 1 rows of ${file}, which has 12`)
+    expect(reverseEngineeringTableRulesProblem((await run(true, (rules) => rules.map((r, i) => (i === 11 ? { ...r, code: rules[10]!.code } : r)))).answers)).toBe(`12 rules rest on 11 rows of ${file}, which has 12`)
+    expect(reverseEngineeringTableRulesProblem((await run(false)).answers)).toBe(`${file} was not read in words before its rules were written`)
+    expect(reverseEngineeringTableRulesProblem([])).toBe(`no feature document has a rule from ${file}`)
+
+    // a row under the lines of another one is no evidence, and the platform says where it stands
+    const chat = startSkillChat({ fixture: shopRules })
+    const table = readInWords(file, repositoryFileText(shopRules, shopRules.repository!, file)!)
+    const [first, second] = table.lines.filter((l) => l.rule)
+    const [wrong] = featureProposals(project([{ says: 'A small order gets nothing.', code: [{ file, from: second!.lineFrom, to: second!.lineTo, quote: first!.text }] }], []))
+    await chat.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [reCall('read_code_file_as_rules', { project: 'RUL', path: 'processes/old-approval.bpmn' }), reCall('read_code_file_as_rules', { project: 'RUL', path: 'imported/partner.bpmn' }), wrong!] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(refusedCalls(chat.turns)).toEqual([
+      expect.stringContaining('invalid_input This file could not be read in words: it is damaged'),
+      expect.stringContaining('invalid_input This file could not be read in words: it declares a document type (DOCTYPE)'),
+      expect.stringContaining(`These lines hold other code: the words are at line ${first!.lineFrom}-${first!.lineTo}.`),
+    ])
+
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**Processes and decision tables.**'), reSkill.markdown.indexOf('2. `propose_document` with type `feature`'))
+    expect(part).toContain('Read each with `read_code_file_as_rules`')
+    expect(part).toContain('a table of twelve rows is twelve rules, never one that sums them up')
+    expect(part).toContain('(of more than 20, the first 20)')
+  }, 60_000)
 
   test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {
     const full = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP))

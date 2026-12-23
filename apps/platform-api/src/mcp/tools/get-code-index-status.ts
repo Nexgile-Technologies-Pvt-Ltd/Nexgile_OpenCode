@@ -35,13 +35,13 @@ import { CODE_READING_ERROR_MESSAGES } from '@nexgile/shared/protocol'
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { freshReadingRows, openingStep, readingRows, type KeptReading } from '../../code-index/reading.ts'
 import { freshIndexRows } from '../../code-index/status.ts'
-import { indexRows, workspaceState, type IndexRow, type KeptStatus } from '../../code-index/store.ts'
+import { answeredLeftOut, indexRows, workspaceState, type IndexRow, type KeptStatus } from '../../code-index/store.ts'
 import { opensOnDemand, readingSplit } from '../../specs/agent-jobs/project-repositories.ts'
 import { agentTurnOf } from '../agent-turn.ts'
 import { defineSpecsTool } from './define.ts'
 import { codeSpan } from './code-span.ts'
 import { indexedFiles, indexedPartText, NOT_FOUND_BY_SEARCH } from './indexed-part-text.ts'
-import { leftOutText } from './left-out-text.ts'
+import { asTextText, leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 type ToolState = 'not_indexed' | 'on_demand' | 'unknown' | 'idle' | 'indexing' | 'ready' | 'error'
@@ -65,7 +65,7 @@ export interface CodeIndexStatusRepository {
   filesTotal: number | null
   truncated: boolean
   areas: KeptStatus['areas']
-  leftOut: KeptStatus['leftOut']
+  leftOut: ReturnType<typeof answeredLeftOut>
   submodules?: KeptStatus['submodules']
   commit: string | null
   pendingPushes: number
@@ -87,7 +87,7 @@ export function repositoryStatus(repo: Omit<Connected, 'agentReads'>, row: Index
     filesTotal: s?.fileTotal ?? null,
     truncated: s?.truncated ?? false,
     areas: s?.areas ?? [],
-    leftOut: s?.leftOut ?? null,
+    leftOut: answeredLeftOut(s?.leftOut),
     ...(s && s.submodules.length > 0 ? { submodules: s.submodules } : {}),
     commit: row?.commit ?? null,
     pendingPushes: row?.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
@@ -144,7 +144,7 @@ function repositoryLine(r: CodeIndexStatusRepository): string {
   const pending = r.pendingPushes > 0 ? ` ${r.pendingPushes} push${r.pendingPushes === 1 ? '' : 'es'} since then wait for the agent workspace to start.` : ''
   switch (r.state) {
     case 'ready':
-      return `- ${name}: ready, ${r.truncated ? indexedFiles(part(r)) : files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ` ${indexedPartText(part(r))}` : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${sentence(submodulesText(r.submodules ?? [], codeSpan))}${pending}`
+      return `- ${name}: ready, ${r.truncated ? indexedFiles(part(r)) : files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ` ${indexedPartText(part(r))}` : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${sentence(asTextText(r.leftOut))}${sentence(submodulesText(r.submodules ?? [], codeSpan))}${pending}`
     case 'indexing':
       return `- ${name}: still indexing${r.filesIndexed > 0 ? ` (${files(r.filesIndexed)} so far)` : ''}.`
     case 'error':

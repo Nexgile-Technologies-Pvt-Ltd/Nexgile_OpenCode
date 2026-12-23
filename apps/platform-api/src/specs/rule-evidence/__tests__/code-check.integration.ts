@@ -8,11 +8,15 @@
  * - A host that is silent (an error, a rate limit, too slow, no access) refuses nothing: the piece is `unchecked`, kept
  *   with a job of its document, and that job finds out later: it is right, stands elsewhere, or is wrong.
  *
+ * - A row of a decision table and a condition of a process, quoted in words as the agent read them (CIX-8), in XML and in
+ *   a workbook: the file's own lines are kept.
+ *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { CodeSourceState } from '@nexgile/platform-client'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
+import { DECISION_WORKBOOK, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -23,6 +27,7 @@ import { codeSource, insertSources, type InsertedSource } from '../../requiremen
 import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
 import { checkCodeSources, CODE_FILE_MAX_BYTES, codeFileText, codeRefusalText, READS_AT_ONCE, type CodeCheckEnv, type CodeOutcome, type NamedCode } from '../check.ts'
+import { rulesInWords } from '../in-words.ts'
 import { checkWaitingEvidence, EVIDENCE_CHECK_JOB, registerEvidenceJobs } from '../jobs.ts'
 
 setDefaultTimeout(60_000)
@@ -167,9 +172,32 @@ describe('evidence that is wrong is refused, with what is right', () => {
     expect(short(await one({}))).toBe('file_not_found')
   })
   test('old encodings are read: UTF-16 with its mark, Windows-1252', () => {
-    expect(codeFileText(new Uint8Array([0xff, 0xfe, 0x41, 0, 0xe9, 0]))).toBe('Aé')
-    expect(codeFileText(new Uint8Array([0x47, 0x65, 0x62, 0xfc, 0x68, 0x72]))).toBe('Gebühr')
-    expect(codeFileText(new TextEncoder().encode('料金'))).toBe('料金')
+    expect(codeFileText('a.txt', new Uint8Array([0xff, 0xfe, 0x41, 0, 0xe9, 0]))).toBe('Aé')
+    expect(codeFileText('a.txt', new Uint8Array([0x47, 0x65, 0x62, 0xfc, 0x68, 0x72]))).toBe('Gebühr')
+    expect(codeFileText('a.txt', new TextEncoder().encode('料金'))).toBe('料金')
+  })
+  test('a line in words is evidence when it comes from the lines named; the lines of the file are kept (CIX-8)', async () => {
+    hosts[ALPHA] = new InMemoryGitHostClient('main', { 'rules/discount.dmn': DISCOUNT_TABLE, 'rules/approval.bpmn': ORDER_APPROVAL, 'rules/partner.bpmn': HOSTILE, 'rules/Returns.xlsx': DECISION_WORKBOOK() })
+    const table = rulesInWords('discount.dmn', DISCOUNT_TABLE)!.lines.filter((l) => l.rule)
+    // all 12 rows at once, each with the place the tool wrote before it
+    const rows = await check(table.map((l) => piece({ path: 'rules/discount.dmn', lineFrom: l.from, lineTo: l.to, quote: `${l.from}-${l.to} rule: ${l.text}` })))
+    expect(rows.map(short)).toEqual(Array(12).fill('checked'))
+    expect(hosts[ALPHA]!.fileReads.length).toBe(1)
+    const third = rows[2]!
+    if ('refused' in third) throw new Error(third.refused.problem)
+    expect(third.code).toMatchObject({ lineFrom: table[2]!.from, lineTo: table[2]!.to, text: DISCOUNT_TABLE.split('\n').slice(table[2]!.from - 1, table[2]!.to).join('\n') })
+    expect(third.code.text).toContain('<rule')
+    // the lines of another row, and a row nobody wrote
+    expect(await one({ path: 'rules/discount.dmn', lineFrom: table[0]!.from, lineTo: table[0]!.to, quote: table[2]!.text })).toMatchObject({ refused: { problem: 'lines_wrong', places: [{ from: table[2]!.from, to: table[2]!.to }] } })
+    expect(short(await one({ path: 'rules/discount.dmn', lineFrom: table[0]!.from, lineTo: table[0]!.to, quote: '| 1 | < 100 | any | 99 |' }))).toBe('quote_not_found')
+    const condition = rulesInWords('approval.bpmn', ORDER_APPROVAL)!.lines.find((l) => l.text.includes('amount > 25000'))!
+    const kept = await one({ path: 'rules/approval.bpmn', lineFrom: condition.from, lineTo: condition.to, quote: condition.text })
+    expect(kept).toMatchObject({ code: { state: 'checked', text: expect.stringContaining('<bpmn:conditionExpression') } })
+    // a row of a workbook: the cells of the sheet, with a tab between them
+    expect(await one({ path: 'rules/Returns.xlsx', lineFrom: 10, lineTo: 10, quote: '| 2 | Changed mind | 14 | any | 100 | 1 |' })).toMatchObject({ code: { state: 'checked', lineFrom: 10, text: expect.stringContaining('Changed mind\t14') } })
+    // a file that is refused as what it is still has its lines, and nothing in words
+    expect(short(await one({ path: 'rules/partner.bpmn', lineFrom: 1, lineTo: 1, quote: '<?xml version="1.0"?>' }))).toBe('checked')
+    expect(short(await one({ path: 'rules/partner.bpmn', lineFrom: 1, lineTo: 1, quote: '1. Start: anything' }))).toBe('quote_not_found')
   })
   test("a mainframe file with the project's code page only (CIX-9)", async () => {
     hosts[BETA] = new InMemoryGitHostClient('main', { 'cobol/MUEHLE.cbl': onMainframe('       MOVE 750 TO GROESSE.\n      * Größe der Mühle\n') })

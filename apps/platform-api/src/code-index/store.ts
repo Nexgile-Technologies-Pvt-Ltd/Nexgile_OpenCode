@@ -6,7 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_INDEX_AREAS } from '@nexgile/platform-client'
-import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason, type ReadAsText } from '@nexgile/shared/codebase-index/file-rules'
 import { isSubmodulePath, SUBMODULE_LIMITS, SUBMODULE_STATES, type Submodule, type SubmoduleState } from '@nexgile/shared/codebase-index/git-pointers'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -69,7 +69,7 @@ const time = (v: unknown): number | null => (typeof v === 'number' && Number.isF
  * `lastError` as a code and at most 200 characters passed through `redactSecretsInText` with anything shaped like a
  * path removed (OPS-07: no repository paths in stored errors). `areas` are folders that the project or a run chose, with
  * counts. `leftOut` keeps known reasons, counts, and labels that
- * are an extension or one folder's name; `submodules` keeps folders and the names of repositories, never an address. The runner's `root`, `watching` and `error` (the indexer's own text) are not
+ * are an extension, a type or one folder's name; `submodules` keeps folders and the names of repositories, never an address. The runner's `root`, `watching` and `error` (the indexer's own text) are not
  * kept.
  */
 export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
@@ -91,6 +91,9 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
   }
 }
 
+/** What was left out as every answer has it: a runner says nothing of files read as plain text when there are none. */
+export const answeredLeftOut = (leftOut: LeftOut | null | undefined): Required<LeftOut> | null => (leftOut ? { ...leftOut, asText: leftOut.asText ?? [] } : null)
+
 const REASONS: ReadonlySet<unknown> = new Set(LEFT_OUT_REASONS)
 /** An extension with its dot, or one folder's name: no separator, no control character. */
 const LABEL = /^[^\\/\u0000-\u001f\u007f]{0,64}$/
@@ -98,14 +101,18 @@ const LABEL = /^[^\\/\u0000-\u001f\u007f]{0,64}$/
 /** The runner's counts of what was left out, with only what a count can be; null when they are not usable. */
 function keptLeftOut(raw: unknown): LeftOut | null {
   if (!raw || typeof raw !== 'object') return null
-  const { files, groups } = raw as { files?: unknown; groups?: unknown }
+  const { files, groups, asText: rows } = raw as { files?: unknown; groups?: unknown; asText?: unknown }
   if (!Array.isArray(groups)) return null
   const kept: LeftOut['groups'] = []
   for (const g of groups.slice(0, LEFT_OUT_GROUPS) as Array<Record<string, unknown> | null>) {
     if (!g || !REASONS.has(g.reason) || count(g.files) === 0) continue
     kept.push({ reason: g.reason as LeftOutReason, label: typeof g.label === 'string' && LABEL.test(g.label) ? g.label : null, files: count(g.files) })
   }
-  return { files: count(files), groups: kept }
+  const asText: ReadAsText[] = []
+  for (const r of (Array.isArray(rows) ? rows : []).slice(0, LEFT_OUT_GROUPS) as Array<Record<string, unknown> | null>) {
+    if (r && typeof r.label === 'string' && LABEL.test(r.label) && count(r.files) > 0) asText.push({ label: r.label, files: count(r.files) })
+  }
+  return { files: count(files), groups: kept, ...(asText.length > 0 ? { asText } : {}) }
 }
 
 const SUBMODULE_STATE: ReadonlySet<unknown> = new Set(SUBMODULE_STATES)

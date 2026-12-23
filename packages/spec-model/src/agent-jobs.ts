@@ -202,6 +202,8 @@ export interface SpecAgentCodeSnippet {
   related?: readonly string[];
   /** The character set of the file, as `Windows-1252`; absent for UTF-8 (CIX-9). The passage is converted. */
   charset?: string;
+  /** The passage is a process or a decision table in words, not as the file writes it (CIX-8): `BPMN`, `DMN`, `Drools decision table`. */
+  inWords?: string;
 }
 
 /** A design target gets at most this many code snippets, of at most this many characters of text in all (SAG-07). */
@@ -692,6 +694,9 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     if (code.some((s) => s.related?.length)) {
       lines.push('Some code is kept in two halves: the specification and the body of an Oracle package, a .NET page and its code file. other-half says in which file and line the half that a passage does not show is.');
     }
+    if (code.some((s) => s.inWords)) {
+      lines.push('in-words names what the file is written in (a process in BPMN, a decision table in DMN or of Drools): the passage says in words what the file holds, and lines are those of the file.');
+    }
     if (code.some((s) => s.charset)) lines.push('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
   }
   lines.push('');
@@ -771,7 +776,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   }
   for (const snippet of code) {
     lines.push(
-      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}>`,
+      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}"${snippet.related?.length ? ` other-half="${untrustedAttr(snippet.related.join(', '))}"` : ''}${snippet.charset ? ` charset="${untrustedAttr(snippet.charset)}"` : ''}${snippet.inWords ? ` in-words="${untrustedAttr(snippet.inWords)}"` : ''}>`,
       escapeUntrustedData(snippet.text),
       '</untrusted_code>',
       '',

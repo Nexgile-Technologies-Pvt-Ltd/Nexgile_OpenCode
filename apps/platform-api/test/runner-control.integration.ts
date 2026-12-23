@@ -612,16 +612,16 @@ describe("a repository's own code (CIX-5)", () => {
 
     const res = await rc('POST', 'code-index', r.session, contentReport(first, { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'] }))
     expect([res.status, res.body]).toEqual([200, { kept: true }])
-    expect(await kept(first)).toEqual({ content: { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'], tooLarge: [], unknownType: [] }, commit: 'c'.repeat(40), at: new Date(w.clock.now) })
+    expect(await kept(first)).toEqual({ content: { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'], tooLarge: [], unknownType: [], pointers: [], damaged: [] }, commit: 'c'.repeat(40), at: new Date(w.clock.now) })
     expect((await kept(second)).content).toBeNull()
 
     w.clock.now += 1000
-    expect((await rc('POST', 'code-index', r.session, contentReport(first, { commit: 'd'.repeat(40), tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'], cut: true }))).status).toBe(200)
-    expect(await kept(first)).toEqual({ content: { generated: [], binary: [], tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'] }, commit: 'd'.repeat(40), at: new Date(w.clock.now) })
+    expect((await rc('POST', 'code-index', r.session, contentReport(first, { commit: 'd'.repeat(40), tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'], pointers: ['media/secret-film.mp4'], damaged: ['rules/secret-table.dmn'], cut: true }))).status).toBe(200)
+    expect(await kept(first)).toEqual({ content: { generated: [], binary: [], tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'], pointers: ['media/secret-film.mp4'], damaged: ['rules/secret-table.dmn'] }, commit: 'd'.repeat(40), at: new Date(w.clock.now) })
 
     const lines = app.logs().filter((e) => e.event === 'code_index.reported')
-    expect(lines.at(-1)).toMatchObject({ workspace_id: r.id, repository_id: first, generated: 0, binary: 0, too_large: 1, unknown_type: 1, cut: true })
-    expect(app.lines.join('\n')).not.toMatch(/secret-client|secret-sum|big\.json|data\/a\.txt/)
+    expect(lines.at(-1)).toMatchObject({ workspace_id: r.id, repository_id: first, generated: 0, binary: 0, too_large: 1, unknown_type: 1, pointers: 1, damaged: 1, cut: true })
+    expect(app.lines.join('\n')).not.toMatch(/secret-client|secret-sum|secret-film|secret-table|big\.json|data\/a\.txt/)
     expect(await auditRows('code_index.reported')).toEqual([])
   })
 
@@ -641,6 +641,7 @@ describe("a repository's own code (CIX-5)", () => {
       { commit: 'main' },
       { generated: ['x'.repeat(1001)] },
       { generated: [''] },
+      { damaged: ['x'.repeat(1001)] },
       { generated: Array.from({ length: 5001 }, (_, i) => `f${i}`) },
       { workspaceId: other.id },
       { cut: 'no' },

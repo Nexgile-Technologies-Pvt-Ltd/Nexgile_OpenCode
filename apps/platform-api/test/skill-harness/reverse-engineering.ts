@@ -10,7 +10,8 @@ import { repositoryFileText, type SkillFixture } from './fixtures.ts'
 export interface ReRule {
   says: string
   concluded?: string
-  code: Array<{ file: string; from: number; to?: number; part?: string }>
+  /** `quote`: a line of the file in words (CIX-8); without it, the lines as the file has them. */
+  code: Array<{ file: string; from: number; to?: number; part?: string; quote?: string }>
 }
 
 /** A feature of a fixture's tree as the scripted model writes it: its documents' text, links and what it saves. */
@@ -112,7 +113,7 @@ export const evidenceFor = (fixture: SkillFixture, f: ReFeature, repository?: st
       lineFrom: c.from,
       ...(c.to ? { lineTo: c.to } : {}),
       ...(c.part ? { part: c.part } : {}),
-      quote: repositoryFileText(fixture, repository ?? fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
+      quote: c.quote ?? repositoryFileText(fixture, repository ?? fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
     })),
   )
 

@@ -910,6 +910,31 @@ settings page's address); with one not ready, its name. Reverse engineering read
 automation's turn). Needs a role on the project (Viewers and above); a project the person cannot see, or another
 organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `read_code_file_as_rules`
+
+Read (CIX-8, `specs:read`, every client, the Ask the agent chat's included). A file of a connected repository that holds
+rules as such, in words instead of XML: a process (BPMN), a decision table (DMN), the rules of Drools (`.drl`) or its
+decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
+([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Takes the `project`, the `path` from the root
+of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
+(40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
+
+The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
+`Drools decision table`), `entries` (its processes, decisions and rules, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
+many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
+40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
+that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools. `next` is the cursor of the next page. The
+text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
+[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
+
+The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
+not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
+on the project (Viewers and above); with the organisation's setting on that limits the agent to the person's own
+repositories (BRN-4), one the person cannot open is `forbidden`. While the kill switch `specs.rule_files` is off the tool is not
+listed and answers `feature_disabled`. Errors: `not_found` (the project, the repository, the file or the commit), `invalid_input` (no such
+file: `details.reason` `no_rules`; or one that cannot be read: `damaged`, `too_deep`, `document_type`, or `git_lfs`, of which Git holds only the pointer), `too_large`, `forbidden`,
+`feature_disabled`, `rate_limited`, `unavailable`, `ambiguous_item`.
+
 ### `open_repository`
 
 Read (RPO-5.1). Opens one of the project's `repository` entries (its `owner/name`, its name alone, or its id) that the
@@ -1834,6 +1859,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
+| Processes and decision tables | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions and rules listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
@@ -1931,6 +1957,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.
+- **2026-12 (CIX-8):** `read_code_file_as_rules`, a read tool of every client (`specs:read`): a process or a decision table of a
+  connected repository in words, with the lines of the file each step and row is from. A quote of `evidence` may be such a
+  line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,

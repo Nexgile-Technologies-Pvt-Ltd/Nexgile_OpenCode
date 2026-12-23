@@ -157,7 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), and version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), and version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
@@ -1277,7 +1277,8 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    each before it reads it, and proposes one overview of the links between them
    ([Many repositories](reverse-engineering.md#many-repositories), RPO-5.2, version 15); on SAP or Salesforce it takes
    the rules of the configuration as it does those of the code, and says in each design what is standard, what was
-   configured and what is code (CIX-7, version 16);
+   configured and what is code (CIX-7, version 16); a process or a decision table it reads in words with
+   `read_code_file_as_rules`, and each row and each condition is a rule of its own, with its own lines (CIX-8, version 18);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17);
@@ -1297,7 +1298,7 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers; criterion 13,
   RUL-1.3 and RUL-2, wants evidence for at least 95 % of the rules that were not concluded and for 75 % of all, and the
   others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
-  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code
@@ -1535,7 +1536,8 @@ and nightly with a real model scored by a rubric.
   "Old checkout spec") and `brownfield-desk` (**Order desk**, `DSK`: the `jsp-demo` repository, where only a page says
   who approves, and the starter steering documents) and `brownfield-platforms` (**Order platforms**, `PLT`: the
   `platforms-demo` repository, whose rules are in Salesforce's configuration as well as in code, and the starter steering
-  documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  documents) and `brownfield-rules` (**Shop rules**, `RUL`: the `rules-demo` repository, whose rules are in a process and
+  decision tables, and the starter steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
