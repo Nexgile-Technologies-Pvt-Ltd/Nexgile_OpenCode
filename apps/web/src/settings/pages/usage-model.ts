@@ -24,6 +24,7 @@ export const METER_KEYS: Readonly<Record<string, string>> = {
 
 export const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'members.max': 'web.settings.usage.limit.members',
+  'guests.max': 'web.settings.usage.limit.guests',
   'workspaces.max': 'web.settings.usage.limit.workspaces',
   'runners.running.max': 'web.settings.usage.limit.runnersRunning',
   'runner.seconds.monthly': 'web.settings.usage.limit.runnerSeconds',
@@ -39,7 +40,7 @@ export const LIMIT_KEYS: Readonly<Record<string, string>> = {
  * The limit and the meter that count a team. A personal space has one member, its owner, and never another
  * (ADR 0014): there they say nothing, and "Members 50" reads as if people could be added.
  */
-const TEAM_ONLY: ReadonlySet<string> = new Set(['members.max', 'members'])
+const TEAM_ONLY: ReadonlySet<string> = new Set(['members.max', 'members', 'guests.max'])
 
 /** Whether a page of this kind of space lists the limit or the meter `key`: a personal space's leaves out a team's. */
 export function shownInSpace(key: string, personal: boolean): boolean {

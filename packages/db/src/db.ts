@@ -16,10 +16,12 @@ export interface Tx {
 
 export interface OrgTx extends Tx {
   readonly orgId: string
+  /** The guest this transaction reads as (`withGuest`); absent in an organisation's own transaction. */
+  readonly guestUserId?: string
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
-export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.open_points.due', 'specs.urgent_fixes', 'specs.project_requests', 'knowledge.recognise_due', 'trackers.due', 'knowledge.compare'] as const
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.open_points.due', 'specs.urgent_fixes', 'specs.project_requests', 'guests.lookup', 'guests.expire', 'knowledge.recognise_due', 'trackers.due', 'knowledge.compare'] as const
 export type SystemTask = (typeof SYSTEM_TASKS)[number]
 
 /** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */
@@ -39,6 +41,12 @@ export interface ListenOptions {
 export interface Db {
   /** Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. */
   withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions & { userId?: string }): Promise<T>
+  /**
+   * Runs fn as a guest of an organisation (SGN-2, docs/adr/0025-guests.md): `app.guest_org_id` and `app.guest_user_id`
+   * are set and `app.org_id` is not, so row-level security shows the documents given to that guest and what belongs to
+   * them, and nothing else of any table. It reads only: no policy lets a guest write.
+   */
+  withGuest<T>(orgId: string, userId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Runs fn with only `app.user_id` set: queries across a person's own organisations (memberships, sessions). */
   withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Cross-organisation access for named system tasks only (webhook routing, reconciler, retention). */

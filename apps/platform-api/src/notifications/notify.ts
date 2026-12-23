@@ -4,7 +4,8 @@
  *
  * - the actor is dropped (nobody is notified of what they did), and so is every recipient who is not a current member
  *   of the organisation, or who may not read the type's resource (PLT-04's authorizer, for example
- *   `workspace.connect` on the workspace of a thread notice);
+ *   `workspace.connect` on the workspace of a thread notice). A guest of the organisation who is named stays for the
+ *   types that say so, about a document given to them (SGN-2, guests.ts);
  * - `{ resource }` recipients are every member allowed the type's action on it; `{ email }` is accepted only for types
  *   with `allowExternalRecipient` (the invitation);
  * - one `notifications` row per remaining recipient whose in-app switch is on, and one `email_outbox` row when the
@@ -19,6 +20,7 @@ import type { Authorizer, ResourceRef } from '../authz/authorize.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from './catalogue.ts'
 import { packEncrypted, type EncryptForOrg } from './email-data.ts'
+import { guestMayReceive } from './guests.ts'
 import { channelEnabled, preferencesFor, uuidArray } from './preferences.ts'
 
 export const NOTIFICATIONS_CHANNEL = 'notifications'
@@ -50,7 +52,7 @@ export interface Notifier {
 }
 
 export interface NotifierOptions {
-  authorizer: Pick<Authorizer, 'check'>
+  authorizer: Pick<Authorizer, 'check' | 'checkGuest'>
   /** PLT-09's `keys.encryptForOrg`, for sensitive email data. */
   encryptForOrg: EncryptForOrg
   now?: () => number
@@ -84,8 +86,9 @@ export function createNotifier(options: NotifierOptions): Notifier {
         return result
       }
 
-      // Members only, never the actor.
+      // Members, and guests who are named; never the actor.
       let candidates: string[]
+      let others: string[] = []
       if ('resource' in input.recipients) {
         if (!spec.resource) throw new TypeError(`notify(${input.type}): this type has no resource rule for { resource } recipients`)
         const rows = await tx.named('notifications.members')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId}`
@@ -96,6 +99,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         const rows = await tx.named('notifications.members')<{ user_id: string }>`
           select user_id from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(ids)}::uuid[])`
         candidates = rows.map((r) => r.user_id)
+        others = spec.guests ? ids.filter((id) => id !== input.actorId && !candidates.includes(id)).sort() : []
       }
       candidates = candidates.filter((id) => id !== input.actorId).sort()
 
@@ -109,6 +113,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
         }
         candidates = allowed
       }
+      for (const userId of others) if (await guestMayReceive(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
       if (candidates.length === 0) return result
 
       const prefs = await preferencesFor(tx, candidates, input.type)

@@ -964,6 +964,50 @@ same moment, one side archived or deleted, a moved clock), `src/specs/work-items
 `test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
 `e2e/specs/specs-project-requests.e2e.ts`.
 
+**Guests (SGN-2, `src/specs/guests/`, `src/authz/guest.ts`, migration `0211_guests.sql`).** Somebody outside the
+organisation reads, comments on or approves chosen documents or one spec, and gets 404 for everything else. People read
+about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
+[ADR 0025](../../docs/adr/0025-guests.md).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/guests` `?specId=&documentId=` | `specs.guests.list` | `specs.members.manage` (the project's Owners and Admins) |
+| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
+| `POST /spec-projects/:projectId/guest-invitations/:invitationId/resend`, `DELETE …/:invitationId` | `specs.guests.resend`, `specs.guests.revoke` (204) | the same |
+| `PATCH`, `DELETE /spec-projects/:projectId/guest-grants/:grantId` `{ role?, endsOn? }` | `specs.guests.updateGrant`, `specs.guests.endGrant` (204) | the same |
+| `GET /guests` `?state=current\|ended&domain=&cursor=&limit=` | `guests.list` | `guest.manage` (the organisation's owners and admins) |
+| `POST /guests/end` `{ guestIds or domain }` | `guests.end` | the same |
+| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso }` | `guests.settings`, `guests.updateSettings` | the same |
+| `POST /api/v1/guest-invitations/lookup`, `…/accept` `{ token }` | `guest.invitations.lookup`, `guest.invitations.accept` | the signed-in person |
+| `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
+| `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
+| `POST /guest/documents/:documentId/approve` `{ revision, note?, stepId?, contracts? }`, `…/withdraw-approval`, `…/send-back` `{ reason }` | `guest.documents.approve`, `.withdrawApproval`, `.sendBack` | a guest who is an Approver of the document |
+
+- **Default deny.** `authorize()` looks for a guest only when the route's `authz` says `guests: true`: besides the routes above
+  the live document's ticket, the comments and the pictures of a document. An API token, an OAuth client and a service are
+  never a guest. `test/guest-routes.integration.ts` calls every other route with something to find and expects 404.
+- **Two transactions.** A guest's GET runs in `Db.withGuest`, where row-level security shows the rows of their own documents
+  and no others, whatever a query forgets. A change runs in the organisation's transaction after the check, through the
+  functions members' changes use.
+- **Who is a guest now** is one rule, `guest_stays_of()` and `guest_documents_of()` in the database: a stay that has not
+  ended, of a live account that is no member, in a live organisation whose settings let them in; a grant whose last day is
+  not over, on a live document of a live spec in a project that is not archived.
+- **Closing open pages.** Each change calls `notifyRightsChanged` (a project) or `notifyOrgRightsChanged` (the organisation);
+  the live connection asks for the right again and closes with 4403 or 4404.
+- **Approvals.** `spec_phase_approvals` keeps `signed_name` and `guest_domain`. `guestApprovers` names the guests who may
+  approve; for the Design phase only those who may read every API contract. 409 `name_missing` without a display name.
+- **Limits.** 50 guests on a document or spec (422 `limit_reached`, `guests_per_document`), `guests.max` of the plan (402),
+  20 invitations an hour for a person, 50 an hour and 100 a day for an organisation (429).
+- **Audit.** `specs.guest.invited|invitation_resent|invitation_revoked|access_changed|access_ended`, `guest.accepted|ended|
+  invitation_withdrawn|settings_changed`, and `guest.document_read` once a guest, document and day; ids and counts, never an
+  address, a title or a message.
+- **Jobs.** `guests.expire`, every minute, ends what is over and closes open pages; `guests.cleanup`, daily, deletes
+  invitations 7 days after their link stopped working. Kill switch `specs.guests`.
+
+Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security, approving, the live connection, the
+organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
+`test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).

@@ -21,6 +21,7 @@ import type {
   SPECS_FINDING_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
+  GUEST_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
@@ -69,6 +70,7 @@ import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
+import { guestHandlers } from './guests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { standardsHandlers } from '../standards/routes.ts'
@@ -145,7 +147,8 @@ export function specsHandlers(
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
-    typeof SPECS_PROJECT_REQUEST_ROUTES
+    typeof SPECS_PROJECT_REQUEST_ROUTES &
+    typeof GUEST_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -196,6 +199,7 @@ export function specsHandlers(
     ...standardsHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
+    ...guestHandlers(deps),
   })
 }
 

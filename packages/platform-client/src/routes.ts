@@ -15,6 +15,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
+import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
@@ -93,6 +94,7 @@ import { RUNNER_ROUTES } from './internal/routes.ts'
 import { OPS_ROUTES } from './internal/ops.ts'
 
 export const ROUTES = {
+  ...GUEST_ROUTES,
   ...HEALTH_ROUTES,
   ...AUTH_ROUTES,
   ...ME_ROUTES,

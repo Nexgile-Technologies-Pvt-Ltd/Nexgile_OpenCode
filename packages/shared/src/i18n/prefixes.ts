@@ -266,9 +266,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   newRepository: 'specs',
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1).
   parity: 'specs',
-  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5).
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2).
   docFiles: 'specs',
   projectRequests: 'specs',
+  guests: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
   security: 'specs',
   urgentFixes: 'specs',

@@ -14,6 +14,8 @@
  *   author's, within 7 days (403 `edit_window_closed`); deleting is the author's or `specs.comment.moderate`'s; resolving
  *   and reopening the thread author's or `specs.comment.moderate`'s. A reply reopens a resolved thread only with
  *   `reopen: true` (the same right as reopening).
+ * - Guests (SGN-2): on a document given to them, a guest reads the threads, and as a Commenter or Approver writes and
+ *   answers them, by the same rules (`guests: true` on each route). They resolve and reopen their own threads only.
  * - Bodies: Markdown of at most 4,000 characters; mentions `@[Name](user:<uuid>)` of people who can read the document
  *   (422 `mention_not_member`), at most 10 (422 `too_many_mentions`). A body that `findSecretsInContent` flags is refused
  *   with 422 `secret_in_comment` naming the rule, never the value, and nothing is stored.
@@ -61,6 +63,7 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
+import { guestDocument } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -359,10 +362,10 @@ export function checkBody(env: CommentsEnv, body: string, ids: Record<string, st
   return mentions
 }
 
-/** 422 `mention_not_member` when a mentioned person cannot read the document (by their project role: a share, EDT-7, does not count). */
+/** 422 `mention_not_member` when a mentioned person cannot read the document: by their project role (a share, EDT-7, does not count) or as a guest (SGN-2). */
 async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
   const outside: string[] = []
-  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none') outside.push(userId)
+  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none' && !(await guestDocument(tx, userId, documentId))) outside.push(userId)
   if (outside.length > 0) throw refuse(env, 'mention_not_member', ids, new ApiError('mention_not_member', undefined, { details: { userIds: outside } }))
 }
 
@@ -1027,7 +1030,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
   const env = () => commentsEnv(deps)
   return {
     'specs.comments.listThreads': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -1036,7 +1039,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.createThread': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1047,7 +1050,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.reply': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1058,7 +1061,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.edit': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1067,7 +1070,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.delete': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -1076,7 +1079,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.resolve': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1087,7 +1090,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.reopen': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -1098,7 +1101,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.markRead': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: threadResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: threadResource, guests: true },
       // a write of the caller's own row: the state-changing bound
       rateLimit: WRITES,
       audit: { none: 'marks a thread read for the caller only (its unread dot); nothing anyone else sees changes' },

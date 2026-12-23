@@ -1,0 +1,437 @@
+/**
+ * What members do about guests (SGN-2): invite, change and end what somebody may see, end the stay of one guest or of a
+ * mail domain, and the organisation's settings; and how an invited person becomes a guest.
+ *
+ * - An invitation is like a member's (`../../modules/orgs/invitation-token.ts`): 32 random bytes of which only the
+ *   SHA-256 is stored, 7 days, one use, and only for the invited address. Accepting one takes up every open invitation
+ *   of the organisation for that address.
+ * - Somebody who is a guest already gets a new document at once; somebody who has it already gets the new role and day.
+ * - A stay that has nothing left to see ends. It keeps its row, so who had access stays known.
+ * - Every change tells the open documents of the project (or the organisation) to look at their people's rights again.
+ *
+ * The changes of one organisation's guests run one at a time (an advisory lock), so the plan's limit and "at most one
+ * grant of a person on a document" hold for two requests at once.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { GUEST_LIMITS, type GuestInvitationAccepted, type GuestInvitationLookup, type GuestRole, type GuestSettings } from '@nexgile/platform-client'
+import type { AuditAction } from '../../audit/catalogue.ts'
+import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
+import { ApiError } from '../../http/errors.ts'
+import { INVITATION_TTL_MS, maskEmail, newInvitationToken } from '../../modules/orgs/invitation-token.ts'
+import type { QuotaService } from '../../modules/usage/quotas.ts'
+import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { notifyOrgRightsChanged, notifyRightsChanged } from '../collab/rights.ts'
+import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { DAY_MS, dayOf, domainOf, guestsUsed, lastDayOf, readGrant, readGuestSettings, requireEndDay, requireGuestAllowed, uuidArray } from './store.ts'
+import { tellGuest, tellInviter, type GuestNotices } from './notices.ts'
+
+export interface GuestsEnv {
+  db: Db
+  now: () => number
+  specs: SpecsContext
+  audit: AuditSink
+  quotas: Pick<QuotaService, 'enforce'>
+  notices: GuestNotices
+}
+
+/** The changes of an organisation's guests, one at a time. */
+export async function lockGuests(tx: OrgTx): Promise<void> {
+  await tx.named('guests.lock')`select pg_advisory_xact_lock(hashtextextended(${`guests:${tx.orgId}`}, 0))`
+}
+
+type Target = { specId: string; documentId: null } | { specId: null; documentId: string }
+
+/** The live spec, or the live documents, of the project (404 for anything else). A knowledge note or a skill is nobody's to invite to. */
+async function requireTargets(tx: OrgTx, projectId: string, input: { specId?: string | undefined; documentIds?: readonly string[] | undefined }): Promise<Target[]> {
+  if (input.specId) {
+    const rows = await tx.named('guests.spec')`select 1 from specs where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${input.specId} and deleted_at is null`
+    if (rows.length === 0) throw new ApiError('not_found')
+    return [{ specId: input.specId, documentId: null }]
+  }
+  const ids = input.documentIds ?? []
+  const rows = await tx.named('guests.documents')<{ id: string }>`
+    select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.deleted_at is null
+      and d.kind not in ('knowledge', 'skill') and (d.spec_id is null or s.deleted_at is null)`
+  if (rows.length !== ids.length) throw new ApiError('not_found')
+  return ids.map((documentId) => ({ specId: null, documentId }))
+}
+
+const onTarget = (tx: OrgTx, t: Target) => (t.specId ? tx.fragment`gr.spec_id = ${t.specId}` : tx.fragment`gr.document_id = ${t.documentId}`)
+
+/** 422 `limit_reached` (`guests_per_document`) past the guests one document or spec may have, open invitations counted. */
+async function requireRoom(env: GuestsEnv, tx: OrgTx, target: Target): Promise<void> {
+  const [row] = await tx.named('guests.on_target')<{ n: number }>`select count(*)::int as n from org_guest_grants gr where gr.org_id = ${tx.orgId} and gr.ended_at is null and gr.ends_at > now() and ${onTarget(tx, target)}`
+  if ((row?.n ?? 0) >= GUEST_LIMITS.perTarget) throw limitReached(env.specs, 'guests_per_document', GUEST_LIMITS.perTarget)
+}
+
+async function insertGrant(tx: OrgTx, g: { guestId: string | null; invitationId: string | null; projectId: string; target: Target; role: GuestRole; endsAt: Date; by: string; at: Date }): Promise<void> {
+  await tx.named('guests.grant_insert')`
+    insert into org_guest_grants (id, org_id, guest_id, invitation_id, project_id, spec_id, document_id, role, ends_at, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${g.guestId}, ${g.invitationId}, ${g.projectId}, ${g.target.specId}, ${g.target.documentId}, ${g.role}, ${g.endsAt}, ${g.by}, ${g.at})`
+}
+
+export interface InviteInput {
+  email: string
+  specId?: string | undefined
+  documentIds?: readonly string[] | undefined
+  role: GuestRole
+  endsOn?: string | undefined
+  message?: string | undefined
+}
+
+export type Invited = { result: 'added'; id: string } | { result: 'invited'; id: string; token: string; expiresAt: Date }
+
+/** Give a person outside the organisation access to a spec or documents of the project. */
+export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, input: InviteInput): Promise<Invited> {
+  const email = input.email.trim().toLowerCase()
+  const now = new Date(env.now())
+  const endsAt = requireEndDay(input.endsOn ?? dayOf(now.getTime() + GUEST_LIMITS.defaultDays * DAY_MS), now.getTime())
+  await requireGuestAllowed(tx, email)
+  const targets = await requireTargets(tx, projectId, input)
+  const [member] = await tx.named('guests.member')`
+    select 1 from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and u.deleted_at is null and lower(u.primary_email::text) = ${email}`
+  if (member) throw new ApiError('conflict', 'This person is a member of your organisation: share the document with them, or add them to the project.', { details: { reason: 'already_member' } })
+  await lockGuests(tx)
+
+  const event = {
+    projectId,
+    verb: 'specs.guest.invited',
+    ...(input.specId ? { specId: input.specId } : {}),
+    ...(input.documentIds?.length === 1 ? { documentId: input.documentIds[0]! } : {}),
+    ...eventActor(actor),
+    meta: actor.meta,
+  } as const
+  const data = { project_id: projectId, ...(input.specId ? { spec_id: input.specId } : { documents: targets.length }), role: input.role, ends_on: lastDayOf(endsAt) }
+
+  const [guest] = await tx.named('guests.of_address')<{ id: string; userId: string }>`
+    select g.id, g.user_id as "userId" from org_guests g join users u on u.id = g.user_id
+    where g.org_id = ${tx.orgId} and g.ended_at is null and u.deleted_at is null and u.email_verified and lower(u.primary_email::text) = ${email}`
+  if (guest) {
+    for (const target of targets) {
+      const changed = await tx.named('guests.grant_again')`
+        update org_guest_grants gr set role = ${input.role}, ends_at = ${endsAt} where gr.org_id = ${tx.orgId} and gr.guest_id = ${guest.id} and gr.ended_at is null and ${onTarget(tx, target)} returning gr.id`
+      if (changed.length > 0) continue
+      await requireRoom(env, tx, target)
+      await insertGrant(tx, { guestId: guest.id, invitationId: null, projectId, target, role: input.role, endsAt, by: actor.userId, at: now })
+    }
+    await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest', objectId: guest.id, data: { ...data, added: true } })
+    await notifyRightsChanged(tx, projectId)
+    await tellGuest(env.notices, tx, { guestUserId: guest.userId, by: actor.userId, projectId, specId: input.specId ?? null, documentIds: input.documentIds ?? [], role: input.role, at: now })
+    return { result: 'added', id: guest.id }
+  }
+
+  // an invitation of the same address takes no second place in the plan
+  const open = await tx.named('guests.open_invitations')<{ id: string }>`
+    select id from guest_invitations where org_id = ${tx.orgId} and email = ${email} and accepted_at is null and revoked_at is null and expires_at > ${now}`
+  if (open.length === 0) await env.quotas.enforce(tx, 'guests.max', { adding: 1 })
+  for (const target of targets) {
+    // the same document again: the new invitation says the role and the day
+    await tx.named('guests.grant_replace')`
+      update org_guest_grants gr set ended_at = ${now}, ended_by = ${actor.userId}
+      where gr.org_id = ${tx.orgId} and gr.guest_id is null and gr.ended_at is null and ${onTarget(tx, target)}
+        and gr.invitation_id in (select i.id from guest_invitations i where i.org_id = ${tx.orgId} and i.email = ${email} and i.accepted_at is null and i.revoked_at is null)`
+    await requireRoom(env, tx, target)
+  }
+  await revokeEmptyInvitations(tx, now)
+  const id = Bun.randomUUIDv7()
+  const { token, hash } = newInvitationToken()
+  const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
+  await tx.named('guests.invitation_insert')`
+    insert into guest_invitations (id, org_id, project_id, email, token_hash, message, invited_by, created_at, expires_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${email}, ${Buffer.from(hash)}, ${input.message ?? null}, ${actor.userId}, ${now}, ${expiresAt})`
+  for (const target of targets) await insertGrant(tx, { guestId: null, invitationId: id, projectId, target, role: input.role, endsAt, by: actor.userId, at: now })
+  await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest_invitation', objectId: id, data: { ...data, added: false } })
+  return { result: 'invited', id, token, expiresAt }
+}
+
+/** An open invitation that gives nothing any more is withdrawn. */
+async function revokeEmptyInvitations(tx: OrgTx, at: Date): Promise<number> {
+  const rows = await tx.named('guests.invitations_empty')`
+    update guest_invitations i set revoked_at = ${at}
+    where i.org_id = ${tx.orgId} and i.accepted_at is null and i.revoked_at is null
+      and not exists (select 1 from org_guest_grants gr where gr.org_id = i.org_id and gr.invitation_id = i.id and gr.guest_id is null and gr.ended_at is null)
+    returning i.id`
+  return rows.length
+}
+
+async function lockInvitation(tx: OrgTx, projectId: string, id: string): Promise<{ id: string; email: string; expiresAt: Date }> {
+  await lockGuests(tx)
+  const [row] = await tx.named('guests.invitation_lock')<{ id: string; email: string; expiresAt: Date }>`
+    select id, email::text as email, expires_at as "expiresAt" from guest_invitations
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} and accepted_at is null and revoked_at is null for update`
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
+/** A new link and 7 more days; the old link stops working. An access whose last day is over cannot be sent again. */
+export async function resendInvitation(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, id: string): Promise<Invited & { result: 'invited' }> {
+  const invitation = await lockInvitation(tx, projectId, id)
+  const now = new Date(env.now())
+  await requireGuestAllowed(tx, invitation.email)
+  const live = await tx.named('guests.invitation_live')`select 1 from org_guest_grants where org_id = ${tx.orgId} and invitation_id = ${id} and guest_id is null and ended_at is null and ends_at > ${now}`
+  if (live.length === 0) throw new ApiError('conflict', 'The last day of this access is over: invite them again with a new one.', { details: { reason: 'access_over' } })
+  const others = await tx.named('guests.open_invitations')<{ id: string }>`
+    select id from guest_invitations where org_id = ${tx.orgId} and email = ${invitation.email} and accepted_at is null and revoked_at is null and expires_at > ${now}`
+  if (others.length === 0) await env.quotas.enforce(tx, 'guests.max', { adding: 1 })
+  const { token, hash } = newInvitationToken()
+  const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
+  await tx.named('guests.invitation_resend')`update guest_invitations set token_hash = ${Buffer.from(hash)}, expires_at = ${expiresAt} where org_id = ${tx.orgId} and id = ${id}`
+  await recordSpecsEvent(tx, env.specs, { projectId, verb: 'specs.guest.invitation_resent', objectType: 'guest_invitation', objectId: id, ...eventActor(actor), data: { project_id: projectId }, meta: actor.meta })
+  return { result: 'invited', id, token, expiresAt }
+}
+
+export async function revokeInvitation(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, id: string): Promise<void> {
+  await lockInvitation(tx, projectId, id)
+  const now = new Date(env.now())
+  await tx.named('guests.invitation_revoke')`update guest_invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${id}`
+  await tx.named('guests.invitation_grants_end')`update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and invitation_id = ${id} and guest_id is null and ended_at is null`
+  await recordSpecsEvent(tx, env.specs, { projectId, verb: 'specs.guest.invitation_revoked', objectType: 'guest_invitation', objectId: id, ...eventActor(actor), data: { project_id: projectId }, meta: actor.meta })
+}
+
+// ---- what a guest was given ----
+
+/** Another role or last day for what a guest (or an invited person) was given. */
+export async function updateGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, id: string, patch: { role?: GuestRole | undefined; endsOn?: string | undefined }): Promise<void> {
+  await lockGuests(tx)
+  const before = await readGrant(tx, id, projectId)
+  if (!before) throw new ApiError('not_found')
+  const endsAt = patch.endsOn ? requireEndDay(patch.endsOn, env.now()) : new Date(before.endsAt)
+  const role = patch.role ?? before.role
+  if (role === before.role && endsAt.getTime() === new Date(before.endsAt).getTime()) return
+  await tx.named('guests.grant_update')`update org_guest_grants set role = ${role}, ends_at = ${endsAt} where org_id = ${tx.orgId} and id = ${id}`
+  await recordSpecsEvent(tx, env.specs, {
+    projectId,
+    verb: 'specs.guest.access_changed',
+    objectType: before.guestId ? 'guest' : 'guest_invitation',
+    objectId: (before.guestId ?? before.invitationId)!,
+    ...(before.specId ? { specId: before.specId } : {}),
+    ...(before.documentId ? { documentId: before.documentId } : {}),
+    ...eventActor(actor),
+    data: { project_id: projectId, grant_id: id, from: before.role, to: role, ends_on: lastDayOf(endsAt) },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, projectId)
+}
+
+/** Take back what a guest was given: their open page of it closes within seconds, and with nothing left the stay ends. */
+export async function endGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, id: string): Promise<void> {
+  await lockGuests(tx)
+  const grant = await readGrant(tx, id, projectId)
+  if (!grant) throw new ApiError('not_found')
+  const now = new Date(env.now())
+  await tx.named('guests.grant_end')`update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and id = ${id}`
+  await recordSpecsEvent(tx, env.specs, {
+    projectId,
+    verb: 'specs.guest.access_ended',
+    objectType: grant.guestId ? 'guest' : 'guest_invitation',
+    objectId: (grant.guestId ?? grant.invitationId)!,
+    ...(grant.specId ? { specId: grant.specId } : {}),
+    ...(grant.documentId ? { documentId: grant.documentId } : {}),
+    ...eventActor(actor),
+    data: { project_id: projectId, grant_id: id, reason: 'ended' },
+    meta: actor.meta,
+  })
+  if (grant.guestId) await endEmptyStays(env, tx, 'ended', now, actor)
+  else await revokeEmptyInvitations(tx, now)
+  await notifyRightsChanged(tx, projectId)
+}
+
+type Doer = SpecsChangeActor | null
+
+export function recordGuest<A extends Extract<AuditAction, `guest.${string}`>>(env: { audit: AuditSink }, tx: OrgTx, actor: Doer, action: A, target: { type: string; id: string }, details: AuditEventInput<A>['details']): Promise<void> {
+  return env.audit.record(
+    {
+      orgId: tx.orgId,
+      actor: actor ? { type: 'user', id: actor.userId } : { type: 'system', id: null },
+      action,
+      target,
+      outcome: 'success',
+      requestId: actor?.meta?.requestId ?? null,
+      ip: actor?.meta?.ip ?? null,
+      userAgent: actor?.meta?.userAgent ?? null,
+      details,
+    },
+    tx,
+  )
+}
+
+/** The stays that have nothing left to see end, with their reason. */
+export async function endEmptyStays(env: Pick<GuestsEnv, 'audit'>, tx: OrgTx, reason: 'ended' | 'expired', at: Date, actor: Doer): Promise<number> {
+  const rows = await tx.named('guests.stays_empty')<{ id: string }>`
+    update org_guests g set ended_at = ${at}, end_reason = ${reason}, ended_by = ${actor?.userId ?? null}
+    where g.org_id = ${tx.orgId} and g.ended_at is null
+      and not exists (select 1 from org_guest_grants gr where gr.org_id = g.org_id and gr.guest_id = g.id and gr.ended_at is null)
+    returning g.id`
+  for (const r of rows) await recordGuest(env, tx, actor, 'guest.ended', { type: 'guest', id: r.id }, { reason })
+  return rows.length
+}
+
+/** End the stay of guests, by id or of a whole mail domain; a domain's open invitations are withdrawn with them. */
+export async function endGuests(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, which: { guestIds?: readonly string[] | undefined; domain?: string | undefined }): Promise<{ ended: number; invitations: number }> {
+  await lockGuests(tx)
+  const now = new Date(env.now())
+  const ids = which.guestIds ? uuidArray(which.guestIds) : null
+  const domain = which.domain ?? null
+  const rows = await tx.named('guests.end')<{ id: string }>`
+    update org_guests set ended_at = ${now}, end_reason = 'ended', ended_by = ${actor.userId}
+    where org_id = ${tx.orgId} and ended_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) and (${domain}::text is null or email_domain = ${domain}::text) returning id`
+  if (rows.length > 0) await tx.named('guests.end_grants')`
+    update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and ended_at is null and guest_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])`
+  const invitations = await tx.named('guests.end_invitations')<{ id: string }>`
+    update guest_invitations set revoked_at = ${now}
+    where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null and (id = any(${ids}::uuid[]) or lower(split_part(email::text, '@', 2)) = ${domain}::text) returning id`
+  if (invitations.length > 0) await tx.named('guests.end_invitation_grants')`
+    update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId}
+    where org_id = ${tx.orgId} and ended_at is null and guest_id is null and invitation_id = any(${uuidArray(invitations.map((r) => r.id))}::uuid[])`
+  for (const r of rows) await recordGuest(env, tx, actor, 'guest.ended', { type: 'guest', id: r.id }, { reason: 'ended' })
+  for (const r of invitations) await recordGuest(env, tx, actor, 'guest.invitation_withdrawn', { type: 'guest_invitation', id: r.id }, {})
+  if (rows.length > 0) await notifyOrgRightsChanged(tx)
+  return { ended: rows.length, invitations: invitations.length }
+}
+
+/** The organisation's rules for guests. A stay they shut out is not ended: it counts again when they let it in. */
+export async function updateGuestSettings(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, next: { enabled: boolean; allowedDomains: readonly string[]; allowWithSso: boolean }): Promise<GuestSettings> {
+  await lockGuests(tx)
+  const domains = [...next.allowedDomains].map((d) => d.toLowerCase()).sort()
+  await tx.named('guests.settings_put')`
+    insert into org_guest_settings (org_id, enabled, allowed_domains, allow_with_sso, updated_by, updated_at)
+    values (${tx.orgId}, ${next.enabled}, string_to_array(${domains.join(',')}, ','), ${next.allowWithSso}, ${actor.userId}, ${new Date(env.now())})
+    on conflict (org_id) do update set enabled = excluded.enabled, allowed_domains = excluded.allowed_domains, allow_with_sso = excluded.allow_with_sso,
+      updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+  await recordGuest(env, tx, actor, 'guest.settings_changed', { type: 'organization', id: tx.orgId }, { enabled: next.enabled, domains: domains.length, allow_with_sso: next.allowWithSso })
+  await notifyOrgRightsChanged(tx)
+  return readGuestSettings(tx)
+}
+
+// ---- the invited person ----
+
+interface FoundInvitation {
+  id: string
+  orgId: string
+  orgName: string
+  inviterName: string | null
+  email: string
+  message: string | null
+  expiresAt: Date
+}
+
+/** Finds an open invitation by its token's hash (the system task `guests.lookup`); null when it is not open. */
+export async function findOpenInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, hash: Uint8Array): Promise<FoundInvitation | null> {
+  const [row] = await env.db.system(
+    'guests.lookup',
+    (tx) => tx.named('guests.invitation_by_token')<FoundInvitation>`
+      select i.id, i.org_id as "orgId", o.name as "orgName", u.display_name as "inviterName", i.email::text as email, i.message, i.expires_at as "expiresAt"
+      from guest_invitations i join organizations o on o.id = i.org_id and o.deleted_at is null and o.suspended_at is null left join users u on u.id = i.invited_by
+      where i.token_hash = ${Buffer.from(hash)} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${new Date(env.now())}`,
+    { name: 'guests.lookup' },
+  )
+  return row ?? null
+}
+
+async function ownEmail(tx: OrgTx, userId: string): Promise<{ email: string | null; verified: boolean }> {
+  const [me] = await tx.named('guests.own_email')<{ email: string | null; verified: boolean }>`
+    select primary_email::text as email, email_verified as verified from users where id = ${userId} and deleted_at is null`
+  return me ?? { email: null, verified: false }
+}
+
+interface OpenGrant {
+  role: GuestRole
+  endsAt: Date
+  title: string
+}
+
+/** What an invitation says to the person who opens it; what it is about only to the invited address. */
+export async function lookupInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, found: FoundInvitation, userId: string): Promise<GuestInvitationLookup> {
+  return env.db.withOrg(
+    found.orgId,
+    async (tx) => {
+      const me = await ownEmail(tx, userId)
+      const emailMatches = me.verified && me.email?.toLowerCase() === found.email.toLowerCase()
+      const grants = await tx.named('guests.invitation_grants')<OpenGrant>`
+        select gr.role, gr.ends_at as "endsAt", coalesce(d.title, s.title) as title
+        from org_guest_grants gr left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id left join specs s on s.org_id = gr.org_id and s.id = gr.spec_id
+        where gr.org_id = ${tx.orgId} and gr.invitation_id = ${found.id} and gr.guest_id is null and gr.ended_at is null and gr.ends_at > ${new Date(env.now())} order by gr.created_at, gr.id`
+      const first = grants[0]
+      if (!first) throw new ApiError('not_found')
+      return {
+        orgName: found.orgName.slice(0, 200),
+        inviterName: found.inviterName?.slice(0, 200) ?? null,
+        role: first.role,
+        endsOn: lastDayOf(first.endsAt),
+        expiresAt: new Date(found.expiresAt).toISOString(),
+        emailMatches,
+        message: emailMatches ? found.message : null,
+        titles: emailMatches ? grants.map((g) => g.title.slice(0, 800)).slice(0, GUEST_LIMITS.documentsPerInvitation) : [],
+      }
+    },
+    { userId, name: 'guests.lookup' },
+  )
+}
+
+/** The document to open first: the one the current phase of a spec is about, else the first they were given. */
+async function firstDocument(tx: OrgTx, userId: string, invitationId: string): Promise<string | null> {
+  const [row] = await tx.named('guests.first_document')<{ id: string }>`
+    select v.document_id as id from guest_documents(${userId}::uuid) v
+    join org_guest_grants gr on gr.org_id = ${tx.orgId} and gr.invitation_id = ${invitationId} and gr.ended_at is null and (gr.document_id = v.document_id or gr.spec_id = v.spec_id)
+    left join specs s on s.org_id = ${tx.orgId} and s.id = v.spec_id
+    order by (s.workflow -> 'approvals' -> v.kind) is null and v.kind in ('requirements', 'bugfix', 'design', 'tasks') desc,
+      array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract'], v.kind), gr.created_at, gr.id limit 1`
+  return row?.id ?? null
+}
+
+/** The invited person becomes a guest, with everything the organisation's open invitations for their address give. */
+export async function acceptInvitation(env: GuestsEnv, actor: SpecsChangeActor, found: FoundInvitation): Promise<GuestInvitationAccepted> {
+  return env.db.withOrg(
+    found.orgId,
+    async (tx) => {
+      await lockGuests(tx)
+      const now = new Date(env.now())
+      const open = await tx.named('guests.accept_lock')<{ id: string; email: string; invitedBy: string | null }>`
+        select id, email::text as email, invited_by as "invitedBy" from guest_invitations
+        where org_id = ${tx.orgId} and email = ${found.email} and accepted_at is null and revoked_at is null and expires_at > ${now} order by created_at, id for update`
+      const invitation = open.find((i) => i.id === found.id)
+      const [org] = await tx.named('guests.accept_org')<{ slug: string }>`select slug::text as slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null`
+      if (!invitation || !org) throw new ApiError('not_found')
+      const me = await ownEmail(tx, actor.userId)
+      const target = { org_id: tx.orgId, invitation_id: found.id }
+      if (!me.verified || !me.email) {
+        throw new AuthzRefusal('guest_invitation.accept', 'email_unverified', 'forbidden', { message: 'Verify your email address to accept this invitation.', details: { reason: 'email_unverified' }, target })
+      }
+      if (me.email.toLowerCase() !== found.email.toLowerCase()) {
+        throw new AuthzRefusal('guest_invitation.accept', 'email_mismatch', 'forbidden', {
+          message: 'This invitation is for another email address.',
+          details: { reason: 'email_mismatch', invitedEmail: maskEmail(found.email) },
+          target,
+        })
+      }
+      const member = await tx.named('guests.accept_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
+      if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member', orgId: tx.orgId } })
+      await requireGuestAllowed(tx, found.email)
+
+      const [stay] = await tx.named('guests.accept_stay')<{ id: string }>`select id from org_guests where org_id = ${tx.orgId} and user_id = ${actor.userId} and ended_at is null`
+      const guestId = stay?.id ?? Bun.randomUUIDv7()
+      if (!stay) await tx.named('guests.insert')`
+        insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at, last_seen_at) values (${guestId}, ${tx.orgId}, ${actor.userId}, ${domainOf(found.email)}, ${invitation.invitedBy}, ${now}, ${now})`
+      const ids = uuidArray(open.map((i) => i.id))
+      // two invitations about one document, or one they have already: the newest says the role and the day
+      const grants = await tx.named('guests.accept_grants')<{ id: string; specId: string | null; documentId: string | null }>`
+        select id, spec_id as "specId", document_id as "documentId" from org_guest_grants
+        where org_id = ${tx.orgId} and invitation_id = any(${ids}::uuid[]) and guest_id is null and ended_at is null order by created_at, id`
+      for (const g of grants) {
+        await tx.named('guests.accept_replaces')`
+          update org_guest_grants gr set ended_at = ${now} where gr.org_id = ${tx.orgId} and gr.guest_id = ${guestId} and gr.ended_at is null
+            and ${g.specId ? onTarget(tx, { specId: g.specId, documentId: null }) : onTarget(tx, { specId: null, documentId: g.documentId! })}`
+        await tx.named('guests.accept_grant')`update org_guest_grants set guest_id = ${guestId} where org_id = ${tx.orgId} and id = ${g.id}`
+      }
+      await tx.named('guests.accept_close')`update guest_invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`
+      await recordGuest(env, tx, actor, 'guest.accepted', { type: 'guest', id: guestId }, { invitations: open.length, again: stay !== undefined })
+      await tellInviter(env.notices, tx, { guestId, guestUserId: actor.userId, invitedBy: invitation.invitedBy, invitationId: found.id })
+      return { orgId: tx.orgId, orgSlug: org.slug, documentId: await firstDocument(tx, actor.userId, found.id) }
+    },
+    { userId: actor.userId, name: 'guests.accept' },
+  )
+}
+
+export { guestsUsed }

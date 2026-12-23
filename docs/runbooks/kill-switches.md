@@ -901,6 +901,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
   **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
 
+### specs.guests
+
+- **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
+  invitations go out in numbers.
+- **What people see**: **Invite a guest** answers 403 `feature_disabled`, an invitation link says it does not work, and a
+  guest is answered like anyone who is not a member: their page and every document of it say they do not exist. A
+  document a guest has open right now stays open until its connection breaks (a deploy, a laptop that sleeps). To close
+  open documents within seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
+  accesses there. **Keeps working**: the lists of guests, ending an access,
+  withdrawing an invitation, the settings, and everything guests wrote or approved.
+- **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
+  an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
+  [../specs/guests.md](../specs/guests.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

@@ -528,6 +528,12 @@
  * rights, the audit actions and the kill switch's key), which a project's settings and the Connections page read, add
  * 4,504 bytes minified and 1,143 gzip (564,811 and 131,619 on Linux before them, with SGN-5; 569,315 and 132,762 with
  * them). The budget of 570 KB minified and 133 KB gzip holds.
+ *
+ * SGN-2.1 (2026-12-23): guests of an organisation (the eighteen routes of `GUEST_ROUTES` with their answers and bodies,
+ * `GUEST_LIMITS`, the pattern of a mail domain, three notification types, the audit actions and the kill switch's key),
+ * which the guest's own page, inviting one and the Admins' overview read, add 9,422 bytes minified and 2,186 gzip
+ * (577,610 and 134,584 on Linux before them, with REG-1.1 and SRC-3.1; 587,032 and 136,770 with them). The budget is now
+ * 590 KB minified and 138 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -543,7 +549,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 570 * 1024, gzipBytes: 133 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 590 * 1024, gzipBytes: 138 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

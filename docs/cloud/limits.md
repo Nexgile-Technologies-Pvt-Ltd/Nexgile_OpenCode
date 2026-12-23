@@ -53,6 +53,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.settings.get` (GET /api/v1/orgs/:orgId/git/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `git.settings.update` (PUT /api/v1/orgs/:orgId/git/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `guest.documents.approve` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.get` (GET /api/v1/orgs/:orgId/guest/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.list` (GET /api/v1/orgs/:orgId/guest/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.sendBack` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.withdrawApproval` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/withdraw-approval) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.orgs` (GET /api/v1/me/guest-orgs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guests.end` (POST /api/v1/orgs/:orgId/guests/end) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guests.list` (GET /api/v1/orgs/:orgId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guests.settings` (GET /api/v1/orgs/:orgId/guest-settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guests.updateSettings` (PUT /api/v1/orgs/:orgId/guest-settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -365,6 +379,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.guests.endGrant` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.guests.invite` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.guests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.guests.resend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.guests.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.imports.apply` (POST /api/v1/orgs/:orgId/spec-imports/:importId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -971,6 +991,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Members and open invitations (`members.max`) | organisation | 50 (`PLATFORM_DEFAULT_MAX_MEMBERS`) | at once | 402 `quota_exceeded` (`details.limit`: `members`) | PLT-04, PLT-11 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |
 | Workspaces running (`runners.running.max`) | organisation | 3 (`PLATFORM_DEFAULT_MAX_RUNNING`) | at once | 402 `quota_exceeded` (`details.limitKey`: `runners.running.max`); a scheduled wake is tried again 5 min later | PLT-07, PLT-11 |
+| Guests and addresses invited as one, apart from the members (`guests.max`) | organisation | 100 on `default` | at once | 402 `quota_exceeded` (`details.limitKey`: `guests.max`): the next invitation refused; nobody loses what they were given | PLT-11 |
 | Resource classes a workspace may use (`runner.resource_classes`) | organisation | none on `default` | — | 402 `quota_exceeded` (`details.limitKey`: `runner.resource_classes`): create, start and wake refused | PLT-11 |
 | Runner seconds (`runner.seconds.monthly`) | organisation | none on `default` | 1 month, from the organisation's anchor day | 402 `quota_exceeded` (`details.limitKey`: `runner.seconds.monthly`): starts and wakes refused from 100 %; running workspaces stopped past the grace | PLT-11 |
 | Estimated cost of the platform's AI connections, in millionths of a dollar (`ai.cost_estimate_microusd.monthly`) | organisation | none on `default` | 1 month, from the organisation's anchor day | 402 `quota_exceeded` (`details.limitKey`: `ai.cost_estimate_microusd.monthly`): running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`) | PLT-11 |
@@ -1084,6 +1105,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rehearsals of a spec that moves data | spec | 100 | — | 422 `limit_reached` (`details.limit`: `rehearsals_per_spec`) | RPL-2 |
 | One rehearsal: its checks with values, its rules with a count, and its values as CSV | rehearsal | 500 checks; 500 rules; 262,144 characters | — | 400 `validation_failed` | RPL-2 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
+| Guests and open invitations of one document or spec | document or spec | 50 | — | 422 `limit_reached` (`details.limit`: `guests_per_document`) | SGN-2 |
+| Documents one invitation of a guest names | request | 20 | — | 400 `validation_failed` | SGN-2 |
+| The last day of a guest's access | access | 366 days away (90 when nobody says otherwise) | — | 400 `validation_failed` | SGN-2 |
+| Mail domains guests may come from | organisation | 50 | — | 400 `validation_failed` | SGN-2 |
+| Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
 | Entries of the history from before Nexgile, waiting ones too | document | 500 | — | 422 `limit_reached` (`details.limit`: `past_versions_per_document`) | JSY-5 |

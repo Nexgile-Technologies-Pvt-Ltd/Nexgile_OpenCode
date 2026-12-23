@@ -100,6 +100,8 @@ import {
   WORKSPACE_KINDS,
   PARITY_DECISIONS,
   PARITY_LEVELS,
+  GUEST_LIMITS,
+  GUEST_ROLES,
   PROJECT_REQUEST_KEY_PATTERN,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
@@ -206,6 +208,9 @@ const TestCaseDetails = z.strictObject({
 /** TST-5: a bug's ids and key, the field names a change touched, a status change, where it was found, the work item a link is about. */
 /** SGN-5: a request between projects, in the log of the project `project_id`; `side` says whether that one asked or was asked. */
 const ProjectRequestDetails = z.strictObject({ project_id: Uuid, request: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN), side: z.enum(['asked', 'received']) })
+/** SGN-2: ids, roles and days; never an address, a name or a title. */
+const GuestRoleName = z.enum(GUEST_ROLES)
+const GuestEnd = z.enum(['ended', 'expired'])
 const TestBugDetails = z.strictObject({
   projectId: Uuid,
   bugId: Uuid,
@@ -1417,6 +1422,73 @@ export const AUDIT_ACTIONS = {
     description: "A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['block_at'], working_days: 3, block_at: 5 },
   },
+  'specs.guest.invited': {
+    targetType: null,
+    details: z.strictObject({
+      project_id: Uuid,
+      spec_id: Uuid.optional(),
+      documents: z.number().int().min(1).max(GUEST_LIMITS.documentsPerInvitation).optional(),
+      role: GuestRoleName,
+      ends_on: z.iso.date(),
+      added: z.boolean(),
+    }),
+    description: 'Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'approver', ends_on: '2027-03-22', added: false },
+  },
+  'specs.guest.invitation_resent': {
+    targetType: 'guest_invitation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'An invitation of a guest was sent again with a new link; the old one stopped working (SGN-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.guest.invitation_revoked': {
+    targetType: 'guest_invitation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'An invitation of a guest was withdrawn before they accepted it (SGN-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.guest.access_changed': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, from: GuestRoleName, to: GuestRoleName, ends_on: z.iso.date() }),
+    description: 'What a guest (or an invited person) may do with a spec or document, or until when, was changed (SGN-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: 'viewer', to: 'commenter', ends_on: '2027-03-22' },
+  },
+  'specs.guest.access_ended': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, reason: GuestEnd }),
+    description: "A guest's access to a spec or document ended (SGN-2): somebody ended it, or its last day was over (`expired`, by the system).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92', reason: 'expired' },
+  },
+  'guest.accepted': {
+    targetType: 'guest',
+    details: z.strictObject({ invitations: z.number().int().min(1).max(1000), again: z.boolean() }),
+    description: 'An invited person accepted and is a guest of the organisation (SGN-2): how many open invitations of their address that took up, and whether they were a guest already.',
+    sample: { invitations: 1, again: false },
+  },
+  'guest.document_read': {
+    targetType: 'spec_document',
+    details: z.strictObject({ guest_id: Uuid }),
+    description: 'A guest read a document (its text, comments or files), once a guest, document and day (SGN-2).',
+    sample: { guest_id: '01a2273d-97a2-7000-9e62-918f72541c93' },
+  },
+  'guest.ended': {
+    targetType: 'guest',
+    details: z.strictObject({ reason: GuestEnd }),
+    description: 'Somebody is no guest of the organisation any more (SGN-2): their access was ended, or the last of it was over. What they wrote and approved stays.',
+    sample: { reason: 'ended' },
+  },
+  'guest.invitation_withdrawn': {
+    targetType: 'guest_invitation',
+    details: z.strictObject({}),
+    description: 'An open invitation of a guest was withdrawn from the overview of guests, or with the end of all guests of its mail domain (SGN-2).',
+    sample: {},
+  },
+  'guest.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ enabled: z.boolean(), domains: z.number().int().min(0).max(GUEST_LIMITS.domains), allow_with_sso: z.boolean() }),
+    description: "The organisation's rules for guests were changed (SGN-2): whether it has any, from how many listed mail domains (0: every one), and whether beside its enforced sign-in.",
+    sample: { enabled: true, domains: 1, allow_with_sso: false },
+  },
   'specs.project_request.sent': {
     targetType: 'project_request',
     details: ProjectRequestDetails.extend({ needed_by: z.iso.date() }),
@@ -1977,12 +2049,13 @@ export const AUDIT_ACTIONS = {
       count: Count,
       required: ApprovalsInAll,
       stepId: ApprovalStepKey.optional(),
+      guestId: Uuid.optional(),
       contracts: Count.optional(),
       breaking_changes: Count.optional(),
       reasons: Count.optional(),
     }),
     description:
-      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps. For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
+      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps, `guestId` when a guest of the organisation gave it (SGN-2). For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {

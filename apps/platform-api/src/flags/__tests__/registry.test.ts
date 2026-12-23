@@ -104,6 +104,14 @@ describe('the registry', () => {
       'specs.projectRequests.accept': 'specs.project_requests',
       'specs.projectRequests.refuse': 'specs.project_requests',
       'specs.projectRequests.move': 'specs.project_requests',
+      // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
+      'specs.guests.invite': 'specs.guests',
+      'specs.guests.resend': 'specs.guests',
+      'guest.documents.list': 'specs.guests',
+      'guest.documents.get': 'specs.guests',
+      'guest.documents.approve': 'specs.guests',
+      'guest.documents.withdrawApproval': 'specs.guests',
+      'guest.documents.sendBack': 'specs.guests',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -293,6 +301,12 @@ describe('the registry', () => {
     }
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
       'fileTransfers.create',
+      // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
+      'guest.documents.approve',
+      'guest.documents.get',
+      'guest.documents.list',
+      'guest.documents.sendBack',
+      'guest.documents.withdrawApproval',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

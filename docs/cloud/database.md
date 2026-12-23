@@ -901,6 +901,17 @@ The base tables:
   `knowledge_files.superseded_by` names the file that counts instead, and `compared_version` says which files the job
   `knowledge.compare` still has to look at. The functions of the search get a parameter that keeps the replaced files out or puts them last;
   the ones from before stay and answer as they did. Rows go with their files. Expand only.
+- `0211_guests.sql` (SGN-2, [../specs/guests.md](../specs/guests.md), [ADR 0025](../adr/0025-guests.md)) adds five tables
+  on the tenant convention. `org_guests`: one row for each stay of a person as a guest of an organisation, which is no
+  membership; `org_guest_grants`: the documents and specs given to them, with a role and an end; `guest_invitations`: like
+  `invitations`; `org_guest_settings`: the organisation's rules for guests; `org_guest_reads`: that a guest read a document on
+  a day, so the audit log gets one entry. `spec_phase_approvals` keeps the mail domain and the signed name of a guest's
+  approval. **A guest's transaction** (`Db.withGuest`) sets `app.guest_org_id` and `app.guest_user_id` and not `app.org_id`,
+  so `org_isolation` shows it nothing; the `guest_read` policies open eleven tables, for select only, for the rows of the
+  documents that `guest_documents()` answers. The rule of who is a guest now is in the functions `guest_stays_of` and
+  `guest_documents_of` (security definer, not granted to `nexgile_app`), and the granted ones answer only about the
+  transaction's own organisation or person. A trigger on `memberships` ends the stay of whoever becomes a member. The
+  `default` plan gets `guests.max`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -21,6 +21,9 @@
  *   own content: its text, its live editing, its comments, suggestions and versions) and the comment, suggestion,
  *   version and attachment types of that document. Never for `spec_document` itself, so routes that read across
  *   documents (links, checks, knowledge) stay with the project role, and never a project action.
+ * - A guest of the organisation (SGN-2, `../authz/guest.ts`) is not a member and has no project role. On the documents
+ *   given to them they read, and as a Commenter or Approver comment (`actionsOfGuestRole`), for the same objects that a
+ *   share counts for, and only on routes that say they admit guests.
  * - Non-person sources (an agent, an automation, an MCP client, an API token) act as their person, and their
  *   scopes can only narrow the actions.
  * - A document whose `lock` is `approved` refuses `document.edit` to everyone (SPC-07).
@@ -37,9 +40,10 @@
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
 import type { OrgTx } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
+import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { decide, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { decide, decideGuest, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { guestDocument } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -329,12 +333,13 @@ type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | n
  * project is not there for `findProject`): the object answers 404.
  */
 async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, findProject: FindProject = findLiveDocumentProject): Promise<SpecsAction[] | null> {
+  if (tx.guestUserId !== undefined) return guestActionsOn(tx, userId, info)
   const project = await findProject(tx, info.projectId)
   if (!project) return null
   const { role, orgRole, shareRole } = info.sharedDocumentId
     ? await effectiveDocumentAccess(tx, { userId }, project, info.sharedDocumentId)
     : { ...(await effectiveAccess(tx, { userId }, project)), shareRole: null }
-  if (!role && !shareRole) return null
+  if (!role && !shareRole) return guestActionsOn(tx, userId, info)
   const actions = new Set<SpecsAction>(role ? specsActionsOf(role, orgRole) : [])
   if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
   if (info.locked) actions.delete('document.edit')
@@ -342,6 +347,22 @@ async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, 
   if (project.kind === 'org_knowledge') for (const a of [...actions]) if (!ORG_KNOWLEDGE_ACTIONS.has(a)) actions.delete(a)
   if (actions.size === 0) return null
   return [...actions].sort()
+}
+
+/** What a guest's role on a document allows there (SGN-2): a Viewer reads; a Commenter and an Approver also comment. */
+export function actionsOfGuestRole(role: GuestRole): SpecsAction[] {
+  return role === 'viewer' ? ['document.read'] : ['document.comment', 'document.read']
+}
+
+/**
+ * SGN-2: the actions a guest of the organisation has on an object of a document (`info.sharedDocumentId`), or null. An
+ * object of a project (no document) is never a guest's. Reaching this gives nothing by itself: a route admits guests
+ * only when its `authz` says so, and `decide()` answers anyone who is not a member 404 before.
+ */
+async function guestActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo): Promise<SpecsAction[] | null> {
+  if (!info.sharedDocumentId) return null
+  const given = await guestDocument(tx, userId, info.sharedDocumentId)
+  return given ? actionsOfGuestRole(given.role) : null
 }
 
 /** The actions `principal` has on the object `find` locates, or null (404) when there is none or no role on it. */
@@ -535,7 +556,7 @@ export async function authorizeSpecs(
   actor: SpecsActor,
   action: SpecsAction,
   target: SpecsTarget,
-  via: ResourceGrantRegistry | Pick<Authorizer, 'check'> = defaultResourceGrants,
+  via: ResourceGrantRegistry | Pick<Authorizer, 'check' | 'checkGuest'> = defaultResourceGrants,
 ): Promise<void> {
   const resource: ResourceRef = target.documentId
     ? { type: target.shared ? 'spec_document_shared' : 'spec_document', id: target.documentId, orgId: tx.orgId }
@@ -544,7 +565,11 @@ export async function authorizeSpecs(
       : { type: 'spec_project', id: target.projectId, orgId: tx.orgId }
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
   const on = { orgId: tx.orgId, resource }
-  const decision = via instanceof ResourceGrantRegistry ? await decide(tx, principal, specsAction(action), on, via) : await via.check(tx, principal, specsAction(action), on)
+  let decision = via instanceof ResourceGrantRegistry ? await decide(tx, principal, specsAction(action), on, via) : await via.check(tx, principal, specsAction(action), on)
+  // SGN-2: a guest has no role, only the documents given to them; which routes let a guest in is the binder's to say
+  if (!decision.allow && decision.reason === 'not_member' && resource.type === 'spec_document_shared' && actor.source === 'person') {
+    decision = via instanceof ResourceGrantRegistry ? (await decideGuest(tx, actor.userId, specsAction(action), on, via)).decision : await via.checkGuest(tx, actor.userId, specsAction(action), on)
+  }
   if (!decision.allow) {
     if (decision.status === 404) throw new SpecsNotFound()
     throw new SpecsForbidden(action)
@@ -559,7 +584,7 @@ export type SpecsCheck = (tx: OrgTx, actor: SpecsActor, action: SpecsAction, tar
  * `authorizeSpecs` through the app's authorizer when `deps` has one (its registry, and its decisions counted as a
  * route's), else PLT-04's default registry. So only this file reads the authorizer.
  */
-export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check'> }): SpecsCheck {
+export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'checkGuest'> }): SpecsCheck {
   const via = deps?.authorizer ?? defaultResourceGrants
   return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
 }

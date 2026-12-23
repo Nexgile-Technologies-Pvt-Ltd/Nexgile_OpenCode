@@ -95,6 +95,7 @@ import {
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
+  GUEST_LIMITS,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
   URGENT_FIX_LIMITS,
@@ -140,6 +141,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
@@ -296,6 +298,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.*', 'SRC-2'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
+  ['specs.guests.*', 'SGN-2'],
+  ['guests.*', 'SGN-2'],
+  ['guest.*', 'SGN-2'],
   ['specs.skills.*', 'SSK-1'],
   ['specs.skills.builtinList', 'SSK-3.1'],
   ['specs.skills.addBuiltin', 'SSK-3.1'],
@@ -499,11 +504,19 @@ export function edgeDefaults(variablesTf = readFileSync(join(ROOT, 'infra', 'tof
   return { perMinute: read('edge_rate_limit_per_minute'), maxBodyMb: read('edge_max_body_mb') }
 }
 
-/** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`). */
+/** The later migrations that give the `default` plan another limit (`update plans set limits = limits || '{…}'::jsonb where id = 'default'`). */
+const LATER_PLAN_LIMITS = ['0211_guests.sql']
+
+/** The `default` plan as PLT-11's migration seeds it (`insert into plans … values ('default', 'Default', '{…}')`), with the limits later ones add. */
 export function defaultPlanLimits(migration = readFileSync(join(ROOT, 'packages', 'db', 'migrations', '0021_usage.sql'), 'utf8')): Record<string, unknown> {
   const m = /insert into plans \(id, name, limits\) values \('default', 'Default', '(\{[^']*\})'\)/.exec(migration)
   if (!m) throw new Error('packages/db/migrations/0021_usage.sql does not seed the default plan')
-  return JSON.parse(m[1]!) as Record<string, unknown>
+  const later = LATER_PLAN_LIMITS.map((file) => {
+    const update = /update plans set limits = limits \|\| '(\{[^']*\})'::jsonb where id = 'default'/.exec(readFileSync(join(ROOT, 'packages', 'db', 'migrations', file), 'utf8'))
+    if (!update) throw new Error(`packages/db/migrations/${file} adds no limit to the default plan`)
+    return JSON.parse(update[1]!) as Record<string, unknown>
+  })
+  return Object.assign(JSON.parse(m[1]!) as Record<string, unknown>, ...later) as Record<string, unknown>
 }
 
 /** `api.max_running_runners` of the OPS-02 tfvars of `env`. */
@@ -537,6 +550,7 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
 
 /** The plan limits that are not deployment settings (those have their own rows): what each counts and refuses. */
 const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
+  'guests.max': { what: 'Guests and addresses invited as one, apart from the members', over: 'the next invitation refused; nobody loses what they were given' },
   'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
   'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
@@ -561,7 +575,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       what: `${l.what} (${code(key)})`,
       key: 'organisation',
       limit: `${planValue(key as LimitKey, plan[key])} on \`default\``,
-      window: period === 'month' ? '1 month, from the organisation\'s anchor day' : period === 'day' ? '1 day (UTC)' : key === 'api_tokens.service.max' ? 'at once' : '—',
+      window: period === 'month' ? '1 month, from the organisation\'s anchor day' : period === 'day' ? '1 day (UTC)' : key === 'api_tokens.service.max' || key === 'guests.max' ? 'at once' : '—',
       over: key === 'quota.grace_percent' ? l.over : `${planQuota(key)}: ${l.over}`,
       owner: 'PLT-11',
     }
@@ -835,6 +849,11 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'RPL-2',
       },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
+      { what: 'Guests and open invitations of one document or spec', key: 'document or spec', limit: num(GUEST_LIMITS.perTarget), window: '—', over: reached('guests_per_document'), owner: 'SGN-2' },
+      { what: 'Documents one invitation of a guest names', key: 'request', limit: num(GUEST_LIMITS.documentsPerInvitation), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: "The last day of a guest's access", key: 'access', limit: `${num(GUEST_LIMITS.maxDays)} days away (${num(GUEST_LIMITS.defaultDays)} when nobody says otherwise)`, window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'Mail domains guests may come from', key: 'organisation', limit: num(GUEST_LIMITS.domains), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'Invitations of guests, made or sent again', key: 'organisation', limit: `${num(GUEST_INVITATIONS_PER_ORG_HOUR)} an hour, ${num(GUEST_INVITATIONS_PER_ORG_DAY)} a day`, window: '1 h, 1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'SGN-2' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
       { what: 'Entries of the history from before Nexgile, waiting ones too', key: 'document', limit: num(PAST_VERSION_LIMITS.perDocument), window: '—', over: reached('past_versions_per_document'), owner: 'JSY-5' },

@@ -67,7 +67,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
     }
   }, [target.client, target.orgId, target.specId])
 
-  const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates) : []), [draft, candidates, complete])
+  const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates, phases) : []), [draft, candidates, complete, phases])
   const savedStepIds = useMemo(() => stepIdsOf(policy), [policy])
   // DSI-1: for a spec with an API contract, and where the policy or the chosen template asks for reasons already
   const asksReasons = hasContracts || policy.requireBreakingChangeReasons === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangeReasons === true
