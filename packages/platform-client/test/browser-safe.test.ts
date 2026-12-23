@@ -1021,7 +1021,7 @@
  *
  * IMP-4 (2026-12-23): who calls an API (schemas/specs-api-callers.ts: nine routes, the columns and rows of a log's
  * import, looks in the code, callers by hand, the plan of a breaking change, and what a change of a contract touches)
- * add 9,831 bytes minified and 2,749 gzip (975,480 and 229,519 on Linux before them, with RPO-15; 985,311 and 232,268
+ * adds 9,831 bytes minified and 2,749 gzip (975,480 and 229,519 on Linux before them, with RPO-15; 985,311 and 232,268
  * with them). The budget is now 963 KB minified and 227 KB gzip (955 and 225 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
