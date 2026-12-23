@@ -77,11 +77,11 @@ export function uncoveredFilesOf(changed: readonly ChangedFile[], links: Reposit
   return { paths: all.slice(0, max).map((p) => redactSecretsInText(p).slice(0, 1000)), total: all.length, truncated }
 }
 
-/** The code links of the project's live documents that point into `gitRepositoryId`, or null when it is not connected. */
+/** The code links of the project's live documents that point into `gitRepositoryId`, or null when it is not connected or a fork, whose code the documents do not describe (RPO-15). */
 export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<RepositoryCoverageLinks | null> {
   const project = await readProject(tx, projectId)
   const connection = project.repositories.find((r) => r.gitRepositoryId === gitRepositoryId)
-  if (!connection) return null
+  if (!connection || connection.forkOf) return null
   return {
     targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).flatMap((l) => (l.targetPath === '' ? [''] : tidy(l.targetPath) || []))),
     excluded: exclusionsOf(project, connection),

@@ -1,0 +1,169 @@
+/**
+ * RPO-15 step 2: what a fork does with one feature, or with one folder of code: the same, something else, nothing, or
+ * something that the base does not have. No agent takes part.
+ *
+ * Files with the same content are never read. The others are read at both commits, and what only looks different is taken out
+ * as RUL-7 does it (`feature-rechecks/differences.ts`): another format, imports and comments, lines that stand elsewhere, in
+ * another file or in one that was cut in two. A file that has nothing left after that is the same.
+ *
+ * What is kept: the names of the files that are different, for the agent, and the lines of both sides for a person, never a
+ * line of code.
+ */
+import { FORK_LIMITS, type ForkCause, type ForkFiles, type ForkReason, type ForkVerdict } from '@nexgile/platform-client'
+import type { Difference, FilePair } from '../feature-rechecks/differences.ts'
+import { differencesWith, mayHaveMoved } from '../feature-rechecks/differences.ts'
+import { mostAlike } from '../feature-rechecks/feature-files.ts'
+import type { Counterparts, Files, ForkFile, Item } from './files.ts'
+
+/** Files of others that are looked at for lines that went there or came from there. */
+const OTHERS = 100
+
+/** A file to read on both sides. `other`: not the feature's or the folder's, only looked at for lines that went there. */
+export interface StoredPair {
+  base: string | null
+  fork: string | null
+  cause: ForkCause | null
+  other?: true
+}
+
+/** Lines of a file; `from` null: the whole file. */
+export interface StoredLines {
+  path: string
+  from: number | null
+  to: number | null
+}
+export interface StoredFolder {
+  folder: string
+}
+export type StoredSide = StoredLines | StoredFolder
+
+export interface StoredPlace {
+  kind: 'same' | 'different' | 'missing' | 'only'
+  cause: ForkCause | null
+  base: StoredSide
+  fork: StoredSide
+}
+
+/** A pair with its text; `unread`: it holds no text, or too much of it. */
+export interface ReadPair extends FilePair {
+  file: StoredPair
+  unread: boolean
+}
+export type ReadPairs = (pairs: readonly StoredPair[]) => Promise<ReadPair[]>
+
+export interface Seen {
+  verdict: ForkVerdict
+  cause: ForkCause | null
+  reason: ForkReason | null
+  files: ForkFiles
+  pairs: StoredPair[]
+  places: StoredPlace[]
+  morePlaces: number
+  /** There are lines to read for the agent. */
+  readable: boolean
+  /** A sign of what the agent would read: the same one, the same answer. */
+  digest: string | null
+  /** Files with another content that say the same. */
+  rewritten: ForkFile[]
+}
+
+export interface Sides {
+  base: { files: Files; folders: ReadonlySet<string> }
+  fork: { files: Files; folders: ReadonlySet<string> }
+  where: Counterparts
+}
+
+/** How many files a comparison may still read. */
+export interface Room {
+  files: number
+}
+
+/** Both when each changed something. */
+export function causeOf(some: ReadonlyArray<{ cause: ForkCause | null }>): ForkCause | null {
+  const causes = new Set(some.map((f) => f.cause))
+  if (some.length === 0 || causes.has(null)) return null
+  return causes.size === 1 ? some[0]!.cause : 'both'
+}
+
+/** The nearest folder of a path that is there; `''` when none is. */
+export function nearestFolder(path: string, folders: ReadonlySet<string>): StoredFolder {
+  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) if (folders.has(path.slice(0, at))) return { folder: path.slice(0, at) }
+  return { folder: '' }
+}
+
+/** The place of a file that one side does not have. */
+export function sideOf(sides: Sides, which: 'base' | 'fork', file: Pick<StoredPair, 'base' | 'fork'>): StoredSide {
+  const path = file[which]
+  if (path !== null) return { path, from: null, to: null }
+  return which === 'base' ? nearestFolder(sides.where.inBase(file.fork!), sides.base.folders) : nearestFolder(sides.where.inFork(file.base!), sides.fork.folders)
+}
+
+const kindOf = (f: Pick<StoredPair, 'base' | 'fork'>) => (f.fork === null ? ('missing' as const) : f.base === null ? ('only' as const) : ('different' as const))
+const pairOf = ({ base, fork, cause }: ForkFile): StoredPair => ({ base, fork, cause })
+
+/** The lines of each hunk of a file that both sides have. */
+function linesOf(pair: StoredPair, difference: Difference): StoredPlace[] {
+  return difference.hunks.map(({ numbers }): StoredPlace => {
+    const range = (path: string, side: 0 | 1): StoredLines => {
+      const lines = numbers.flatMap((n) => n[side] ?? [])
+      return { path, from: lines.length > 0 ? Math.min(...lines) : null, to: lines.length > 0 ? Math.max(...lines) : null }
+    }
+    return { kind: 'different', cause: pair.cause, base: range(pair.base!, 0), fork: range(pair.fork!, 1) }
+  })
+}
+
+export function digestOf(sides: Pick<Sides, 'base' | 'fork'>, pairs: readonly StoredPair[]): string {
+  const sha = (files: Files, path: string | null) => (path === null ? '' : (files.get(path)?.sha ?? ''))
+  const lines = pairs.map((p) => JSON.stringify([p.base, sha(sides.base.files, p.base), p.fork, sha(sides.fork.files, p.fork), p.cause, p.other ?? false])).sort()
+  return new Bun.CryptoHasher('sha256').update(lines.join('\n')).digest('hex')
+}
+
+export async function compareItem(item: Item, sides: Sides, differing: readonly ForkFile[], room: Room, read: ReadPairs): Promise<Seen> {
+  const own = item.files.filter((f) => !f.isSame)
+  const files: ForkFiles = { same: item.files.length - own.length, changed: 0, missing: 0, only: 0 }
+  const seen = (verdict: ForkVerdict, more: Partial<Seen> = {}): Seen => ({ verdict, cause: null, reason: null, files, pairs: [], places: [], morePlaces: 0, readable: false, digest: null, rewritten: [], ...more })
+  const placed = (places: StoredPlace[], all = places.length) => ({ places: places.slice(0, FORK_LIMITS.places), morePlaces: Math.max(0, all - FORK_LIMITS.places) })
+  if (!item.files.some((f) => f.base !== null) && item.documentId !== null) return seen('unknown', { reason: 'no_code' })
+  /** Of files that are the same: each with itself. */
+  const same = () => {
+    const both = item.files.filter((f) => f.base !== null && f.fork !== null)
+    return placed(both.slice(0, FORK_LIMITS.places).map((f): StoredPlace => ({ kind: 'same', cause: null, base: sideOf(sides, 'base', f), fork: sideOf(sides, 'fork', f) })), both.length)
+  }
+  if (own.length === 0) return seen('same', same())
+  const count = (some: ReadonlyArray<Pick<StoredPair, 'base' | 'fork'>>) => {
+    files.changed = some.filter((f) => kindOf(f) === 'different').length
+    files.missing = some.filter((f) => kindOf(f) === 'missing').length
+    files.only = some.filter((f) => kindOf(f) === 'only').length
+    files.same = item.files.length - some.length
+  }
+  const whole = (some: readonly StoredPair[]): StoredPlace[] => some.map((p) => ({ kind: kindOf(p), cause: p.cause, base: sideOf(sides, 'base', p), fork: sideOf(sides, 'fork', p) }))
+  const oneSided = item.files.every((f) => f.fork === null) ? ('missing' as const) : item.files.every((f) => f.base === null) ? ('only' as const) : null
+  if (own.length > FORK_LIMITS.filesPerItem || own.length > room.files) {
+    count(own)
+    // nothing of it is on the other side: whatever the files say, that holds
+    return oneSided ? seen(oneSided, { cause: causeOf(own), ...placed(whole(own.map(pairOf))) }) : seen('unknown', { reason: 'too_many_files' })
+  }
+  room.files -= own.length
+  const pairs = await read(own.map(pairOf))
+  const unread = pairs.filter((p) => p.unread)
+  const readable = pairs.filter((p) => !p.unread)
+  let found = differencesWith(readable)
+  if (mayHaveMoved({ changed: found.changed.map((c) => c.difference) })) {
+    const mine = new Set(own)
+    const others = mostAlike(readable, differing.filter((f) => !mine.has(f)).map((f) => ({ path: f.fork, previousPath: f.base, file: pairOf(f) })), Math.min(OTHERS, room.files))
+    room.files -= others.length
+    if (others.length > 0) found = differencesWith(readable, (await read(others.map((o) => ({ ...o.file, other: true as const })))).filter((p) => !p.unread))
+  }
+  // what is left of a file of others is that file's own matter
+  const left = found.changed.filter((c) => !c.pair.file.other)
+  const different = [...left.map((c) => c.pair.file), ...unread.map((p) => p.file)]
+  count(different)
+  const isLeft = new Set(different.map((p) => JSON.stringify([p.base, p.fork])))
+  const rewritten = own.filter((f) => !isLeft.has(JSON.stringify([f.base, f.fork])))
+  if (different.length === 0) return seen('same', { ...same(), rewritten })
+  const kept = [...left.map((c) => c.pair.file), ...found.used.map((p) => p.file)]
+  const places = [...left.flatMap(({ pair, difference }) => (kindOf(pair.file) === 'different' ? linesOf(pair.file, difference) : whole([pair.file]))), ...whole(unread.map((p) => p.file))]
+  // when some of its lines stand elsewhere, somebody has to read what became of the rest
+  const verdict = oneSided && different.length === item.files.length && found.used.length === 0 ? oneSided : 'different'
+  return seen(verdict, { cause: causeOf(different), pairs: kept, ...placed(places), readable: left.length > 0, digest: digestOf(sides, kept), rewritten })
+}

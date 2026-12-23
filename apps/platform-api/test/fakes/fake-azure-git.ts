@@ -221,6 +221,7 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
     }
     const from = versionOf('searchCriteria.itemVersion.')
     if (!from) return noObject(query.get('searchCriteria.itemVersion.version') ?? '')
+    if (!query.has('searchCriteria.itemPath')) return listOf(git.history(from, Number(query.get('searchCriteria.$top') ?? 100), Number(query.get('searchCriteria.$skip') ?? 0)).map((c) => commitJson(c.sha)))
     const path = (query.get('searchCriteria.itemPath') ?? '/').replace(/^\//, '')
     const newest = git.lastCommitOf(from, path || '.')
     return listOf(newest ? [commitJson(newest.sha)] : [])

@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FileContent } from '../../../../test/fakes/git-repository.ts'
 import { azureUnderTest, bitbucketUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
-import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange } from '../git-host.ts'
+import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange, type HistoryPage } from '../git-host.ts'
 import { pathsOfPush } from '../push-files.ts'
 
 setDefaultTimeout(60_000)
@@ -154,6 +154,29 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect(await h.host.mergeBaseOf!(h.ref, other.sha, merged)).toBe(other.sha)
       expect(await h.host.mergeBaseOf!(h.ref, merged, first)).toBe(first)
       expect(await h.host.mergeBaseOf!(h.ref, NOWHERE, first)).toBeNull()
+    })
+
+    test('RPO-15: a history a page at a time, the newest first, with the time of each commit; the commits of a branch that was merged are in it', async () => {
+      const at = (minute: number) => new Date(Date.UTC(2026, 10, 2, 0, minute))
+      const { name } = branch()
+      const side = h.git.write(`${name}-side`, { 'side.ts': '1\n' }, { parent: first, at: at(5) })!
+      let last = first
+      for (let i = 10; i < 120; i++) last = h.git.write(name, { 'src/n.ts': `${i}\n` }, { parent: last, at: at(i) })!
+      const merged = h.git.write(name, { 'side.ts': '1\n' }, { parent: last, merges: [side], at: at(200) })!
+      const all: Array<{ sha: string; at: Date }> = []
+      let pages = 0
+      for (let cursor: string | null = null; pages === 0 || cursor !== null; pages++) {
+        const page: HistoryPage = (await h.host.historyPage!(h.ref, merged, cursor))!
+        all.push(...page.commits)
+        cursor = page.next
+      }
+      expect(pages).toBe(h.name.startsWith('Bitbucket') ? 1 : 2)
+      expect(all.slice(0, 3)).toEqual([{ sha: merged, at: at(200) }, { sha: last, at: at(119) }, expect.objectContaining({ at: at(118) })])
+      expect(all.map((c) => c.sha)).toContain(side)
+      expect(new Set(all.map((c) => c.sha)).size).toBe(all.length)
+      expect(all.map((c) => c.sha).indexOf(first)).toBe(112)
+      expect((await h.host.historyPage!(h.ref, first, null))!.commits[0]!.sha).toBe(first)
+      expect(await h.host.historyPage!(h.ref, NOWHERE, null)).toBeNull()
     })
 
     test('a comparison from the common commit: what came, changed, went and moved, and how the two commits are related', async () => {

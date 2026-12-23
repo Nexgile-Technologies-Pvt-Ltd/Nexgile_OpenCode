@@ -29,8 +29,10 @@ export const once = (press: () => void) => (event: MouseEvent) => {
   if (event.detail < 2) press()
 }
 
+type Problem = SpecsProblem & { stale?: boolean }
+
 /** One request at a time, and the words of its refusal; nothing is set once the page is left. */
-export function usePress(onStale: () => void) {
+export function usePress(onStale: () => void, describe: (error: unknown) => Problem = compareProblem) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
@@ -50,7 +52,7 @@ export function usePress(onStale: () => void) {
       await send()
     } catch (error) {
       if (!open.current) return
-      const found = compareProblem(error)
+      const found = describe(error)
       setProblem(found)
       if (found.stale || found.notAllowed) onStale()
     } finally {
@@ -62,18 +64,18 @@ export function usePress(onStale: () => void) {
 }
 
 /** Reads something and keeps it: `load` again shows the old value until the new one is there. `key` names what is read. */
-export function useRead<T>(key: string, ask: () => Promise<T>) {
-  const [state, setState] = useState<{ key: string; value: T | null; problem: (SpecsProblem & { stale?: boolean }) | null }>({ key, value: null, problem: null })
+export function useRead<T>(key: string, ask: () => Promise<T>, describe: (error: unknown) => Problem = compareProblem) {
+  const [state, setState] = useState<{ key: string; value: T | null; problem: Problem | null }>({ key, value: null, problem: null })
   const round = useRef(0)
-  const latest = useRef(ask)
-  latest.current = ask
+  const latest = useRef({ ask, describe })
+  latest.current = { ask, describe }
   const load = useCallback(async () => {
     const mine = ++round.current
     try {
-      const value = await latest.current()
+      const value = await latest.current.ask()
       if (mine === round.current) setState({ key, value, problem: null })
     } catch (error) {
-      if (mine === round.current) setState((now) => ({ key, value: now.key === key ? now.value : null, problem: compareProblem(error) }))
+      if (mine === round.current) setState((now) => ({ key, value: now.key === key ? now.value : null, problem: latest.current.describe(error) }))
     }
   }, [key])
   useEffect(() => {

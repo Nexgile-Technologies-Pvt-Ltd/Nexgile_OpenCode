@@ -98,6 +98,7 @@
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
+ *   '<KEY>/forks'                        the forks of the product, one for each customer, and what each does differently (RPO-15)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
@@ -271,6 +272,8 @@ export type SpecsRoute =
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
   | { page: 'whatChanged'; key: string }
+  /** RPO-15: what each fork of the product does differently. */
+  | { page: 'forks'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -487,6 +490,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return UUID.test(third) ? { page: 'questionSet', key, setId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
+  if (second === 'forks') return third === undefined ? { page: 'forks', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
@@ -986,6 +990,11 @@ export function lostProgramPath(orgSlug: string, key: string, programId: string,
 /** The features whose code changed since their rules were last right (RUL-7). */
 export function whatChangedPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/what-changed`
+}
+
+/** The forks of the product and what each does differently (RPO-15). */
+export function forksPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/forks`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */

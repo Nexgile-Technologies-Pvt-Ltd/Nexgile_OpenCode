@@ -104,6 +104,7 @@ const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const LostProgramsPage = lazy(() => import('./lost-programs/LostProgramsPage'))
 const LostProgramPage = lazy(() => import('./lost-programs/LostProgramPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
+const ForksPage = lazy(() => import('./forks/ForksPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
@@ -315,6 +316,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <QuestionSetPage key={`${route.key}/question-set`} projectKey={route.key} setId={route.setId} />
     case 'whatChanged':
       return <WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} />
+    case 'forks':
+      return <ForksPage key={`${route.key}/forks`} projectKey={route.key} />
     case 'scope':
       return <ScopePage key={`${route.key}/scope`} projectKey={route.key} />
     case 'demands':

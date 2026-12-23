@@ -63,6 +63,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feature_place_changes.by_user',
     'feature_place_changes.undone_by',
     'feature_rechecks.created_by',
+    'fork_comparisons.created_by',
+    'project_forks.created_by',
     'feature_rules.confirmed_by',
     'feedback_attachments.created_by',
     'feedback_forms.updated_by',
@@ -340,7 +342,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_project_area_members.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
+  [RUNNING]: ['agent_jobs.requested_by', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',

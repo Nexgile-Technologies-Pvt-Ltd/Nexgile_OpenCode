@@ -106,8 +106,14 @@ export function otherPairs(of: readonly PairToRead[], trees: TwoTrees, max: numb
   }
   const from = new Set(moved.values())
   for (const [path, file] of before) if (!now.has(path) && !from.has(path) && !known.has(path) && isWorthDocumenting(path) && trees.isCode(path, file)) out.push({ path: null, previousPath: path })
+  return mostAlike(of, out, max)
+}
+
+/** At most `max` of these files, those with the ending and the folder of a file of `of` first. */
+export function mostAlike<P extends PairToRead>(of: readonly PairToRead[], others: readonly P[], max: number): P[] {
+  const pathOf = (p: PairToRead) => p.path ?? p.previousPath!
   const extensions = new Set(of.map((p) => extensionOf(pathOf(p))))
   const folders = new Set(of.map((p) => folderOf(pathOf(p))))
   const unlike = (path: string) => (extensions.has(extensionOf(path)) ? 0 : 2) + (folders.has(folderOf(path)) ? 0 : 1)
-  return out.sort((a, b) => unlike(pathOf(a)) - unlike(pathOf(b)) || (pathOf(a) < pathOf(b) ? -1 : 1)).slice(0, max)
+  return [...others].sort((a, b) => unlike(pathOf(a)) - unlike(pathOf(b)) || (pathOf(a) < pathOf(b) ? -1 : 1)).slice(0, max)
 }
