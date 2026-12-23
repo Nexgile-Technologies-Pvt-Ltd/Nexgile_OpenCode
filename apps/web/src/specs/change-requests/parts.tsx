@@ -1,7 +1,7 @@
 /** Pieces the pages of change requests share, a guest's included (SCP-3): the state, the facts, the effect, the decisions. */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ChangeEffect, ChangeKind, ChangeRequest, ChangeRequestVerdict, OpenPointDocument, PlatformClient } from '@nexgile/platform-client'
+import { testCaseKey, type ChangeEffect, type ChangeKind, type ChangeRequest, type ChangeRequestVerdict, type OpenPointDocument, type PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { documentPath } from '../agent/chat/answer-changes'
@@ -185,7 +185,7 @@ export function EffectView({ effect: e, at, hidden = 0, hrefOf }: EffectViewProp
       )}
       {at && e.tests && (
         <EffectList name="tests" title={t('specs.changes.effect.tests')} total={n.tests} items={e.tests}>
-          {(c) => <li key={c.id} className="min-w-0" data-effect-test={c.number}><ShellLink href={testCasePath(at.orgSlug, at.projectKey, c.number)} className={LINK}><span className="font-mono">TC-{c.number}</span> <span dir="auto">{c.title}</span></ShellLink></li>}
+          {(c) => <li key={c.id} className="min-w-0" data-effect-test={c.number}><ShellLink href={testCasePath(at.orgSlug, at.projectKey, c.number)} className={LINK}><span className="font-mono">{testCaseKey(c.number)}</span> <span dir="auto">{c.title}</span></ShellLink></li>}
         </EffectList>
       )}
       {at && e.demands && (
