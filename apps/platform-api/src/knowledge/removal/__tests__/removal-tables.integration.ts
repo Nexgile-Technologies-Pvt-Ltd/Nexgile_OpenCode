@@ -87,7 +87,7 @@ const HOLDS_NONE: Record<string, string> = {
   'settings and names that people choose': `approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
-    project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
+    spec_project_variants project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -292,13 +292,13 @@ describe('what the report reads', () => {
     work_item_runs: 'base_branch source mode forced_waits status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
-    test_cases: 'status source source_ref',
+    test_cases: 'status source source_ref variant_mark',
     test_comments: 'target_type source source_ref mentions',
     test_case_rules: 'status source rule_key limit_value side',
     test_case_events: 'source source_ref field',
     test_executions: 'result recorded_source',
     test_execution_events: 'source source_ref field',
-    test_runs: 'environment status system',
+    test_runs: 'environment status system variant',
     test_agent_runs: 'status environment_url browser_environment execution_ids turn_evidence error_code',
     test_bugs: 'status evidence_ids source source_ref',
     test_bug_events: 'source source_ref field',
@@ -306,6 +306,9 @@ describe('what the report reads', () => {
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
     requirement_scope: 'anchor importance effort_size cut_from',
+    project_goals: '',
+    goal_changes: '',
+    requirement_goals: 'anchor status source outcome outcome_sha importance_before',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',

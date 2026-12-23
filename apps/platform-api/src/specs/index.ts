@@ -80,6 +80,7 @@ import type {
   SPECS_TOPIC_ROUTES,
   SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
+  SPECS_GOALS_ROUTES,
   SPECS_VARIANT_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
@@ -174,6 +175,7 @@ import { topicHandlers } from './topics/routes.ts'
 import { variantHandlers } from './variants/routes.ts'
 import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
+import { goalHandlers } from './goals/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -246,6 +248,7 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
+    typeof SPECS_GOALS_ROUTES &
     typeof SPECS_VARIANT_ROUTES &
     typeof SPECS_QUESTION_SET_ROUTES &
     typeof SPECS_SHARE_ROUTES &
@@ -337,6 +340,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...goalHandlers(deps),
     ...variantHandlers(deps),
     ...questionSetHandlers(deps),
     ...shareHandlers(deps),

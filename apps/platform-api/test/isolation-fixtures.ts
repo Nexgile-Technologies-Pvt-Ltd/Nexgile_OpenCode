@@ -1337,6 +1337,33 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** SCP-14: a goal of A's project, why it changed, and the requirement of A that serves it. */
+function goalFixture(make: (p: ASpecProject & { documentId: string; goalId: string; changeId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [goalId, changeId, linkId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.goal')`insert into project_goals (id, org_id, project_id, number, words) values (${goalId}, ${tx.orgId}, ${p.projectId}, 3, 'A secret goal')`
+          await tx.named('test.goal_change')`
+            insert into goal_changes (id, org_id, project_id, goal_id, was, now, changed_by, reason, reason_by, reason_at)
+            values (${changeId}, ${tx.orgId}, ${p.projectId}, ${goalId}, 'An older secret goal', 'A secret goal', ${ctx.members.A.owner.userId}, 'A secret reason', ${ctx.members.A.owner.userId}, now())`
+          const [row] = await tx.named('test.goal_link')<{ documentId: string }>`
+            insert into requirement_goals (id, org_id, project_id, document_id, anchor, anchor_text, goal_id, status, source, goal_words, created_by, decided_by, decided_at)
+            select ${linkId}, d.org_id, d.project_id, d.id, '1', 'A secret requirement', ${goalId}, 'accepted', 'person', 'An older secret goal', ${ctx.members.A.owner.userId}, ${ctx.members.A.owner.userId}, now() from spec_documents d
+            where d.org_id = ${tx.orgId} and d.spec_id = ${p.specId} and d.kind = 'requirements' returning document_id as "documentId"`
+          return row!.documentId
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ ...p, documentId, goalId, changeId, linkId }, ctx)
+      return { input, ids: [...p.ids, goalId, changeId, linkId, 'A secret goal', 'An older secret goal', 'A secret reason', 'A secret requirement'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-10: the variants of A's project: names that can be A's customers. */
 function variantFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -4366,6 +4393,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // SCP-14: the goals of A's project and what serves them (B gets 404 for A's project and document)
+  'specs.goals.get': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.goals.requirements': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { view: 'open', goalId: p.goalId } })),
+  'specs.goals.decide': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'unlink', linkIds: [p.linkId] } })),
+  'specs.goals.explain': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { reason: 'Written by B', was: 'A secret reason' } })),
+  'specs.goals.work': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.goals.decideWork': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'keep', items: [{ id: crypto.randomUUID(), version: 1 }] } })),
+  'specs.goals.document': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   // SCP-10: the variants of A's project (B gets 404 for it)
   'specs.variants.get': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.variants.put': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { dimensions: [{ name: 'Written by B', variants: [{ code: 'B', name: 'Written by B' }] }], version: 1 } })),

@@ -772,6 +772,8 @@ export interface AgentChatPromptInput {
   topicsAvailable?: boolean;
   /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
   questionSetsAvailable?: boolean;
+  /** SCP-14: the project has goals with an ID (and `specs.goals` is on): with `writesAvailable` the agent proposes which of them requirements serve (`propose_goal_links`). */
+  goalsAvailable?: boolean;
   /**
    * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
    * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
@@ -1031,6 +1033,10 @@ export const AGENT_CHAT_TOPICS_TOOL_LINE =
 /** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
 export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
   "- propose_question_sets: when the person asks you to ask others, or to prepare questions for a workshop or an interview: one set for each role, with questions that role can answer alone and in minutes. Read what was asked and answered first (no sets), then ask only what is open and what no document says. A question the person in this chat can answer belongs into your answer or its card instead. Nobody gets a question before the person sends the set.";
+
+/** SCP-14: the line of the instructions on the goals that requirements serve, while `specs.goals` is on and the project has goals with an ID. */
+export const AGENT_CHAT_GOALS_TOOL_LINE =
+  '- propose_goal_links: when the person asks which requirements serve which goal of the project, or why a requirement is there. Go through the requirements without a goal page by page, and propose for each the goals that would miss something without it. One that serves none is a finding: name it, and never invent a goal for it. Each link waits on the page Goals until a person accepts it. What happens to requirements after a goal changed or went is for a person to decide there.';
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1399,6 +1405,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
       ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
+      ...(input.goalsAvailable === true ? [AGENT_CHAT_GOALS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
