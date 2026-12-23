@@ -1929,14 +1929,14 @@ export const AUDIT_ACTIONS = {
   },
   'specs.change_request.approval_given': {
     targetType: 'change_request',
-    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean() }),
-    description: 'A person accepted a change request that still waits for other people.',
+    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean(), forUserId: Uuid.optional() }),
+    description: 'A person accepted a change request that still waits for other people; `forUserId` when a deputy did it for this person (SGN-8).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', decision: 'accepted', outside: false },
   },
   'specs.change_request.decided': {
     targetType: 'change_request',
-    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean() }),
-    description: 'A change request was accepted, refused or postponed (never the reason); `outside`: by a guest of the organisation (SGN-2).',
+    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean(), forUserId: Uuid.optional() }),
+    description: 'A change request was accepted, refused or postponed (never the reason); `outside`: by a guest of the organisation (SGN-2); `forUserId` when a deputy did it for this person (SGN-8).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', decision: 'accepted', outside: false },
   },
   'specs.change_request.done': {

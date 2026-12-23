@@ -14,9 +14,10 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
-import { approvalActorOf, APPROVAL_CALLS } from '../approvals.ts'
+import { actingOn, approvalActorOf, APPROVAL_CALLS } from '../approvals.ts'
 import { sourceMayApprove } from '../approver-rules.ts'
 import { SOURCE_READS } from '../demands/handlers.ts'
+import { deputiesAt } from '../deputies/store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, traceProject, WRITES } from '../http.ts'
 import { EXPORTS } from '../work-items/view-routes.ts'
 import { exportFileName, exportRequests } from './export.ts'
@@ -62,16 +63,18 @@ export function changeRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_CHAN
         const { tx, env, actor } = one(ctx, params.projectId)
         const rights = await rightsOn(tx, actor, params.projectId)
         const page = await listRequests(tx, params.projectId, query)
-        const verdicts = await verdictsOf(tx, page.rows.filter((r) => r.state === 'in_review').map((r) => r.id))
+        const waiting = page.rows.filter((r) => r.state === 'in_review').map((r) => r.id)
+        const verdicts = waiting.length > 0 ? await verdictsOf(tx, waiting) : null
         const [project] = await tx.named('specs.change_requests.list_project')<{ settings: unknown }>`select settings from spec_projects where org_id = ${tx.orgId} and id = ${params.projectId}`
         const settings = changeRequestSettingsOf(project?.settings)
         const [template] = settings.templateId
           ? await tx.named('specs.change_requests.template_name')<{ name: string }>`select name from approval_policy_templates where org_id = ${tx.orgId} and id = ${settings.templateId}`
           : []
         const on = changeRequestsOn(env, params.orgId, actor.userId)
-        const mine = on && sourceMayApprove(actor)
+        // whose turn it is, theirs or of whom they stand in for: asked of the requests that wait
+        const me = on && sourceMayApprove(actor) && verdicts !== null ? await actingOn(tx, { userId: actor.userId, role: rights.role }, params.projectId, deputiesAt(env, params.orgId)) : null
         return {
-          items: page.rows.map((r) => summaryJson(r, mine && turnOf(r, verdicts.get(r.id) ?? [], { userId: actor.userId, role: rights.role }) !== null)),
+          items: page.rows.map((r) => summaryJson(r, me !== null && turnOf(r, verdicts!.get(r.id) ?? [], me) !== null)),
           nextCursor: page.nextCursor,
           counts: page.counts,
           quarters: await quartersOf(tx, params.projectId),

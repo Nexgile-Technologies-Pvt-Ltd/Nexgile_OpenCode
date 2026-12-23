@@ -127,7 +127,7 @@ import {
   type PolicyPatch,
 } from './approval-policy.ts'
 import { forgetPersonInTemplates } from './approval-templates.ts'
-import { deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type ApprovingRole, type Who } from './approver-rules.ts'
+import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
@@ -136,7 +136,7 @@ import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEn
 import { finishRequestsOf, gateOf, NO_WARRANT, warrantOfReopen, warrantOfSuggestions, type Warrant } from './change-requests/gate.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
-import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt, type StandIn } from './deputies/store.ts'
+import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { OPEN_POINTS_FLAG } from './open-points/service.ts'
@@ -241,34 +241,16 @@ async function approvingRoleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, spe
   return guests.some((g) => g.phases.has(phase)) ? 'guest' : null
 }
 
-/** Whose turn an approval of somebody can be: their own, by their role, and that of the people they stand in for (SGN-8). */
-interface Acting {
-  userId: string
-  role: ApprovingRole | null
-  standsInFor: Array<StandIn & { role: SpecsRole | null }>
-}
-
-/** `at`: the moment, or null for somebody's own right alone (deputies are switched off, or the actor is a guest). */
-async function actingOf(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, spec: Pick<SpecPolicyRef, 'id' | 'projectId'>, phase: SpecPhase, at: DeputiesAt): Promise<Acting> {
-  const role = await approvingRoleOn(tx, actor, spec, phase)
-  const people = role && role !== 'guest' ? await standsInFor(tx, actor.userId, spec.projectId, at) : []
+/** Somebody with their role on a project and whom they stand in for there. `at`: the moment, or null for their own right alone (deputies are switched off, or the actor is a guest). */
+export async function actingOn(tx: OrgTx, { userId, role }: Pick<Acting, 'userId' | 'role'>, projectId: string, at: DeputiesAt): Promise<Acting> {
+  const people = role && role !== 'guest' ? await standsInFor(tx, userId, projectId, at) : []
   const standing: Acting['standsInFor'] = []
-  for (const p of people) standing.push({ ...p, role: await roleOn(tx, p, spec.projectId) })
-  return { userId: actor.userId, role, standsInFor: standing }
+  for (const p of people) standing.push({ ...p, role: await roleOn(tx, p, projectId) })
+  return { userId, role, standsInFor: standing }
 }
 
-/** `turnToApprove`'s view of somebody. */
-const approverOf = ({ userId, role, standsInFor }: Acting) => ({
-  userId,
-  mayApprove: (step: Who) => roleMayApprove(step, userId, role),
-  standsInFor: standsInFor.map((p) => ({ userId: p.userId, mayApprove: (step: Who) => deputyMayApprove(step, p, role) })),
-})
-
-/** Whether somebody has a part in a step: their own, or as a deputy. */
-const belongsTo = (acting: Acting) => {
-  const { mayApprove, standsInFor } = approverOf(acting)
-  return (step: Who) => mayApprove(step) || standsInFor.some((p) => p.mayApprove(step))
-}
+const actingOf = async (tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, spec: Pick<SpecPolicyRef, 'id' | 'projectId'>, phase: SpecPhase, at: DeputiesAt): Promise<Acting> =>
+  actingOn(tx, { userId: actor.userId, role: await approvingRoleOn(tx, actor, spec, phase) }, spec.projectId, at)
 
 /** Whom somebody acts for in one of `steps`: null for themselves (their own right comes first), else the first they stand in for. */
 function actsFor(acting: Acting, steps: readonly Who[]): string | null {

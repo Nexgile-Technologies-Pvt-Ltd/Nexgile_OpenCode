@@ -8,8 +8,10 @@ import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_LIMITS, type ApprovalTemplate,
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { nameOf } from '../approvals/model'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD } from '../demands/parts'
+import { dayWords } from '../deputies/model'
 import { useOneAction } from '../hooks/useOneAction'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { changeProblem, DECISION_KEYS } from './model'
@@ -111,12 +113,14 @@ export function SendDialog({ detail, onClose, onSend }: SendDialogProps) {
 
 export interface DecideDialogProps {
   requestKey: string
+  /** SGN-8: whom the reader decides it for, when it is not their own turn. */
+  standsInFor?: ChangeRequestDetail['standsInFor'] | undefined
   onClose(): void
   onDecide(decision: ChangeRequestOutcome, reason: string): Promise<void>
 }
 
-export function DecideDialog({ requestKey, onClose, onDecide }: DecideDialogProps) {
-  const { t } = useTranslation()
+export function DecideDialog({ requestKey, standsInFor, onClose, onDecide }: DecideDialogProps) {
+  const { t, i18n } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(changeProblem)
   const [decision, setDecision] = useState<ChangeRequestOutcome | null>(null)
@@ -129,7 +133,16 @@ export function DecideDialog({ requestKey, onClose, onDecide }: DecideDialogProp
     <SettingsDialog
       name="decide-change-request"
       title={t('specs.changes.decide.title', { key: requestKey })}
-      description={<p>{t('specs.changes.decide.intro')}</p>}
+      description={
+        <>
+          <p>{t('specs.changes.decide.intro')}</p>
+          {standsInFor && (
+            <p dir="auto" data-change-decide-for={standsInFor.userId}>
+              {t('specs.deputies.decide.explain', { name: nameOf(standsInFor.displayName, t('specs.approvals.someone')), until: dayWords(standsInFor.until, i18n.language || 'en') })}
+            </p>
+          )}
+        </>
+      }
       wide
       busy={busy}
       onClose={onClose}

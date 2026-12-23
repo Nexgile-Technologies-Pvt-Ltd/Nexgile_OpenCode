@@ -636,6 +636,177 @@ describe('reopening after a frozen version', () => {
   })
 })
 
+describe('somebody stands in for one who decides', () => {
+  const DAY = 86_400_000
+  const step = (id: string, name: string, order: number, required: number, ...people: Person[]) => ({ id, name, order, required, approverRoles: [], approvers: people.map((p) => p.userId) })
+  /** `deputy` stands in for `person` from `from` until `to` (days from now), in all projects or in one. */
+  const standsIn = (deputy: Person, person: Person, { from = -1, to = 2, projectId = null }: { from?: number; to?: number; projectId?: string | null } = {}) => {
+    const at = (days: number) => new Date(w.clock.now + days * DAY)
+    return w.t.admin`insert into person_deputies (id, org_id, user_id, deputy_user_id, starts_on, ends_on, time_zone, starts_at, ends_at, project_ids, set_by)
+      values (${crypto.randomUUID()}, ${A}, ${person.userId}, ${deputy.userId}, '2027-01-01', '2027-01-09', 'UTC', ${at(from)}, ${at(to)}, ${projectId ? `{${projectId}}` : null}::uuid[], ${person.userId})`
+  }
+  const sentWith = async (steps: unknown[]) => {
+    const spec = await aSpec(await aProject())
+    await requireRequests(spec.projectId, await aTemplate(steps))
+    return send((await create(spec.projectId, full(spec))).request)
+  }
+  const nameOf = async (who: Person) => (await row<{ name: string }>(w.t.admin`select display_name as name from users where id = ${who.userId}`)).name
+  const told = async (r: ChangeRequestDetail['request']) => new Set((await notices(r, 'waiting')).map((n) => [n.to, (n as { standsInFor?: string | null }).standsInFor ?? null].join(' ')))
+  const setDeputies = async (on: boolean) => {
+    await changeFlag(w.t.db, 'specs.deputies', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCP-3 test' })
+    await w.deps.flags.refresh()
+    await app.deps.flags.refresh()
+  }
+  beforeEach(async () => {
+    await w.t.admin`delete from person_deputies where org_id = ${A}`
+  })
+
+  test('both are told, one of them decides, both names stay, and one vote is one vote', async () => {
+    await standsIn(P.sam, P.lena)
+    // whoever stands in for the deputy stands in for nobody else
+    await standsIn(P.editor, P.sam)
+    const sent = await sentWith([step('legal', 'Legal', 1, 1, P.lena), step('money', 'Money', 2, 1, P.admin)])
+    expect(await told(sent)).toEqual(new Set([`${P.lena.userId} `, `${P.sam.userId} ${await nameOf(P.lena)}`]))
+    expect((await list(sent.projectId, '', P.sam)).items[0]!.myTurn).toBe(true)
+    expect((await list(sent.projectId, '', P.editor)).items[0]!.myTurn).toBe(false)
+    expect((await get(sent, P.lena)).standsInFor).toBeUndefined()
+    const seen = await get(sent, P.sam)
+    expect([seen.allowed.includes('decide'), seen.request.myTurn, seen.standsInFor]).toEqual([true, true, { userId: P.lena.userId, displayName: await nameOf(P.lena), until: '2027-01-09' }])
+    expect(refusal(await decide(P.editor, sent, 'accepted'))[1]).toBe('forbidden')
+    const one = await ok(decide(P.sam, sent, 'accepted'))
+    expect(one.verdicts).toMatchObject([{ stepName: 'Legal', by: { id: P.sam.userId, name: await nameOf(P.sam) }, standingInFor: { userId: P.lena.userId, displayName: await nameOf(P.lena) } }])
+    expect(one.steps.map((s) => s.state)).toEqual(['done', 'open'])
+    for (const who of [P.sam, P.lena]) expect([who === P.sam, ...refusal(await decide(who, sent, 'refused'))]).toEqual([who === P.sam, 409, 'conflict', 'already_given'])
+    expect((await decide(P.lena, sent, 'refused')).body.error.message).toBe('Your deputy has given their decision on this request for you.')
+    const done = await ok(decide(P.admin, sent, 'accepted'))
+    expect([done.state, 'standingInFor' in done.verdicts[1]!]).toEqual(['decided', false])
+    expect((await verbs(sent)).slice(-2)).toEqual([
+      ['approval_given', { project_id: sent.projectId, request: sent.key, decision: 'accepted', outside: false, forUserId: P.lena.userId }],
+      ['decided', { project_id: sent.projectId, request: sent.key, decision: 'accepted', outside: false }],
+    ])
+    expect((await w.call(P.viewer, 'GET', `${base(sent.projectId)}/change-requests.csv`)).text).toContain(`${await nameOf(P.sam)} for ${await nameOf(P.lena)}; ${await nameOf(P.admin)}`)
+    // the decision for somebody is kept as every other one
+    await expect(w.t.admin`update change_request_decisions set for_user_id = ${P.editor.userId} where request_id = ${sent.id} and as_deputy`.execute()).rejects.toThrow('does not change')
+    await expect(w.t.admin`update change_request_decisions set as_deputy = false, for_user_id = null where request_id = ${sent.id} and as_deputy`.execute()).rejects.toThrow('does not change')
+  })
+
+  test('the person decided first: their deputy has nothing left to give; a refusal by a deputy ends it', async () => {
+    await standsIn(P.sam, P.lena)
+    const steps = [step('legal', 'Legal', 1, 2, P.lena, P.admin)]
+    const first = await sentWith(steps)
+    await ok(decide(P.lena, first, 'accepted'))
+    const late = await decide(P.sam, first, 'accepted')
+    expect([...refusal(late), late.body.error.message]).toEqual([409, 'conflict', 'already_given', 'The person you stand in for has given their decision on this request.'])
+    // the other way round their turn is taken too, although the step has a place left
+    const second = await sentWith(steps)
+    await ok(decide(P.sam, second, 'accepted'))
+    expect([refusal(await decide(P.lena, second, 'accepted'))[2], (await get(second, P.lena)).allowed.includes('decide')]).toEqual(['already_given', false])
+    expect((await ok(decide(P.admin, second, 'accepted'))).state).toBe('decided')
+    const refused = await ok(decide(P.sam, await sentWith(steps), 'refused', 'Not now'))
+    expect([refused.state, refused.decision, refused.verdicts[0]!.standingInFor!.userId]).toEqual(['decided', 'refused', P.lena.userId])
+  })
+
+  test('the own right comes first, and nobody fills two places of a step', async () => {
+    await standsIn(P.sam, P.lena)
+    const sent = await sentWith([step('legal', 'Legal', 1, 2, P.lena, P.sam)])
+    // asked themselves, so not for somebody else too
+    expect(await told(sent)).toEqual(new Set([`${P.lena.userId} `, `${P.sam.userId} `]))
+    expect((await get(sent, P.sam)).standsInFor).toBeUndefined()
+    const one = await ok(decide(P.sam, sent, 'accepted'))
+    expect('standingInFor' in one.verdicts[0]!).toBe(false)
+    expect(refusal(await decide(P.sam, sent, 'accepted'))).toEqual([409, 'conflict', 'already_given'])
+    expect((await ok(decide(P.lena, sent, 'accepted'))).state).toBe('decided')
+  })
+
+  test('of two open steps the deputy counts where the others can still fill the rest', async () => {
+    await standsIn(P.sam, P.lena)
+    const sent = await sentWith([step('any', 'Any', 1, 1, P.lena, P.admin), step('law', 'Law', 1, 1, P.lena)])
+    expect((await ok(decide(P.sam, sent, 'accepted'))).verdicts.map((v) => v.stepName)).toEqual(['Law'])
+    expect((await ok(decide(P.admin, sent, 'accepted'))).state).toBe('decided')
+  })
+
+  test('only while it holds, in the projects it is for, with the role the step takes, and while it is switched on', async () => {
+    const steps = [step('legal', 'Legal', 1, 1, P.lena)]
+    const no = async (r: ChangeRequestDetail['request'], who: Person) => {
+      expect([refusal(await decide(who, r, 'accepted'))[1], (await get(r, who)).allowed.includes('decide'), await told(r)]).toEqual(['forbidden', false, new Set([`${P.lena.userId} `])])
+    }
+    await standsIn(P.sam, P.lena, { from: 1, to: 3 })
+    await standsIn(P.sam, P.lena, { from: -3, to: 0 })
+    await standsIn(P.sam, P.lena, { projectId: await aProject() })
+    await standsIn(P.viewer, P.lena)
+    await standsIn(P.commenter, P.lena)
+    const sent = await sentWith(steps)
+    for (const who of [P.sam, P.viewer, P.commenter]) await no(sent, who)
+    await standsIn(P.sam, P.lena, { projectId: sent.projectId })
+    await setDeputies(false)
+    try {
+      await no(sent, P.sam)
+      expect((await list(sent.projectId, '', P.sam)).items[0]!.myTurn).toBe(false)
+    } finally {
+      await setDeputies(true)
+    }
+    expect((await ok(decide(P.sam, sent, 'accepted'))).decision).toBe('accepted')
+  })
+
+  test('who decides requests alone can have a deputy with the role that takes', async () => {
+    const projectId = await aProject()
+    const spec = await aSpec(projectId)
+    const day = (days: number) => new Date(w.clock.now + days * DAY).toISOString().slice(0, 10)
+    const set = (user: Person, deputy: Person) =>
+      w.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-deputies`, { userId: user.userId, deputyUserId: deputy.userId, from: day(0), until: day(3), timeZone: 'UTC', projectIds: [projectId] })
+    // an Admin approves by their role, so only an Admin stands in for them, until a rule names them
+    expect([(await set(P.admin, P.sam)).body.error?.code, (await set(P.admin, P.sam)).body.error?.details.missing[0].needs]).toEqual(['deputy_role_missing', 'admin'])
+    await requireRequests(projectId, await aTemplate([step('sponsor', 'Sponsor', 1, 1, P.admin)]))
+    const { request } = await create(projectId, full(spec))
+    expect((await set(P.admin, P.sam)).status).toBe(201)
+    await ok(decide(P.sam, await send(request), 'accepted'))
+    // the project goes back to Standard while a request still waits with the named rule
+    const waits = await send((await create(projectId, full(spec))).request)
+    await requireRequests(projectId, null)
+    await w.t.admin`delete from person_deputies where org_id = ${A}`
+    expect((await set(P.admin, P.sam)).status).toBe(201)
+    await ok(decide(P.sam, waits, 'postponed'))
+    await w.t.admin`delete from person_deputies where org_id = ${A}`
+    expect((await set(P.admin, P.sam)).body.error?.code).toBe('deputy_role_missing')
+  })
+
+  test('an Admin of the project is needed for an Admin; two at once, once', async () => {
+    await standsIn(P.admin, P.owner)
+    await standsIn(P.lena, P.owner)
+    const spec = await aSpec(await aProject())
+    const sent = await send((await create(spec.projectId, full(spec))).request)
+    // Standard: one Owner or Admin, the organisation's too. The Admin is asked themselves, and Lena is an Editor here
+    expect(await told(sent)).toEqual(new Set([`${P.owner.userId} `, `${P.admin.userId} `, `${c.members.A.admin.userId} `]))
+    expect(refusal(await decide(P.lena, sent, 'accepted'))[1]).toBe('forbidden')
+    await standsIn(P.sam, P.lena)
+    const other = await sentWith([step('legal', 'Legal', 1, 2, P.lena, P.admin)])
+    const both = await Promise.all([decide(P.lena, other, 'accepted'), decide(P.sam, other, 'accepted')])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect((await get(other)).request.verdicts).toHaveLength(1)
+  })
+
+  test('taken back, all of it goes; the account of the person goes, and it stays a decision for somebody', async () => {
+    const leaver = await w.signIn(uniqueEmail('cr-away', 'a.test'))
+    await addMember(w, A, leaver, 'editor')
+    const projectId = await aProject()
+    const spec = await aSpec(projectId)
+    await inA((tx) => putMember(tx, sctx, actorOf(P.owner), projectId, leaver.userId, 'editor'))
+    await standsIn(P.sam, leaver)
+    await requireRequests(projectId, await aTemplate([step('legal', 'Legal', 1, 1, leaver), step('money', 'Money', 2, 1, P.admin)]))
+    const sent = await send((await create(projectId, full(spec))).request)
+    await ok(decide(P.sam, sent, 'accepted'))
+    const draft = await ok(act(P.editor, sent, 'take-back', { version: sent.version }))
+    expect([draft.state, draft.verdicts]).toEqual(['draft', []])
+    const again = await send(draft)
+    await ok(decide(P.sam, again, 'accepted'))
+    await ok(decide(P.admin, again, 'accepted'))
+    await w.t.admin`delete from spec_activity where actor_user_id = ${leaver.userId}`
+    await w.t.admin`delete from users where id = ${leaver.userId}`
+    expect((await get(again)).request.verdicts[0]).toMatchObject({ by: { id: P.sam.userId }, standingInFor: { userId: null, displayName: null } })
+    expect((await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv`)).text).toContain(`${await nameOf(P.sam)} for Someone`)
+  })
+})
+
 describe('a person from outside who decides', () => {
   const guestPath = `/guest/change-requests`
   const asGuest = (who: Person | null, path = '', method = 'GET', body?: unknown) => w.call(who, method, `/api/v1/orgs/${A}${guestPath}${path}`, body)

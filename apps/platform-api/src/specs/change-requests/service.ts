@@ -31,20 +31,21 @@ import {
   type UpdateChangeRequestBody as UpdateBody,
 } from '@nexgile/platform-client'
 import { exactAnchorId, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
-import { openStepNames, shortSteps, stepsOfPhase, type ApprovalStepRule, type GivenApproval } from '@nexgile/spec-model/approval-steps'
+import { isApprovalOf, openStepNames, shortSteps, type ApprovalStepRule, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import type { FlagKey } from '../../flags/registry.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
-import { policyOf } from '../approval-policy.ts'
-import { roleMayApprove, sourceMayApprove, type ApprovingRole } from '../approver-rules.ts'
-import { projectPeople, type ProjectPerson } from '../approvals.ts'
+import { belongsTo, deputyMayApprove, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole } from '../approver-rules.ts'
+import { actingOn, projectPeople, type ProjectPerson } from '../approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from '../authz.ts'
+import { deputiesAt, deputiesToTell } from '../deputies/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { effectSignature, workOutEffect, type EffectEnv } from './effect.ts'
 import { finishInTx, type GateEnv } from './gate.ts'
-import { notifyDecided, notifyTurn } from './notify.ts'
+import { notifyDecided, notifyTurn, type Asked } from './notify.ts'
 import { outsideDeciders } from './outside.ts'
 import {
   CHANGE_REQUESTS_FLAG,
@@ -56,6 +57,7 @@ import {
   readRequest,
   readSettings,
   requestJson,
+  ruleOfTemplate,
   turnOf,
   uuidArray,
   verdictsOf,
@@ -68,7 +70,7 @@ const L = CHANGE_REQUEST_LIMITS
 
 export interface ChangeRequestsEnv extends EffectEnv, Omit<GateEnv, 'flagEnabled'> {
   notifier?: SpecsNotifier | undefined
-  flagEnabled?: (key: typeof CHANGE_REQUESTS_FLAG | 'specs.guests', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled?: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
   onLimit?: (limit: string) => void
 }
 
@@ -118,13 +120,12 @@ function actionsOf(r: ChangeRequestRow, rights: Rights, isTurn: boolean): Change
 
 // ---- the rule ----
 
-/** The project's rule for its requests: the approval template it chose, else Standard. A template says one rule for them, not one for each phase. */
+/** The project's rule for its requests: the approval template it chose, else Standard. */
 export async function ruleOf(tx: OrgTx, settings: ChangeRequestSettings): Promise<DecisionRule> {
   const [template] = settings.templateId
     ? await tx.named('specs.change_requests.template')<{ policy: unknown; steps: unknown }>`select policy, steps from approval_policy_templates where org_id = ${tx.orgId} and id = ${settings.templateId}`
     : []
-  const { phases: _, ...policy } = policyOf(template?.policy ?? null, template?.steps ?? null)
-  return { steps: stepsOfPhase(policy, 'requirements'), allowSamePerson: policy.allowSamePerson === true }
+  return ruleOfTemplate(template ?? { policy: null, steps: null })
 }
 
 /** One outside person decides alone. */
@@ -133,8 +134,8 @@ const outsideRule = (userId: string): DecisionRule => ({ steps: [{ id: 'outside'
 const peopleIn = (people: readonly ProjectPerson[]) => (step: ApprovalStepRule) => people.filter((p) => roleMayApprove(step, p.userId, p.role))
 
 /** Someone of several open steps is counted where the others can still fill the rest, as in a phase. */
-const roomIn = (rule: DecisionRule, people: readonly ProjectPerson[], userId: string) => (step: ApprovalStepRule, given: readonly GivenApproval[]) =>
-  shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson, given: [...given, { id: 'this', userId, stepId: step.id }] }).length === 0
+const roomIn = (rule: DecisionRule, people: readonly ProjectPerson[], userId: string) => (step: ApprovalStepRule, forUserId: string | null, given: readonly GivenApproval[]) =>
+  shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson, given: [...given, { id: 'this', userId, forUserId, stepId: step.id }] }).length === 0
 
 // ---- answers ----
 
@@ -143,7 +144,10 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
   const rights = await rightsOn(tx, actor, projectId)
   const verdicts = (await verdictsOf(tx, [r.id])).get(r.id) ?? []
   const on = changeRequestsOn(env, tx.orgId, actor.userId)
-  const isTurn = sourceMayApprove(actor) && turnOf(r, verdicts, { userId: actor.userId, role: rights.role }) !== null
+  const me = r.state === 'in_review' && sourceMayApprove(actor) ? await actingOn(tx, { userId: actor.userId, role: rights.role }, projectId, deputiesAt(env, tx.orgId)) : null
+  const turn = me && turnOf(r, verdicts, me)
+  const isTurn = turn !== null
+  const away = on && turn?.forUserId ? me!.standsInFor.find((p) => p.userId === turn.forUserId) : undefined
   const allowed = on ? actionsOf(r, rights, isTurn) : []
   let deciders: ChangeRequestDetail['deciders'] = null
   if (allowed.includes('send')) {
@@ -157,7 +161,13 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
       outside: env.flagEnabled?.('specs.guests', { orgId: tx.orgId, userId: actor.userId }) === false ? [] : (await outsideDeciders(tx, projectId)).slice(0, 100),
     }
   }
-  return { request: await requestJson(tx, r, verdicts, isTurn), allowed, missing: r.state === 'draft' ? missingOf(r) : [], deciders }
+  return {
+    request: await requestJson(tx, r, verdicts, isTurn),
+    allowed,
+    ...(away ? { standsInFor: { userId: away.userId, displayName: away.displayName, until: away.until } } : {}),
+    missing: r.state === 'draft' ? missingOf(r) : [],
+    deciders,
+  }
 }
 
 export async function getDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: SpecsChangeActor, projectId: string, number: number): Promise<ChangeRequestDetail> {
@@ -173,7 +183,7 @@ type RequestEvent =
   | { verb: 'specs.change_request.updated'; data: { fields: string[] } }
   | { verb: 'specs.change_request.deleted' | 'specs.change_request.taken_back'; data: Record<never, never> }
   | { verb: 'specs.change_request.sent'; data: { decided_by: 'project' | 'outside'; requirements: number; specs: number; work_items: number; clauses: number } }
-  | { verb: 'specs.change_request.approval_given' | 'specs.change_request.decided'; data: { decision: DecideChangeRequestBody['decision']; outside: boolean } }
+  | { verb: 'specs.change_request.approval_given' | 'specs.change_request.decided'; data: { decision: DecideChangeRequestBody['decision']; outside: boolean; forUserId?: string } }
 
 async function record(tx: OrgTx, env: Pick<ChangeRequestsEnv, 'events'>, actor: SpecsChangeActor, r: Pick<ChangeRequestRow, 'id' | 'projectId' | 'number'>, e: RequestEvent): Promise<void> {
   await recordSpecsEvent(tx, env.events, {
@@ -394,18 +404,21 @@ export async function sendRequest(env: ChangeRequestsEnv, actor: SpecsChangeActo
         data: { decided_by: outside ? 'outside' : 'project', requirements: totals.changed + totals.added + totals.removed, specs: totals.specs, work_items: totals.workItems, clauses: totals.clauses },
       })
       const sent = (await readRequest(tx, projectId, number))!
-      await notifyTurn(tx, env, actor.userId, sent, outside ? [outside.id] : openPeople(rule, [], people))
+      await notifyTurn(tx, env, actor.userId, sent, outside ? { people: [outside.id] } : await askedNow(tx, env, actor.userId, sent, rule, [], people))
       return requestDetail(tx, env, actor, projectId, sent)
     },
     scope,
   )
 }
 
-/** The people of the steps that are open now and who have not decided yet. */
-function openPeople(rule: DecisionRule, verdicts: readonly VerdictRow[], people: readonly ProjectPerson[], wasOpen: ReadonlySet<string> = new Set()): string[] {
-  const done = new Set(rule.allowSamePerson ? [] : verdicts.map((v) => v.userId))
-  const open = progressOf(rule, verdicts).steps.filter((s) => s.state === 'open' && !wasOpen.has(s.step.id))
-  return [...new Set(open.flatMap((s) => peopleIn(people)(s.step).map((p) => p.userId)))].filter((id) => !done.has(id))
+/** The people of the steps that opened (not `wasOpen`) and who have not decided yet, with whoever stands in for them there. */
+async function askedNow(tx: OrgTx, env: ChangeRequestsEnv, actorId: string, r: ChangeRequestRow, rule: DecisionRule, verdicts: readonly VerdictRow[], people: readonly ProjectPerson[], wasOpen: ReadonlySet<string> = new Set()): Promise<Asked> {
+  const done = new Set(rule.allowSamePerson ? [] : verdicts.flatMap((v) => [v.userId, v.forUserId]))
+  const open = progressOf(rule, verdicts).steps.flatMap((s) => (s.state === 'open' && !wasOpen.has(s.step.id) ? [s.step] : []))
+  const asked = [...new Set(open.flatMap((step) => peopleIn(people)(step).map((p) => p.userId)))].filter((id) => !done.has(id))
+  const roles = new Map(people.map((p) => [p.userId, p.role]))
+  const mayAct = (deputyId: string, userId: string) => open.some((step) => deputyMayApprove(step, { userId, role: roles.get(userId) ?? null }, roles.get(deputyId) ?? null))
+  return { people: asked, deputies: env.notifier ? await deputiesToTell(tx, asked, r.projectId, deputiesAt(env, tx.orgId), { except: [actorId, ...done], mayAct }) : [] }
 }
 
 /** Back to a draft, to change it: what was decided so far goes, and the people it waited for no longer see it. */
@@ -435,8 +448,10 @@ export async function decideLocked(tx: OrgTx, env: ChangeRequestsEnv, actor: Spe
   const rule = r.policy!
   const verdicts = (await verdictsOf(tx, [r.id])).get(r.id) ?? []
   const people = who.role === 'guest' ? [] : await projectPeople(tx, r.projectId)
-  const step = turnOf(r, verdicts, { userId: actor.userId, role: who.role }, roomIn(rule, people, actor.userId))
-  if (!step) throw notTheirTurn(rule, verdicts, actor.userId, who.role)
+  const me = await actingOn(tx, { userId: actor.userId, role: who.role }, r.projectId, deputiesAt(env, tx.orgId))
+  const turn = turnOf(r, verdicts, me, roomIn(rule, people, actor.userId))
+  if (!turn) throw notTheirTurn(rule, verdicts, me)
+  const { step, forUserId } = turn
   const at = new Date(env.now())
   const verdict: VerdictRow = {
     id: Bun.randomUUIDv7(),
@@ -449,30 +464,35 @@ export async function decideLocked(tx: OrgTx, env: ChangeRequestsEnv, actor: Spe
     displayName: null,
     guestDomain: who.signer?.domain ?? null,
     signedName: who.signer?.name ?? null,
+    forUserId,
+    forName: null,
+    asDeputy: forUserId !== null,
     createdAt: at,
   }
   await tx.named('specs.change_requests.verdict')`
-    insert into change_request_decisions (id, org_id, project_id, request_id, step_id, step_name, decision, reason, user_id, guest_domain, signed_name, source, created_at)
-    values (${verdict.id}, ${tx.orgId}, ${r.projectId}, ${r.id}, ${step.id}, ${step.name}, ${body.decision}, ${verdict.reason}, ${actor.userId}, ${verdict.guestDomain}, ${verdict.signedName}, ${actor.source}, ${at})`
+    insert into change_request_decisions (id, org_id, project_id, request_id, step_id, step_name, decision, reason, user_id, guest_domain, signed_name, for_user_id, as_deputy, source, created_at)
+    values (${verdict.id}, ${tx.orgId}, ${r.projectId}, ${r.id}, ${step.id}, ${step.name}, ${body.decision}, ${verdict.reason}, ${actor.userId}, ${verdict.guestDomain}, ${verdict.signedName}, ${forUserId}, ${verdict.asDeputy}, ${actor.source}, ${at})`
   const all = [...verdicts, verdict]
-  const outside = who.role === 'guest'
+  const how = { decision: body.decision, outside: who.role === 'guest', ...(forUserId ? { forUserId } : {}) }
   if (body.decision === 'accepted' && !progressOf(rule, all).complete) {
-    await record(tx, env, actor, r, { verb: 'specs.change_request.approval_given', data: { decision: body.decision, outside } })
+    await record(tx, env, actor, r, { verb: 'specs.change_request.approval_given', data: how })
     const before = new Set(progressOf(rule, verdicts).steps.filter((s) => s.state === 'open').map((s) => s.step.id))
-    await notifyTurn(tx, env, actor.userId, r, openPeople(rule, all, people, before), all.length)
+    await notifyTurn(tx, env, actor.userId, r, await askedNow(tx, env, actor.userId, r, rule, all, people, before), all.length)
     return r
   }
   await tx.named('specs.change_requests.decide')`
     update change_requests set state = 'decided', decision = ${body.decision}, decided_at = ${at}, version = version + 1, updated_at = ${at} where org_id = ${tx.orgId} and id = ${r.id}`
-  await record(tx, env, actor, r, { verb: 'specs.change_request.decided', data: { decision: body.decision, outside } })
+  await record(tx, env, actor, r, { verb: 'specs.change_request.decided', data: how })
   const decided = (await readRequest(tx, r.projectId, r.number))!
   await notifyDecided(tx, env, actor.userId, decided, body.decision, who.signer?.name)
   return decided
 }
 
-function notTheirTurn(rule: DecisionRule, verdicts: readonly VerdictRow[], userId: string, role: ApprovingRole): ApiError {
-  if (!rule.steps.some((s) => roleMayApprove(s, userId, role))) return new ApiError('forbidden', 'You are not one of the people who decide this request.')
-  if (verdicts.some((v) => v.userId === userId)) return refused('already_given', 'You have given your decision on this request.')
+function notTheirTurn(rule: DecisionRule, verdicts: readonly VerdictRow[], me: Acting): ApiError {
+  if (!rule.steps.some(belongsTo(me))) return new ApiError('forbidden', 'You are not one of the people who decide this request.')
+  if (verdicts.some((v) => v.userId === me.userId)) return refused('already_given', 'You have given your decision on this request.')
+  if (verdicts.some((v) => v.forUserId === me.userId)) return refused('already_given', 'Your deputy has given their decision on this request for you.')
+  if (me.standsInFor.some((p) => verdicts.some((v) => isApprovalOf(v, p.userId)))) return refused('already_given', 'The person you stand in for has given their decision on this request.')
   const waitingFor = openStepNames(progressOf(rule, verdicts))
   return new ApiError('step_not_open', undefined, { details: { waitingFor } })
 }

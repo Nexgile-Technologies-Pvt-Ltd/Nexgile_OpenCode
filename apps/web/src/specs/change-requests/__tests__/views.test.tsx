@@ -111,6 +111,12 @@ describe('a sent request', () => {
   test('a step names itself beside the decision', () => {
     expect(textOf(render(<VerdictList verdicts={[verdict({ stepName: 'Finance' })]} />))).toContain('(Finance)')
   })
+  test('a deputy’s decision names both; an account that is gone is still somebody', () => {
+    const said = (over: Parameters<typeof verdict>[0]) => textOf(render(<VerdictList verdicts={[verdict({ by: { id: id(12), name: 'Dana' }, ...over })]} />))
+    expect(said({ standingInFor: { userId: id(13), displayName: 'Kim' } })).toContain('Dana for Kim')
+    expect(said({ standingInFor: { userId: null, displayName: null } })).toContain('Dana for Someone')
+    expect(said({})).not.toContain(' for ')
+  })
 })
 
 test('a suggestion reads as what it takes away and puts in', () => {

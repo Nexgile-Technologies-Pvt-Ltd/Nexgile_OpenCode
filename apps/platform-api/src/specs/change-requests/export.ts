@@ -28,6 +28,16 @@ const amount = (n: string | null): string => (n === null ? '' : String(Number(n)
 
 type Entry = { at: string; request: ChangeRequestRow; verdicts: VerdictRow[]; fix?: undefined } | { at: string; fix: ChangeRequestUrgentFix; request?: undefined; verdicts?: undefined }
 
+/** Who decided: an outside person with their mail domain, a deputy with whom they stood in for. */
+function deciderOf(v: VerdictRow, words: Words): string {
+  const name = v.signedName ?? v.displayName ?? ''
+  if (v.asDeputy) {
+    const someone = words('specs.approvals.someone')
+    return words('specs.deputies.nameFor').replace(/\{\{(name|person)\}\}/g, (_, who) => (who === 'name' ? name || someone : (v.forName ?? someone)))
+  }
+  return v.guestDomain ? `${name} (${v.guestDomain})` : name
+}
+
 const total = (pick: (t: ChangeEffect['totals']) => number) => (e: Entry) => (e.request?.totals ? String(pick(e.request.totals)) : '')
 
 const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words) => string }> = [
@@ -51,7 +61,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words) =
   { header: 'specs.changes.export.demands', value: total((t) => t.demands) },
   { header: 'specs.changes.export.sentAt', value: (e) => (e.request ? moment(e.request.sentAt) : moment(e.fix.recordedAt)) },
   { header: 'specs.changes.export.decidedAt', value: (e) => moment(e.request?.decidedAt ?? null) },
-  { header: 'specs.changes.export.decidedBy', value: (e) => (e.verdicts ?? []).map((v) => `${v.signedName ?? v.displayName ?? ''}${v.guestDomain ? ` (${v.guestDomain})` : ''}`).filter(Boolean).join('; ') },
+  { header: 'specs.changes.export.decidedBy', value: (e, words) => (e.verdicts ?? []).map((v) => deciderOf(v, words)).filter(Boolean).join('; ') },
   { header: 'specs.changes.export.reason', value: (e) => (e.verdicts ?? []).map((v) => v.reason).join('\n') },
   { header: 'specs.changes.export.doneAt', value: (e) => moment(e.request?.doneAt ?? null) },
 ]

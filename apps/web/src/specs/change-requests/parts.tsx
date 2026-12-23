@@ -5,6 +5,8 @@ import { testCaseKey, type ChangeEffect, type ChangeKind, type ChangeRequest, ty
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { documentPath } from '../agent/chat/answer-changes'
+import { approverName } from '../approvals/model'
+import { nameWords } from '../approvals/name-words'
 import { ShellLink } from '../components/parts'
 import { demandsHref } from '../demands/model'
 import { STATUS_KEYS } from '../items/model'
@@ -210,11 +212,11 @@ export function VerdictList({ verdicts }: { verdicts: readonly ChangeRequestVerd
   return (
     <ol className="flex min-w-0 flex-col gap-3" data-change-verdicts={verdicts.length}>
       {verdicts.map((v) => {
-        const name = v.by.name ?? t('specs.members.unnamed')
+        const name = approverName({ displayName: v.by.name ?? t('specs.members.unnamed'), ...(v.guestDomain ? { guest: { domain: v.guestDomain } } : {}), ...(v.standingInFor ? { standingInFor: v.standingInFor } : {}) }, nameWords(t))
         return (
           <li key={v.id} className="flex min-w-0 flex-col gap-1 text-label-sm" data-change-verdict={v.decision}>
             <p className="min-w-0 wrap-anywhere">
-              <span dir="auto">{t(DECISION_KEYS[v.decision].line, { name: v.guestDomain ? t('specs.guests.nameWithMark', { name, domain: v.guestDomain }) : name })}</span>
+              <span dir="auto">{t(DECISION_KEYS[v.decision].line, { name })}</span>
               {v.stepName && <span dir="auto"> ({v.stepName})</span>} <time dateTime={v.at} className="text-foreground/70">{dateTime(v.at)}</time>
             </p>
             <p className="min-w-0 border-l-2 border-border pl-3 whitespace-pre-wrap wrap-anywhere" dir="auto" data-change-reason="">{v.reason}</p>

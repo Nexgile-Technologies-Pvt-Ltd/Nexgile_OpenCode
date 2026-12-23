@@ -9,6 +9,7 @@
  *   document, cannot be changed any more, and a copy asks again.
  * - Somebody from outside decides: they read the cost and the documents they were given, of the others only how many
  *   there are, and give their name first. Another guest, and they after their access ended, find nothing.
+ * - While the person who decides is away their deputy is told for whom the request waits, decides it, and both names stay.
  * - An urgent fix reopens a phase without a request and is listed beside the requests; a Viewer only reads; people of
  *   another organisation and the switch turned off find no page.
  *
@@ -16,7 +17,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
-import { ChangeRequestDetail, type SpecPhase } from '@nexgile/platform-client'
+import { ChangeRequestDetail, DEFAULT_APPROVAL_POLICY, type SpecPhase } from '@nexgile/platform-client'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack, waitForMail } from '../support/notifications.ts'
@@ -24,7 +25,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openShown, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -393,6 +394,51 @@ test('somebody from outside decides: the cost, their documents by name and the o
   await guest.page.reload()
   await expect(guest.page.locator('[data-guest-gone], [data-guest-nothing]')).toBeVisible()
   await expect(guest.page.locator('body')).not.toContainText('€3,600.00')
+})
+
+test('a deputy decides while the person who decides is away: they read for whom, and the request names both', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: ADMIN, orgRole: 'editor' }])
+  const [eddie, adam] = [team.people[EDITOR]!.page, team.people[ADMIN]!.page]
+  const made = await shop(team)
+  const { orgId } = team
+  const at = { orgId, projectId: made.projectId }
+  const template = await clientOf(team).call(
+    'specs.approvalTemplates.create',
+    { params: { orgId }, body: { name: 'Sponsor', policy: { ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [userIdOf(team, ADMIN)] } } },
+    { idempotencyKey: randomUUID() },
+  )
+  await clientOf(team).call('specs.changeRequests.settings', { params: at, body: { required: true, templateId: template.id } })
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  await clientOf(team, team.people[ADMIN]).call('specs.deputies.set', { params: { orgId }, body: { deputyUserId: userIdOf(team, EDITOR), from: day(0), until: day(6), timeZone: 'UTC', projectIds: null } }, { idempotencyKey: randomUUID() })
+  const { request } = await draft(team, made, 'Refunds in two days')
+  await clientOf(team).call('specs.changeRequests.send', { params: { ...at, number: 1 }, body: { version: request.version } })
+
+  // the notice says why it came, and the list whose turn it is
+  const asked = eddie.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.specs.change_request.waiting.title') })
+  await openShown(eddie, team, '/inbox', asked)
+  await expect(asked.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.standsInFor', { name: 'Adam Admin' }))
+  await openShown(eddie, team, changes(team), eddie.locator('[data-change-my-turn]'))
+  await eddie.locator('[data-changes-list] a').first().click()
+  await expect(eddie.locator('[data-change-my-turn]')).toContainText('This request waits for Adam Admin. You stand in for them until')
+  await expect(eddie.locator('[data-change-action="decide"]')).toHaveText('Decide for Adam Admin')
+  await fits(eddie)
+  await eddie.locator('[data-change-action="decide"]').press('Enter')
+  const decide = dialogOf(eddie, 'decide-change-request')
+  await expect(decide.locator('[data-change-decide-for]')).toContainText('The decision names both of you.')
+  await expectNoSeriousViolations(eddie, { include: '[data-settings-dialog]' })
+  await decide.locator('[data-change-decision="accepted"]').check()
+  await decide.locator('[data-change-reason-input]').fill('Adam agreed before he left.')
+
+  // the person they stand in for sees it at once, and has nothing left to give
+  await openShown(adam, team, changes(team, '/CR-1'), adam.locator('[data-change-action="decide"]'))
+  await expect(adam.locator('[data-change-action="decide"]')).toHaveText(en('specs.changes.decide.open'))
+  await decide.locator('[data-change-decide-confirm]').click()
+  await expect(requestPage(eddie, 'CR-1', 'accepted')).toBeVisible()
+  await expect(eddie.locator('[data-change-verdict="accepted"]')).toContainText('Eddie Editor for Adam Admin')
+  await expect(requestPage(adam, 'CR-1', 'accepted')).toBeVisible({ timeout: 15_000 })
+  await expect(adam.locator('[data-change-verdict="accepted"]')).toContainText('Eddie Editor for Adam Admin')
+  await expect(adam.locator('[data-change-action="decide"]')).toHaveCount(0)
 })
 
 test('an urgent fix opens a phase without a request and is listed beside them; a Viewer reads; another organisation and the switch off find no page', async ({ browser, specsTeam }) => {

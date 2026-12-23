@@ -22,9 +22,11 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -406,7 +408,7 @@ type Dialog = 'send' | 'decide' | 'takeBack' | 'finish' | 'delete'
 const WATCHED = new Set(['change_request.changed', 'approval.changed'])
 
 function Request({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: ChangesClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [state, setState] = useState<Loaded>({ status: 'loading' })
   const [effect, setEffect] = useState<EffectState>({ status: 'loading' })
@@ -510,6 +512,8 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
     )
   const { detail } = state
   const r = detail.request
+  // a deputy reads for whom the request waits (SGN-8)
+  const away = detail.standsInFor && { name: nameOf(detail.standsInFor.displayName, t('specs.approvals.someone')), until: detail.standsInFor.until }
   const may = (action: ChangeRequestDetail['allowed'][number]) => detail.allowed.includes(action)
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
@@ -529,10 +533,14 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           </p>
           <h2 ref={heading} tabIndex={-1} className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none" dir="auto" data-change-heading="">{r.title}</h2>
           <p className="text-label-sm text-foreground/70">{t('specs.changes.createdBy', { name: r.createdBy.name ?? t('specs.members.unnamed'), time: dateTime(r.createdAt) })}</p>
-          {r.myTurn && <p className="text-label-sm font-medium" data-change-my-turn="">{t('specs.changes.myTurn')}</p>}
+          {r.myTurn && (
+            <p className="text-label-sm font-medium" dir="auto" data-change-my-turn="">
+              {away ? t('specs.deputies.decide.turn', { name: away.name, until: dayWords(away.until, i18n.language || 'en') }) : t('specs.changes.myTurn')}
+            </p>
+          )}
           {(may('decide') || may('take_back') || may('finish') || may('copy')) && (
             <div className="flex flex-wrap gap-2" data-change-actions="">
-              {may('decide') && <PrimaryButton onClick={() => setDialog('decide')} data-change-action="decide">{t('specs.changes.decide.open')}</PrimaryButton>}
+              {may('decide') && <PrimaryButton onClick={() => setDialog('decide')} data-change-action="decide">{away ? t('specs.deputies.decide.open', { name: away.name }) : t('specs.changes.decide.open')}</PrimaryButton>}
               {may('take_back') && <SecondaryButton onClick={() => setDialog('takeBack')} data-change-action="take-back">{t('specs.changes.takeBack.open')}</SecondaryButton>}
               {may('finish') && <SecondaryButton onClick={() => setDialog('finish')} data-change-action="finish">{t('specs.changes.finish.open')}</SecondaryButton>}
               {may('copy') && <SecondaryButton onClick={copyIt} disabled={copy.busy} aria-busy={copy.busy} data-change-action="copy">{t('specs.changes.copy')}</SecondaryButton>}
@@ -570,6 +578,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
       {dialog === 'decide' && (
         <DecideDialog
           requestKey={r.key}
+          standsInFor={detail.standsInFor}
           onClose={close}
           onDecide={async (decision, reason) => {
             await change(() => client.call('specs.changeRequests.decide', { params, body: { decision, reason, version: r.version } }), t('specs.changes.said.decided'))

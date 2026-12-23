@@ -22,7 +22,7 @@ When somebody else sets it, the person is told, in the app and by email, with th
 each time. Every setting, change and end is in the audit log.
 
 - **The role.** Nobody gets more rights on a document than they have. In the chosen projects the deputy needs the role that
-  approving needs there; the form names each project where it is too low, the role it takes and the one they have. With
+  approving a phase or deciding a change request needs there; the form names each project where it is too low, the role it takes and the one they have. With
   "All projects" one project where they could approve is enough, and the list says where they can not yet.
 - **Several.** A person can have up to 20 deputies set, for example one for each project or one after the other. The same
   deputy twice for the same project and the same days is refused: change the entry instead.
@@ -41,6 +41,7 @@ stands in for somebody is looked up at the moment they press Approve.
 | Withdrawing | the deputy takes back what they gave; the person takes back what was given for them |
 | Sending back, reopening | like approving, with both names |
 | Review requests, "your turn", reminders | go to both; the deputy's says "You stand in for Kim." |
+| [Change requests](change-requests.md) | the deputy decides those that wait for the person, with both names |
 | Open points | the deputy finds the person's points under Owner: **Me** too, and what the person is told about a point given to them or due soon goes to both |
 | The project's home page | what waits for the person's approval is also on the deputy's list, with whose it is |
 
@@ -79,7 +80,7 @@ signed in.
 - **The rules are pure**: whose turn an approval takes is `turnToApprove` in
   [`packages/spec-model/src/approval-steps.ts`](../../packages/spec-model/src/approval-steps.ts); which role standing in
   needs is `deputyNeeds` in `apps/platform-api/src/specs/approver-rules.ts`.
-- **What an approval keeps**: `for_user_id`, and `as_deputy`, which stays when the account is gone. In answers it is
+- **What an approval keeps**, and a decision on a change request: `for_user_id`, and `as_deputy`, which stays when the account is gone. In answers it is
   `standingInFor`, and it is there only when there is something to say.
 - **Routes** (`SPECS_DEPUTY_ROUTES`, signed-in people only) are in the
   [README of platform-api](../../apps/platform-api/README.md). Audit: `member.deputy_set`, `member.deputy_changed`,

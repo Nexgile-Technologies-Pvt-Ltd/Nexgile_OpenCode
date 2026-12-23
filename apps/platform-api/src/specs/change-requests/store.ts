@@ -24,8 +24,9 @@ import {
   type SpecPhase,
   type SuggestionSource,
 } from '@nexgile/platform-client'
-import { approvalProgress, stepToApprove, type ApprovalProgress, type ApprovalStepRule, type GivenApproval } from '@nexgile/spec-model/approval-steps'
-import { roleMayApprove, type ApprovingRole } from '../approver-rules.ts'
+import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
+import { policyOf } from '../approval-policy.ts'
+import { approverOf, type Acting } from '../approver-rules.ts'
 import { pointDocuments } from '../open-points/store.ts'
 
 const L = CHANGE_REQUEST_LIMITS
@@ -42,6 +43,12 @@ export function uuidArray(ids: readonly string[]): string {
 export interface DecisionRule {
   steps: ApprovalStepRule[]
   allowSamePerson: boolean
+}
+
+/** An approval template as the rule of requests: the one of its Requirements phase, not one for each phase. */
+export function ruleOfTemplate(template: { policy: unknown; steps: unknown }): DecisionRule {
+  const { phases: _, ...policy } = policyOf(template.policy, template.steps)
+  return { steps: stepsOfPhase(policy, 'requirements'), allowSamePerson: policy.allowSamePerson === true }
 }
 
 export interface ChangeRequestRow {
@@ -129,6 +136,10 @@ export interface VerdictRow {
   displayName: string | null
   guestDomain: string | null
   signedName: string | null
+  /** SGN-8: the person a deputy decided for; `asDeputy` stays when that person's account is gone. */
+  forUserId: string | null
+  forName: string | null
+  asDeputy: boolean
   createdAt: Date
 }
 
@@ -136,28 +147,28 @@ export async function verdictsOf(tx: OrgTx, requestIds: readonly string[]): Prom
   if (requestIds.length === 0) return new Map()
   const rows = await tx.named('specs.change_requests.verdicts')<VerdictRow>`
     select d.id, d.request_id as "requestId", d.step_id as "stepId", d.step_name as "stepName", d.decision, d.reason, d.user_id as "userId", u.display_name as "displayName",
-      d.guest_domain as "guestDomain", d.signed_name as "signedName", d.created_at as "createdAt"
-    from change_request_decisions d left join users u on u.id = d.user_id
+      d.guest_domain as "guestDomain", d.signed_name as "signedName", d.for_user_id as "forUserId", f.display_name as "forName", d.as_deputy as "asDeputy", d.created_at as "createdAt"
+    from change_request_decisions d left join users u on u.id = d.user_id left join users f on f.id = d.for_user_id
     where d.org_id = ${tx.orgId} and d.request_id = any(${uuidArray(requestIds)}::uuid[]) order by d.created_at, d.id`
   return Map.groupBy(rows, (r) => r.requestId)
 }
 
-const given = (verdicts: readonly VerdictRow[]): GivenApproval[] => verdicts.filter((v) => v.decision === 'accepted').map((v) => ({ id: v.id, userId: v.userId, stepId: v.stepId }))
+const given = (verdicts: readonly VerdictRow[]): GivenApproval[] => verdicts.filter((v) => v.decision === 'accepted').map((v) => ({ id: v.id, userId: v.userId, forUserId: v.forUserId, stepId: v.stepId }))
 
 export const progressOf = (rule: DecisionRule, verdicts: readonly VerdictRow[]): ApprovalProgress => approvalProgress(rule.steps, given(verdicts))
 
-/** The step a decision of this person counts in now; null when it is not their turn. */
+/** The step a decision of this person counts in now, and for whom it is (SGN-8); null when it is not their turn. */
 export function turnOf(
   r: Pick<ChangeRequestRow, 'state' | 'policy'>,
   verdicts: readonly VerdictRow[],
-  who: { userId: string; role: ApprovingRole | null },
-  leavesRoom?: (step: ApprovalStepRule, given: readonly GivenApproval[]) => boolean,
-): ApprovalStepRule | null {
+  who: Acting,
+  leavesRoom?: (step: ApprovalStepRule, forUserId: string | null, given: readonly GivenApproval[]) => boolean,
+): ApprovalTurn | null {
   if (r.state !== 'in_review' || !r.policy) return null
   const before = given(verdicts)
-  return stepToApprove(approvalProgress(r.policy.steps, before), before, who.userId, (step) => roleMayApprove(step, who.userId, who.role), {
+  return turnToApprove(approvalProgress(r.policy.steps, before), before, approverOf(who), {
     allowSamePerson: r.policy.allowSamePerson,
-    ...(leavesRoom ? { leavesRoom: (step) => leavesRoom(step, before) } : {}),
+    ...(leavesRoom ? { leavesRoom: (step, forUserId) => leavesRoom(step, forUserId, before) } : {}),
   })
 }
 
@@ -196,6 +207,7 @@ const verdictJson = (v: VerdictRow): ChangeRequestVerdict => ({
   // an outside person's decision keeps the name it was given with
   by: person(v.userId, v.signedName ?? v.displayName),
   guestDomain: v.guestDomain,
+  ...(v.asDeputy ? { standingInFor: { userId: v.forUserId, displayName: v.forName?.slice(0, 200) ?? null } } : {}),
   at: iso(v.createdAt)!,
 })
 
@@ -324,6 +336,23 @@ export async function readSettings(tx: OrgTx, projectId: string, opts: { forUpda
   const [row] = await tx.named('specs.change_requests.settings')<{ settings: unknown }>`
     select settings from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null ${lock}`
   return row ? changeRequestSettingsOf(row.settings) : null
+}
+
+/** The steps in which requests are decided, by project: of the template it chose, and of those that wait (`projectIds` null: every project). */
+export async function decidingSteps(tx: OrgTx, projectIds: readonly string[] | null): Promise<Map<string, ApprovalStepRule[]>> {
+  const ids = projectIds === null ? null : uuidArray(projectIds)
+  const chosen = await tx.named('specs.change_requests.chosen_templates')<{ projectId: string; policy: unknown; steps: unknown }>`
+    select p.id::text as "projectId", t.policy, t.steps from spec_projects p
+    join approval_policy_templates t on t.org_id = p.org_id and t.id::text = p.settings -> 'changeRequests' ->> 'templateId'
+    where p.org_id = ${tx.orgId} and p.archived_at is null and (${ids}::uuid[] is null or p.id = any(${ids}::uuid[]))`
+  const waiting = await tx.named('specs.change_requests.waiting_rules')<{ projectId: string; policy: DecisionRule }>`
+    select distinct project_id::text as "projectId", policy from change_requests
+    where org_id = ${tx.orgId} and state = 'in_review' and policy is not null and (${ids}::uuid[] is null or project_id = any(${ids}::uuid[]))`
+  const out = new Map<string, ApprovalStepRule[]>()
+  for (const { projectId, steps } of [...chosen.map((t) => ({ projectId: t.projectId, steps: ruleOfTemplate(t).steps })), ...waiting.map((r) => ({ projectId: r.projectId, steps: r.policy.steps }))]) {
+    out.set(projectId, [...(out.get(projectId) ?? []), ...steps])
+  }
+  return out
 }
 
 export interface FrozenVersion {

@@ -5,6 +5,7 @@
 import { DEFAULT_STEP_ID, type ApprovalStepRule } from '@nexgile/spec-model/approval-steps'
 import { SPECS_APPROVE_SCOPE } from '@nexgile/platform-client'
 import type { SpecsActor, SpecsRole } from './authz.ts'
+import type { StandIn } from './deputies/store.ts'
 
 export const ROLE_RANK: Readonly<Record<SpecsRole, number>> = { owner: 5, admin: 4, editor: 3, commenter: 2, viewer: 1 }
 
@@ -39,6 +40,26 @@ export function deputyNeeds(policy: Who, person: { userId: string; role: SpecsRo
 export function deputyMayApprove(policy: Who, person: { userId: string; role: SpecsRole | null }, role: ApprovingRole | null): boolean {
   const needs = deputyNeeds(policy, person)
   return needs !== null && role !== null && role !== 'guest' && ROLE_RANK[role] >= ROLE_RANK[needs]
+}
+
+/** Whose turn an approval of somebody can be: their own, by their role, and that of the people they stand in for (SGN-8). */
+export interface Acting {
+  userId: string
+  role: ApprovingRole | null
+  standsInFor: Array<StandIn & { role: SpecsRole | null }>
+}
+
+/** `turnToApprove`'s view of somebody. */
+export const approverOf = ({ userId, role, standsInFor }: Acting) => ({
+  userId,
+  mayApprove: (step: Who) => roleMayApprove(step, userId, role),
+  standsInFor: standsInFor.map((p) => ({ userId: p.userId, mayApprove: (step: Who) => deputyMayApprove(step, p, role) })),
+})
+
+/** Whether somebody has a part in a step: their own, or as a deputy. */
+export const belongsTo = (acting: Acting) => {
+  const { mayApprove, standsInFor } = approverOf(acting)
+  return (step: Who) => mayApprove(step) || standsInFor.some((p) => p.mayApprove(step))
 }
 
 /** Whether the actor's source may act on approvals: a person; an API token or MCP client with `specs:approve`. */

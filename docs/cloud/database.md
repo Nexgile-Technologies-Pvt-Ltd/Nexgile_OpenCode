@@ -1044,6 +1044,10 @@ The base tables:
   when, the statuses that a person chose, the rule for new tickets, and the tickets that are being made; `tracker_links` which
   version of the item and which state of the ticket were compared last, and what Jira refused; `tracker_items` when the rule
   made a work item of a ticket. Every new column is null or has a constant default. Expand only.
+- `0243_change_request_deputies.sql` (SCP-3 with SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds
+  `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
+  for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
+  index concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

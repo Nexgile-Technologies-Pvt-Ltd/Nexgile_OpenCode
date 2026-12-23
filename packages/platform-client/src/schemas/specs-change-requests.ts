@@ -33,7 +33,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecPhaseSchema } from './specs-approvals.ts'
+import { SpecPhaseSchema, StandingInFor, UntilPerson } from './specs-approvals.ts'
 import { DEMAND_LIST_KINDS, FoundRequirement } from './specs-demands.ts'
 import { OpenPointDocument } from './specs-open-points.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
@@ -239,6 +239,8 @@ export const ChangeRequestVerdict = z.strictObject({
   by: Person,
   /** An outside person's mail domain. */
   guestDomain: z.string().max(255).nullable(),
+  /** SGN-8: a deputy gave it for this person. */
+  standingInFor: StandingInFor.optional(),
   at: Timestamp,
 })
 export type ChangeRequestVerdict = z.infer<typeof ChangeRequestVerdict>
@@ -288,6 +290,8 @@ export type ChangeRequest = z.infer<typeof ChangeRequest>
 export const ChangeRequestDetail = z.strictObject({
   request: ChangeRequest,
   allowed: z.array(z.enum(CHANGE_REQUEST_ACTIONS)),
+  /** SGN-8: whom the reader would decide it for now, when it is not their own turn. */
+  standsInFor: UntilPerson.optional(),
   /** What is missing before it can be sent; empty when nothing is. */
   missing: z.array(z.enum(CHANGE_REQUEST_NEEDS)),
   /** For someone who may send it: who would decide by the project's rule, and the outside people who could instead. */

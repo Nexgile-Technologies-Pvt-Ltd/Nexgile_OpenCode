@@ -157,7 +157,7 @@ const ChangeRequestRef = z.strictObject({
   requestKey: z.string().regex(CHANGE_REQUEST_KEY_PATTERN),
   actorName: z.string().max(200).nullable(),
 })
-export const ChangeRequestWaitingPayload = ChangeRequestRef.extend({ documentId: Id.nullable() })
+export const ChangeRequestWaitingPayload = ChangeRequestRef.extend({ documentId: Id.nullable(), ...StandsInFor })
 export const ChangeRequestDecidedPayload = ChangeRequestRef.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS) })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
