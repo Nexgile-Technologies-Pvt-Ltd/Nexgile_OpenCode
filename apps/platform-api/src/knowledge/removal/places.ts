@@ -36,12 +36,13 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
         (select jsonb_agg(jsonb_build_array(r.quote, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
           where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null),
+        (select jsonb_agg(jsonb_build_array(u.named, u.different_reason)) from requirement_sources r join requirement_source_shared u on u.org_id = r.org_id and u.source_id = r.id where r.org_id = d.org_id and r.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, c.proposal_text, c.proposal_why, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
           from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
@@ -157,6 +158,18 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(m.body) from test_comments m where m.org_id = b.org_id and m.target_type = 'test_bug' and m.target_id = b.id)) as text,
         (select jsonb_agg(jsonb_build_array(e.old, e.new)) from test_bug_events e where e.org_id = b.org_id and e.bug_id = b.id) as old
       from test_bugs b where b.org_id = ${tx.orgId} and b.id > ${after}::uuid order by b.id limit ${limit}`,
+  },
+  {
+    // SGN-6: the text that other projects can take, and the versions they took
+    kind: 'shared_requirement',
+    tables: ['shared_requirements', 'shared_requirement_versions'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.shared_requirements')<ScanRow>`
+      select q.id::text as id, q.id::text as object, q.project_id as "projectId", null::uuid as "documentId",
+        jsonb_build_array(q.title, q.anchor_text, q.withdrawn_note, jsonb_agg(jsonb_build_array(v.title, v.markdown, v.note)) filter (where v.version is not distinct from q.version)) as text,
+        jsonb_agg(jsonb_build_array(v.title, v.markdown, v.note)) filter (where v.version is distinct from q.version) as old
+      from shared_requirements q left join shared_requirement_versions v on v.org_id = q.org_id and v.shared_id = q.id
+      where q.org_id = ${tx.orgId} and q.id > ${after}::uuid group by q.id, q.project_id, q.title, q.anchor_text, q.withdrawn_note order by q.id limit ${limit}`,
   },
   {
     kind: 'demand_list',

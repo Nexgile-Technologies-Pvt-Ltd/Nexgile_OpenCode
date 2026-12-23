@@ -1315,16 +1315,22 @@ The base tables:
   that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
   words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
   then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
-- `0312_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0312_shared_requirements.sql` (SGN-6, [../specs/shared-requirements.md](../specs/shared-requirements.md)) adds three tables on
+  the tenant convention for requirements that several projects use. `shared_requirements`: what a project published, and its place
+  in its document. `shared_requirement_versions`: the text of each version. `requirement_source_shared`: the version a place of use
+  has, and what its project decided. How a place stands is not stored: it follows from the two. `shared_requirement_places()` runs
+  with its owner's rights and counts the places of use for the publishing project, also in projects the reader may not open. Two
+  checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
+- `0313_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0313_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0314_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0314_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0315_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

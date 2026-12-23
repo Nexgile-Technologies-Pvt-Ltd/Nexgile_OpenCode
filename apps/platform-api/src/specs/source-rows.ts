@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
+import { enqueueIfBehind } from './shared-requirements/queue.ts'
 import { closeTakenOver } from './source-changes/rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -96,8 +97,8 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
   const document = await lockSourceDocument(tx, input.documentId)
   if (!document) return 0
   const ids = uuidArray(input.suggestions.map((s) => s.id))
-  const rows = await tx.named('specs.sources.proposed')<{ id: string; suggestionId: string; anchor: string; text: string }>`
-    select id, suggestion_id as "suggestionId", anchor, anchor_text as text from requirement_sources
+  const rows = await tx.named('specs.sources.proposed')<{ id: string; suggestionId: string; anchor: string; text: string; shared: boolean }>`
+    select id, suggestion_id as "suggestionId", anchor, anchor_text as text, kind = 'shared' as shared from requirement_sources
     where org_id = ${tx.orgId} and document_id = ${input.documentId} and suggestion_id = any(${ids}::uuid[]) and activated_at is null
     order by id for update`
   if (rows.length === 0) return 0
@@ -132,23 +133,28 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
   const kept = rows.flatMap((r) => (doubled.has(r.id) ? [] : [r.id]))
   await replaceSourcesInTx(tx, input.documentId, kept, now)
   await closeTakenOver(tx, input.documentId, kept, now)
+  // SGN-6: the requirement may have a newer version than the one that waited here
+  const shared = rows.flatMap((r) => (r.shared && !doubled.has(r.id) ? [r.id] : []))
+  if (shared.length > 0) await enqueueIfBehind(tx, shared, now.getTime())
   return rows.length - twice.length
 }
 
 /**
  * RUL-2: what sources that count from now on (`ids`) take the place of, so that a rule never says two things: the same
  * lines of code named for earlier words of the rule, and an older conclusion once lines or a new conclusion are named.
+ * SGN-6: and another version of the same shared requirement.
  * Versions keep the ones they had.
  */
 export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: readonly string[], now: Date): Promise<void> {
   if (ids.length === 0) return
   await tx.named('specs.sources.replace')`
     update requirement_sources o set removed_at = ${now}
-    where o.org_id = ${tx.orgId} and o.document_id = ${documentId} and o.kind in ('code', 'conclusion') and o.removed_at is null and o.activated_at is not null and o.id <> all(${uuidArray(ids)}::uuid[])
+    where o.org_id = ${tx.orgId} and o.document_id = ${documentId} and o.kind in ('code', 'conclusion', 'shared') and o.removed_at is null and o.activated_at is not null and o.id <> all(${uuidArray(ids)}::uuid[])
       and exists (
         select 1 from requirement_sources r
-        where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null and r.wording_key is not null
-          and (o.kind = 'conclusion' or (r.kind = 'code' and r.quote_sha256 = o.quote_sha256 and o.wording_key is distinct from r.wording_key)))`
+        where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null
+          and case when o.kind = 'shared' then r.kind = 'shared' and r.ref_id = o.ref_id
+            else r.wording_key is not null and (o.kind = 'conclusion' or (r.kind = 'code' and r.quote_sha256 = o.quote_sha256 and o.wording_key is distinct from r.wording_key)) end)`
 }
 
 /** The sources that waited with suggestions that were rejected, withdrawn or outdated go with them. */

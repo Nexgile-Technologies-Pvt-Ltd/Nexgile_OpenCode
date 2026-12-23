@@ -910,11 +910,15 @@
  * before them, with SCP-6; 875,785 and 205,153 with them), past 855 KB by 265 bytes. The budget is now 856 KB minified
  * and 201 KB gzip.
  *
+ * SGN-6 (2026-12-23): requirements shared between projects (seven routes, their versions, places and answers) adds
+ * 6,251 bytes minified and 1,297 gzip (875,785 and 205,153 on Linux before it; 882,036 and 206,450 with it). The budget
+ * is now 863 KB minified and 202 KB gzip (856 and 201 before).
+ *
  * DBR-7 (2026-12-23): test cases from other tools (schemas/specs-test-imports.ts: the import with its mapping, limits
  * and reasons), the rules that a case checks (schemas/specs-test-rules.ts: six routes, the proposals by feature), tests
  * among the lines of code that a rule rests on, and two switches, which the pages of tests read, add 8,132 bytes
- * minified and 2,070 gzip (875,786 and 205,078 on Linux before them, with SRC-16; 883,918 and 207,148 with them). The
- * budget is now 864 KB minified and 203 KB gzip (856 and 201 before).
+ * minified and 2,070 gzip (882,033 and 206,345 on Linux before them, with SGN-6; 890,165 and 208,415 with them). The
+ * budget is now 870 KB minified and 204 KB gzip (863 and 202 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -930,7 +934,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 864 * 1024, gzipBytes: 203 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 870 * 1024, gzipBytes: 204 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

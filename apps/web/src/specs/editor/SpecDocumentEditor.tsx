@@ -56,6 +56,7 @@ import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { QualityTargetsHost } from '../quality/QualityTargetsHost'
+import { SharedRequirementsHost } from '../shared-requirements/SharedRequirementsHost'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
@@ -398,6 +399,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
         {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+        {!outside && !source && documentInfo.kind === 'requirements' && <SharedRequirementsHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
         {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
         {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>

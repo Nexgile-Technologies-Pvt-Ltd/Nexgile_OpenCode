@@ -32,6 +32,8 @@ const WITHOUT: Record<string, string> = {
   knowledge_never_copied: 'keys of files that must not come back from a source; read by jobs',
   library_skill_versions: 'skills of the organisation\'s library',
   org_word_templates: 'the organisation\'s Word template',
+  shared_requirement_versions: 'published for every project of the organisation (SGN-6); the lists of the publishing project are no route in AREA_ROUTES',
+  shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
   spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
   spec_project_members: 'who works on the project, which every person with a role there sees',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
@@ -70,6 +72,7 @@ const AS_OWNER: Record<string, string> = {
   knowledge_file_matches: 'more places in one file, which the route reads first as the person',
   knowledge_readable: 'the lists of readers the person is in (SRC-6), without a name; its own policy asks it',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
+  shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
   // guests, who are decided by their own grants
   guest_stay: 'a guest\'s own stay',
   guest_orgs: 'a guest\'s own organisations',

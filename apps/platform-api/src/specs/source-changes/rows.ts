@@ -12,6 +12,9 @@
  *   `specs.config_tables` is on.
  * - What was measured of today's system: `requirement_source_measurements` (IMP-8, ../measurements/store.ts), while
  *   `specs.measurements` is on.
+ * - Requirements of other projects that have a newer version or were withdrawn: nothing is stored for a change, it follows from
+ *   `requirement_source_shared` and `shared_requirements` (SGN-6, ../shared-requirements/store.ts), while
+ *   `specs.shared_requirements` is on.
  *
  * SRC-6: which places wait, and how many, is the same for everybody, also where few people read the file, so a person who may
  * not read it does not approve past it. The words and the name are for who reads the file: `sourcesFor` leaves them out.
@@ -26,7 +29,8 @@ import { textKey } from '@nexgile/spec-model'
 import { replacesIt } from '../../knowledge/files.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
-import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, validityShown, withdrawalsShown } from './switch.ts'
+import { asksOfShared } from '../shared-requirements/open.ts'
+import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, validityShown, withdrawalsShown } from './switch.ts'
 import { asksOfValidity, asksSince } from './validity.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -131,10 +135,11 @@ export async function stillHolds(tx: OrgTx, sourceId: string, withdrawnAt: Date)
   return now.at.getTime() === withdrawnAt.getTime() ? 'taken' : 'again'
 }
 
-/** What counts as a source to check, for a statement that joins the five tables as `s`, `c`, `g`, `v` and `m`, and the file as `f`. */
+/** What counts as a source to check, for a statement that joins the tables as `s`, `c`, `g`, `v`, `m` and `w`, the shared requirement as `q` and the file as `f`. */
 const isOpen = (tx: OrgTx) =>
   tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)} or ${asksOfValidity(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same')
-    or (${configChangesShown(tx.orgId)} and v.state <> 'same') or (${measurementChangesShown(tx.orgId)} and m.state <> 'same'))`
+    or (${configChangesShown(tx.orgId)} and v.state <> 'same') or (${measurementChangesShown(tx.orgId)} and m.state <> 'same')
+    or (${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}))`
 
 /** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
 export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
@@ -147,7 +152,9 @@ export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]
       left join requirement_source_frames g on g.source_id = r.id and g.org_id = r.org_id
       left join requirement_source_config_rows v on v.source_id = r.id and v.org_id = r.org_id
       left join requirement_source_measurements m on m.source_id = r.id and m.org_id = r.org_id
-    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame', 'config_row', 'measurement')
+      left join requirement_source_shared w on w.source_id = r.id and w.org_id = r.org_id
+      left join shared_requirements q on q.id = w.shared_id and q.org_id = w.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code', 'frame', 'config_row', 'measurement', 'shared')
       and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}
     group by 1`)
   return new Map(rows.map((r) => [r.documentId, r.n]))
@@ -203,6 +210,9 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
     select source_id, null::uuid, changed_at from requirement_source_config_rows where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${configChangesShown(tx.orgId)}
     union all
     select source_id, null::uuid, changed_at from requirement_source_measurements where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${measurementChangesShown(tx.orgId)}
+    union all
+    select w.source_id, null::uuid, q.changed_at from requirement_source_shared w join shared_requirements q on q.id = w.shared_id and q.org_id = w.org_id
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and ${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}
   ),
   listed as (
     select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at from open o
@@ -226,7 +236,7 @@ export async function openSourcesPage(tx: OrgTx, input: { projectId: string; doc
   return { ids: page.map((r) => ({ id: r.id, documentId: r.documentId })), next: last ? { approved: last.approved, changedAt: last.changedAt, id: last.id } : null }
 }
 
-/** How many there are, of approved documents and of each file (null: lines of code, frames, cells and measurements). */
+/** How many there are, of approved documents and of each file (null: lines of code, frames, cells, measurements and shared requirements). */
 export async function openSourcesByFile(tx: OrgTx, projectId: string, documentId: string | null): Promise<Array<{ fileId: string | null; all: number; approved: number }>> {
   return tx.readFilesAs('platform', () => tx.named('specs.source_changes.by_file')<{ fileId: string | null; all: number; approved: number }>`
     ${openSources(tx, projectId, documentId)}

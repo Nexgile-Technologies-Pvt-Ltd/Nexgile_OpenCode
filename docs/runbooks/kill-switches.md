@@ -2166,6 +2166,18 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.question_sets`, then `set specs.question_sets --enabled true`. A set whose last day
   passed meanwhile is closed within the hour: move the last day first where people should still answer. Guide:
   [../specs/question-sets.md](../specs/question-sets.md).
+### specs.shared_requirements
+
+- **When**: requirements that several projects use (SGN-6) misbehave: a new version puts wrong words into its suggestions, the
+  job that prepares them loads the database, or people of one project read of another what they should not.
+- **What stops**: nothing is published, withdrawn or inserted, and no place is answered (403 `feature_disabled`). The job
+  `specs.shared_requirement.follow` prepares no suggestion and tells nobody.
+- **What people see**: the page **Shared requirements** by its address with everything that is published, and that it is turned
+  off; **Features** and the documents have no link to it. No requirement is shown as one to check because of a newer version.
+- **What stays**: the text in every project, and where it came from. Suggestions that wait can be accepted or rejected.
+- **Command and back on**: `kill specs.shared_requirements`, then `set specs.shared_requirements --enabled true`. Places with an
+  older version are shown as ones to check again; suggestions for them come with the next version, or when a person asks for one.
+  Guide: [../specs/shared-requirements.md](../specs/shared-requirements.md).
 
 ### specs.hosted_model
 

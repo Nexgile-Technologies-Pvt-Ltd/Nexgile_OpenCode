@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placeHref, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -277,6 +277,10 @@ describe('paths', () => {
     expect(recoveryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/recovery?run=01a2273d-97a2-7000-9e62-918f72541cb0')
     expect(placesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/places')
     expect(measurementsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/measurements')
+    expect(sharedRequirementsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/shared-requirements')
+    expect(sharedRequirementsPath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/shared-requirements/r1')
+    expect(matchSpecsRoute('NEX/shared-requirements')).toEqual({ page: 'sharedRequirements', key: 'NEX' })
+    expect(matchSpecsRoute('NEX/shared-requirements/01a2273d-97a2-7000-9e62-918f72541cb0')).toEqual({ page: 'sharedRequirement', key: 'NEX', sharedId: '01a2273d-97a2-7000-9e62-918f72541cb0' })
     expect(releasesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/releases')
     expect(releasePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1')
     expect(releasePath('acme-dev', 'NEX', 'r1', 'items', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/releases/r1?view=items&item=NEX-7')
@@ -326,4 +330,11 @@ describe('paths', () => {
     expect(new URL(odd, 'https://app.example.test').pathname.startsWith('/o/a%2Fb/specs/')).toBe(true)
     expect(specPath('acme-dev', 'NEX', 'demo', 'tasks', 'a&b=c')).toBe('/o/acme-dev/specs/NEX/s/demo/tasks?thread=a%26b%3Dc')
   })
+})
+
+test('SGN-6: the address of a document with one of its suggestions in view', () => {
+  const id = '01a2273d-97a2-7000-9e62-918f72541cb0'
+  expect(suggestionHref('/o/a/specs/NEX/s/x/requirements', id)).toBe(`/o/a/specs/NEX/s/x/requirements?suggestion=${id}`)
+  expect(suggestionHref(placeHref('/o/a/specs/NEX/s/x/requirements', '1.2'), id)).toBe(`/o/a/specs/NEX/s/x/requirements?place=1.2&suggestion=${id}`)
+  expect([suggestionOf(`?place=1&suggestion=${id.toUpperCase()}`), suggestionOf(''), suggestionOf('?suggestion=<b>'), suggestionOf('?suggestion=')]).toEqual([id, null, null, null])
 })

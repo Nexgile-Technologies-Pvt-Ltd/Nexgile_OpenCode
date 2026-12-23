@@ -129,6 +129,9 @@ and each result says the programme's name. The programme's whole name typed alon
 The list of projects on the Specs home has no programmes in it: they have a list of their own below. An agent over
 [MCP](mcp.md) finds programmes in `list_projects`, with `kind` `programme`.
 
+A requirement that holds for all of them is [shared](shared-requirements.md) from the programme's own documents: each project puts
+it into its specs, and decides about each new version.
+
 ## Limits
 
 An organisation can have 100 programmes that are not archived, and a programme 100 projects and 200 releases. A weekly page

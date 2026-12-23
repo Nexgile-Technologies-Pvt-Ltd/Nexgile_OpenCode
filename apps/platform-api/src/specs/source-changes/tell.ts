@@ -1,13 +1,13 @@
 /**
  * TRC-2: who is told that a knowledge file (or, DSI-5, frames of a file in Figma, or, DBR-2, a configuration table, or,
- * IMP-8, what was measured) changed under requirements, in the transaction that stored what became of them:
+ * IMP-8, what was measured, or, SGN-6, a requirement of another project) changed under requirements, in the transaction that stored what became of them:
  *
  * - `specs.source.changed`, one entry of the project's activity for each document, so that open pages read it again;
  * - the notification of that name to who looks after each spec and the people who may approve the document, one for a file
  *   and day, with a count. Never the passage or the file's name: an email has no rights check.
  *
  * Each change is told once (`told_at` of `requirement_source_files`, `requirement_source_frames`,
- * `requirement_source_config_rows` and `requirement_source_measurements`). A text that was only read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
+ * `requirement_source_config_rows` and `requirement_source_measurements`; `told_of` of `requirement_source_shared`). A text that was only read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES, type SourceValidityStep } from '@nexgile/platform-client'
@@ -15,6 +15,7 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { policyOf } from '../approval-policy.ts'
 import { phaseApprovers, projectPeople } from '../approvals.ts'
+import { asksOfShared } from '../shared-requirements/open.ts'
 import { ownerOf } from './rows.ts'
 
 export interface TellEnv {
@@ -40,13 +41,13 @@ export interface Told {
   news: number
 }
 
-/** What changed: a knowledge file, a file in Figma, by its row here, a configuration table, or what was measured in a project. */
-export type ChangedFile = { fileId: string } | { figmaFileId: string } | { configTableId: string } | { measuredIn: string }
+/** What changed: a knowledge file, a file in Figma, by its row here, a configuration table, what was measured in a project, or a shared requirement. */
+export type ChangedFile = { fileId: string } | { figmaFileId: string } | { configTableId: string } | { measuredIn: string } | { sharedId: string }
 
 /** Its id, for one notification a day. */
-const idOf = (of: ChangedFile) => ('fileId' in of ? of.fileId : 'figmaFileId' in of ? of.figmaFileId : 'configTableId' in of ? of.configTableId : `measured:${of.measuredIn}`)
+const idOf = (of: ChangedFile) => ('fileId' in of ? of.fileId : 'figmaFileId' in of ? of.figmaFileId : 'configTableId' in of ? of.configTableId : 'sharedId' in of ? of.sharedId : `measured:${of.measuredIn}`)
 /** The system part that the activity names for it (`recordTold`; undefined: the check of knowledge files). */
-const partOf = (of: ChangedFile) => ('fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'configTableId' in of ? 'specs.config_tables' : 'specs.measurements')
+const partOf = (of: ChangedFile) => ('fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'configTableId' in of ? 'specs.config_tables' : 'sharedId' in of ? 'specs.shared_requirements' : 'specs.measurements')
 
 const toldOf = (tx: OrgTx, of: ChangedFile) =>
   'fileId' in of
@@ -67,7 +68,13 @@ const toldOf = (tx: OrgTx, of: ChangedFile) =>
       where s.org_id = ${tx.orgId} and s.project_id = ${of.measuredIn} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
       returning r.id, r.document_id, false as read_better`
-        : tx.fragment`
+        : 'sharedId' in of
+          ? tx.fragment`
+      update requirement_source_shared w set told_of = q.changed_at from requirement_sources r, shared_requirements q
+      where w.org_id = ${tx.orgId} and w.shared_id = ${of.sharedId} and q.id = w.shared_id and q.org_id = w.org_id and ${asksOfShared(tx)} and w.told_of is distinct from q.changed_at
+        and r.id = w.source_id and r.org_id = w.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
+      returning r.id, r.document_id, false as read_better`
+          : tx.fragment`
       update requirement_source_frames s set told_at = now() from requirement_sources r, figma_frames f
       where s.org_id = ${tx.orgId} and f.id = s.frame_id and f.org_id = s.org_id and f.file_id = ${of.figmaFileId} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null

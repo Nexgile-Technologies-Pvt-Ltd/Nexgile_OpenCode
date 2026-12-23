@@ -79,6 +79,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   document_locked: 'The document is approved; suggestions on it cannot be decided now.',
   demands_refused: 'These demands cannot be read or taken: see details.problem.',
   source_refused: 'This source cannot be attached: see details.problem.',
+  requirement_not_shareable: 'This requirement cannot be published for other projects: see details.problem.',
   change_request_required: 'Reopening this phase needs an accepted change request that names it.',
   change_request_incomplete: 'The request cannot be sent yet: see details.missing.',
   open_point_exists: 'The project has an open point about the same passages: see details.number.',

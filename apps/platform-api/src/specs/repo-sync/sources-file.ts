@@ -11,7 +11,9 @@
  * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. An open point is not
  * written, nor is why the code of a rule was changed (DBR-3.2, `change`), a cell of a configuration table (DBR-2) or what
  * was measured of a system (IMP-8, `measurement`): others may read the repository. A ticket in Jira or a comment of it (JSY-3)
- * is named by its address, its key and the quoted words, as they were on the day it was named.
+ * is named by its address, its key and the quoted words, as they were on the day it was named. A requirement of another
+ * project (SGN-6, `shared`) is named by that project, its ID there and the version: its text is the document's own, and what the
+ * other project did since is not written.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
  * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
@@ -35,10 +37,11 @@ import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/sp
 import { z } from 'zod'
 import { NOBODY, readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import type { SpecsEventContext } from '../activity.ts'
-import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
+import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, sharedSource, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
 import { exportConfirmations, type SealedConfirmation } from '../rule-confirmations.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
+import type { NamedRequirement } from '../shared-requirements/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
 /** Bytes of a `sources.json` an import reads: a spec's three documents can hold 6,000 sources with long quotes. */
@@ -48,8 +51,8 @@ const L = REQUIREMENT_SOURCE_LIMITS
 const DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks'] as const
 type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 /** The kinds an export writes. Any other one stays here: `entryOf` has no entry for it, and one without a kind makes the whole file unreadable. */
-type WrittenKind = Exclude<NamedSourceKind, 'config_row'>
-const WRITTEN_KINDS = NAMED_SOURCE_KINDS.filter((kind): kind is WrittenKind => kind !== 'config_row')
+type WrittenKind = Exclude<NamedSourceKind, 'config_row'> | 'shared'
+const WRITTEN_KINDS: readonly WrittenKind[] = [...NAMED_SOURCE_KINDS.filter((kind) => kind !== 'config_row'), 'shared']
 const WRITTEN_LIST = `{${WRITTEN_KINDS.join(',')}}`
 /** Most features one file names (a project has fewer). */
 const FEATURES_MAX = 2_000
@@ -89,8 +92,11 @@ export const SourcesFileEntry = z
         part: text(L.codePartChars).optional(),
       })
       .optional(),
+    /** SGN-6: the requirement of another project whose text the place has. */
+    shared: z.object({ project: z.object({ key: text(20), name: text(200) }), requirement: text(L.anchorChars), title: z.string().max(L.quoteChars), version: z.number().int().min(1).max(1_000_000) }).optional(),
   })
   .refine((e) => (e.kind === 'code') === (e.code !== undefined), { message: 'evidence from code names its lines' })
+  .refine((e) => (e.kind === 'shared') === (e.shared !== undefined), { message: 'a shared requirement is named by its project, its ID and the version' })
   .refine((e) => (e.kind === 'knowledge') === (e.file !== undefined), { message: 'a knowledge source names its file' })
   .refine((e) => e.kind !== 'web' || e.url !== undefined, { message: 'a web source names its address' })
   .refine((e) => e.kind !== 'frame' || (e.url !== undefined && figmaPlaceOf(e.url)?.node != null), { message: 'a frame is named by its address in Figma' })
@@ -160,6 +166,7 @@ export interface ExportSource {
   quoteSha256: string | null
   wordingKey?: string | null
   code?: { repository: string; path: string; from: number; to: number; commit: string | null; routine: string | null; part: string | null } | null
+  shared?: { named: NamedRequirement; version: number } | null
 }
 
 function entryOf(s: ExportSource): SourcesFileEntry {
@@ -194,6 +201,10 @@ function entryOf(s: ExportSource): SourcesFileEntry {
     }
     case 'conclusion':
       return { ...place, quote: s.quote!, ...wording }
+    case 'shared': {
+      const { named, version } = s.shared!
+      return { ...place, shared: { project: { key: named.key, name: named.name }, requirement: named.requirementId, title: named.title, version } }
+    }
   }
 }
 
@@ -263,12 +274,14 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
            coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
            -- the repository is read by more people than a list for named people alone (SCP-2)
            case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.access_state = 'open' and (f.project_id is null or f.project_id = ${projectId}) end as "fileOpen",
-           case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code
+           case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code,
+           case when w.source_id is not null then jsonb_build_object('named', w.named, 'version', w.version) end as shared
     from requirement_sources r
     join spec_documents d on d.id = r.document_id and d.org_id = r.org_id and d.deleted_at is null
     left join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id and f.status <> 'deleted'
     left join knowledge_versions v on v.file_id = r.file_id and v.org_id = r.org_id and v.version = r.file_version
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
+    left join requirement_source_shared w on w.source_id = r.id and w.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
       and r.kind = any(${WRITTEN_LIST}::text[])
     order by r.id`)
@@ -382,6 +395,12 @@ async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; versio
     }
     case 'conclusion':
       return { checked: conclusionSource(entry.quote!), missingFileId: null }
+    case 'shared': {
+      // named, and not followed: what is shared here may be another requirement than the one of the project it came from
+      const { project, requirement, title, version } = entry.shared!
+      const named = { key: project.key, name: clean(project.name, 200) ?? project.key, requirementId: requirement, title: clean(title, L.quoteChars) ?? '' }
+      return { checked: sharedSource({ sharedId: null, version, named }), missingFileId: null }
+    }
   }
 }
 

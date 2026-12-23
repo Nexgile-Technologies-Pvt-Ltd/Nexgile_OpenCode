@@ -246,6 +246,9 @@ export type SpecsRoute =
   /** SCP-3: the project's change requests, and one by its number; null: a new one. */
   | { page: 'changes'; key: string }
   | { page: 'change'; key: string; number: number | null }
+  /** SGN-6: the requirements that the project shares with others, and one of them. */
+  | { page: 'sharedRequirements'; key: string }
+  | { page: 'sharedRequirement'; key: string; sharedId: string }
   /** IMP-8: what was measured of the system that runs today. */
   | { page: 'measurements'; key: string }
   /** RPL-1.2: the parity plans of the project. */
@@ -452,6 +455,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
+  if (second === 'shared-requirements') {
+    if (third === undefined) return { page: 'sharedRequirements', key }
+    return fourth === undefined && isDocumentId(third) ? { page: 'sharedRequirement', key, sharedId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
   if (second === 'question-sets') {
@@ -896,6 +903,15 @@ export function placeOf(search: string): string | null {
   return place && place.length <= 200 ? place : null
 }
 
+/** A document's page with one of its suggestions in view (SGN-6). */
+export const suggestionHref = (documentHref: string, suggestionId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}suggestion=${encodeURIComponent(suggestionId)}`
+
+/** The suggestion a document's address asks for; null without one. */
+export function suggestionOf(search: string): string | null {
+  const id = new URLSearchParams(search).get('suggestion')
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}
+
 /** The project's parity plans (RPL-1.2). */
 export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`
@@ -919,6 +935,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** The requirements that the project shares with others, or one of them (SGN-6). */
+export function sharedRequirementsPath(orgSlug: string, key: string, sharedId?: string): string {
+  return `${projectPath(orgSlug, key)}/shared-requirements${sharedId ? `/${enc(sharedId)}` : ''}`
 }
 
 /** What was measured of the project's system, and the targets set from it (IMP-8). */
