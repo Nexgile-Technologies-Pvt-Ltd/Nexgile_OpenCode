@@ -246,6 +246,7 @@ describe('the specs module sources', () => {
         'specs.featureRules.list specs.document.read spec_document',
         'specs.featureRules.unconfirm specs.document.read spec_document',
         'specs.impact.get specs.document.read spec',
+        'specs.impact.hold specs.workItem.write spec',
         'specs.impact.look specs.document.edit spec',
         'specs.impact.mark specs.document.edit spec',
         'specs.imports.apply specs.repo.import spec_import',

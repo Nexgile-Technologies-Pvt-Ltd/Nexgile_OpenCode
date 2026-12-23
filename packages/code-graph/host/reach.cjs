@@ -11,7 +11,8 @@
  *
  * A row is one piece of code that uses a start, itself or through others, with the shortest way to it. What the change
  * starts from is no row. `print` is a digest of the code's own lines without spaces: two answers with the same one are
- * about the same code. `risk` is the engine's own level for what uses the start.
+ * about the same code. `risk` is the engine's own level for what uses the start. `tests` counts the pieces of test code
+ * that reach the start within `testSteps`: whether anything would notice that it behaves differently (IMP-2).
  */
 'use strict'
 
@@ -49,6 +50,7 @@ const lineNumber = value => (Number.isInteger(value) && value > 0 ? value : null
 function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   const { graph, db, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said } = reader(entry, view, args.hidden)
   const steps = Math.min(MAX_STEPS, Math.max(1, Math.round(Number(args.steps)) || 3))
+  const testSteps = Math.min(steps, Math.max(1, Math.round(Number(args.testSteps)) || steps))
   const startedAt = Date.now()
   const nodesOf = rows => [...graph.getNodesByIds(rows.map(row => row.id)).values()].filter(seen).sort(byPlace)
 
@@ -137,7 +139,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   const reached = new Map()
   let more = false
   const answers = starts.map((start, index) => {
-    const answer = { state: 'not_found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 0, total: 0, risk: 'unknown', more: false }
+    const answer = { state: 'not_found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 0, total: 0, tests: 0, risk: 'unknown', more: false }
     if (Date.now() - startedAt > MAX_MS) return { ...answer, state: 'late' }
     const { subjects, all = [] } = subjectsOf(start)
     if (all.length > 1) {
@@ -181,6 +183,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
       thingsTotal: subjects.length,
       direct,
       total: uses.size,
+      tests: [...uses].filter(([id, row]) => row.step <= testSteps && !own.has(id) && isTest(row.node.filePath)).length,
       risk: risk.level.toLowerCase(),
     }
   })

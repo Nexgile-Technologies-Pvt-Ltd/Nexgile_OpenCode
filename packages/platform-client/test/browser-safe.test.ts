@@ -791,6 +791,11 @@
  * proofs, the later dates, what the agent proposes), the tool `propose_closing` and the day a project was switched off add
  * 8,768 bytes minified and 2,192 gzip (777,314 and 180,943 on Linux before them; 786,082 and 183,135 with them).
  * The budget is now 769 KB minified and 180 KB gzip (762 and 177 before).
+ *
+ * IMP-2 (2026-12-23): the schemas of the rules that tests hold as they are today (the route `specs.impact.hold`, the
+ * hold of a rule in the impact report, the held rules in the verdict of a drift check) add 1,432 bytes minified and 466
+ * gzip (786,082 and 183,135 on Linux before them, with RPL-9; 787,514 and 183,601 with them), past 769 KB by 58 bytes.
+ * The budget is now 770 KB minified and 180 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -806,7 +811,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 769 * 1024, gzipBytes: 180 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 770 * 1024, gzipBytes: 180 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

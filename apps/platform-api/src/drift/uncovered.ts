@@ -30,6 +30,10 @@ export interface ChangedFile {
   path: string
   /** The change removes the file. */
   removed: boolean
+  /** Where a file that moved was before. */
+  from?: string
+  /** Its difference; null or absent for a binary file, or one the host finds too large. */
+  patch?: string | null
 }
 
 export interface UncoveredFiles {
@@ -120,18 +124,18 @@ export async function githubChangedFiles(env: DriftEnv, orgId: string, repo: { i
       auth: { kind: 'token', token },
     })
     env.metrics?.githubRequests.inc({ op: 'read_files', status: String(res.status) })
-    const list = Array.isArray(res.data) ? (res.data as Array<{ filename?: unknown; status?: unknown }>) : []
-    for (const f of list) if (typeof f.filename === 'string') files.push({ path: f.filename, removed: f.status === 'removed' })
+    const list = Array.isArray(res.data) ? (res.data as Array<{ filename?: unknown; previous_filename?: unknown; status?: unknown; patch?: unknown }>) : []
+    for (const f of list) if (typeof f.filename === 'string') files.push({ path: f.filename, removed: f.status === 'removed', ...(f.status === 'renamed' && typeof f.previous_filename === 'string' ? { from: f.previous_filename } : {}), patch: typeof f.patch === 'string' ? f.patch : null })
     if (list.length < 100) return { files, truncated: false }
   }
   return { files, truncated: true }
 }
 
-/** The files the pull request (or merge request) of a check changes. Throws when the repository is gone or the host does not answer. */
-export async function readChangedFiles(env: DriftEnv, orgId: string, check: { repositoryId: string; prNumber: number }): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+/** The files the pull request (or merge request) of a check changes. Throws when the repository is gone or the host does not answer. `diffs`: with what changed in each, which some hosts are asked for by the file. */
+export async function readChangedFiles(env: DriftEnv, orgId: string, check: { repositoryId: string; prNumber: number }, opts: { diffs?: boolean } = {}): Promise<{ files: ChangedFile[]; truncated: boolean }> {
   const repo = await env.db.withOrg(orgId, (tx) => checkedRepository(tx, check.repositoryId), { name: 'drift.changed_repository' })
   if (!repo) throw new Error('repository_gone')
-  return changedFilesOf(env, orgId, repo, check)
+  return changedFilesOf(env, orgId, repo, check, opts)
 }
 
 interface CheckedRepository {
@@ -147,11 +151,11 @@ async function checkedRepository(tx: OrgTx, repositoryId: string): Promise<Check
   return repo && !repo.removed && repo.installationId ? { installationId: repo.installationId, fullName: repo.fullName, provider: repo.provider } : null
 }
 
-async function changedFilesOf(env: DriftEnv, orgId: string, repo: CheckedRepository, check: { repositoryId: string; prNumber: number }): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+async function changedFilesOf(env: DriftEnv, orgId: string, repo: CheckedRepository, check: { repositoryId: string; prNumber: number }, opts: { diffs?: boolean } = {}): Promise<{ files: ChangedFile[]; truncated: boolean }> {
   if (repo.provider === 'github') return githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
   const host = connectedDriftHost(env, repo.provider, orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId })
   if (!host) throw new Error('provider_not_supported')
-  return host.listChangedFiles(check.prNumber)
+  return host.listChangedFiles(check.prNumber, opts)
 }
 
 /**

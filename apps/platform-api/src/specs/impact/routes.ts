@@ -1,6 +1,7 @@
 /**
  * The routes of a spec's impact report (IMP-1, `SPECS_IMPACT_ROUTES`): the spec's readers read it, those who edit its
- * documents have it looked at and mark its entries.
+ * documents have it looked at and mark its entries, and those who write its work items hold how its rules behave today
+ * (IMP-2, `../holds/`).
  */
 import { createJobQueue } from '@nexgile/db'
 import { IMPACT_LIMITS, type SPECS_IMPACT_ROUTES, type SpecImpact } from '@nexgile/platform-client'
@@ -14,10 +15,12 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { onDemandFor, startAgent } from '../code-uses/machine.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
+import { HOLD_FLAG, holdBehavior } from '../holds/service.ts'
 import { getSpecRow } from '../store.ts'
+import { workItemsContext } from '../work-items/routes.ts'
 import { IMPACT_FLAG, IMPACT_JOB, IMPACT_JOB_ATTEMPTS, WAIT_MS, type ImpactEnv } from './job.ts'
 import { marksJson, marksOf, setMarks } from './marks.ts'
-import { impactJson, openEntries, readImpact, shownEntries, unreadRepositories, type ImpactRead, type Reader } from './read.ts'
+import { holdJson, holdsOfEntries, impactJson, openEntries, readImpact, ruleKeyOf, shownEntries, unreadRepositories, type ImpactRead, type Reader } from './read.ts'
 import { insertReport, reportsOf, setStatus } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: IMPACT_LIMITS.requestsPerMinute, windowSeconds: 60 }
@@ -62,6 +65,7 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
     const { read, unread, reader } = await readFor(ctx, orgId, specId, approvalId)
     return impactJson(read, unread, reader.userId)
   }
+  const newer = () => new ApiError('conflict', 'Somebody had this spec looked at again: read the new report first.', { details: { reason: 'newer_report' } })
   return {
     'specs.impact.get': {
       // for the person's own access to the code GitHub may be asked: the decision has its own transaction
@@ -125,7 +129,6 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
         const actor = actorOf(ctx)
         const { read, unread } = await readFor(ctx, orgId, specId)
         const shown = shownEntries(read, unread)
-        const newer = () => new ApiError('conflict', 'Somebody had this spec looked at again: read the new report first.', { details: { reason: 'newer_report' } })
         const report = read.done?.report
         if (report?.id !== body.reportId) throw newer()
         const entries = [...new Set(body.keys)].map((key) => {
@@ -159,6 +162,59 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
         )
         const open = openEntries({ ...read, done: { ...read.done!, marks } }, unread)
         return { reportId: report.id, entries: entries.map((e) => ({ key: e.key, marks: marksJson(marks, e, actor.userId) })), open }
+      },
+    },
+    'specs.impact.hold': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { orgId, specId } = params
+        const actor = actorOf(ctx)
+        if (!deps.flags.isEnabled(HOLD_FLAG, { orgId, userId: actor.userId })) throw new ApiError('feature_disabled')
+        const { read, unread, reader } = await readFor(ctx, orgId, specId)
+        const report = read.done?.report
+        if (report?.id !== body.reportId) throw newer()
+        const shown = shownEntries(read, unread)
+        const rules = new Set(report.groups.rules.entries.map((e) => e.key))
+        const entries = body.rules.map(({ key }, i) => {
+          const entry = rules.has(key) ? shown.get(key) : undefined
+          if (!entry) throw new ApiError('not_found')
+          if (entry.projectId !== null) throw new ApiError('validation_failed', undefined, { details: { issues: [{ path: `body.rules.${i}.key`, message: 'must be a rule of the project of the spec' }] } })
+          return entry
+        })
+        return deps.db.withOrg(
+          orgId,
+          async (tx) => {
+            // one after the other for a spec: a rule is held once, also when two people press at the same time
+            const spec = await getSpecRow(tx, specId, { forUpdate: true })
+            if (!spec) throw new ApiError('not_found')
+            if ((await reportsOf(tx, specId)).done?.id !== report.id) throw newer()
+            const idOf = new Map((await tx.named('specs.impact.rule_ids')<{ id: string }>`
+              select id from feature_rules where org_id = ${orgId} and gone_at is null and document_id in (select jsonb_array_elements_text((${{ ids: [...new Set(entries.map((e) => e.target!.id))] }}::jsonb) -> 'ids')::uuid)`).map((r) => [ruleKeyOf(r.id), r.id]))
+            const wanted = body.rules.map(({ key, byHand = false }) => {
+              const ruleId = idOf.get(key)
+              if (!ruleId) throw new ApiError('conflict', 'A rule is not in its document any more: have the spec looked at again.', { details: { reason: 'rule_gone' } })
+              return { ruleId, byHand }
+            })
+            const { items, made, byHand } = await holdBehavior(tx, { work: workItemsContext(deps, ctx), testsOn: reader.readsTests }, actor, spec, wanted)
+            if (made > 0) {
+              await recordSpecsEvent(tx, specsContext(deps, ctx), {
+                projectId: spec.projectId,
+                verb: 'specs.impact.held',
+                objectType: 'spec_impact_report',
+                objectId: report.id,
+                specId,
+                ...eventActor(actor),
+                data: { project_id: spec.projectId, spec_id: specId, rules: made, by_hand: byHand, items: items.filter((i) => i.isNew).length },
+                meta: actor.meta,
+              })
+            }
+            const holds = await holdsOfEntries(tx, entries)
+            return { reportId: report.id, items, entries: entries.map((e) => ({ key: e.key, hold: holdJson(holds.get(e.key)) })) }
+          },
+          { userId: actor.userId, name: 'specs.impact.hold' },
+        )
       },
     },
   }

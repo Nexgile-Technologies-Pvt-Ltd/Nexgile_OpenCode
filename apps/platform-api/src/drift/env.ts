@@ -15,6 +15,7 @@ import type { RepositoryHost } from '../specs/contracts/repository.ts'
 import { contractsEnv } from '../specs/contracts/routes.ts'
 import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../specs/design-docs/routes.ts'
+import { HOLD_FLAG } from '../specs/holds/service.ts'
 import { azureHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
 import type { DriftAzure, DriftGitLab } from './connected-host.ts'
 
@@ -41,6 +42,8 @@ export interface DriftEnv {
   agentDrafting(orgId: string): boolean
   /** IMP-5's `specs.urgent_fixes` for the organisation: off, every pull request is checked like any other. */
   urgentFixes(orgId: string): boolean
+  /** IMP-2's `specs.hold_behavior` for the organisation; without it nothing is said of tests that hold today's behaviour. */
+  holds?(orgId: string): boolean
   /** SPC-01's check through PLT-04 (whether the responsible person may still suggest). */
   check: SpecsCheck
   github: {
@@ -87,6 +90,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     enabled: (orgId) => deps.flags.isEnabled('specs.drift_checks', { orgId }),
     agentDrafting: (orgId) => deps.flags.isEnabled('specs.agent_drafting', { orgId }),
     urgentFixes: (orgId) => deps.flags.isEnabled('specs.urgent_fixes', { orgId }),
+    holds: (orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }),
     check: specsCheckOf(deps),
     github: {
       client: deps.git.client,

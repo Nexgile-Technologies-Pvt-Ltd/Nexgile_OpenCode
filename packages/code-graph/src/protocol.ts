@@ -147,6 +147,8 @@ export interface ReachArguments {
   /** At most 200. */
   starts: ReachStart[]
   steps?: number
+  /** How far away a test still counts for `tests` of a start; `steps` when left out. */
+  testSteps?: number
   /** Positions in the answer to `files`: neither answered nor followed. */
   hidden?: number[]
 }
@@ -168,6 +170,8 @@ export interface ReachOfChange {
     /** Pieces of code that use it: themselves, and also through others. */
     direct: number
     total: number
+    /** Pieces of test code that use it so, at most `testSteps` away. */
+    tests: number
     /** The engine's level for a change to it. */
     risk: ReachRisk
     more: boolean

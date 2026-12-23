@@ -8603,6 +8603,18 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "minimum": 0,
                       "type": "integer",
                     },
+                    "rulesTestUnknown": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                    },
                     "rulesWithoutTest": {
                       "anyOf": [
                         {
@@ -8628,6 +8640,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "jobs",
                     "rules",
                     "rulesWithoutTest",
+                    "rulesTestUnknown",
                     "specs",
                   ],
                   "type": "object",
@@ -8644,6 +8657,48 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "type": [
                                 "string",
                                 "null",
+                              ],
+                            },
+                            "heldBy": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "item": {
+                                      "pattern": "^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$",
+                                      "type": "string",
+                                    },
+                                    "status": {
+                                      "enum": [
+                                        "backlog",
+                                        "ready",
+                                        "blocked",
+                                        "in_progress",
+                                        "in_review",
+                                        "done",
+                                        "canceled",
+                                      ],
+                                      "type": "string",
+                                    },
+                                    "tests": {
+                                      "items": {
+                                        "maxLength": 1024,
+                                        "type": "string",
+                                      },
+                                      "maxItems": 20,
+                                      "type": "array",
+                                    },
+                                  },
+                                  "required": [
+                                    "item",
+                                    "status",
+                                    "tests",
+                                  ],
+                                  "type": "object",
+                                },
+                                {
+                                  "type": "null",
+                                },
                               ],
                             },
                             "how": {
@@ -8737,6 +8792,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "url",
                             "project",
                             "tested",
+                            "heldBy",
                           ],
                           "type": "object",
                         },

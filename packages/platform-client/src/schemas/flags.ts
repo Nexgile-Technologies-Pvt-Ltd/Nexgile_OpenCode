@@ -98,6 +98,7 @@ export const FLAG_KEYS = [
   'specs.rule_states',
   'specs.overlaps',
   'specs.impact',
+  'specs.hold_behavior',
   'specs.rule_evidence',
   'specs.rule_files',
   'specs.rule_certainty',

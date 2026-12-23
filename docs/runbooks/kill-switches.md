@@ -1041,6 +1041,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
 
+### specs.hold_behavior
+
+- **When**: **Hold today's behaviour** (IMP-2) misbehaves: it makes the wrong or too many work items, or the check of a pull
+  request warns of product files that are none.
+- **What people see**: the route (`.../impact/holds`) answers 403 `feature_disabled`; the Impact tab still lists the rules
+  without a test, without the button. The check of a pull request no longer says that a product file was changed or which
+  tests must change with a rule, and an agent's brief says nothing of them.
+  **Keeps working**: the impact report, and the work items, dependencies and test cases that were made: the spec's items still
+  wait for them, and a person can take a dependency away.
+- **Command and back on**: `kill specs.hold_behavior`, then `set specs.hold_behavior --enabled true`. The next check of a pull
+  request looks again. `specs.impact` turns the button off too. Per organisation with a rule. Guide:
+  [../specs/hold-behavior.md](../specs/hold-behavior.md).
+
 ### specs.overlaps
 
 - **When**: the warning that two open specs change the same (IMP-6) misbehaves: authors get too many notices or the wrong

@@ -15,6 +15,7 @@
  * - Canceled items have no line (a line of a canceled item is removed again). A linked line that disappears detaches
  *   its item; restoring an item, or an item made on the record for a spec, asks for a line (`task_ref.line` `wanted`, or
  *   no `task_ref` yet), which the sync inserts under the line of its parent with the next free id and its `_Item:` line.
+ * - A line of an item that holds today's behaviour (IMP-2) goes to the start of the plan: its tests come before the change.
  * - A `_Request:_` line follows the records: the keys of the item's requests to other projects that stand (sent, accepted
  *   or done, SGN-5). Whatever else people wrote on such a line stays after them.
  */
@@ -54,6 +55,8 @@ export interface PlanItem {
   requests?: string[]
   /** JSY-2: its ticket in Jira sets the status; the box follows it. */
   statusInTicket?: boolean
+  /** IMP-2: it holds today's behaviour with tests, so its new line goes before the spec's own tasks. */
+  holds?: boolean
 }
 
 // ---- reading lines ----
@@ -139,8 +142,11 @@ export type DocOp =
   | { kind: 'remove'; key: string }
   /** Write `_Item: <key>_` on the line `taskId` names (a line generation linked). */
   | { kind: 'link'; taskId: string; key: string }
-  /** A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line. */
-  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[] }
+  /**
+   * A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line.
+   * With `before` (IMP-2) it goes to the start of the plan, after the lines of these items that are there already.
+   */
+  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[]; before?: readonly string[] }
   /** Write `_Request: <value>_` on the line of the item with this key, or remove it (SGN-5). */
   | { kind: 'request'; key: string; value: string | null }
 
@@ -199,10 +205,23 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       return under.writtenId !== null && op.id.startsWith(`${under.writtenId}.`) && !op.id.slice(under.writtenId.length + 1).includes('.')
     }
     const base = { title: op.title, state: op.mark, meta }
-    const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, parentId: null, ...(fits(undefined) ? { id: op.id } : {}) })
+    const at = op.before && !parent ? startOfPlan(readSpecTasks(tr.doc), op.before) : {}
+    const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }
   return result
+}
+
+/** After the lines of `keys` that the plan starts with, else before its first line. */
+function startOfPlan(tasks: readonly SpecTaskNode[], keys: readonly string[]): { afterId: string } | { first: true } {
+  const theirs = new Set(keys.map((k) => k.toUpperCase()))
+  let last: SpecTaskNode | null = null
+  for (const task of tasks) {
+    if (task.parentId !== null) continue
+    if (!theirs.has(lineKey(task) ?? '')) break
+    last = task
+  }
+  return last ? { afterId: last.id } : { first: true }
 }
 
 // ---- a sync ----
@@ -303,6 +322,7 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
         mark: markForStatus(item.status),
         requirements: item.requirementIds,
         ...(item.requests?.length ? { requests: item.requests } : {}),
+        ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
       })
       continue
     } else if (!item.detached) {

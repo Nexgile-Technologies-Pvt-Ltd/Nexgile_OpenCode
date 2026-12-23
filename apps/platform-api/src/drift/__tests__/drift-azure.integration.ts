@@ -10,7 +10,8 @@
  * `failed`, one it does not is `succeeded` "(information only)"; a check that compared nothing is `notApplicable` without a
  * comment; a draft, a fork, a closed pull request, a missing permission and the kill switch make nothing; a public project gets
  * the counts only; a refused sign-in makes the row stale at once, an Azure DevOps that is down after four attempts, and Retry
- * writes it again; a wait is waited for; no secret in a log line, an answer, an audit row or a job.
+ * writes it again; a wait is waited for; tests of today's behaviour are found in the changes the host lists (IMP-2); no secret
+ * in a log line, an answer, an audit row or a job.
  *
  * Run by `bun run test:platform drift-azure` with TEST_DATABASE_URL.
  */
@@ -20,6 +21,7 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import type { FakePullRequest } from '../../../test/fakes/fake-azure-git.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld, type ConnectedAzureRepository } from '../../../test/helpers/azure-devops.ts'
+import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -35,6 +37,8 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../specs/agent-jobs/
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { featureRules } from '../../specs/feature-rules.ts'
+import { createProjectDoc } from '../../specs/project-docs.ts'
 import { azureHost } from '../../specs/repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { DRIFT_FINISHED_SUBSCRIBER } from '../drift-check-kind.ts'
@@ -369,6 +373,47 @@ describe('an Azure DevOps pull request naming a work item', () => {
     expect(comment!.content).toContain('[Details in Nexgile]')
     for (const word of ['src/lock.ts', 'src/other.ts', `${r.key}-1`]) expect(comment!.content).not.toContain(word)
     expect(statusesOf(pr).at(-1)).toEqual([1, 'succeeded', '0 of 1 work item matches the spec (information only)'])
+  })
+})
+
+describe("tests of today's behaviour (IMP-2)", () => {
+  test("a pull request of such an item: the tests that name a rule are found in Azure DevOps' changes, and a product file that moved is warned of at both places", async () => {
+    // the first test's project: each has a workspace, and an organisation's are limited
+    const r = made[0]!
+    const key = `${r.key}-1`
+    const spec = await app.call(P.editor, 'POST', `${org()}/spec-projects/${r.projectId}/specs`, { name: 'lock-sooner', type: 'feature', features: [], flow: 'quick' })
+    expect(spec.status).toBe(201)
+    const rule = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const owner = { userId: P.owner.userId, source: 'person' as const }
+        const feature = await createProjectDoc(tx, sctx, owner, r.projectId, { kind: 'feature', name: 'lock', title: 'Lock' })
+        await writeMarkdown(tx, feature.id, '# Lock\n\n## Requirements\n\n- REQ-LCK-001 An account is locked after 5 failed sign-ins.\n')
+        const { list } = await featureRules(tx, feature.id, new Date(w.clock.now), { certainty: true })
+        return list.items[0]!.id
+      },
+      { userId: P.owner.userId },
+    )
+    await w.t.admin`
+      insert into spec_rule_holds (id, org_id, project_id, spec_id, rule_id, item_id, created_by, created_at)
+      select ${Bun.randomUUIDv7()}, ${A}, ${r.projectId}, ${spec.body.id}, ${rule}, id, ${P.owner.userId}, now() from work_items where project_id = ${r.projectId} and number = 1`
+    const tests = { 'test/lock.test.ts': "test('REQ-LCK-001: open after 4, locked after 5 and 6', () => {})\n" }
+    const { pr, head } = open(r, `${key} Tests of the lock`, { files: tests })
+    await event(r, pr, head)
+    await deliver()
+    answer({ [key]: 'matches' })
+    await agentRuns()
+    expect((await rowsOf(r, pr))[0]).toMatchObject({ conclusion: 'success', counts: { heldChanges: 0 } })
+    expect(commentsOf(pr)[0]!.content).toContain("**Tests of today's behaviour**\n- No file of the product is changed: only tests, and what tests read\n")
+    expect([...(await w.t.admin`select tests from spec_rule_holds where project_id = ${r.projectId}`)]).toEqual([{ tests: ['test/lock.test.ts'] }])
+
+    const head2 = r.repository.write(pr.source, { 'src/lock.ts': null, 'src/account/lock.ts': 'export const ATTEMPTS = 5\n' })
+    await event(r, pr, head2)
+    await deliver()
+    answer({ [key]: 'matches' })
+    await agentRuns()
+    expect((await rowsOf(r, pr)).at(-1)).toMatchObject({ headSha: head2, conclusion: 'neutral', counts: { heldChanges: 2 } })
+    expect(commentsOf(pr)[0]!.content).toContain('it changes files of the product: `src/account/lock.ts`, `src/lock.ts`')
   })
 })
 

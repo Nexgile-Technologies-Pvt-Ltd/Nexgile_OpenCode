@@ -111,6 +111,13 @@ describe('the words of a check', () => {
     expect(countsWords(base)!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match'])
   })
 
+  test("IMP-2: files that should stay as they are while tests hold today's behaviour, only when there are some", () => {
+    const base = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
+    expect(countsWords({ ...base, heldChanges: 1 })!.map(w => en(w.key, w.values)).at(-1)).toBe('1 changed file should stay as it is')
+    expect(countsWords({ ...base, heldChanges: 3 })!.map(w => en(w.key, w.values)).at(-1)).toBe('3 changed files should stay as they are')
+    expect(countsWords({ ...base, heldChanges: 0 })).toHaveLength(1)
+  })
+
   test('the commit is shortened as GitHub does; only web links are drawn', () => {
     expect(shortSha(SHA)).toBe('0123456')
     expect(safeGitHubUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')

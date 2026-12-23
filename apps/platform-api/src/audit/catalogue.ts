@@ -1675,6 +1675,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person marked entries of an impact report as looked at or as not affected, or took their marks back (`none`): how many. Never the entries or the reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', mark: 'looked_at', entries: 3 },
   },
+  'specs.impact.held': {
+    targetType: 'spec_impact_report',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, rules: Count, by_hand: Count, items: Count }),
+    description: "A person had today's behaviour of rules held before their spec changes them (IMP-2): of how many rules, how many of them by hand, and how many work items were made for it. Never the rules.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', rules: 3, by_hand: 1, items: 1 },
+  },
   'specs.impact.outdated': {
     targetType: 'spec_impact_report',
     details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),

@@ -72,6 +72,11 @@ export const DriftCounts = z.strictObject({
   uncovered: z.number().int().min(0).optional(),
   /** DSI-1: breaking differences between the project's API contracts and the repository's API files; absent when no contract names a file of the repository, and on checks made before. */
   contractChanges: z.number().int().min(0).optional(),
+  /**
+   * IMP-2: files that a pull request should not change because tests hold how the code behaves today: product code in one
+   * that only writes such tests, and tests of rules the spec does not change. Absent when no such test is about it.
+   */
+  heldChanges: z.number().int().min(0).optional(),
 })
 export type DriftCounts = z.infer<typeof DriftCounts>
 

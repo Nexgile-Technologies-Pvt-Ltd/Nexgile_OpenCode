@@ -104,6 +104,8 @@ export function countsWords(counts: DriftCounts | null): Words[] | null {
   if (counts.uncovered !== undefined && counts.uncovered > 0) out.push({ key: 'specs.drift.counts.uncovered', values: { count: counts.uncovered } })
   // DSI-1: what the repository's API files lack of the project's API contracts
   if (counts.contractChanges !== undefined && counts.contractChanges > 0) out.push({ key: 'specs.drift.counts.contractChanges', values: { count: counts.contractChanges } })
+  // IMP-2: files that should stay as they are while tests hold today's behaviour
+  if (counts.heldChanges !== undefined && counts.heldChanges > 0) out.push({ key: 'specs.drift.counts.heldChanges', values: { count: counts.heldChanges } })
   return out
 }
 

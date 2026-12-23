@@ -103,11 +103,13 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
     detached: boolean
     requests: string[] | null
     ticketOwners: Record<string, unknown> | null
+    holds: boolean
   }>`
     select id, number, status, title, parent_id as "parentId", requirement_ids::text[] as "requirementIds", task_ref as "taskRef",
            pending_link as "pendingLink", detached_at is not null as detached,
            (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests,
-           (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners"
+           (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners",
+           exists (select 1 from spec_rule_holds h where h.org_id = ${tx.orgId} and h.item_id = work_items.id) as holds
     from work_items
     where org_id = ${tx.orgId} and spec_id = ${spec.specId}
       and ((task_ref->>'documentId') = ${spec.documentId} or (task_ref is null and status <> 'canceled'))

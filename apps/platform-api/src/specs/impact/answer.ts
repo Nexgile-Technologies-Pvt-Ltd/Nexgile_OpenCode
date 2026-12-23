@@ -16,6 +16,8 @@ const Start = z.object({
   matches: listOf(Match, IMPACT_LIMITS.things),
   direct: count,
   total: count,
+  /** Null from a runner that does not say. */
+  tests: count.nullable().catch(null),
   risk: z.enum(IMPACT_RISKS).catch('unknown'),
 })
 const Reached = UseOfAnswer.extend({ print: z.string().max(100), from: z.array(count).max(10) })

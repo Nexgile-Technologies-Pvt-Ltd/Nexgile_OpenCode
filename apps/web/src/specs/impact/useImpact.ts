@@ -1,13 +1,13 @@
 /**
  * The impact report of a spec while a component shows it (IMP-1): the newest one, or with `approval` the one an approval
  * was given with. It is read when `refreshKey` changes, and every few seconds while a new one is being worked out; a read
- * that fails keeps what is shown. The answer of a mark goes into the report at once, and a read that began before it is
+ * that fails keeps what is shown. The answer of a mark, or of holding rules, goes into the report at once, and a read that began before it is
  * thrown away, so that a mark never seems to be gone again.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ImpactMarked, SpecImpact } from '@nexgile/platform-client'
+import type { ImpactHeld, ImpactMarked, ImpactReport, SpecImpact } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { withMarks } from './model'
+import { withHolds, withMarks } from './model'
 
 export type ImpactState = { status: 'loading' } | { status: 'ready'; value: SpecImpact } | { status: 'error'; error: unknown }
 
@@ -20,6 +20,7 @@ export interface ImpactReading {
   /** Shows an answer that a request brought: the report that is being made, or marks. */
   put(value: SpecImpact): void
   marked(answer: ImpactMarked): void
+  held(answer: ImpactHeld): void
 }
 
 export function useImpact(client: Pick<SpecsClient, 'call'>, orgId: string, specId: string, approval: string | null = null, refreshKey: unknown = 0): ImpactReading {
@@ -69,6 +70,8 @@ export function useImpact(client: Pick<SpecsClient, 'call'>, orgId: string, spec
     if (again) void reload(true)
   }, [reload])
   const put = useCallback((value: SpecImpact) => change(() => ({ status: 'ready', value })), [change])
-  const marked = useCallback((answer: ImpactMarked) => change((now) => (now.status === 'ready' && now.value.report ? { status: 'ready', value: { ...now.value, report: withMarks(now.value.report, answer) } } : now)), [change])
-  return { state, reload, put, marked }
+  const changeReport = useCallback((next: (report: ImpactReport) => ImpactReport) => change((now) => (now.status === 'ready' && now.value.report ? { status: 'ready', value: { ...now.value, report: next(now.value.report) } } : now)), [change])
+  const marked = useCallback((answer: ImpactMarked) => changeReport((report) => withMarks(report, answer)), [changeReport])
+  const held = useCallback((answer: ImpactHeld) => changeReport((report) => withHolds(report, answer)), [changeReport])
+  return { state, reload, put, marked, held }
 }

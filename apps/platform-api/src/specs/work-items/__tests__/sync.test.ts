@@ -243,6 +243,24 @@ describe('items that ask for a line', () => {
     expect(parseTasksMd(w.md).tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.3', '3', '4'])
   })
 
+  test("IMP-2: items that hold today's behaviour go before the plan's own tasks, in their order; each line keeps its item and its box", () => {
+    const w = new World()
+    const tests = (n: number, over: Partial<PlanItem> = {}): PlanItem => ({ id: id(n), key: `NEX-${n}`, status: 'ready', title: `Write tests ${n}`, parentId: null, requirementIds: [], taskRef: null, pendingLink: false, detached: false, holds: true, ...over })
+    const order = () => readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc).filter((t) => t.parentId === null).map((t) => t.itemKey)
+    w.items.push(tests(6), tests(7, { status: 'in_progress' }), { ...tests(8), title: 'Ship it', holds: false })
+    expect(w.settle()).toBe(1)
+    expect(order()).toEqual(['NEX-6', 'NEX-7', 'NEX-1', 'NEX-2', 'NEX-5', 'NEX-8'])
+    expect(['NEX-1', 'NEX-3', 'NEX-5', 'NEX-6', 'NEX-7'].map((key) => boxOf(w.md, key))).toEqual([' ', 'x', '-', ' ', '-'])
+    expect(w.items.map((i) => i.status)).toEqual(['ready', 'ready', 'done', 'ready', 'in_progress', 'ready', 'in_progress', 'ready'])
+    // both readers still know which task is which
+    expect(new Set(parseTasksMd(w.md).tasks.map((t) => t.id)).size).toBe(8)
+    // those that are asked for later go after the first ones; a line that a person moved stays where it is
+    w.items.push(tests(9))
+    expect(w.settle()).toBe(1)
+    expect(order().slice(0, 4)).toEqual(['NEX-6', 'NEX-7', 'NEX-9', 'NEX-1'])
+    expect(w.settle()).toBe(0)
+  })
+
   test('a pending item whose line has its key is linked (pending cleared); one without its line waits for generation', () => {
     const w = new World()
     w.items[0]!.pendingLink = true

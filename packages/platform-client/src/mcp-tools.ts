@@ -49,7 +49,7 @@ import { RECOVERY_RUN_STATES } from './schemas/specs-recovery.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
-import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactCounts, ImpactReport, ImpactStart } from './schemas/specs-impact.ts'
+import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactCounts, ImpactHold, ImpactReport, ImpactStart } from './schemas/specs-impact.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_VERDICTS } from './schemas/specs-open-point-kinds.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS } from './schemas/specs-releases.ts'
@@ -3063,6 +3063,8 @@ const GetSpecImpactOutput = z.strictObject({
                 /** The key of its project, when that is another one. */
                 project: z.string().nullable(),
                 tested: z.boolean().nullable(),
+                /** IMP-2: the work item that holds how a rule behaves today, and the files of its tests. */
+                heldBy: ImpactHold.pick({ item: true, status: true, tests: true }).nullable(),
               }),
             )
             .max(SPECS_MCP_LIMITS.impactGroupEntries),

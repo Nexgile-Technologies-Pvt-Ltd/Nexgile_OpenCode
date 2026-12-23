@@ -456,6 +456,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.ruleIds.*', 'RUL-1'],
   ['specs.overlaps.*', 'IMP-6'],
   ['specs.impact.*', 'IMP-1'],
+  ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
   ['specs.ruleWhy.*', 'DBR-3'],
   ['specs.orgTemplates.*', 'DOC-5'],

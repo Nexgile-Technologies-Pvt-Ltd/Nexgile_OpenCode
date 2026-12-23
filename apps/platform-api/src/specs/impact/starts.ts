@@ -34,7 +34,7 @@ export interface Starts {
   key: string
 }
 
-interface EvidenceRow {
+export interface EvidenceRow {
   sourceId: string
   ruleId: string
   documentId: string
@@ -90,7 +90,7 @@ export async function startsOf(tx: OrgTx, spec: { id: string }, names: readonly 
 }
 
 /** Where the rules of these features rest on code now, in the order of the features' text. */
-async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Promise<EvidenceRow[]> {
+export async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Promise<EvidenceRow[]> {
   if (documentIds.length === 0) return []
   return tx.named('specs.impact.evidence')<EvidenceRow>`
     select s.id as "sourceId", r.id as "ruleId", r.document_id as "documentId", r.ref, r.text, d.title as feature, c.git_repository_id as "gitRepositoryId", x.repository,

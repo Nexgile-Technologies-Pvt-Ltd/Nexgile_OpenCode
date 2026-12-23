@@ -908,8 +908,18 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark'] },
+    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark', 'specs.impact.hold'] },
     enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), and approvals.ts (nothing is asked of an approval or kept with it), per organisation',
+  },
+  {
+    key: 'specs.hold_behavior',
+    description:
+      "Hold today's behaviour (IMP-2): from the rules without a test of an impact report, work items that ask for tests of how the code behaves now, before the spec changes them; and the part of the pull request check that says when such an item changes a product file, and which tests must change with a rule. While off, the route answers 403 feature_disabled, the report shows the rules without the button, no pull request is looked through for it and the agent's brief says nothing of it. Work items, their dependencies and test cases that were made stay and are changed as any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/impact/routes.ts (specs.impact.hold), drift/held.ts (the check of a pull request) and specs/holds/agent.ts (the brief), per organisation',
   },
   {
     key: 'specs.rule_evidence',

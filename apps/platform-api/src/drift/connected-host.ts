@@ -50,7 +50,8 @@ export interface ConnectedDriftHost {
   assertCanWrite(): Promise<void>
   /** Null when there is none of that number. */
   readPullRequest(number: number): Promise<PullRequestData | null>
-  listChangedFiles(number: number, opts?: { diffs?: boolean }): Promise<{ files: Array<{ path: string; removed: boolean; patch: string | null }>; truncated: boolean }>
+  /** `from`: where a file that moved was before. */
+  listChangedFiles(number: number, opts?: { diffs?: boolean }): Promise<{ files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }>; truncated: boolean }>
   /** Reads what the status goes on; the function it gives makes the host show a status, and answers the HTTP status of the write, or null when it shows it already. */
   statusWriter(number: number): Promise<(headSha: string, status: HostStatus) => Promise<string | null>>
   /** Reads who writes; the function it gives writes the one comment that begins with `marker`, or puts `body` in its place. */
@@ -165,7 +166,7 @@ function onAzureDevOps(client: DriftAzure): ConnectedDriftHost {
     },
     async listChangedFiles(number, opts = {}) {
       const { files, truncated } = await client.listPullRequestFiles(number, AZURE_FILES_MAX, opts.diffs ? AZURE_FILES_MAX : 0)
-      return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', patch: f.patch })), truncated }
+      return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', ...(f.previousPath ? { from: f.previousPath } : {}), patch: f.patch })), truncated }
     },
     async statusWriter(number) {
       return async (headSha, s) => ((await client.showStatus(number, headSha, { state: AZURE_STATES[s.state], description: s.description, targetUrl: s.targetUrl })) === 'set' ? '200' : null)

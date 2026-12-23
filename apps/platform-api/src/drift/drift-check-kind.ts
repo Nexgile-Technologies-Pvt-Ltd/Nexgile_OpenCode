@@ -17,7 +17,8 @@
  *   A pull request that is gone, closed, or whose head moved ends the job (`target_gone`).
  * - The answer (`parseDriftCheckReply`): each item's verdict and evidence (masked), the unexpected changes, the
  *   changed files no document covers (SYNC-6, `uncovered.ts`: read from the host, information only), the project's API
- *   contracts against the repository's API files (DSI-1, `contracts.ts`), and each
+ *   contracts against the repository's API files (DSI-1, `contracts.ts`), what it changes of rules that tests hold
+ *   (IMP-2, `held.ts`), and each
  *   spec update on a heading that is once in its document as SPC-04 suggestions of the `automation` source, author the
  *   responsible person, source details `{ automationName: 'Drift check', agentRunId, driftCheckId, prRepository,
  *   prNumber, headSha }` (the web app's "Drift check on #<n>"). Nothing changes a document without a person. The row
@@ -64,6 +65,7 @@ import { driftConclusion, driftCounts } from './conclusion.ts'
 import { readContractDrift } from './contracts.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
+import { readHeldBehavior } from './held.ts'
 import { DRIFT_MAX_FILES, pullRequestDataOf, readConnectedPullRequest, type CheckStarter, type JobCanceller, type PullRequestData } from './pull-request-job.ts'
 import { driftHeadings, driftSectionRange, replaceDriftSection } from './sections.ts'
 import { readDriftSettings } from './settings.ts'
@@ -421,7 +423,9 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
       const uncovered = drift ? await readUncoveredFiles(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }) : null
       // DSI-1: the API contracts that name an API file of this repository, against that file at the head commit
       const contracts = drift ? await readContractDrift(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber, headSha: still.headSha }, Object.values(c.items)) : null
-      const counts = driftCounts(kept, made, uncovered, contracts)
+      // IMP-2: whether it changes what tests of today's behaviour hold
+      const held = drift ? await readHeldBehavior(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }, Object.values(c.items)) : null
+      const counts = driftCounts(kept, made, uncovered, contracts, held)
 
       await saveReport(env, job, (r) => ({
         ...r,
@@ -431,6 +435,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           specUpdates: kept.specUpdates.map((u, i) => ({ document: u.document, heading: [...u.heading].slice(0, 300).join(''), reason: u.reason, suggestions: perUpdate[i] ?? 0 })),
           ...(uncovered ? { uncovered } : {}),
           ...(contracts ? { contracts } : {}),
+          ...(held ? { heldBehavior: held } : {}),
         },
         counts: { ...((r.counts as Record<string, number> | undefined) ?? {}), ...counts },
       }))
@@ -440,7 +445,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           const row = await readCheck(tx, c.driftCheckId, { lock: true })
           if (!row || row.jobId !== job.id || !['queued', 'running'].includes(shownStatus(row))) return
           const settings = await readDriftSettings(tx, row.projectId)
-          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral', contracts)
+          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral', contracts, held)
           await completeWithVerdict(tx, row, conclusion, counts, job.id)
         },
         { name: 'drift.result' },

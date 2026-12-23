@@ -145,9 +145,15 @@ request leaves alone is reported as information. At most 10 contracts are compar
 items' specs first, with at most 10 differences named for each. When the files cannot be read, the check completes
 without them.
 
+When a linked item asks for **tests of today's behaviour**, or a linked item's spec changes a rule that such tests hold,
+Nexgile compares the changed files with that, under **Tests of today's behaviour**
+([Hold today's behaviour](hold-behavior.md#the-pull-request-with-the-tests)). Two things count: a file of the product in a
+pull request that is for such tests only, and a changed test whose rules all have to stay as they are. The check names the
+ids of the rules, never their words.
+
 | Result | Conclusion on GitHub |
 |---|---|
-| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken | **Success** |
+| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken, no file changed that should stay as it is | **Success** |
 | anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |

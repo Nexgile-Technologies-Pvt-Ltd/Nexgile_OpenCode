@@ -1196,6 +1196,10 @@ The base tables:
   `parity_closing_points`: what has to be done, with its proof. `parity_closing_dates` and `parity_closing_checks`: what comes years later, and each
   time it was done. A file as a proof is a `spec_attachments` row with the target `closing_point`; its two checks are
   written again. The function `guest_documents_of` of 0211 is replaced: a guest of a project that can only be read is a Viewer. Expand only.
+- `0281_spec_rule_holds.sql` (IMP-2, [../specs/hold-behavior.md](../specs/hold-behavior.md)) adds `spec_rule_holds` on the tenant
+  convention: a rule, the work item whose tests hold how it behaves today, and the spec that waits for it. Several specs can
+  wait for one item, each with a row of its own. `case_id` is the test case of a rule that a person tests by hand, `tests` the
+  test files of the item's pull request that name the rule. Rows go with the spec, the rule and the item. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

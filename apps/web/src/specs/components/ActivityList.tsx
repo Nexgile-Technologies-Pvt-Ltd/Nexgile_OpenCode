@@ -96,6 +96,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.impact.reported': 'specs.project.activity.impactReported',
   'specs.impact.outdated': 'specs.project.activity.impactOutdated',
   'specs.impact.marked': 'specs.project.activity.impactMarked',
+  'specs.impact.held': 'specs.project.activity.impactHeld',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',

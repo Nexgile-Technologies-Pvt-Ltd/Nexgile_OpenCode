@@ -686,18 +686,18 @@ export class GitLabHostClient implements GitHostClient {
 
   /**
    * The files a merge request changes (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or later, pages of 100), at most
-   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large); `truncated` when it
-   * changes more.
+   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large) and, for one that
+   * moved, where it was (`from`, IMP-2); `truncated` when it changes more.
    */
-  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; patch: string | null }>; truncated: boolean }> {
-    const files: Array<{ path: string; removed: boolean; patch: string | null }> = []
+  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }>; truncated: boolean }> {
+    const files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }> = []
     for (let page = 1; files.length < max; page++) {
-      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
+      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; renamed_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
       const entries = Array.isArray(list) ? list : []
       for (const d of entries) {
         const removed = d.deleted_file === true
         const path = removed ? d.old_path : d.new_path
-        if (typeof path === 'string' && path) files.push({ path, removed, patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
+        if (typeof path === 'string' && path) files.push({ path, removed, ...(d.renamed_file === true && typeof d.old_path === 'string' ? { from: d.old_path } : {}), patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
       }
       if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
     }

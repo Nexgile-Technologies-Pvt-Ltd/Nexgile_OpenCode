@@ -5,11 +5,12 @@
  * only those the reader may open are counted, because nobody else's can be asked of them.
  */
 import type { OrgTx, SpecRow } from '@nexgile/db'
-import { IMPACT_CODE_GROUPS, IMPACT_GROUPS, IMPACT_LIMITS, type ImpactGroup, type ImpactGroupName, type ImpactReport, type ImpactStart, type SpecImpact } from '@nexgile/platform-client'
+import { IMPACT_CODE_GROUPS, IMPACT_GROUPS, IMPACT_LIMITS, workItemKey, type ImpactGroup, type ImpactGroupName, type ImpactHold, type ImpactReport, type ImpactStart, type SpecImpact } from '@nexgile/platform-client'
 import { testsActionsOn } from '../../testing/authz.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { holdsOf, type HoldRow } from '../holds/store.ts'
 import { visibleProjectKeys } from '../project-requests/store.ts'
-import type { StoredEntry, StoredGroup, StoredStart } from './join.ts'
+import { keyOf, type StoredEntry, type StoredGroup, type StoredStart } from './join.ts'
 import { isOpen, marksJson, marksOf, type Marks } from './marks.ts'
 import { startsOf } from './starts.ts'
 import { designSha, doneReport, keptWith, oldOf, repositoriesOf, reportsOf, type AskedReport, type DoneReport, type KeptReport, type ReportRepository } from './store.ts'
@@ -34,6 +35,7 @@ interface ReadReport {
   repositories: ReportRepository[]
   old: ImpactReport['old']
   marks: Marks
+  holds: Holds
   projects: ReadonlySet<string>
   tests: ReadonlySet<string>
 }
@@ -46,6 +48,23 @@ export interface ImpactRead<S extends ImpactSpec = ImpactSpec> {
   kept: KeptReport | null
 }
 export type ImpactSpec = Pick<SpecRow, 'id' | 'projectId'>
+
+/** The newest hold of each rule, by the key its entry has (IMP-2). */
+export type Holds = ReadonlyMap<string, HoldRow>
+
+/** What holds the rules of these entries today. */
+export async function holdsOfEntries(tx: OrgTx, entries: readonly StoredEntry[]): Promise<Holds> {
+  const out = new Map<string, HoldRow>()
+  const documentIds = [...new Set(entries.flatMap((e) => (e.target?.documentKind === 'feature' ? [e.target.id] : [])))]
+  if (documentIds.length === 0) return out
+  for (const h of await holdsOf(tx, { documentIds })) if (!out.has(ruleKeyOf(h.ruleId))) out.set(ruleKeyOf(h.ruleId), h)
+  return out
+}
+/** The key of a rule's entry. */
+export const ruleKeyOf = (ruleId: string): string => keyOf('document', ruleId)
+
+export const holdJson = (h: HoldRow | undefined): ImpactHold | null =>
+  h ? { item: workItemKey(h.projectKey, h.itemNumber), status: h.status, testCase: h.caseNumber, tests: h.tests.slice(0, IMPACT_LIMITS.holdTests) } : null
 
 /** The newest report of a spec, or with `approvalId` the one an approval was given with; null when the approval has none. */
 export async function readImpact<S extends ImpactSpec>(tx: OrgTx, spec: S, reader: Reader): Promise<ImpactRead<S>>
@@ -62,7 +81,7 @@ export async function readImpact<S extends ImpactSpec>(tx: OrgTx, spec: S, reade
   if (reader.isGuest) tests.add(spec.projectId)
   else if (reader.readsTests) for (const id of projects) if ((await testsActionsOn(tx, reader.userId, id))?.has('tests.read')) tests.add(id)
   const old = kept ? kept.old : oldOf(report, { startsKey: (await startsOf(tx, spec, report.names)).key, designSha: await designSha(tx, spec.id) }, repositories, IMPACT_LIMITS.commits)
-  return { spec, done: { report, repositories, old, marks: await marksOf(tx, spec.id, kept?.at), projects, tests }, open, failedAt, kept }
+  return { spec, done: { report, repositories, old, marks: await marksOf(tx, spec.id, kept?.at), holds: kept ? new Map() : await holdsOfEntries(tx, report.groups.rules.entries), projects, tests }, open, failedAt, kept }
 }
 
 const isCode = (group: ImpactGroupName): boolean => (IMPACT_CODE_GROUPS as readonly string[]).includes(group)
@@ -95,14 +114,15 @@ export function shownEntries(read: ImpactRead, unread: ReadonlySet<string>): Map
 /** How many of them nobody marked as they are now. */
 export const openEntries = (read: ImpactRead, unread: ReadonlySet<string>): number => [...shownEntries(read, unread).values()].filter((e) => isOpen(read.done!.marks, e)).length
 
-function groupJson(name: ImpactGroupName, group: StoredGroup, own: string, sees: Sees, marks: Marks, userId: string): ImpactGroup {
+function groupJson(name: ImpactGroupName, group: StoredGroup, own: string, sees: Sees, marks: Marks, holds: Holds, userId: string): ImpactGroup {
   const hidden = Object.entries(group.by).reduce((n, [id, count]) => n + (opens(name, sees)(id) ? 0 : count), 0)
   return {
     total: group.total,
     hidden,
     entries: shown(name, group, own, sees).map((entry) => {
-      const { projectId, gitRepositoryId: _, print: __, tested, ...e } = entry
-      return { ...e, tested: sees.tests(projectId ?? own) ? tested : null, marks: marksJson(marks, entry, userId) }
+      const { projectId, gitRepositoryId: _, print: __, tested, testsInCode = null, ...e } = entry
+      const mayKnow = sees.tests(projectId ?? own)
+      return { ...e, tested: mayKnow ? tested : null, testsInCode: mayKnow ? testsInCode : null, hold: name === 'rules' ? holdJson(holds.get(entry.key)) : null, marks: marksJson(marks, entry, userId) }
     }),
   }
 }
@@ -122,8 +142,8 @@ export function impactJson(read: ImpactRead, unread: ReadonlySet<string>, userId
       names: report.names,
       starts: report.starts.map((s) => startJson(s, sees)),
       repositories: repositories.map((r) => ({ fullName: r.fullName, commit: r.commit, builtAt: r.builtAt.toISOString() })),
-      counts: { ...report.counts, rulesWithoutTest: sees.tests(spec.projectId) ? report.counts.rulesWithoutTest : null },
-      groups: Object.fromEntries(IMPACT_GROUPS.map((g) => [g, groupJson(g, report.groups[g], spec.projectId, sees, d.marks, userId)])) as ImpactReport['groups'],
+      counts: { ...report.counts, ...(sees.tests(spec.projectId) ? { rulesTestUnknown: report.counts.rulesTestUnknown ?? 0 } : { rulesWithoutTest: null, rulesTestUnknown: null }) },
+      groups: Object.fromEntries(IMPACT_GROUPS.map((g) => [g, groupJson(g, report.groups[g], spec.projectId, sees, d.marks, d.holds, userId)])) as ImpactReport['groups'],
       missing: report.missing,
       open: openEntries(read, unread),
       old: d.old,

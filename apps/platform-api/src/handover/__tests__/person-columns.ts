@@ -202,6 +202,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_releases.frozen_by',
     'spec_review_requests.requested_by',
     'spec_rule_changes.created_by',
+    'spec_rule_holds.created_by',
     'spec_security_contacts.added_by',
     'spec_suggestions.author_user_id',
     'spec_suggestions.decided_by',

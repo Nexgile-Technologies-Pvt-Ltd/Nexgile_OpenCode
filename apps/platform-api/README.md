@@ -1339,6 +1339,7 @@ off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/is
 | `GET /specs/:specId/impact` | `specs.impact.get` | `specs.document.read` |
 | `POST /specs/:specId/impact` `{ names?, wake? }` (202) | `specs.impact.look` | `specs.document.edit` |
 | `PUT /specs/:specId/impact/marks` `{ keys, mark, reason? }` | `specs.impact.mark` | `specs.document.edit` |
+| `POST /specs/:specId/impact/holds` `{ reportId, rules: [{ key, byHand? }] }` (201) | `specs.impact.hold` | `specs.workItem.write` |
 
 - **Asking** (`routes.ts`): one report of a spec is under way at a time; the same question joins it, another one replaces
   it. `wake` starts the agent's machine (`code-uses/machine.ts`); without it nothing is woken.
@@ -1359,8 +1360,16 @@ off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/is
   of the design with 409 `impact_not_looked_at` (`count`, or `reason: 'no_report'`); it counts the listed entries that the
   approver may open and nobody marked. A newer report sets `replaced_at`, and pushes compare only the newest.
 - **Agent**: the read tool `get_spec_impact` (`src/mcp/tools/get-spec-impact.ts`).
+- **Tests of today's behaviour** (IMP-2, `src/specs/holds/`, migration `0281_spec_rule_holds.sql`, guide
+  [docs/specs/hold-behavior.md](../../docs/specs/hold-behavior.md), kill switch `specs.hold_behavior`): a report asks each
+  graph a second time which test code reaches the evidence of its rules (`job.ts`), and `tested` is null while nobody knows
+  it. `service.ts` makes a work item for each module, whose text comes from `@nexgile/spec-model/hold-behavior`; `waits.ts`
+  makes the spec's items wait for them, also after each generation and sync of `tasks.md`; `agent.ts` is the section of the
+  agent's brief. `src/drift/held.ts` compares a pull request with the rules that are held and keeps the test files that
+  name each.
 
-Tests: `impact/__tests__/join.test.ts` and `impact.integration.ts` (its runner answers from a graph the packed engine built),
+Tests: `holds/__tests__/holds.integration.ts`, `src/drift/__tests__/held.test.ts`, `impact/__tests__/join.test.ts` and
+`impact.integration.ts` (its runner answers from a graph the packed engine built),
 `impact-marks.integration.ts` (marks, the policy, the report of an
 approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 

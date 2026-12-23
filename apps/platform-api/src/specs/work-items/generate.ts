@@ -12,11 +12,12 @@
  *    `tasks_md` (and "copied from NEX-2" when its `_Item:` line named another item's key), `pending_link = true`;
  * 3. one server change writes every new `_Item:` line (`setTaskMeta`, source `work_items`);
  * 4. a last transaction clears `pending_link`, detaches pending items whose line is gone, and resolves the `_Depends:_`
- *    lines to `tasks` dependencies.
+ *    lines to `tasks` dependencies; items that change a rule wait for the tests that hold it (IMP-2, holds/waits.ts).
  * Running it twice makes nothing new. A run that stops between 2 and 3 (a crash, a failed server change) leaves pending
  * items that the job's retry, or the next click, links instead of making new ones, so no item is made twice.
  */
 import { ApiError } from '../../http/errors.ts'
+import { waitForHolds } from '../holds/waits.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { keyOf } from './records.ts'
@@ -116,6 +117,7 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
           wanted.set(id, waits)
         }
         await syncDependencies(tx, env, actor, wanted)
+        await waitForHolds(tx, env.work, actor, specId)
       },
       { userId: actor.userId },
     )

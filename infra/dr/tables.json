@@ -770,6 +770,9 @@
   "spec_rule_changes": {
     "optional": true
   },
+  "spec_rule_holds": {
+    "optional": true
+  },
   "spec_saved_views": {
     "optional": true
   },

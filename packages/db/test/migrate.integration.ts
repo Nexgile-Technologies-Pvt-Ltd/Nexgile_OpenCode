@@ -295,6 +295,7 @@ describe('bun run db:migrate', () => {
       'spec_releases',
       'spec_review_requests',
       'spec_rule_changes',
+      'spec_rule_holds',
       'spec_saved_views',
       'spec_search_chunks',
       'spec_security_contacts',

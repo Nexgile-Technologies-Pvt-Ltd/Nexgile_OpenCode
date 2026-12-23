@@ -6,6 +6,7 @@
  *   has the spec looked at. An agent explains what is there.
  * - Read as the caller's person, now, as the Impact tab does: what they may not open is counted, never named.
  * - `feature_disabled`, and not listed, while the kill switch `specs.impact` is off.
+ * - Of a rule: whether a test holds it, and the work item that holds how it behaves today (IMP-2). No tool makes such an item.
  * - Names, rules and places never go into a log line or an audit entry.
  */
 import { IMPACT_GROUPS, type ImpactEntry, type ImpactGroupName } from '@nexgile/platform-client'
@@ -31,7 +32,7 @@ const words = (s: string) => s.replaceAll('_', ' ')
 
 const lineOf = (e: ImpactEntry): string => {
   const place = e.file ? `${e.repository ? `${e.repository}: ` : ''}${e.file}${e.line === null ? '' : `:${e.line}`}` : null
-  const about = [`${words(e.how)}${e.through ? ` ${oneLine(e.through)}` : ''}`, `${e.steps} step${e.steps === 1 ? '' : 's'}`, ...(e.in ? [`in ${oneLine(e.in)}`] : []), ...(e.project ? [`project ${e.project.key}`] : []), ...(e.tested === false ? ['no test'] : [])]
+  const about = [`${words(e.how)}${e.through ? ` ${oneLine(e.through)}` : ''}`, `${e.steps} step${e.steps === 1 ? '' : 's'}`, ...(e.in ? [`in ${oneLine(e.in)}`] : []), ...(e.project ? [`project ${e.project.key}`] : []), ...(e.tested === false ? ['no test'] : []), ...(e.hold ? [`today's behaviour held by ${e.hold.item}, ${words(e.hold.status)}`] : [])]
   return `- ${e.what ? `${words(e.what)} ` : ''}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}`
 }
 
@@ -66,7 +67,7 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
       startsTotal: report.starts.length,
       groups: groups.map(({ entries, ...g }) => ({
         ...g,
-        entries: entries.map((e) => ({ name: e.name, what: e.what, how: e.how, steps: e.steps, in: e.in, through: e.through, repository: e.repository, file: e.file, line: e.line, url: e.url, project: e.project?.key ?? null, tested: e.tested })),
+        entries: entries.map((e) => ({ name: e.name, what: e.what, how: e.how, steps: e.steps, in: e.in, through: e.through, repository: e.repository, file: e.file, line: e.line, url: e.url, project: e.project?.key ?? null, tested: e.tested, heldBy: e.hold && { item: e.hold.item, status: e.hold.status, tests: e.hold.tests } })),
       })),
     },
   }
@@ -75,8 +76,9 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
     return { result, text: `What ${oneLine(read.spec.title)} touches is not known. ${wait}` }
   }
   const { counts: n } = report
+  const tests = n.rulesWithoutTest === null ? '' : ` (${n.rulesWithoutTest} without a test${n.rulesTestUnknown ? `, and of ${n.rulesTestUnknown} it is not known` : ''})`
   const text = [
-    `${oneLine(read.spec.title)} touches ${n.files} files in ${n.modules} folders, ${n.routes} routes, ${n.jobs} jobs and ${n.rules} rules${n.rulesWithoutTest === null ? '' : ` (${n.rulesWithoutTest} without a test)`}. Looked at on ${report.finishedAt.slice(0, 10)}${report.old ? `, and old since: ${report.old.why.join(', ')} changed` : ''}.`,
+    `${oneLine(read.spec.title)} touches ${n.files} files in ${n.modules} folders, ${n.routes} routes, ${n.jobs} jobs and ${n.rules} rules${tests}. Looked at on ${report.finishedAt.slice(0, 10)}${report.old ? `, and old since: ${report.old.why.join(', ')} changed` : ''}.`,
     ...(report.missing.length > 0 ? [`Not looked at: ${report.missing.map((m) => `${words(m.reason)}${m.repository ? ` (${m.repository})` : ''}`).join('; ')}.`] : []),
     ...(result.report!.starts.length > 0 ? [`It starts from ${report.starts.length}: ${result.report!.starts.map((s) => `${oneLine(s.name)}${s.state === 'found' ? '' : ` (${words(s.state)})`}`).join('; ')}`] : ['It starts from nothing: the spec changes no rule with evidence in the code, its design names no file, and nobody added a name.']),
     ...groups.flatMap((g) => [`${GROUP_NAMES[g.group]} (${g.total}):`, ...g.entries.map(lineOf), ...(g.hidden > 0 ? [`- ${g.hidden} more that you cannot open`] : []), ...(g.total - g.hidden > g.entries.length ? [`- ${g.total - g.hidden - g.entries.length} more${input.group ? '' : `: call again with group ${g.group}`}`] : [])]),

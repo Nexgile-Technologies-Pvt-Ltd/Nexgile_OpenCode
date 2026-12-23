@@ -8,7 +8,7 @@ import { answerCodeReach, groupOf } from '../reach.ts'
 
 const manifest = { engineId: 'e', root: '/r', commit: 'c1', file: 'graph-1.db', bytes: 1, files: 2, symbols: 9, links: 9, builtAt: 1_000, checkedAt: 2_000 } satisfies GraphManifest
 const row = (over: Partial<CodeReached>): CodeReached => ({ name: 'x', what: 'function', file: 'src/a.ts', line: 3, start: 1, end: 5, how: 'calls', steps: 1, through: null, in: null, test: false, print: 'p', from: [0], ...over })
-const START = { state: 'found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 1, total: 2, risk: 'low', more: false } satisfies ReachOfChange['starts'][number]
+const START = { state: 'found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 1, total: 2, tests: 1, risk: 'low', more: false } satisfies ReachOfChange['starts'][number]
 
 describe('what a change reaches', () => {
   const asked: Array<{ tool: string; args: Record<string, unknown> }> = []
@@ -39,7 +39,7 @@ describe('what a change reaches', () => {
       row({ name: 'c2', steps: 2 }), row({ name: 'b1', file: 'src/b.ts', line: 1 }), row({ name: 'a9', line: 9 }), row({ name: 'a3' }), row({ name: 'w', how: 'writes', file: 'src/z.ts' }),
     ]
     const answer = await ask({ rows })
-    expect(asked).toEqual([{ tool: 'reach', args: { starts: [{ symbol: 'employees' }, { file: 'src/a.ts', from: 2 }], steps: 5, hidden: [1] } }])
+    expect(asked).toEqual([{ tool: 'reach', args: { starts: [{ symbol: 'employees' }, { file: 'src/a.ts', from: 2 }], steps: 5, testSteps: 3, hidden: [1] } }])
     if (answer.state !== 'answered') throw new Error(answer.state)
     expect(answer).toMatchObject({ graph: { commit: 'c1', files: 2, newer: true }, starts: [START], more: false })
     expect(answer.groups.code.entries.map(entry => entry.name)).toEqual(['w', 'a3', 'a9', 'b1', 'c2'])

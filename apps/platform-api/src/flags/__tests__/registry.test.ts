@@ -107,6 +107,8 @@ describe('the registry', () => {
       'specs.impact.get': 'specs.impact',
       'specs.impact.look': 'specs.impact',
       'specs.impact.mark': 'specs.impact',
+      // IMP-2: the tests that hold how its rules behave today; the handler asks specs.hold_behavior too
+      'specs.impact.hold': 'specs.impact',
       // IMP-6: open specs that change the same
       'specs.overlaps.list': 'specs.overlaps',
       'specs.overlaps.agree': 'specs.overlaps',
