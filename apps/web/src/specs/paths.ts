@@ -73,6 +73,10 @@
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
+ *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
+ *   '<KEY>/question-sets/new'            a new set of them, `?copy=<id>`, `?point=<n>` or `?topics=` (`question-sets/start.ts`)
+ *   '<KEY>/question-sets/<id>'           one set: its form, and once it is sent who answered
+ *   '<KEY>/question-sets/answers'        the answers side by side, `?set=<id>&show=to_settle`
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
@@ -224,6 +228,9 @@ export type SpecsRoute =
   | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
+  | { page: 'questionSets'; key: string }
+  | { page: 'questionAnswers'; key: string }
+  | { page: 'questionSet'; key: string; setId: string | null }
   /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
   | { page: 'scope'; key: string }
   /** SCP-1: the project's lists of demands. */
@@ -441,6 +448,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'question-sets') {
+    if (third === undefined) return { page: 'questionSets', key }
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === 'answers') return { page: 'questionAnswers', key }
+    if (third === 'new') return { page: 'questionSet', key, setId: null }
+    return UUID.test(third) ? { page: 'questionSet', key, setId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
@@ -916,6 +930,21 @@ export function closingPath(orgSlug: string, key: string, planId: string | null)
 /** The topics of the project: covered, missing and the rest (SCP-12). */
 export function topicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/topics`
+}
+
+/** The project's questions for people (SCP-6). */
+export function questionSetsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/question-sets`
+}
+
+/** A set of questions; a new one without an id, with `search` for what it starts from (`question-sets/start.ts`). */
+export function questionSetPath(orgSlug: string, key: string, setId: string | null, search = ''): string {
+  return `${questionSetsPath(orgSlug, key)}/${setId === null ? `new${search}` : encodeURIComponent(setId)}`
+}
+
+/** The answers side by side; `search` says of which set and which ones (`question-sets/model.ts`). */
+export function questionAnswersPath(orgSlug: string, key: string, search = ''): string {
+  return `${questionSetsPath(orgSlug, key)}/answers${search}`
 }
 
 /** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */

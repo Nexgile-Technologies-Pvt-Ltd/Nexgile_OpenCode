@@ -41,6 +41,7 @@ const WITHOUT: Record<string, string> = {
 const AS_OWNER: Record<string, string> = {
   // what this issue decides with
   area_open: 'whether the person has a part at all',
+  area_asked_sets: 'the question sets the person of the transaction is asked in (SCP-6)',
   area_projects_of: 'the decision itself: the projects a person has a part of',
   area_documents_of: 'the decision itself',
   area_specs_of: 'the decision itself',

@@ -18,7 +18,6 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
-import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { asReader, isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
@@ -352,14 +351,20 @@ export function installToolCalls(
 
 /** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
 const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+/** The description shows a key as the pattern wants it (`OP-12`), or names the answer the value is copied from. */
+const showsOne = (pattern: string, description: string): boolean =>
+  /^next(?:Cursor)? of /.test(description) || (/\[1-9\]\[0-9\]/.test(pattern) && description.split(/[\s(),]+/).some((word) => new RegExp(pattern, 'u').test(word)))
 const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
-  // a work item's key or id: only where the description shows such a key
-  typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || (pattern === WORK_ITEM_REF_PATTERN.source && description.includes('NEX-12')))
+  typeof pattern === 'string' && typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || showsOne(pattern, description))
+
+/** The smallest `maximum` that only keeps nonsense out. */
+const OUT_OF_REACH = 1_000_000
 
 /**
  * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
- * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
- * which says that a text is not empty. The last two were 1,600 of the 32,000 tokens that the tools of one chat may take.
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words or shows a key of, `"minLength": 1`,
+ * which says that a text is not empty, and a largest number that nobody comes near (a million lines). Those were 1,700 of the
+ * 32,000 tokens that the tools of one chat may take.
  * The arguments are checked by the tool's own schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
@@ -367,7 +372,7 @@ export function shortDefinition<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
   const definition = value as Record<string, unknown>
   const saidTwice = (k: string) =>
-    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || (k === 'minLength' && definition.minLength === 1)
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || (k === 'minLength' && definition.minLength === 1) || (k === 'maximum' && Number(definition.maximum) >= OUT_OF_REACH)
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
@@ -378,13 +383,21 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
-/** Arguments that mean the same in every tool, thirty times each: their words stand in the first tool of a turn's list that takes them. */
+/** Arguments that mean the same in every tool, thirty times each: what they are stands in the first tool of a turn's list that takes them. */
 const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+
+/** Whether a tool before this one takes the very same argument; noted for the ones after it. */
+function sameAsBefore(name: string, definition: unknown, inList: Set<string>): boolean {
+  if (!SAID_ONCE_A_LIST.has(name) || typeof (definition as { type?: unknown } | null)?.type !== 'string') return false
+  const whole = JSON.stringify([name, 'whole', definition])
+  return inList.has(whole) || !inList.add(whole)
+}
 
 /**
  * The arguments with each description once: one of the same name that has the same words further down goes without them
  * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
- * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens).
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens): one that is the same as there has its type
+ * only, without the least and the largest length (400 more).
  */
 function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
   if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
@@ -398,7 +411,7 @@ function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(
         before.add(words)
       }
       // under `properties` a key is an argument's own name
-      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, inList, said, n)]))]]
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, sameAsBefore(n, p, inList) ? { type: (p as { type?: unknown }).type } : describedOnce(p, inList, said, n)]))]]
       return [[k, describedOnce(v, inList, said)]]
     }),
   ) as T
