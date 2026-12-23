@@ -79,6 +79,7 @@ export type SpecsLimitName =
   | 'own_topics_per_org'
   // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
   | 'requirements_per_scope'
+  | 'goals_per_requirement'
   | 'needs_per_requirement'
   // RPO-16: comparisons of features of several projects, and the rules of one (`COMPARISON_LIMITS`)
   | 'feature_comparisons_per_org'

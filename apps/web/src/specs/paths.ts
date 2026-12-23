@@ -80,6 +80,7 @@
  *   '<KEY>/question-sets/<id>'           one set: its form, and once it is sent who answered
  *   '<KEY>/question-sets/answers'        the answers side by side, `?set=<id>&show=to_settle`
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
+ *   '<KEY>/goals'                        the goals of the project and what serves them (SCP-14), `?view=` one part of it
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals|scope`
@@ -244,6 +245,8 @@ export type SpecsRoute =
   | { page: 'questionSet'; key: string; setId: string | null }
   /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
   | { page: 'scope'; key: string }
+  /** SCP-14: the project's goals and the requirements that serve them. */
+  | { page: 'goals'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -492,6 +495,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
+  if (second === 'goals') return third === undefined ? { page: 'goals', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -1053,6 +1057,11 @@ export function questionAnswersPath(orgSlug: string, key: string, search = ''): 
 /** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */
 export function scopePath(orgSlug: string, key: string, of: { type: 'spec' | 'release'; id: string } | null = null): string {
   return `${projectPath(orgSlug, key)}/scope${of ? `?${of.type}=${encodeURIComponent(of.id)}` : ''}`
+}
+
+/** The project's goals (SCP-14); `view`: the part of the page that is open (`goals/model.ts`). */
+export function goalsPath(orgSlug: string, key: string, view: string | null = null): string {
+  return `${projectPath(orgSlug, key)}/goals${view ? `?view=${encodeURIComponent(view)}` : ''}`
 }
 
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */

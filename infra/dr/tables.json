@@ -297,6 +297,9 @@
   "git_token_credentials": {
     "optional": true
   },
+  "goal_changes": {
+    "optional": true
+  },
   "guest_invitations": {
     "optional": true
   },
@@ -624,6 +627,9 @@
   "programme_weeks": {
     "optional": true
   },
+  "project_goals": {
+    "optional": true
+  },
   "project_places": {
     "optional": true
   },
@@ -686,6 +692,9 @@
     "optional": true
   },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_goals": {
     "optional": true
   },
   "requirement_needs": {

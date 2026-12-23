@@ -77,6 +77,7 @@ import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
 import { answersDemands, demandMarksPlugin } from '../demands/useDocumentDemands'
+import { goalMarksPlugin, hasGoalMarks } from '../goals/useDocumentGoals'
 import { hasScopeMarks, scopeMarksPlugin } from '../scope/useDocumentScope'
 import { sourceMarksPlugin } from '../sources/source-marks'
 
@@ -436,6 +437,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(answersDemands(setup.kind) ? [demandMarksPlugin()] : []),
         // SCP-11: a requirement's importance and effort (empty until they are read)
         ...(hasScopeMarks(setup.kind) ? [scopeMarksPlugin()] : []),
+        // SCP-14: the goals a requirement serves (empty until they are read)
+        ...(hasGoalMarks(setup.kind) ? [goalMarksPlugin()] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
