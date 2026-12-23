@@ -41,11 +41,12 @@ export type RunnerRegisterRequest = z.infer<typeof RunnerRegisterRequest>
  * One repository of the workspace. `provider` (RUN-19) is absent from platforms before it, which means `github`.
  * GitHub's `fullName` is `owner/name`; GitLab's is the project path with its namespace (`group/sub/project`), a
  * generic server's the repository path without `.git`; Azure DevOps' is `organisation/project/repository` (RPO-3.3), whose
- * parts are written as people see them (spaces, umlauts), while `cloneUrl` is percent-encoded.
+ * parts are written as people see them (spaces, umlauts), while `cloneUrl` is percent-encoded; Bitbucket's is
+ * `workspace/repository`, or `PROJECT/repository` on a server of one's own (RPO-4).
  */
 export const RunnerRepository = z.object({
   id: z.string().min(1).max(100),
-  provider: z.enum(['github', 'gitlab', 'generic', 'azure_devops']).optional(),
+  provider: z.enum(['github', 'gitlab', 'generic', 'azure_devops', 'bitbucket']).optional(),
   fullName: z.string().min(1).max(200),
   cloneUrl: z.string().min(1).max(2048),
   defaultBranch: z.string().min(1).max(255),
@@ -222,9 +223,12 @@ export type GitHubCredential = z.infer<typeof GitHubCredential>
  * its service principal, which ends within about an hour, or its personal access token. Git takes either as the password;
  * `authScheme` says how a REST call sends it (`bearer`: `Authorization: Bearer <token>`; `basic`: the token as the
  * password without a user name).
+ *
+ * RPO-4: a Bitbucket connection's entry has `baseUrl` `https://bitbucket.org/<workspace>` or the server's address, and its
+ * access token, which Git takes as the password of `x-token-auth` and the REST API as `Bearer`.
  */
 export const GitTokenCredential = z.strictObject({
-  provider: z.enum(['gitlab', 'generic', 'azure_devops']),
+  provider: z.enum(['gitlab', 'generic', 'azure_devops', 'bitbucket']),
   host: z.string().min(1).max(261).regex(/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/),
   username: z.string().min(1).max(100),
   token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
@@ -240,13 +244,13 @@ export const GitCredential = z.discriminatedUnion('provider', [GitHubCredential,
 export type GitCredential = z.infer<typeof GitCredential>
 
 /**
- * A GitLab, generic or Azure DevOps connection whose token cannot be handed out (RUN-19): PLT-06 marked it invalid or it
- * expired, or Microsoft gave the service principal of an Azure DevOps connection none (RPO-3.3).
+ * A GitLab, generic, Azure DevOps or Bitbucket connection whose token cannot be handed out (RUN-19): PLT-06 marked it invalid
+ * or it expired, Microsoft gave the service principal of an Azure DevOps connection none (RPO-3.3), or the host is turned off.
  * Its repositories fail with `message` (PLT-06's text); the other entries of the answer are unaffected. Before RUN-19
  * the whole answer was a 409 `credential_invalid`.
  */
 export const GitCredentialUnavailable = z.object({
-  provider: z.enum(['gitlab', 'generic', 'azure_devops']),
+  provider: z.enum(['gitlab', 'generic', 'azure_devops', 'bitbucket']),
   host: z.string().min(1).max(261),
   repositories: z.array(z.string().min(1).max(512)).max(100),
   reason: z.string().min(1).max(64),

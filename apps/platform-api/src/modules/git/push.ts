@@ -1,6 +1,6 @@
 /**
- * RPO-2.2: one shape for a push, whatever the host it went to. `githubPush`, `gitlabPush` and `azurePushes`
- * (`azure-devops/events.ts`, RPO-3.3) are the only functions that read a host's push message; every subscriber of the Git
+ * RPO-2.2: one shape for a push, whatever the host it went to. `githubPush`, `gitlabPush` and, for Azure DevOps (RPO-3.3) and
+ * Bitbucket (RPO-4), `refPushes` (`ref-updates.ts`) are the only functions that read a host's push message; every subscriber of the Git
  * event bus reads `pushOf(event)`.
  *
  * What the message says is kept apart from what it cannot say:
@@ -9,7 +9,7 @@
  * - `change`: `created` (no commit before), `deleted` (none after) or `updated`.
  * - `forced`: whether the push rewrote the branch. GitHub says so. GitLab does not: only a push that left the branch at a
  *   commit it already had, with no new commit, is known to be one; else null, and a comparison of the two commits tells.
- *   Azure DevOps never does.
+ *   Azure DevOps never does; Bitbucket Cloud says so, too.
  * - `files`: the paths the message lists. `complete` is true only when these are all paths the push changed.
  *   GitHub: each commit's `added`, `removed` and `modified` (a rename is its old and its new path); not complete for a new
  *   branch, a forced push, 20 commits or more (GitHub lists only some of a large push's commits), a commit that lists
@@ -17,11 +17,12 @@
  *   GitLab: never complete. Its message has at most the newest 20 commits (`total_commits_count` is their real number), a
  *   renamed file only with its new path, and nothing of the commits a forced push dropped. The host's comparison of
  *   `before` and `after` has them all (`specs/repo-sync/push-files.ts`).
- *   Azure DevOps: none, its message has no paths.
+ *   Azure DevOps and Bitbucket: none, their messages have no paths.
  *
  * Commit ids are 40 or 64 lower-case hexadecimal characters; anything else is null. Pure.
  */
 import { AZURE_PUSH_EVENT } from './azure-devops/events.ts'
+import { BITBUCKET_PUSH_EVENT } from './bitbucket/events.ts'
 import type { GitEvent } from './event-bus.ts'
 
 export interface GitPush {
@@ -43,8 +44,8 @@ export interface GitPush {
   defaultBranch: string | null
 }
 
-/** The events of the bus that are pushes. GitLab sends tags as `Tag Push Hook`, Azure DevOps everything as `git.push`. */
-export const PUSH_EVENTS = ['push', 'Push Hook', 'Tag Push Hook', AZURE_PUSH_EVENT] as const
+/** The events of the bus that are pushes. GitLab sends tags as `Tag Push Hook`, Azure DevOps everything as `git.push`, Bitbucket as `repo:push`. */
+export const PUSH_EVENTS = ['push', 'Push Hook', 'Tag Push Hook', AZURE_PUSH_EVENT, BITBUCKET_PUSH_EVENT] as const
 
 /** A message with this many commits or more may not list them all: both hosts cut a large push's list. */
 export const PUSH_COMMITS_MAX = 20
@@ -146,7 +147,7 @@ export function gitlabPush(payload: unknown): GitPush | null {
 
 /**
  * The push of an event of the bus; null for any other event. One the platform found by itself carries its own, and so does
- * each of Azure DevOps, where one message may move many branches.
+ * each of Azure DevOps and Bitbucket, where one message may move many branches.
  */
 export function pushOf(e: Pick<GitEvent, 'provider' | 'event' | 'payload' | 'push'>): GitPush | null {
   if (!(PUSH_EVENTS as readonly string[]).includes(e.event)) return null

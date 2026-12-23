@@ -63,6 +63,7 @@ describe('the catalogue', () => {
       'runner_disk_used_ratio', 'runner_log_lines_dropped_total', 'runner_telemetry_dropped_total', 'runner_unhandled_rejections_total', 'runner_usage_events_dropped_total',
       'runner_github_token_refresh_total', 'runner_git_credential_requests_total', 'runner_clone_seconds', 'runner_clone_total',
       'runner_gitlab_requests_total', 'runner_gitlab_request_seconds', 'runner_azure_devops_requests_total', 'runner_azure_devops_request_seconds',
+      'runner_bitbucket_requests_total', 'runner_bitbucket_request_seconds',
       'runner_volume_claim_total', 'runner_data_key_fetch_seconds', 'runner_credentials_locked',
       'runner_browser_calls_total', 'runner_browser_call_seconds', 'runner_browser_crashes_total', 'runner_browser_live_sessions', 'runner_browser_refused_total',
       'runner_egress_decisions_total', 'runner_egress_bytes_total', 'runner_egress_open_tunnels',
@@ -269,7 +270,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'azure_devops.request', 'code_graph.build', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'gitlab.request', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'runner.features', 'runner.handshake', 'source.signin', 'trust.record_mismatch', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'azure_devops.request', 'bitbucket.request', 'code_graph.build', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'gitlab.request', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'runner.features', 'runner.handshake', 'source.signin', 'trust.record_mismatch', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -329,6 +330,14 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(counted('azure_devops.request', { op: 'pr_policies', status: 429, result: 'rate_limited' }).value('runner_azure_devops_requests_total', { op: 'pr_policies', result: 'rate_limited' })).toBe(1)
     // a name of the customer's never becomes a label
     expect(counted('azure_devops.request', { op: '/Contoso/Shop', status: 200, result: 'ok' }).value('runner_azure_devops_requests_total', { op: 'other', result: 'ok' })).toBe(1)
+  })
+
+  it('RPO-4 runner_bitbucket_requests_total{op,result} and runner_bitbucket_request_seconds (every try)', () => {
+    const m = counted('bitbucket.request', { op: 'pr_checks', host: 'api.bitbucket.org', status: 429, seconds: 0.4, attempt: 1, result: 'rate_limited' })
+    expect(m.value('runner_bitbucket_requests_total', { op: 'pr_checks', result: 'rate_limited' })).toBe(1)
+    expect(m.value('runner_bitbucket_request_seconds')).toBe(1)
+    expect(m.value('runner_azure_devops_request_seconds') ?? 0).toBe(0)
+    expect(counted('bitbucket.request', { op: '/contoso/shop', status: 200, result: 'ok' }).value('runner_bitbucket_requests_total', { op: 'other', result: 'ok' })).toBe(1)
   })
 
   it('RUN-19 runner_gitlab_requests_total{op,result} and runner_gitlab_request_seconds (every try)', () => {

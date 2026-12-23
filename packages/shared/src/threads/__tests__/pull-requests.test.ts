@@ -189,7 +189,7 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
   const MR = 'https://gitlab.example.com/acme/platform/api/-/merge_requests/12'
 
   it('the rules: push only, no gh or glab; with "Open a pull request" it is opened when the turn ends; Merge it is the app\'s', () => {
-    const rules = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr', requests: 'host' })
+    const rules = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr', requests: 'gitlab' })
     expect(rules).toContain(`merge request from \`${branch}\` into \`main\` on this repository's GitLab`)
     expect(rules).toContain('there is no `gh` or `glab` for it here')
     expect(rules).toContain(`push with \`git push -u origin ${branch}\`, as a command of its own: when your turn ends with your branch pushed, the merge request is opened from it`)
@@ -200,27 +200,27 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
   })
 
   it('the other landings: push, and the person opens it with Create PR', () => {
-    expect(threadPullRequestRules({ branch, base: 'origin/main', landing: 'push_branch', requests: 'host' })).toContain('The person opens a merge request from it with Create PR on your card.')
-    const asked = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr_when_asked', requests: 'host' })
+    expect(threadPullRequestRules({ branch, base: 'origin/main', landing: 'push_branch', requests: 'gitlab' })).toContain('The person opens a merge request from it with Create PR on your card.')
+    const asked = threadPullRequestRules({ branch, base: 'origin/main', landing: 'pr_when_asked', requests: 'gitlab' })
     expect(asked).toContain('commit it on your branch without pushing it')
     expect(asked).toContain('they open the merge request from your branch with Create PR on your card')
-    const custom = threadPullRequestRules({ branch, base: 'origin/develop', landing: 'custom', landingPrompt: 'Ask Sam first.\nThen push.', requests: 'host' })
+    const custom = threadPullRequestRules({ branch, base: 'origin/develop', landing: 'custom', landingPrompt: 'Ask Sam first.\nThen push.', requests: 'gitlab' })
     expect(custom).toContain('  > Ask Sam first.\n  > Then push.')
     expect(custom).toContain('into `develop`')
     expect(custom).toContain('Where it asks for a merge request, push your branch: the person opens it with Create PR on your card.')
   })
 
   it('the landing reminder for "Open a pull request" says the merge request is opened at turn end; the others are unchanged', () => {
-    expect(threadLandingReminder({ landing: 'pr', requests: 'host' })).toContain('the merge request is opened from it when your turn ends')
-    expect(threadLandingReminder({ landing: 'push_branch', requests: 'host' })).toBe(threadLandingReminder({ landing: 'push_branch' }))
-    expect(threadLandingReminder({ landing: 'pr_when_asked', requests: 'host' })).toBeUndefined()
+    expect(threadLandingReminder({ landing: 'pr', requests: 'gitlab' })).toContain('the merge request is opened from it when your turn ends')
+    expect(threadLandingReminder({ landing: 'push_branch', requests: 'gitlab' })).toBe(threadLandingReminder({ landing: 'push_branch' }))
+    expect(threadLandingReminder({ landing: 'pr_when_asked', requests: 'gitlab' })).toBeUndefined()
   })
 
   it('the first message carries the host rules', () => {
     const message = buildThreadFirstMessage({
       projectName: 'Shop', title: 'Fix login', task: 'Fix the login form', by: 'person',
       worktree: { branch, base: 'origin/main', trailer: 'Nexgile-Thread: 1/2' },
-      landing: { landing: 'pr', requests: 'host' },
+      landing: { landing: 'pr', requests: 'gitlab' },
     } as never)
     expect(message).toContain('there is no `gh` or `glab` for it here')
     expect(message).not.toContain('gh pr create')
@@ -228,12 +228,12 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
 
   it('the buttons\' instructions name !N and no gh; Merge it sends nothing (the app merges)', () => {
     for (const action of ['resolve_conflicts', 'fix_ci', 'address_comments'] as const) {
-      const text = threadPrInstruction(action, { number: 12 }, 'origin/main', 'host')!
+      const text = threadPrInstruction(action, { number: 12 }, 'origin/main', 'gitlab')!
       expect(text).toContain('merge request !12')
       expect(text).not.toMatch(/\bgh\b/)
     }
-    expect(threadPrInstruction('resolve_conflicts', { number: 12 }, 'origin/main', 'host')).toContain('Never rebase or force-push.')
-    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'host')).toBeUndefined()
+    expect(threadPrInstruction('resolve_conflicts', { number: 12 }, 'origin/main', 'gitlab')).toContain('Never rebase or force-push.')
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'gitlab')).toBeUndefined()
     expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main')).toContain('gh pr merge 12')
   })
 
@@ -253,7 +253,7 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
   })
 
   it('RPO-3.3: the rules, the reminder and the buttons for Azure DevOps say pull request, and never GitLab, gh or a pipeline', () => {
-    const where = { branch, base: 'origin/main', requests: 'host_pr' as const }
+    const where = { branch, base: 'origin/main', requests: 'azure_devops' as const }
     const rules = threadPullRequestRules({ ...where, landing: 'pr' })
     expect(rules).toContain(`Your work lands through a pull request from \`${branch}\` into \`main\` on this repository's Azure DevOps.`)
     expect(rules).toContain('there is no `gh` or `az` for it here')
@@ -261,12 +261,33 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     const all = [
       rules,
       ...(['push_branch', 'pr_when_asked', 'custom'] as const).map(landing => threadPullRequestRules({ ...where, landing, landingPrompt: 'Push it.' })),
-      threadLandingReminder({ landing: 'pr', requests: 'host_pr' })!,
-      ...(['resolve_conflicts', 'fix_ci', 'address_comments'] as const).map(action => threadPrInstruction(action, { number: 12 }, 'origin/main', 'host_pr')!),
+      threadLandingReminder({ landing: 'pr', requests: 'azure_devops' })!,
+      ...(['resolve_conflicts', 'fix_ci', 'address_comments'] as const).map(action => threadPrInstruction(action, { number: 12 }, 'origin/main', 'azure_devops')!),
     ].join('\n')
     expect(all).not.toMatch(/merge request|GitLab|glab|pipeline|gh pr/i)
     expect(all).toContain('Fix the failing checks of pull request !12')
-    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'host_pr')).toBeUndefined()
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'azure_devops')).toBeUndefined()
+  })
+
+  it('RPO-4: a Bitbucket pull request opens from its card over https, in Cloud and on a server, and names its repository', () => {
+    const PR = 'https://bitbucket.org/contoso/shop/pull-requests/12'
+    const SERVER = 'https://code.example.com/bitbucket/projects/PAY/repos/shop/pull-requests/12'
+    expect([isPrAddress(PR), prRepoOf(PR), prRepoOf(`${PR}/diff#comment-3`), prRepoOf(SERVER), prRepoOf(`${SERVER}/overview`)]).toEqual([true, 'contoso/shop', 'contoso/shop', 'PAY/shop', 'PAY/shop'])
+    for (const url of [PR.replace('https:', 'http:'), 'https://bitbucket.org/contoso/../shop/pull-requests/1', 'https://bitbucket.org/contoso/%E0%A4%A/pull-requests/1', 'https://bitbucket.org/contoso/shop/pull-requests/0', 'https://bitbucket.org/contoso/shop', 'https://bitbucket.org.example.com/contoso/shop/pull-requests/1']) expect({ url, is: isPrAddress(url) }).toEqual({ url, is: false })
+    expect([requestHostOf(PR), requestHostOf(SERVER), requestName(PR, 12)]).toEqual(['bitbucket', 'bitbucket', 'pull request #12'])
+  })
+
+  it('RPO-4: the rules, the reminder and the buttons for Bitbucket, in its words', () => {
+    const where = { branch, base: 'origin/main', requests: 'bitbucket' as const }
+    const all = [
+      ...(['pr', 'push_branch', 'pr_when_asked', 'custom'] as const).map(landing => threadPullRequestRules({ ...where, landing, landingPrompt: 'Push it.' })),
+      threadLandingReminder({ landing: 'pr', requests: 'bitbucket' })!,
+      ...(['resolve_conflicts', 'fix_ci', 'address_comments'] as const).map(action => threadPrInstruction(action, { number: 12 }, 'origin/main', 'bitbucket')!),
+    ].join('\n')
+    expect(all).toContain(`Your work lands through a pull request from \`${branch}\` into \`main\` on this repository's Bitbucket.`)
+    expect(all).toContain('Fix the failing checks of pull request #12')
+    expect(all).not.toMatch(/merge request|GitLab|Azure|glab|gh pr|!12/i)
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'bitbucket')).toBeUndefined()
   })
 
   it('a merge request\'s address: its project path, opened from a card only over https without dot segments', () => {

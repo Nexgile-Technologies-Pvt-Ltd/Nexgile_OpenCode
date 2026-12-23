@@ -13,6 +13,9 @@
  *   take away. The commits in an answer are named by 12 characters: the whole id is asked for.
  * - `pullRequestsOf`: `GET commit/<sha>/pullrequests`, which Bitbucket answers with 202 until it has an index of them.
  *   `readIssue` knows pull requests only.
+ * - Drift checks: a build status on the pull request's newest commit, which Bitbucket keeps one of for each `key`, and one
+ *   comment. Reading a repository is enough for the first and reading its pull requests for the second. An access token
+ *   cannot ask who it is, so a comment is known by its first line and by Bitbucket letting the token change it.
  */
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
@@ -33,13 +36,20 @@ import {
   LONG_TIMEOUT_MS,
   obj,
   shortened,
+  statusJson,
   text,
   whole,
   wholeSha,
   type BitbucketAccess,
+  type BitbucketCall,
+  type BitbucketPullRequest,
+  type BuildStatus,
   type PullRequestText,
 } from './bitbucket-host-client.ts'
 import { rootsOf } from './gitlab-host-client.ts'
+
+/** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
+const COMMENTS_MAX = 1_000
 
 /** Of the paths in the address of a request for diffs. */
 const PATHS_MAX_CHARS = 6_000
@@ -48,24 +58,6 @@ const DAY = (v: unknown): Date | null => {
   return at && !Number.isNaN(at.getTime()) ? at : null
 }
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0)
-
-/** A pull request as an export and a drift check read it. */
-export interface BitbucketPullRequest {
-  number: number
-  state: 'open' | 'closed' | 'merged'
-  draft: boolean
-  title: string
-  description: string
-  sourceBranch: string
-  targetBranch: string
-  /** The beginning of the head commit's id, as Bitbucket Cloud gives it. */
-  head: string | null
-  /** The source branch is in another repository. */
-  fork: boolean
-  author: { id: string; login: string } | null
-  mergedAt: Date | null
-  mergeCommit: string | null
-}
 
 export class BitbucketCloudHostClient extends BitbucketHostClient {
   protected addressOf({ address }: BitbucketAccess, path: string): string {
@@ -89,7 +81,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     if (missing) throw new BitbucketHostScopeError('repositories.get', missing, true)
   }
 
-  protected async commitNamed(short: string): Promise<string | null> {
+  async commitNamed(short: string): Promise<string | null> {
     return wholeSha((await this.find('commits.get', `/commit/${enc(short)}?fields=hash`, { scope: CLOUD_SCOPES.read }))?.hash)
   }
 
@@ -104,20 +96,41 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
   }
 
   /** The files of a list of changes, and the diffs of the first of them. Both addresses end where the next parameter goes. */
-  protected async comparison(files: string, diff: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
+  private async comparison(files: string, diff: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
     const fields = ['next', ...['status', 'old.path', 'new.path', 'lines_added', 'lines_removed'].map((f) => `values.${f}`)].map(enc).join(',')
     const list = await this.pages('diffstat.get', `${files}pagelen=500&fields=${fields}`, max, { scope: CLOUD_SCOPES.read, timeoutMs: LONG_TIMEOUT_MS })
     if (!list) return null
-    const out = list.items.flatMap((v): ComparedFileChanges[] => {
-      const [before, after] = [text(obj(v.old).path), text(obj(v.new).path)]
-      const path = after ?? before
-      if (!path) return []
-      const renamed = before !== null && after !== null && before !== after
-      const status = after === null ? 'removed' : before === null ? 'added' : renamed ? 'renamed' : 'modified'
-      return [{ path, status, previousPath: renamed ? before : null, additions: count(v.lines_added), deletions: count(v.lines_removed), patch: null }]
-    })
+    const out = list.items.flatMap(changedFileOf)
     await this.withDiffs(out.slice(0, diffs), diff, out.length <= diffs && !list.more)
     return { files: out, truncated: list.more }
+  }
+
+  /**
+   * The changed files of a pull request, open or over, at most `max`, with their diffs unless `diffs` is false. Bitbucket
+   * leads from the pull request to the comparison it stands for, which takes no other parameter on the way.
+   */
+  async listPullRequestFiles(number: number, max: number, diffs = true): Promise<{ files: ComparedFileChanges[]; truncated: boolean }> {
+    const call = { scope: CLOUD_SCOPES.readRequests, timeoutMs: LONG_TIMEOUT_MS, maxRedirects: 1 }
+    const list = await this.pages('pull_requests.diffstat', `/pullrequests/${number}/diffstat`, max, call)
+    if (!list) throw new BitbucketHostRequestError('pull_requests.diffstat', 404, 'The pull request is gone.', false)
+    const files = list.items.flatMap(changedFileOf)
+    if (diffs && files.some((f) => f.additions + f.deletions > 0)) {
+      const patches = await this.patchesAt(`/pullrequests/${number}/diff`, call)
+      for (const f of files) f.patch = patches?.get(f.path) ?? null
+    }
+    return { files, truncated: list.more }
+  }
+
+  /** The diffs at an address by their files; null when they are too large to make or to read. */
+  private async patchesAt(address: string, call: BitbucketCall): Promise<Map<string, string> | null> {
+    try {
+      const res = await this.send('diff.get', address, { ...call, accept: 'text/plain', maxBytes: ANSWER_MAX_BYTES, timeoutMs: LONG_TIMEOUT_MS })
+      return patchesOf(new TextDecoder().decode(this.ok('diff.get', res).body))
+    } catch (err) {
+      // 555: Bitbucket could not make it in time
+      if (err instanceof BitbucketTooLargeError || (err instanceof BitbucketHostRequestError && err.status === 555)) return null
+      throw err
+    }
   }
 
   /** Puts the diffs into `files`; one that is too large to make or to read stays without. */
@@ -135,16 +148,8 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
       }
     }
     for (const paths of parts) {
-      let res: SafeResponse
-      try {
-        res = await this.send('diff.get', `${address}binary=false${paths}`, { accept: 'text/plain', maxBytes: ANSWER_MAX_BYTES, timeoutMs: LONG_TIMEOUT_MS, scope: CLOUD_SCOPES.read })
-      } catch (err) {
-        // 555: Bitbucket could not make it in time
-        if (err instanceof BitbucketTooLargeError || (err instanceof BitbucketHostRequestError && err.status === 555)) continue
-        throw err
-      }
-      const patches = patchesOf(new TextDecoder().decode(this.ok('diff.get', res).body))
-      for (const f of asked) f.patch ??= patches.get(f.path) ?? null
+      const patches = await this.patchesAt(`${address}binary=false${paths}`, { scope: CLOUD_SCOPES.read })
+      for (const f of asked) f.patch ??= patches?.get(f.path) ?? null
     }
   }
 
@@ -219,13 +224,17 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PUT', json: { title: pr.title, description: shortened(body, BITBUCKET_DESCRIPTION_MAX), reviewers }, scope: CLOUD_SCOPES.writeRequests }))
   }
 
-  /** The pull request; null when there is none with this number. */
   async pullRequest(number: number): Promise<BitbucketPullRequest | null> {
     const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
     if (!found) return null
     const pr = pullRequestOf(found)
     if (!pr) throw new BitbucketHostRequestError('pull_requests.get', 200, 'Bitbucket gave the pull request no state or branch.', false)
     return pr
+  }
+
+  /** The whole id of a pull request's newest commit; null when this repository does not have it (a fork's). */
+  async headOf(pr: BitbucketPullRequest): Promise<string | null> {
+    return pr.head === null ? null : (wholeSha(pr.head) ?? (await this.commitNamed(pr.head)))
   }
 
   async readPullRequest(_repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null> {
@@ -249,6 +258,42 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return kind === 'merge_request' ? this.changeOf(number, false) : null
   }
 
+  // ── what a drift check shows ─────────────────────────────────────────────
+
+  /** Refuses a token that may not read pull requests: that is also what a comment on one needs. */
+  async assertCanReport(): Promise<void> {
+    const scopes = scopesOf(await this.repository())
+    if (scopes !== null && !scopes.includes(CLOUD_SCOPES.readRequests)) throw new BitbucketHostScopeError('repositories.get', CLOUD_SCOPES.readRequests, true)
+  }
+
+  async setBuildStatus(commitSha: string, s: BuildStatus): Promise<void> {
+    if (!wholeSha(commitSha)) throw new TypeError('setBuildStatus takes a commit id')
+    const json = { ...statusJson(s), ...(s.branch ? { refname: s.branch } : {}) }
+    this.ok('statuses.create', await this.send('statuses.create', `/commit/${commitSha}/statuses/build`, { method: 'POST', json, scope: CLOUD_SCOPES.read }))
+  }
+
+  async pullRequestUrl(number: number): Promise<string> {
+    return (await this.pageOf(number)).url
+  }
+
+  async commentsWith(number: number, mark: string): Promise<number[]> {
+    const fields = ['next', 'values.id', 'values.deleted', 'values.content.raw'].map(enc).join(',')
+    const list = await this.pages('comments.list', `/pullrequests/${number}/comments?pagelen=100&sort=created_on&fields=${fields}`, COMMENTS_MAX, { scope: CLOUD_SCOPES.readRequests })
+    return (list?.items ?? []).flatMap((c) => (c.deleted !== true && typeof c.id === 'number' && text(obj(c.content).raw)?.startsWith(mark) ? [c.id] : []))
+  }
+
+  async createComment(number: number, body: string): Promise<void> {
+    this.ok('comments.create', await this.send('comments.create', `/pullrequests/${number}/comments`, { method: 'POST', json: { content: { raw: body } }, scope: CLOUD_SCOPES.readRequests }))
+  }
+
+  async updateComment(number: number, commentId: number, body: string): Promise<'updated' | 'not_ours'> {
+    // without a scope: a refusal here is about the comment, not about the token
+    const res = await this.send('comments.update', `/pullrequests/${number}/comments/${commentId}`, { method: 'PUT', json: { content: { raw: body } } })
+    if (res.status === 403 || res.status === 404) return 'not_ours'
+    this.ok('comments.update', res)
+    return 'updated'
+  }
+
   /** What people wrote on a pull request, the oldest comment first; null when there is none with this number. */
   private async changeOf(number: number, comments: boolean): Promise<HostChangeText | null> {
     const pr = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
@@ -258,6 +303,16 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     const { url } = await this.pageOf(number)
     return { name: `#${number}`, title: changeText(pr.title), body: withoutIds(obj(pr.summary).raw ?? pr.description), url, comments: people.map((c) => withoutIds(obj(c.content).raw)), people: [pr.author, ...people.map((c) => c.user)].flatMap(namesOf) }
   }
+}
+
+/** One entry of a `diffstat`; nothing for one without a path. */
+function changedFileOf(v: Record<string, unknown>): ComparedFileChanges[] {
+  const [before, after] = [text(obj(v.old).path), text(obj(v.new).path)]
+  const path = after ?? before
+  if (!path) return []
+  const renamed = before !== null && after !== null && before !== after
+  const status = after === null ? 'removed' : before === null ? 'added' : renamed ? 'renamed' : 'modified'
+  return [{ path, status, previousPath: renamed ? before : null, additions: count(v.lines_added), deletions: count(v.lines_removed), patch: null }]
 }
 
 const quoted = (value: string) => value.replace(/["\\]/g, '\\$&')

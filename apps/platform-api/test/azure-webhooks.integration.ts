@@ -17,7 +17,7 @@ import { testConfig } from '../src/config.ts'
 import { JobRegistry } from '../src/jobs/registry.ts'
 import { startWorker, type WorkerHandle } from '../src/jobs/worker.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
-import { AZURE_REFS_MAX } from '../src/modules/git/azure-devops/events.ts'
+import { REFS_MAX } from '../src/modules/git/ref-updates.ts'
 import { registerAzureWebhookJob } from '../src/modules/git/azure-devops/webhooks.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../src/modules/git/connections.ts'
 import { InMemoryGitEventBus, type GitEvent } from '../src/modules/git/event-bus.ts'
@@ -243,10 +243,10 @@ describe('events', () => {
     ]
     expect((await deliver(s, azureDelivery(password, azurePushEvent(s.web, refs, id)))).status).toBe(202)
     await until(() => deliveries(s), finished)
-    expect(mine(s)).toHaveLength(AZURE_REFS_MAX)
+    expect(mine(s)).toHaveLength(REFS_MAX)
     expect(mine(s)[0]!.push).toMatchObject({ branch: 'main', change: 'updated' })
     expect(mine(s)[1]!.push).toMatchObject({ branch: 'team/0', change: 'created', before: null })
-    expect(new Set(mine(s).map((e) => e.deliveryId)).size).toBe(AZURE_REFS_MAX)
+    expect(new Set(mine(s).map((e) => e.deliveryId)).size).toBe(REFS_MAX)
     expect(mine(s)[1]!.deliveryId).toBe(`${s.installationId}:${id}:1`)
   })
 

@@ -109,6 +109,7 @@
     "./threads/settings": "./src/threads/settings.ts",
     "./threads/types": "./src/threads/types.ts",
     "./threads/azure-devops": "./src/threads/azure-devops.ts",
+    "./threads/bitbucket": "./src/threads/bitbucket.ts",
     "./threads/state": "./src/threads/state.ts",
     "./threads/overview": "./src/threads/overview.ts",
     "./threads/worktrees": "./src/threads/worktrees.ts",

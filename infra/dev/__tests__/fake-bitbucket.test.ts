@@ -4,6 +4,7 @@
  * `apps/platform-api/test/bitbucket.integration.ts`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createHmac } from 'node:crypto'
 import { join } from 'node:path'
 import { DEV_BITBUCKET, FAKE_BITBUCKET_PORT, parseArgs, startFakeBitbucket, type FakeBitbucketServer } from '../fake-bitbucket.ts'
 
@@ -28,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'near_limit', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'webhook', 'near_limit', 'fail'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -70,6 +71,39 @@ describe('commands', () => {
     expect((await own('/_dev/pull_request', { ...at, decline: other.opened })).body.pullRequests.map((pr: any) => pr.state)).toEqual(['MERGED', 'DECLINED'])
     expect((await own('/_dev/pull_request', { ...at, merge: 99_999 })).body.error).toBe('the pull request 99999 is missing')
     expect((await own('/_dev/commit', at)).body.error).toBe('files is missing')
+  })
+
+  it('a webhook of a workspace is told of commits and pull requests there, with a signature when it has a secret; none goes to another machine', async () => {
+    const heard: Array<{ path: string; event: string; signature: string | null; body: string }> = []
+    const receiver = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(req) {
+      heard.push({ path: new URL(req.url).pathname, event: req.headers.get('x-event-key')!, signature: req.headers.get('x-hub-signature'), body: await req.text() })
+      return new Response(null, { status: 202 })
+    } })
+    const untilHeard = async (count: number) => { for (let n = 0; n < 200 && heard.length < count; n++) await Bun.sleep(10) }
+    try {
+      const at = { workspace: 'e2e-three', name: 'web' }
+      const [signed, plain] = ['signed', 'plain'].map(p => `http://127.0.0.1:${receiver.port}/${p}`) as [string, string]
+      await own('/_dev/webhook', { workspace: 'e2e-three', url: signed, secret: 'shh' })
+      await own('/_dev/webhook', { workspace: 'e2e-three', url: 'https://nexgile.example.test/hook' })
+      expect((await own('/_dev/webhook', { workspace: 'e2e-three', url: plain })).body.webhooks).toEqual([{ url: signed, secret: true }, { url: 'https://nexgile.example.test/hook', secret: false }, { url: plain, secret: false }])
+      await own('/_dev/webhook', { workspace: 'e2e-three', url: plain, remove: true })
+
+      const { body: first } = await own('/_dev/commit', { ...at, files: { 'README.md': '# Shop\n' } })
+      await untilHeard(1)
+      expect(heard.map(h => [h.path, h.event])).toEqual([['/signed', 'repo:push']])
+      expect(JSON.parse(heard[0]!.body)).toMatchObject({ repository: { full_name: 'e2e-three/web' }, push: { changes: [{ old: null, new: { name: 'main', target: { hash: first.commit } } }] } })
+      expect(heard[0]!.signature).toBe(`sha256=${createHmac('sha256', 'shh').update(heard[0]!.body).digest('hex')}`)
+
+      await own('/_dev/commit', { ...at, branch: 'feature/a', files: { 'src/a.ts': 'one\n' } })
+      const { body: { opened } } = await own('/_dev/pull_request', { ...at, source: 'feature/a' })
+      await own('/_dev/commit', { ...at, branch: 'feature/a', files: { 'src/a.ts': 'two\n' } })
+      await own('/_dev/pull_request', { ...at, merge: opened })
+      await own('/_dev/commit', { workspace: 'e2e-four', name: 'web', files: { 'README.md': '# Another workspace\n' } })
+      await untilHeard(7)
+      expect(heard.map(h => h.event).sort()).toEqual(['pullrequest:created', 'pullrequest:fulfilled', 'pullrequest:updated', 'repo:push', 'repo:push', 'repo:push', 'repo:push'])
+    } finally {
+      await receiver.stop(true)
+    }
   })
 
   it('a failure, once, and taken back; near the limit; the requests are listed without a credential', async () => {

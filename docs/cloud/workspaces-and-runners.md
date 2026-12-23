@@ -158,7 +158,7 @@ that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
 `nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
-stopped workspace for a GitHub event its runner watches (`github_event`; a GitLab connection's, RUN-19, `gitlab_event`; an Azure DevOps connection's, RPO-3.3, `azure_devops_event`; at most once per workspace per 5 minutes;
+stopped workspace for a GitHub event its runner watches (`github_event`; a GitLab connection's, RUN-19, `gitlab_event`; an Azure DevOps connection's, RPO-3.3, `azure_devops_event`; a Bitbucket connection's, RPO-4, `bitbucket_event`; at most once per workspace per 5 minutes;
 [runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).
 
 ## ensureRunning

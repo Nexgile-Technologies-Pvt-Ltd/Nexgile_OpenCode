@@ -1,6 +1,6 @@
 /**
- * What a runner gets for the GitLab, generic and Azure DevOps repositories of its workspace (PLT-06 step 8), through PLT-15's
- * `git-credentials`, and the hosts its egress list must allow (PLT-07's `registerWorkspaceEgressHosts`).
+ * What a runner gets for the GitLab, generic, Azure DevOps and Bitbucket repositories of its workspace (PLT-06 step 8), through
+ * PLT-15's `git-credentials`, and the hosts its egress list must allow (PLT-07's `registerWorkspaceEgressHosts`).
  *
  * - `tokenCredential`: one entry per connection, `{ provider, host, username, token, expiresAt, repositories, baseUrl,
  *   scopes }` (RUN-19 added the last two: the connection's URL, whose path is a sub-path install's, and the scopes
@@ -8,18 +8,25 @@
  *   and not past its expiry (otherwise `GitTokenUnavailableError`, a 409 `conflict` with `details.reason:
  *   'credential_invalid'`: `git-credentials` lists that connection as unavailable, with this message for the person).
  *   An Azure DevOps connection's token comes from Microsoft first (`azure-devops/runner-token.ts`, RPO-3.3): `issued` is
- *   what it gave, with its own end.
+ *   what it gave, with its own end. A Bitbucket connection's (RPO-4) is not handed out while `cloud.bitbucket` is off.
  *   Audited `git.token.issued` with the provider and host (never the token); counted in
  *   `git_credentials_issued_total{provider}`. RUN-03's credential helper must answer only for the exact `host`.
  * - `workspaceTokenHosts`: the `host` (with its port when it is not 443) of every connection whose repositories the
- *   workspace uses.
+ *   workspace uses. Bitbucket Cloud's REST API, which the runner opens and merges pull requests with, has a host of its own.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { GitTokenCredential } from '@nexgile/platform-client/internal'
 import { ApiError } from '../../http/errors.ts'
 import type { AzureRunnerToken } from './azure-devops/runner-token.ts'
+import { BITBUCKET_CLOUD_HOSTS } from './bitbucket/connection.ts'
+import { BITBUCKET_CLOUD_HOST } from './bitbucket/place.ts'
 import type { GitTokenDeps } from './connections.ts'
 import { credentialOf, tokenOf } from './token-store.ts'
+
+const PROVIDERS = ['gitlab', 'azure_devops', 'bitbucket', 'generic'] as const
+
+/** A repository's provider, other than GitHub, as a runner is told it: a generic server when it has no client for it. */
+export const hostProviderOf = (provider: string): GitTokenCredential['provider'] => PROVIDERS.find((p) => p === provider) ?? 'generic'
 
 /**
  * Why a connection's token is not handed out. `credential_invalid`: an owner or admin must replace it. `unreachable` and
@@ -44,7 +51,7 @@ const invalid = (host: string) => new GitTokenUnavailableError(`The access token
  * `issued`: what `azureRunnerTokens` answered for a connection of Azure DevOps.
  */
 export async function tokenCredential(
-  deps: Pick<GitTokenDeps, 'auditSink' | 'decryptForOrg' | 'now' | 'onIssued'>,
+  deps: Pick<GitTokenDeps, 'auditSink' | 'decryptForOrg' | 'now' | 'onIssued' | 'bitbucketEnabled'>,
   tx: OrgTx,
   installationId: string,
   repositories: readonly string[],
@@ -54,9 +61,10 @@ export async function tokenCredential(
   const [inst] = await tx.named('git_tokens.issue_installation')<{ provider: string; removed_at: Date | null }>`
     select provider, removed_at from git_installations where id = ${installationId}`
   const credential = await credentialOf(tx, installationId)
-  if (!inst || inst.removed_at || (inst.provider !== 'gitlab' && inst.provider !== 'generic' && inst.provider !== 'azure_devops') || !credential) throw new GitTokenUnavailableError('The Git connection of a repository is gone.')
+  const provider = PROVIDERS.find((p) => p === inst?.provider)
+  if (!inst || inst.removed_at || !provider || !credential) throw new GitTokenUnavailableError('The Git connection of a repository is gone.')
   if (credential.state !== 'valid' || (credential.tokenExpiresAt && credential.tokenExpiresAt.getTime() <= deps.now())) throw invalid(credential.host)
-  const provider = inst.provider
+  if (provider === 'bitbucket' && deps.bitbucketEnabled?.(tx.orgId) === false) throw new GitTokenUnavailableError('Bitbucket is turned off for now.', 'turned_off')
   if (provider === 'azure_devops' && issued instanceof GitTokenUnavailableError) throw issued
   const azure = provider === 'azure_devops' ? (issued as AzureRunnerToken | undefined) : undefined
   const token = provider === 'azure_devops' ? azure?.token : await tokenOf(tx, deps.decryptForOrg, installationId)
@@ -84,18 +92,18 @@ export async function tokenCredential(
     repositories: [...repositories].sort(),
     baseUrl: credential.baseUrl,
     scopes: [...credential.scopes].sort(),
-    ...(azure ? { authScheme: azure.authScheme } : {}),
+    ...(azure ? { authScheme: azure.authScheme } : provider === 'bitbucket' ? { authScheme: 'bearer' as const } : {}),
   }
 }
 
-/** The hosts of the workspace's GitLab, generic and Azure DevOps connections (PLT-07's egress source); `dev.azure.com` serves Git and the REST API. */
+/** The hosts of the workspace's GitLab, generic, Azure DevOps and Bitbucket connections (PLT-07's egress source); `dev.azure.com` serves Git and the REST API. */
 export async function workspaceTokenHosts(tx: OrgTx, workspaceId: string): Promise<string[]> {
   const rows = await tx.named('git_tokens.workspace_hosts')<{ host: string }>`
     select distinct c.host
     from workspace_repositories wr
     join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join git_token_credentials c on c.installation_id = r.installation_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and r.provider in ('gitlab', 'generic', 'azure_devops')
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and r.provider in ('gitlab', 'generic', 'azure_devops', 'bitbucket')
     order by c.host`
-  return rows.map((r) => r.host)
+  return rows.flatMap((r) => (r.host === BITBUCKET_CLOUD_HOST ? [...BITBUCKET_CLOUD_HOSTS] : [r.host]))
 }

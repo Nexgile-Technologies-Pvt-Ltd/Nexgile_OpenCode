@@ -1904,7 +1904,7 @@ export class ThreadRunner {
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
     // thread's chat gets the goal and works under it, the judge checking after each turn
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
-    // RUN-19: a repository whose requests the host opens (GitLab and Azure DevOps on the cloud runner): the thread only pushes
+    // RUN-19: a repository whose requests the host opens (GitLab, Azure DevOps and Bitbucket on the cloud runner): the thread only pushes
     const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,

@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { azurePullRequestEvent, azurePushEvent } from '../../../../../test/fakes/azure-webhook.ts'
 import { pushOf } from '../../push.ts'
-import { AZURE_EVENTS, AZURE_REFS_MAX, azureEventOf, azurePullRequestOf, azurePushes } from '../events.ts'
+import { REFS_MAX, refPushes } from '../../ref-updates.ts'
+import { AZURE_EVENTS, azureEventOf, azurePullRequestOf } from '../events.ts'
 import { checkBasicPassword } from '../webhooks.ts'
 
 const [A, B, M] = ['a', 'b', 'c'].map((c) => c.repeat(40)) as [string, string, string]
@@ -33,7 +34,7 @@ describe('a push', () => {
         { name: 'refs/heads/old', before: A, after: null },
       ],
     })
-    expect(azurePushes(event).map((p) => [p.branch, p.tag, p.change, p.forced, p.before, p.after, p.files, p.complete, p.defaultBranch])).toEqual([
+    expect(refPushes(event).map((p) => [p.branch, p.tag, p.change, p.forced, p.before, p.after, p.files, p.complete, p.defaultBranch])).toEqual([
       ['main', null, 'updated', null, A, B, [], false, 'main'],
       ['feature/ä b', null, 'created', false, null, A, [], false, 'main'],
       [null, 'v1.0', 'created', false, null, B, [], false, 'main'],
@@ -50,10 +51,10 @@ describe('a push', () => {
     }
   })
 
-  test(`of very many refs the first ${AZURE_REFS_MAX} count, and the default branch is among them wherever it stood`, () => {
+  test(`of very many refs the first ${REFS_MAX} count, and the default branch is among them wherever it stood`, () => {
     const many = Array.from({ length: 5_000 }, (_, i) => ({ name: `refs/heads/b-${i}`, before: null, after: A }))
     const event = push([...many, { name: 'refs/heads/main', before: A, after: B }])!
-    expect([event.refs!.length, event.refs![0]!.name]).toEqual([AZURE_REFS_MAX, 'refs/heads/main'])
+    expect([event.refs!.length, event.refs![0]!.name]).toEqual([REFS_MAX, 'refs/heads/main'])
   })
 
   test('a repository without a default branch, commit ids in capitals and the zeros of "no commit"', () => {
@@ -97,7 +98,7 @@ test('an event of another kind, or one that was sent without its details ("Resou
 })
 
 test('a push of the bus comes with its own shape, whatever its payload says', () => {
-  const [own] = azurePushes(push([{ name: 'refs/heads/main', before: A, after: B }])!)
+  const [own] = refPushes(push([{ name: 'refs/heads/main', before: A, after: B }])!)
   const event = { provider: 'azure_devops' as const, event: 'git.push', payload: null, push: own }
   expect(pushOf(event)).toEqual(own!)
 })

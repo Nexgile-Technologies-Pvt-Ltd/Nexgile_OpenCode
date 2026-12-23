@@ -1,5 +1,5 @@
 /**
- * RPO-3.3 (#972): a thread's pull request through `ThreadAzureDevOps` and the runner's client, against the made-up Azure
+ * RPO-3.3 (#972): a thread's pull request through `ThreadPullRequests` and the runner's client, against the made-up Azure
  * DevOps with a real Git repository, in a project and a repository with spaces and umlauts: read, open, describe, view with
  * its statuses, policies and comments, inline comments from the read just made, who the connection signs in as, how the
  * branch may be merged, and merging at the head that was read and never past a policy.
@@ -10,11 +10,12 @@ import { createFakeAzureDevOps, type FakeAzureDevOps, type FakeAzureRepository }
 import { serveSources, type SourceServer } from '../../../../platform-api/test/fakes/source-server.ts'
 import type { HostToken } from '../../gitlab/host-tokens.ts'
 import { azureRepositoryOf } from '../../gitlab/router.ts'
+import { READ_FRESH_MS, ThreadPullRequests } from '../../host-pull-requests.ts'
 import { HostRequestError } from '../../host-rest.ts'
 import { setLogWriters } from '../../log.ts'
 import { AZURE_DESCRIPTION_MAX, AzureDevOpsClient, DESCRIPTION_CUT } from '../client.ts'
 import { POLICY } from '../map.ts'
-import { AZURE_CONTRIBUTE_MISSING, AzurePullRequests, READ_FRESH_MS, REPOSITORY_FRESH_MS, ThreadAzureDevOps } from '../thread-azure-devops.ts'
+import { AZURE_CONTRIBUTE_MISSING, AzurePullRequests, REPOSITORY_FRESH_MS } from '../pull-requests.ts'
 
 const PROJECT = 'Rückgaben & Zahlung'
 const FULL_NAME = `contoso/${PROJECT}/Web Shop`
@@ -69,7 +70,7 @@ function host(o: { origin?: string | null } = {}) {
     throw new Error(`unexpected ${command} ${args.join(' ')}`)
   }
   const client = new AzureDevOpsClient(async () => ({ token, authScheme: 'basic' }), { sleep: async ms => { now += ms }, now: () => now })
-  return new ThreadAzureDevOps({ pulls: new AzurePullRequests(client, () => now), repositoryOf: url => azureRepositoryOf(url, entries), run, branchOnRemote: async () => true, now: () => new Date(now) })
+  return new ThreadPullRequests({ host: new AzurePullRequests(client, () => now), repositoryOf: url => azureRepositoryOf(url, entries), run, branchOnRemote: async () => true, now: () => new Date(now) })
 }
 
 let branches = 0
@@ -89,7 +90,7 @@ describe('opening', () => {
     expect(repository.pullRequests.find(p => p.id === opened.number)).toMatchObject({ source: name, target: 'main', title: 'Limits', description: 'What changed.', draft: false })
     expect(await t.prCreate(cwd, { head: name, title: 'Another', body: '' })).toMatchObject({ number: opened.number, title: 'Limits' })
     expect((await t.prForBranch(cwd, name))?.number).toBe(opened.number)
-    expect(await t.requestsBy()).toBe('host_pr')
+    expect(await t.requestsBy()).toBe('azure_devops')
   })
 
   test('the description can be read and changed, and is cut at 4,000 characters', async () => {

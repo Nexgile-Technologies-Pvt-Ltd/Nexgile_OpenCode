@@ -12,9 +12,11 @@
  *
  * Usage: bun infra/dev/fake-bitbucket.ts [--port 4142]
  */
-import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
+import { bitbucketDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
+import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
+import { deliverHere } from './webhooks.ts'
 
 export const FAKE_BITBUCKET_PORT = 4142
 
@@ -63,6 +65,10 @@ function fill(bitbucket: FakeBitbucketCloud): void {
 function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): Commands {
   const workspaceOf = (i: Input) => bitbucket.workspace(need(i.workspace, 'workspace'))
   const repositoryOf = (i: Input) => workspaceOf(i).repository(need(i.name, 'name'))
+  /** Of a workspace, as its owner adds one for all repositories. */
+  const webhooks: Array<{ workspace: string; url: string; secret: string | null }> = []
+  const tell = (repository: FakeBitbucketRepository, event: string, about: Parameters<FakeBitbucketRepository['event']>[0]) =>
+    deliverHere(webhooks.filter(h => repository.fullName.startsWith(`${h.workspace}/`)).map(h => ({ url: h.url, ...bitbucketDelivery(h.secret, event, repository.event(about)) })))
   return {
     repository: {
       takes: '{ workspace, name?, repositories?, project?: <key>, mainBranch?: <name> | null, private?, branches?: [name], rename?, remove? }: a repository, or `repositories` made-up ones',
@@ -92,7 +98,12 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
       takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file',
       run(i) {
         const repository = repositoryOf(i)
-        return { commit: repository.write(i.branch ?? repository.mainBranch ?? 'main', need(i.files, 'files'), { message: i.message, from: i.from }) }
+        const branch = (i.branch ?? repository.mainBranch ?? 'main') as string
+        const before = repository.git.head(branch)
+        const commit = repository.write(branch, need(i.files, 'files'), { message: i.message, from: i.from })
+        tell(repository, 'repo:push', { changes: [{ name: branch, before, after: commit }] })
+        for (const pr of repository.pullRequests) if (pr.source === branch && pr.state === 'OPEN') tell(repository, 'pullrequest:updated', { pullRequest: pr.id })
+        return { commit }
       },
     },
     pull_request: {
@@ -101,9 +112,29 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
         const repository = repositoryOf(i)
         const known = (id: number) => need(repository.pullRequests.find(pr => pr.id === id), `the pull request ${id}`).id
         const opened = i.source ? repository.pullRequest({ source: i.source, destination: i.destination, title: i.title, description: i.description, draft: i.draft }).id : null
-        if (i.merge && !repository.merge(known(i.merge), { squash: i.squash })) throw new BadCommand(`the pull request ${i.merge} has conflicts`)
-        if (i.decline) repository.decline(known(i.decline))
+        if (opened !== null) tell(repository, 'pullrequest:created', { pullRequest: opened })
+        if (i.merge) {
+          const { destination: name } = repository.pullRequests.find(pr => pr.id === known(i.merge))!
+          const before = repository.git.head(name)
+          if (!repository.merge(i.merge, { squash: i.squash })) throw new BadCommand(`the pull request ${i.merge} has conflicts`)
+          tell(repository, 'pullrequest:fulfilled', { pullRequest: i.merge })
+          tell(repository, 'repo:push', { changes: [{ name, before, after: repository.git.head(name) }] })
+        }
+        if (i.decline) {
+          repository.decline(known(i.decline))
+          tell(repository, 'pullrequest:rejected', { pullRequest: i.decline })
+        }
         return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
+      },
+    },
+    webhook: {
+      takes: '{ workspace, url, secret?, remove? }: a webhook for every repository of a workspace, as its owner adds one: `commit` and `pull_request` then send their events there (to an address of this machine only)',
+      run(i) {
+        const hook = { workspace: need(i.workspace, 'workspace') as string, url: need(i.url, 'url') as string, secret: (i.secret ?? null) as string | null }
+        const at = webhooks.findIndex(h => h.workspace === hook.workspace && h.url === hook.url)
+        if (at !== -1) webhooks.splice(at, 1)
+        if (!i.remove) webhooks.push(hook)
+        return { webhooks: webhooks.filter(h => h.workspace === hook.workspace).map(h => ({ url: h.url, secret: h.secret !== null })) }
       },
     },
     near_limit: { takes: '{ limit: <calls an hour> | null }: every answer says that less than a fifth of the hour\'s calls is left; null: no more', run: i => bitbucket.nearLimit(i.limit ?? null) },

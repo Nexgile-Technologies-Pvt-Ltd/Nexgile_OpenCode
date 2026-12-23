@@ -14,6 +14,8 @@
  *   serves SSH without it, so `git@git.example.com:group/project.git` becomes `https://git.example.com/gitlab/...`).
  *   RPO-3.3: Azure DevOps' SSH addresses (`git@ssh.dev.azure.com:v3/<organisation>/<project>/<repository>`) lack the
  *   `_git` of its HTTPS ones, so no prefix can rewrite them: its hosts get the helper lines alone (`sshHost` null).
+ *   RPO-4: the SSH addresses of Bitbucket Cloud name the workspace, which the connection's URL has too, and those of a
+ *   Data Center server lack its `scm/` and have a port: `sshBase` is what the names after `git@<host>:` follow.
  * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
  * - RUN-19, development and test only: `[http "https://<NEXGILE_DEV_GITLAB_HOST>/"] sslCAInfo`, the fake GitLab's
  *   certificate for its address only (`gitlab/dev-ca.ts`).
@@ -37,7 +39,7 @@ export interface GitConfigOptions {
   allowHttp: boolean
   identity?: { name: string; email: string } | null
   /** RUN-19: the other hosts (`webBase` with its sub-path, and the host name SSH remotes use; null: no rewrite). */
-  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string | null }>
+  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string | null; sshBase?: string; sshPort?: number }>
   /** RUN-19, development and test only: the fake GitLab's certificate for its address. */
   devGitLabCa?: DevGitLabCa | null
 }
@@ -96,9 +98,10 @@ function extraHostLines(opts: GitConfigOptions, q: (v: string) => string, helper
     lines.push(`[credential ${q(web)}]`, '\thelper =', `\thelper = ${q(helper)}`, '\tuseHttpPath = true')
     const sshHost = h.sshHost?.toLowerCase()
     // one SSH rewrite per host name (two sub-paths on one host cannot both take `git@host:`)
-    if (!sshHost || !/^[a-z0-9.-]+$/.test(sshHost) || ssh.has(sshHost)) continue
+    const base = (h.sshBase ?? web).replace(/\/+$/, '')
+    if (!sshHost || !/^[a-z0-9.-]+$/.test(sshHost) || ssh.has(sshHost) || !/^https?:\/\/[^\s"\\]+$/.test(base)) continue
     ssh.add(sshHost)
-    lines.push(`[url ${q(`${web}/`)}]`, `\tinsteadOf = ${q(`git@${sshHost}:`)}`, `\tinsteadOf = ${q(`ssh://git@${sshHost}/`)}`)
+    lines.push(`[url ${q(`${base}/`)}]`, `\tinsteadOf = ${q(`git@${sshHost}:`)}`, `\tinsteadOf = ${q(`ssh://git@${sshHost}/`)}`, ...(h.sshPort ? [`\tinsteadOf = ${q(`ssh://git@${sshHost}:${h.sshPort}/`)}`] : []))
   }
   return lines
 }

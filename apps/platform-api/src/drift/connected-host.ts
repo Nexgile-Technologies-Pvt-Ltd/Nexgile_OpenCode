@@ -1,6 +1,6 @@
 /**
- * What a drift check asks of a repository's host when it is reached with a connection's credential: GitLab (SYNC-6) or
- * Azure DevOps (RPO-3.2). GitHub, with its App and check runs, is in `github-writes.ts` and `comment.ts`.
+ * What a drift check asks of a repository's host when it is reached with a connection's credential: GitLab (SYNC-6),
+ * Azure DevOps (RPO-3.2) or Bitbucket (RPO-4). GitHub, with its App and check runs, is in `github-writes.ts` and `comment.ts`.
  *
  * - GitLab: the commit status "Nexgile drift check" on the merge request's head commit (on its source branch), and a note.
  * - Azure DevOps: the pull request status `nexgile/Nexgile drift check` on the iteration of the checked commit, which a branch
@@ -8,12 +8,16 @@
  *   must be resolved" does not hold the pull request. A branch policy counts `succeeded` only, and `notApplicable` takes
  *   the pull request out of it: that is what a check says that compared nothing. A pull request that has newer commits
  *   shows nothing of an older commit's check.
+ * - Bitbucket: the build status "Nexgile drift check" on the head commit, and a comment. A branch can ask for a number of
+ *   successful builds and for no failed one: a check that compared nothing says `STOPPED`, which is neither.
  *
  * Every error is one of `host-error-types.ts`.
  */
 import type { AzureDevOpsHostClient, AzurePullRequest, AzureStatusState } from '../specs/repo-sync/azure-host-client.ts'
+import type { BitbucketBuildState, BitbucketHostClient, BitbucketPullRequest } from '../specs/repo-sync/bitbucket-host-client.ts'
 import type { GitLabCommitState, GitLabDriftMergeRequest, GitLabHostClient, GitLabNote } from '../specs/repo-sync/gitlab-host-client.ts'
 import { HostRequestError, type ConnectedHost } from '../specs/repo-sync/host-error-types.ts'
+import type { ComparedFileChanges } from '../modules/git/github/client.ts'
 import type { DriftEnv } from './env.ts'
 import type { PullRequestData } from './pull-request-job.ts'
 
@@ -33,6 +37,12 @@ export type DriftGitLab = Pick<
 
 /** And on Azure DevOps. */
 export type DriftAzure = Pick<AzureDevOpsHostClient, 'listPullRequestFiles' | 'assertCanWrite' | 'pullRequest' | 'showStatus' | 'currentUserId' | 'listComments' | 'createComment' | 'updateComment'>
+
+/** And on Bitbucket. */
+export type DriftBitbucket = Pick<
+  BitbucketHostClient,
+  'listPullRequestFiles' | 'assertCanReport' | 'pullRequest' | 'headOf' | 'setBuildStatus' | 'pullRequestUrl' | 'commentsWith' | 'createComment' | 'updateComment'
+>
 
 export interface HostStatus {
   /** In GitLab's words. */
@@ -59,9 +69,10 @@ export interface ConnectedDriftHost {
 }
 
 /** The client of a connected host for one repository, or null for GitHub, for any other host, and where connections cannot be used in this process. */
-export function connectedDriftHost(env: Pick<DriftEnv, 'gitlab' | 'azure'>, provider: string, orgId: string, repo: { installationId: string; gitRepositoryId: string }): ConnectedDriftHost | null {
+export function connectedDriftHost(env: Pick<DriftEnv, 'gitlab' | 'azure' | 'bitbucket'>, provider: string, orgId: string, repo: { installationId: string; gitRepositoryId: string }): ConnectedDriftHost | null {
   if (provider === 'gitlab') return env.gitlab ? onGitLab(env.gitlab(orgId, repo)) : null
   if (provider === 'azure_devops') return env.azure ? onAzureDevOps(env.azure(orgId, repo)) : null
+  if (provider === 'bitbucket') return env.bitbucket ? onBitbucket(env.bitbucket(orgId, repo)) : null
   return null
 }
 
@@ -129,10 +140,12 @@ function onGitLab(client: DriftGitLab): ConnectedDriftHost {
   }
 }
 
+const changedFileOf = (f: ComparedFileChanges) => ({ path: f.path, removed: f.status === 'removed', ...(f.previousPath ? { from: f.previousPath } : {}), patch: f.patch })
+
 // ── Azure DevOps ─────────────────────────────────────────────────────────────
 
 /** Files read of one pull request, as of a merge request. */
-const AZURE_FILES_MAX = 300
+const FILES_MAX = 300
 const NO_REF = { orgId: '', repositoryId: '', owner: '', name: '' }
 
 const AZURE_STATES: Readonly<Record<GitLabCommitState, AzureStatusState>> = { pending: 'pending', running: 'pending', success: 'succeeded', failed: 'failed', canceled: 'error', skipped: 'notApplicable' }
@@ -165,8 +178,8 @@ function onAzureDevOps(client: DriftAzure): ConnectedDriftHost {
       return pr ? pullRequestDataOfAzure(pr) : null
     },
     async listChangedFiles(number, opts = {}) {
-      const { files, truncated } = await client.listPullRequestFiles(number, AZURE_FILES_MAX, opts.diffs ? AZURE_FILES_MAX : 0)
-      return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', ...(f.previousPath ? { from: f.previousPath } : {}), patch: f.patch })), truncated }
+      const { files, truncated } = await client.listPullRequestFiles(number, FILES_MAX, opts.diffs ? FILES_MAX : 0)
+      return { files: files.map(changedFileOf), truncated }
     },
     async statusWriter(number) {
       return async (headSha, s) => ((await client.showStatus(number, headSha, { state: AZURE_STATES[s.state], description: s.description, targetUrl: s.targetUrl })) === 'set' ? '200' : null)
@@ -178,6 +191,67 @@ function onAzureDevOps(client: DriftAzure): ConnectedDriftHost {
         // a person can delete it between the two calls
         if (ours && (await client.updateComment(number, ours, body)) === 'updated') return 'updated'
         await client.createComment(number, body)
+        return 'created'
+      }
+    },
+  }
+}
+
+// ── Bitbucket ────────────────────────────────────────────────────────────────
+
+const BITBUCKET_STATES: Readonly<Record<GitLabCommitState, BitbucketBuildState>> = { pending: 'INPROGRESS', running: 'INPROGRESS', success: 'SUCCESSFUL', failed: 'FAILED', canceled: 'STOPPED', skipped: 'STOPPED' }
+
+/** Bitbucket shows an HTML comment as text; a reference that nothing uses is not shown. */
+export const bitbucketMark = (marker: string): string => `[//]: # (${/[\w-]+(?= -->)/.exec(marker)![0]})`
+
+/** `head`: the whole id of its newest commit. */
+export function pullRequestDataOfBitbucket(pr: BitbucketPullRequest, head: string): PullRequestData {
+  return {
+    number: pr.number,
+    state: pr.state,
+    draft: pr.draft,
+    title: pr.title,
+    body: pr.description,
+    headRef: pr.sourceBranch,
+    headSha: head,
+    baseRef: pr.targetBranch,
+    fork: pr.fork,
+    private: null,
+    // Bitbucket has none
+    labels: [],
+  }
+}
+
+function onBitbucket(client: DriftBitbucket): ConnectedDriftHost {
+  return {
+    provider: 'bitbucket',
+    ops: { read: 'bitbucket_read_pull_request', status: 'bitbucket_status', createComment: 'bitbucket_comment_create', updateComment: 'bitbucket_comment_update' },
+    assertCanWrite: () => client.assertCanReport(),
+    async readPullRequest(number) {
+      const pr = await client.pullRequest(number)
+      // the commit of a fork is not in this repository: nobody asks for that pull request's head
+      return pr ? pullRequestDataOfBitbucket(pr, (await client.headOf(pr)) ?? pr.head ?? '') : null
+    },
+    async listChangedFiles(number, opts = {}) {
+      const { files, truncated } = await client.listPullRequestFiles(number, FILES_MAX, opts.diffs === true)
+      return { files: files.map(changedFileOf), truncated }
+    },
+    async statusWriter(number) {
+      const pr = await client.pullRequest(number)
+      if (!pr) throw new HostRequestError('bitbucket', 'pull_requests.get', 404, 'The pull request is gone.', false)
+      const page = await client.pullRequestUrl(number)
+      return async (headSha, s) => {
+        await client.setBuildStatus(headSha, { state: BITBUCKET_STATES[s.state], name: s.name, description: s.description, url: s.targetUrl ?? page, branch: pr.fork ? null : pr.sourceBranch })
+        return '201'
+      }
+    },
+    async commentWriter(marker) {
+      const mark = bitbucketMark(marker)
+      return async (number, body) => {
+        // a comment needs an empty line after a reference
+        const text = body.startsWith(marker) ? `${mark}\n\n${body.slice(marker.length).trimStart()}` : `${mark}\n\n${body}`
+        for (const id of await client.commentsWith(number, mark)) if ((await client.updateComment(number, id, text)) === 'updated') return 'updated'
+        await client.createComment(number, text)
         return 'created'
       }
     },

@@ -3282,6 +3282,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
   },
+  'webhooks.bitbucket': {
+    exempt: "Bitbucket's webhook: signed with the connection's secret and takes no organisation id; an unknown connection, a wrong signature and none all answer 401 and store nothing (bitbucket-webhooks.integration.ts)",
+  },
   'webhooks.gitlab': {
     exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
   },

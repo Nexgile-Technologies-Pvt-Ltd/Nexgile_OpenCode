@@ -1,8 +1,8 @@
 /**
  * What an urgent fix reads of its pull request at the repository's host (IMP-5): its state, labels and author, and after
  * the merge the changed files with their differences. GitHub with an installation token of the `spec_pr_sync` set (pull
- * requests read), GitLab and Azure DevOps with the connection's credential, whatever it may write. Titles, descriptions and differences go into
- * the agent's prompt and are never stored or logged.
+ * requests read), GitLab, Azure DevOps and Bitbucket with the connection's credential, whatever it may write. Titles,
+ * descriptions and differences go into the agent's prompt and are never stored or logged.
  */
 import type { UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
 import type { AppDeps } from '../../http/deps.ts'
@@ -10,10 +10,11 @@ import { RetryJobAt } from '../../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
 import type { AzureDevOpsHostClient } from '../repo-sync/azure-host-client.ts'
+import type { BitbucketHostClient } from '../repo-sync/bitbucket-host-client.ts'
 import type { GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../repo-sync/host-error-types.ts'
 import type { HostProvider } from '../repo-sync/host-errors.ts'
-import { azureHost, gitlabHost } from '../repo-sync/hosts.ts'
+import { azureHost, bitbucketHost, gitlabHost } from '../repo-sync/hosts.ts'
 import type { PullRequestState } from './store.ts'
 
 /** Files read of one pull request: three pages of 100, as the drift check reads. */
@@ -23,9 +24,10 @@ export interface UrgentFixHost {
   github: { client: GitHubClient; tokens: Pick<InstallationTokenService, 'installationToken'> | null }
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<GitLabHostClient, 'driftMergeRequest' | 'listMergeRequestFiles'>) | null
   azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<AzureDevOpsHostClient, 'pullRequest' | 'listPullRequestFiles'>) | null
+  bitbucket?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<BitbucketHostClient, 'pullRequest' | 'headOf' | 'listPullRequestFiles'>) | null
 }
 
-export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps) })
+export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) })
 
 /** The repository as a read needs it (`repositories`). */
 export interface HostRepository {
@@ -107,6 +109,14 @@ export function readPullRequest(host: UrgentFixHost, orgId: string, repo: HostRe
       if (!pr.sha) throw new HostRequestError('azure_devops', 'pull_requests.get', 200, 'Azure DevOps has not looked at the pull request yet.', true)
       return { number: pr.number, state: pr.state, mergedAt: pr.mergedAt, headSha: pr.sha, title: pr.title, body: pr.description, labels: pr.labels, author: pr.author }
     }
+    if (repo.provider === 'bitbucket') {
+      if (!host.bitbucket) return 'access_lost'
+      const client = host.bitbucket(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id })
+      const pr = await client.pullRequest(number)
+      if (!pr) return 'pull_request_gone'
+      // Bitbucket has no labels; the commits of a fork are known by the beginning of their ids
+      return { number: pr.number, state: pr.state, mergedAt: pr.mergedAt, headSha: (await client.headOf(pr)) ?? pr.head ?? '', title: pr.title, body: pr.description, labels: [], author: pr.author }
+    }
     if (!host.gitlab) return 'access_lost'
     const mr = await host.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).driftMergeRequest(number)
     if (!mr) return 'pull_request_gone'
@@ -121,6 +131,11 @@ export function readChangedFiles(host: UrgentFixHost, orgId: string, repo: HostR
     if (repo.provider === 'azure_devops') {
       if (!host.azure) return 'access_lost'
       const { files, truncated } = await host.azure(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).listPullRequestFiles(number, URGENT_FIX_MAX_FILES)
+      return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', patch: f.patch })), more: truncated }
+    }
+    if (repo.provider === 'bitbucket') {
+      if (!host.bitbucket) return 'access_lost'
+      const { files, truncated } = await host.bitbucket(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).listPullRequestFiles(number, URGENT_FIX_MAX_FILES)
       return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', patch: f.patch })), more: truncated }
     }
     if (repo.provider === 'gitlab') {

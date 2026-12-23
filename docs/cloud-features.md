@@ -1427,13 +1427,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab or Azure DevOps connection shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3). |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a connection to GitLab, Azure DevOps or Bitbucket shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab or Azure DevOps: its details are on the thread's card (RUN-19, RPO-3.3). |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab or Azure DevOps is refused: it is watched from its branch only (RUN-19, RPO-3.3). |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab, Azure DevOps or Bitbucket: its details are on the thread's card (RUN-19, RPO-3.3, RPO-4). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab, Azure DevOps or Bitbucket is refused: it is watched from its branch only (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab or Azure DevOps: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3). |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab, Azure DevOps or Bitbucket: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 

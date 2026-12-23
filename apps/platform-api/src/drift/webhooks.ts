@@ -5,14 +5,14 @@
  * (`drift.command`, `command.ts`, which checks the commenter may write). SYNC-6 adds PLT-06's GitLab `Merge Request
  * Hook`: `open`, `reopen`, and `update` with new commits (`oldrev`) or marked ready (`changes.draft` to false). It only
  * enqueues `drift.pull_request` (ids, the head commit and whether the repository is private), so the delivery's job
- * ends at once; everything else is that job's work. RPO-3.3 adds Azure DevOps' `git.pullrequest.created` and `updated` of an
- * open pull request. An update does not say what changed (a vote is one too), so a head that has its check already is left
+ * ends at once; everything else is that job's work. RPO-3.3 and RPO-4 add the events of an open pull request of Azure DevOps
+ * and Bitbucket. An update does not say what changed (a vote is one too), so a head that has its check already is left
  * alone here; the job skips drafts, whose head has no check, so the event that takes the draft mark off starts one. A second run of the same delivery enqueues nothing (the job's
  * `dedupeKey` holds the delivery id).
  */
 import type { Db } from '@nexgile/db'
-import { AZURE_PULL_REQUEST_EVENTS, azurePullRequestOf } from '../modules/git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
+import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf, saysPullRequests } from '../modules/git/host-pull-requests.ts'
 import type { DriftEnv } from './env.ts'
 import { driftCommandOf, enqueueCommandJob } from './command.ts'
 import { CHECK_NAME } from './github-writes.ts'
@@ -103,10 +103,10 @@ export async function handleDriftDelivery(env: Pick<DriftEnv, 'db' | 'queue' | '
     await enqueuePullRequestJob(env, e.orgId, { repositoryId, prNumber: mr.prNumber, headSha: mr.headSha, deliveryId: e.deliveryId, trigger: 'webhook', repositoryPrivate: mr.private })
     return 1
   }
-  if (e.provider === 'azure_devops') {
-    const pr = azurePullRequestOf(e)
-    if (!pr || pr.state !== 'active' || !pr.headSha || (await isChecked(env.db, e.orgId, repositoryId, pr.number, pr.headSha))) return 0
-    // whether the project is public is not in the event: the stored repository says it
+  if (saysPullRequests(e.provider)) {
+    const pr = hostPullRequestOf(e)
+    if (!pr || pr.state !== 'open' || !pr.headSha || (await isChecked(env.db, e.orgId, repositoryId, pr.number, pr.headSha))) return 0
+    // whether it is public is not in the event: the stored repository says it
     await enqueuePullRequestJob(env, e.orgId, { repositoryId, prNumber: pr.number, headSha: pr.headSha, deliveryId: e.deliveryId, trigger: 'webhook', repositoryPrivate: true })
     return 1
   }
@@ -147,8 +147,8 @@ async function rowOf(db: Db, orgId: string, repositoryId: string, id: string): P
 
 /** Subscribes to the bus (worker role). Returns the function that removes the subscription. */
 export function subscribeDriftDeliveries(bus: GitEventBus, env: () => Pick<DriftEnv, 'db' | 'queue' | 'logger'>): () => void {
-  // GitHub's events, GitLab's and Azure DevOps' (`handleDriftDelivery` tells them apart by provider)
-  return bus.subscribe(DRIFT_SUBSCRIBER, { events: [...DRIFT_EVENTS, ...DRIFT_GITLAB_EVENTS, ...AZURE_PULL_REQUEST_EVENTS] }, async (e) => {
+  // GitHub's events, GitLab's, Azure DevOps' and Bitbucket's (`handleDriftDelivery` tells them apart by provider)
+  return bus.subscribe(DRIFT_SUBSCRIBER, { events: [...DRIFT_EVENTS, ...DRIFT_GITLAB_EVENTS, ...HOST_PULL_REQUEST_EVENTS] }, async (e) => {
     await handleDriftDelivery(env(), e)
   })
 }

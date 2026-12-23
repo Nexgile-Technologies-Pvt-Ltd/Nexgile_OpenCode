@@ -2,9 +2,10 @@
  * The pull request of an urgent fix (IMP-5), read from its host after a webhook, a person's change, or the daily look.
  *
  * - **Deliveries** (`urgent-fixes`, a subscriber of the Git event bus, worker role): GitHub's `pull_request`, GitLab's
- *   `Merge Request Hook` and (RPO-3.3) Azure DevOps' `git.pullrequest.created` and `updated`. One that carries the label of
+ *   `Merge Request Hook` and the events of Azure DevOps (RPO-3.3) and Bitbucket (RPO-4). One that carries the label of
  *   a connected project, or whose pull request is recorded already, enqueues one read; every other is left alone after one
- *   query. Azure DevOps names no labels, so one of a repository that is connected to a project is always read.
+ *   query. Azure DevOps names no labels in them, so one of a repository that is connected to a project is always read.
+ *   Bitbucket has no labels at all: an urgent fix there is one that a person records in Nexgile.
  * - **The read** (`specs.urgent_fix.pull_request`): state, merge, labels and author. An urgent fix that is recorded gets
  *   its new state. A pull request with the label, open or merged, that no connected project recorded becomes an urgent
  *   fix of one project (`projectOfLabel`): its title is the text, and its author owes the spec when their GitHub account
@@ -17,8 +18,8 @@
  *   not merged, and drafts that a daily limit stopped.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AZURE_PULL_REQUEST_EVENTS, azurePullRequestOf } from '../../modules/git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf, saysPullRequests } from '../../modules/git/host-pull-requests.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { projectAdmins } from '../../automations/store.ts'
 import { enqueuePullRequestJob } from '../../drift/pull-request-job.ts'
@@ -39,7 +40,7 @@ export const REFRESH_EVERY_SECONDS = 24 * 3600
 /** Fixes one look reads again; the ones read longest ago first. */
 const REFRESH_BATCH = 500
 
-const EVENTS = ['pull_request', 'Merge Request Hook', ...AZURE_PULL_REQUEST_EVENTS] as const
+const EVENTS = ['pull_request', 'Merge Request Hook', ...HOST_PULL_REQUEST_EVENTS] as const
 const GITHUB_ACTIONS: ReadonlySet<string> = new Set(['opened', 'labeled', 'reopened', 'closed'])
 const GITLAB_ACTIONS: ReadonlySet<string> = new Set(['open', 'update', 'reopen', 'close', 'merge'])
 
@@ -49,9 +50,10 @@ const names = (v: unknown, key: 'name' | 'title'): string[] => (Array.isArray(v)
 
 /** The pull request a delivery is about and its labels (null: the host does not name them), or null when it changes nothing for urgent fixes. */
 export function urgentPullRequestOf(e: Pick<GitEvent, 'provider' | 'event' | 'action' | 'payload'>): { prNumber: number; labels: string[] | null } | null {
-  if (e.provider === 'azure_devops') {
-    const pr = azurePullRequestOf(e)
-    return pr && { prNumber: pr.number, labels: null }
+  if (saysPullRequests(e.provider)) {
+    const pr = hostPullRequestOf(e)
+    // a pull request of Bitbucket has no labels
+    return pr && { prNumber: pr.number, labels: e.provider === 'bitbucket' ? [] : null }
   }
   const p = (e.payload ?? {}) as Record<string, any>
   const github = e.event === 'pull_request'
@@ -124,7 +126,7 @@ export async function readUrgentPullRequest(env: UrgentFixesEnv, orgId: string, 
       (
         await tx.named('specs.urgent_fixes.host_repository')<RepositoryRow>`
           select id, full_name as "fullName", provider, html_url as "htmlUrl", installation_id as "installationId", private, removed_at is not null as removed
-          from repositories where org_id = ${tx.orgId} and id = ${read.repositoryId} and provider in ('github', 'gitlab', 'azure_devops')`
+          from repositories where org_id = ${tx.orgId} and id = ${read.repositoryId} and provider in ('github', 'gitlab', 'azure_devops', 'bitbucket')`
       )[0],
     { name: 'specs.urgent_fixes.host_repository' },
   )

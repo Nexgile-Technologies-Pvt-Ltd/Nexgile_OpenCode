@@ -1,0 +1,224 @@
+/**
+ * RPO-4 (#973): the pull requests of Bitbucket Cloud for a thread, over its REST API 2.0 at `https://api.bitbucket.org`
+ * (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-23):
+ *
+ * - A pull request names its commits by 12 characters: the whole id is asked for once for each.
+ * - Its merge has no parameter for the commit that was read, so the pull request is read right before
+ *   (`pull-requests.ts`); Bitbucket itself refuses (409) when a branch moves while it merges.
+ * - A merge may take longer than one call, and one into a branch with a merge queue does: Bitbucket then gives the address
+ *   of a task, which is read until it ends or 20 seconds have passed. The next look at the pull request shows how it ended.
+ * - Whether it can be merged comes from Bitbucket's own list of checks, which has a limit of calls of its own. Without an
+ *   answer nobody knows, and nothing is merged by itself.
+ */
+import { cutText, type HostAnswer, type HostMethod } from '../host-rest.ts'
+import {
+  BITBUCKET_DESCRIPTION_CUT, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_MERGE_READS, BITBUCKET_TITLE_MAX, BitbucketApiError, obj, text, valuesOf,
+  type BitbucketBuild, type BitbucketClient, type BitbucketComment, type BitbucketMergeChecks, type BitbucketPerson, type BitbucketPr, type BitbucketRepoRef, type BitbucketRest,
+} from './client.ts'
+
+const enc = encodeURIComponent
+const WHOLE = /^[0-9a-f]{40}$/
+const STATES = { OPEN: 'open', MERGED: 'merged', DECLINED: 'closed', SUPERSEDED: 'closed' } as const
+/** Pages of 100 comments that are read of one pull request: the newest ones. */
+const COMMENT_PAGES = 3
+/** The whole ids of commits that are kept. */
+const COMMITS_KEPT = 1_000
+/** `minimum_approvals`, `minimum_default_reviewer_approvals`, `minimum_group_approvals` and what may come. */
+const APPROVALS = /approval/i
+
+const numberOf = (number: number): number => {
+  if (!Number.isInteger(number) || number <= 0) throw new BitbucketApiError('pr', null, `#${number} is not a pull request.`)
+  return number
+}
+
+function personOf(v: unknown): BitbucketPerson {
+  const o = obj(v)
+  return { id: text(o.uuid) ?? '', login: text(o.nickname) ?? text(o.display_name) ?? 'somebody', program: o.type !== 'user' }
+}
+
+/** A text of a query, in quotes. */
+const quoted = (value: string) => `"${value.replace(/[\\"]/g, '\\$&')}"`
+
+export class BitbucketCloudClient implements BitbucketClient {
+  private readonly commits = new Map<string, string>()
+
+  constructor(private readonly api: BitbucketRest) {}
+
+  async pullRequestForBranch(r: BitbucketRepoRef, branch: string): Promise<BitbucketPr | undefined> {
+    const q = `source.branch.name=${quoted(branch)} AND (state="OPEN" OR state="MERGED" OR state="DECLINED" OR state="SUPERSEDED")`
+    const a = await this.request('pr_for_branch', r, 'GET', `/pullrequests?q=${enc(q)}&sort=-created_on&pagelen=50&fields=${enc('values.id,values.state,values.source.branch.name,values.source.repository.full_name')}`)
+    const own = valuesOf(a.json).filter(p => {
+      const source = obj(p.source)
+      return typeof p.id === 'number' && obj(source.branch).name === branch && text(obj(source.repository).full_name)?.toLowerCase() === r.fullName.toLowerCase()
+    })
+    const found = own.find(p => p.state === 'OPEN') ?? own.sort((x, y) => Number(y.id) - Number(x.id))[0]
+    // the list leaves out who approved it and how it may be merged
+    return found && this.pullRequest(r, Number(found.id))
+  }
+
+  async createPullRequest(r: BitbucketRepoRef, o: { source: string; target?: string; title: string; description: string }): Promise<BitbucketPr> {
+    const a = await this.request('pr_create', r, 'POST', '/pullrequests', {
+      title: o.title.slice(0, BITBUCKET_TITLE_MAX).replace(/[\uD800-\uDBFF]$/, ''),
+      description: cutText(o.description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT),
+      source: { branch: { name: o.source } },
+      ...(o.target ? { destination: { branch: { name: o.target } } } : {}),
+      close_source_branch: false,
+    })
+    return this.prOf('pr_create', r, a)
+  }
+
+  async pullRequest(r: BitbucketRepoRef, number: number): Promise<BitbucketPr> {
+    return this.prOf('pr_get', r, await this.request('pr_get', r, 'GET', `/pullrequests/${numberOf(number)}`))
+  }
+
+  async updateDescription(r: BitbucketRepoRef, number: number, description: string): Promise<void> {
+    const path = `/pullrequests/${numberOf(number)}`
+    const pr = obj((await this.request('pr_get', r, 'GET', path)).json)
+    // what is not sent is taken away
+    const reviewers = (Array.isArray(pr.reviewers) ? pr.reviewers : []).flatMap(p => (text(obj(p).uuid) ? [{ uuid: obj(p).uuid }] : []))
+    await this.request('pr_update', r, 'PUT', path, { title: pr.title, description: cutText(description, BITBUCKET_DESCRIPTION_MAX, BITBUCKET_DESCRIPTION_CUT), reviewers })
+  }
+
+  async builds(r: BitbucketRepoRef, sha: string): Promise<BitbucketBuild[]> {
+    const a = await this.request('pr_statuses', r, 'GET', `/commit/${sha}/statuses?pagelen=100`)
+    return valuesOf(a.json).flatMap(s => {
+      const name = text(s.name) ?? text(s.key)
+      return name ? [{ name, state: text(s.state) ?? '', url: text(s.url) }] : []
+    })
+  }
+
+  async mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null> {
+    let checks: Array<Record<string, unknown>>
+    try {
+      checks = valuesOf((await this.request('pr_checks', r, 'GET', `/pullrequests/${numberOf(number)}/mergeability/checks`, undefined, 'checks')).json)
+    } catch (error) {
+      if (error instanceof BitbucketApiError && error.code !== 'sign_in' && error.code !== 'no_token') return null
+      throw error
+    }
+    const git = checks.find(c => c.type === 'git_mergeability_check')
+    const inTheWay = checks.filter(c => c.blocking === true && !(c === git && git.reason === 'conflicts'))
+    return {
+      conflicts: git?.status === 'PASSED' ? false : git?.reason === 'conflicts' ? true : null,
+      blocked: inTheWay.length > 0,
+      approvalsMissing: inTheWay.some(c => c.type === 'standard_merge_check' && APPROVALS.test(String(obj(c.check).kind))),
+    }
+  }
+
+  async comments(r: BitbucketRepoRef, number: number): Promise<BitbucketComment[]> {
+    const found: Array<Record<string, unknown>> = []
+    let path: string | null = `/pullrequests/${numberOf(number)}/comments?pagelen=100&sort=-created_on`
+    for (let page = 0; path !== null && page < COMMENT_PAGES; page++) {
+      const { json } = await this.request('pr_comments', r, 'GET', path)
+      found.push(...valuesOf(json))
+      const [next, own] = [text(obj(json).next), `${r.apiBase}${this.at(r)}`]
+      path = next?.startsWith(`${own}/`) ? next.slice(own.length) : null
+    }
+    const byId = new Map(found.map(c => [c.id, c]))
+    const firstOf = (c: Record<string, unknown>): Record<string, unknown> => {
+      for (let at = c, steps = 0; ; steps++) {
+        const parent = byId.get(obj(at.parent).id)
+        if (!parent || steps > 100) return at
+        at = parent
+      }
+    }
+    return found.reverse().flatMap((c): BitbucketComment[] => {
+      const body = text(obj(c.content).raw)
+      if (typeof c.id !== 'number' || c.deleted === true || c.pending === true || !body) return []
+      const first = firstOf(c)
+      const inline = obj(first.inline)
+      const line = inline.to ?? inline.from
+      return [{
+        id: c.id,
+        author: personOf(c.user),
+        // a person is named by an id in braces
+        body: body.replace(/@\{[0-9a-fA-F:-]{8,64}\}/g, '@somebody'),
+        threadId: typeof first.id === 'number' ? first.id : c.id,
+        resolved: Object.keys(obj(first.resolution)).length > 0,
+        path: text(inline.path),
+        line: typeof line === 'number' ? line : null,
+        url: text(obj(obj(c.links).html).href),
+      }]
+    })
+  }
+
+  async merge(r: BitbucketRepoRef, pr: BitbucketPr, strategy: string): Promise<void> {
+    const a = await this.request('pr_merge', r, 'POST', `/pullrequests/${pr.number}/merge`, { type: 'pullrequest_merge_parameters', close_source_branch: false, merge_strategy: strategy })
+    const task = a.status === 202 ? a.headers.get('location') : null
+    const own = `${r.apiBase}${this.at(r)}`
+    if (!task?.startsWith(`${own}/`)) return
+    for (let read = 0; read < BITBUCKET_MERGE_READS; read++) {
+      await this.api.rest.sleep(1_000)
+      const { json } = await this.request('pr_merge_task', r, 'GET', task.slice(own.length))
+      if (obj(json).task_status !== 'PENDING') return
+    }
+  }
+
+  async isPrivate(r: BitbucketRepoRef): Promise<boolean> {
+    return obj((await this.request('repository', r, 'GET', '?fields=is_private')).json).is_private === true
+  }
+
+  /** Only a person's token may ask: the access token of a repository, a project or a workspace has not the scope. */
+  async viewer(r: BitbucketRepoRef): Promise<BitbucketPerson | null> {
+    try {
+      return personOf((await this.api.request('current_user', r, 'GET', '/user')).json)
+    } catch (error) {
+      if (error instanceof BitbucketApiError && (error.code === 'scope' || error.status === 403)) return null
+      throw error
+    }
+  }
+
+  private async prOf(op: string, r: BitbucketRepoRef, a: HostAnswer): Promise<BitbucketPr> {
+    const o = obj(a.json)
+    const [source, target] = [obj(o.source), obj(o.destination)]
+    const state = STATES[o.state as keyof typeof STATES]
+    const [sourceBranch, targetBranch] = [text(obj(source.branch).name), text(obj(target.branch).name)]
+    if (typeof o.id !== 'number' || !state || !sourceBranch || !targetBranch) throw new BitbucketApiError(op, a.status, 'Bitbucket answered an unreadable pull request.')
+    const head = text(obj(source.commit).hash)
+    const participants = Array.isArray(o.participants) ? o.participants.map(obj) : []
+    const { merge_strategies: strategies, default_merge_strategy: defaultStrategy } = obj(target.branch)
+    return {
+      number: o.id,
+      title: text(o.title) ?? '',
+      description: text(o.description) ?? '',
+      state,
+      draft: o.draft === true,
+      url: `https://bitbucket.org/${r.fullName}/pull-requests/${o.id}`,
+      sourceBranch,
+      targetBranch,
+      headSha: head && (await this.wholeId(r, head)),
+      baseSha: text(obj(target.commit).hash),
+      strategies: Array.isArray(strategies) ? strategies.filter((s): s is string => typeof s === 'string') : [],
+      defaultStrategy: text(defaultStrategy),
+      verdicts: participants.flatMap(p => (p.approved === true || p.state === 'changes_requested' ? [{ person: personOf(p.user), approved: p.state !== 'changes_requested' }] : [])),
+      reviewers: participants.flatMap(p => (p.role === 'REVIEWER' ? [personOf(p.user).id] : [])),
+      commentsAt: `${String(o.updated_on)} ${String(o.comment_count)} ${String(o.task_count)}`,
+    }
+  }
+
+  private async wholeId(r: BitbucketRepoRef, id: string): Promise<string | null> {
+    if (WHOLE.test(id)) return id
+    const key = `${r.fullName.toLowerCase()} ${id}`
+    const known = this.commits.get(key)
+    if (known) return known
+    let whole: string | null
+    try {
+      whole = text(obj((await this.request('commit', r, 'GET', `/commit/${enc(id)}?fields=hash`)).json).hash)
+    } catch (error) {
+      // of a fork, or of a branch that is gone for long
+      if (error instanceof BitbucketApiError && error.status === 404) return null
+      throw error
+    }
+    if (whole === null || !WHOLE.test(whole)) return null
+    if (this.commits.size >= COMMITS_KEPT) this.commits.clear()
+    this.commits.set(key, whole)
+    return whole
+  }
+
+  private at(r: BitbucketRepoRef): string {
+    return `/repositories/${r.fullName.split('/').map(enc).join('/')}`
+  }
+
+  private request(op: string, r: BitbucketRepoRef, method: HostMethod, path: string, body?: unknown, limit?: string): Promise<HostAnswer> {
+    return this.api.request(op, r, method, `${this.at(r)}${path}`, body, limit)
+  }
+}

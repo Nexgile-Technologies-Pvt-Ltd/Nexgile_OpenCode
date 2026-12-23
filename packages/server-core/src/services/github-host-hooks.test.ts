@@ -221,6 +221,14 @@ describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
     }
   })
 
+  it('RPO-4: a repository of Bitbucket by its two names, in Cloud and on a server, and nothing of another', () => {
+    const listed = { kind: 'github' as const, provider: 'bitbucket' as const, host: 'bitbucket.org', nameWithOwner: 'contoso/Shop', isPrivate: true }
+    expect(listedRepoKey(listed)).toBe('bitbucket.org/contoso/shop')
+    for (const url of ['https://bitbucket.org/contoso/Shop.git', 'https://x-token-auth@bitbucket.org/Contoso/shop']) expect({ url, same: sameRepository(url, 'contoso/Shop', 'bitbucket.org') }).toEqual({ url, same: true })
+    expect(sameRepository('https://code.example.com/bitbucket/scm/pay/shop.git', 'PAY/shop', 'code.example.com')).toBe(true)
+    for (const url of ['https://bitbucket.org/contoso/api.git', 'https://bitbucket.org/fabrikam/Shop.git', 'https://example.com/contoso/Shop.git']) expect({ url, same: sameRepository(url, 'contoso/Shop', 'bitbucket.org') }).toEqual({ url, same: false })
+  })
+
   it('RPO-3.3: a repository of Azure DevOps by its three names: its checkout, a clone of it found again, and nothing of another', async () => {
     const name = 'contoso/Rückgaben & Zahlung/Web Shop'
     const listed = { kind: 'github' as const, provider: 'azure_devops' as const, host: 'dev.azure.com', nameWithOwner: name, isPrivate: true }
@@ -260,7 +268,7 @@ describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
 })
 
 describe('setThreadGitHost (RUN-19)', () => {
-  function host(name: string, calls: string[], requests?: 'agent' | 'host' | 'throws'): ThreadGitHost {
+  function host(name: string, calls: string[], requests?: 'agent' | 'gitlab' | 'throws'): ThreadGitHost {
     const call = (method: string) => async () => { calls.push(`${name}.${method}`); return undefined as never }
     return {
       prForBranch: call('prForBranch'), prCreate: call('prCreate'), branchOnRemote: call('branchOnRemote'), prBody: call('prBody'), prEditBody: call('prEditBody'),
@@ -273,10 +281,10 @@ describe('setThreadGitHost (RUN-19)', () => {
     const calls: string[] = []
     const routed = routedThreadGitHost(host('gh', calls))
     await routed.prForBranch('/w', 'b')
-    setThreadGitHost(host('runner', calls, 'host'))
+    setThreadGitHost(host('runner', calls, 'gitlab'))
     await routed.prForBranch('/w', 'b')
     await routed.prMerge('/w', { number: 1, url: 'u', repo: 'r' }, { method: 'merge', head: 'h' })
-    expect(await routed.requestsBy!('/w')).toBe('host')
+    expect(await routed.requestsBy!('/w')).toBe('gitlab')
     setThreadGitHost(null)
     await routed.prView('/w', { number: 1, url: 'u', repo: 'r' })
     expect(await routed.requestsBy!('/w')).toBe('agent')
@@ -287,7 +295,7 @@ describe('setThreadGitHost (RUN-19)', () => {
     const calls: string[] = []
     expect(await requestsByOf(host('a', calls), '/w')).toBe('agent')
     expect(await requestsByOf(host('a', calls, 'throws'), '/w')).toBe('agent')
-    expect(await requestsByOf(host('a', calls, 'host'), '/w')).toBe('host')
+    expect(await requestsByOf(host('a', calls, 'gitlab'), '/w')).toBe('gitlab')
     setThreadGitHost(host('runner', calls))
     await expect(defaultThreadGitHost().baseFailingChecks!('/w', { number: 1, url: 'u', repo: 'r' }, 'main')).rejects.toThrow('cannot tell what fails on the base branch')
   })

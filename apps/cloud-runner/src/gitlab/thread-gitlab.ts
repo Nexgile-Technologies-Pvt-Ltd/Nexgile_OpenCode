@@ -12,7 +12,7 @@
  * - `viewerLogin`: the token's user (`GET /user`, its bot); `mergeMethod`: `squash` when the project requires it
  *   (`squash_option: always`), else `merge`; `prMerge`: `PUT …/merge` with the head that was read, so a push after the
  *   read is never merged unread (GitLab answers 409).
- * - `requestsBy`: `host`: the thread has no CLI for merge requests, so the runner opens and merges them.
+ * - `requestsBy`: `gitlab`: the thread has no CLI for merge requests, so the runner opens and merges them.
  *
  * Each error is an `Error` whose message the card shows ("Could not open a merge request from <branch>: …").
  */
@@ -200,7 +200,7 @@ export class ThreadGitLab implements ThreadGitHost {
     return { branch, sha: '', names: [] }
   }
 
-  async requestsBy(): Promise<'agent' | 'host'> {
-    return 'host'
+  async requestsBy(): Promise<'agent' | 'gitlab'> {
+    return 'gitlab'
   }
 }
