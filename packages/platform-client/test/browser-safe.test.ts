@@ -838,6 +838,11 @@
  * RPO-3.3 (2026-12-23): the route of Azure DevOps' service hooks, the user name in the answer of `git.connections.webhook`, and
  * how a runner sends an Azure DevOps token, add 577 bytes minified and 101 gzip (827,916 and 193,782 on Linux before them, with
  * RPO-16; 828,493 and 193,883 with them), within the 811 KB minified and 190 KB gzip.
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 91 gzip (828,493 and
+ * 193,883 on Linux before them, with RPO-3.3; 828,776 and 193,974 with them), within the 811 KB minified and 190 KB
+ * gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
