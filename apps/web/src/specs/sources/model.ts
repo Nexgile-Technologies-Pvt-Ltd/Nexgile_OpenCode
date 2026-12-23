@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
+import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -116,6 +116,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   work_item: 'specs.sources.kind.workItem',
   comment: 'specs.sources.kind.comment',
   frame: 'specs.sources.kind.frame',
+  ticket: 'specs.sources.kind.ticket',
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
@@ -132,6 +133,19 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
   wrong: 'specs.sources.code.wrong',
   changed: 'specs.sources.code.changed',
   gone: 'specs.sources.code.gone',
+}
+
+/** JSY-3: `SHOP-14`, or `SHOP-14, comment 3`, of the name a source or a side has (`SHOP-14 #3`). */
+export function ticketName(name: string, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const m = /^(.+) #(\d{1,9})$/.exec(name)
+  return m ? t('specs.sources.ticket.comment', { ticket: m[1], number: Number(m[2]) }) : name
+}
+
+/** What became of the words of a ticket or a comment since they were named; nothing while they are there. */
+export function ticketStateKey({ comment, state }: Pick<RequirementSourceTicket, 'comment' | 'state'>): string | null {
+  if (state === 'changed') return comment === null ? 'specs.sources.ticket.changed' : 'specs.sources.ticket.commentChanged'
+  if (state === 'gone') return comment === null ? 'specs.sources.ticket.gone' : 'specs.sources.ticket.commentGone'
+  return null
 }
 
 /** RUL-2: why the agent concluded a rule stands with the sources of its place and is none: it is listed, not counted. */
@@ -258,6 +272,8 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   frame_not_ready: 'specs.sources.errors.frameNotReady',
   frame_not_read: 'specs.sources.errors.frameNotRead',
   frame_too_large: 'specs.sources.errors.frameTooLarge',
+  ticket_not_found: 'specs.sources.errors.ticketNotFound',
+  ticket_words_not_found: 'specs.sources.errors.ticketWordsNotFound',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */

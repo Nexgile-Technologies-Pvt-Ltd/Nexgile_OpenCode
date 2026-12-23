@@ -134,7 +134,7 @@ async function chosenStatuses(tx: OrgTx, tracker: TrackerRow, before: SyncRow['s
   return out
 }
 
-export async function updateSync(tx: OrgTx, deps: { auditSink: AuditSink; now(): number }, caller: ConnectionCaller, trackerId: string, body: TrackerSyncBody): Promise<void> {
+export async function updateSync(tx: OrgTx, deps: { auditSink: AuditSink; comments(orgId: string): boolean; now(): number }, caller: ConnectionCaller, trackerId: string, body: TrackerSyncBody): Promise<void> {
   const tracker = await requireTracker(tx, trackerId, { lock: true })
   if (tracker.state === 'disconnected' && body.on !== false) throw new ApiError('conflict', 'This project is not connected any more.', { details: { reason: 'disconnected' } })
   const before = await syncOf(tx, trackerId, { lock: true })
@@ -182,5 +182,5 @@ export async function updateSync(tx: OrgTx, deps: { auditSink: AuditSink; now():
     await stopRuns(tx, [trackerId], now)
     await readAllAgain(tx, trackerId, now)
   }
-  await startRun(tx, trackerId, { now, askedBy: caller.userId })
+  await startRun(tx, trackerId, { now, askedBy: caller.userId, comments: deps.comments(tx.orgId) })
 }

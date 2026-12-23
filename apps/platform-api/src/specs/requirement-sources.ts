@@ -36,6 +36,9 @@
  * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
  * is not exported: the repository of the export may be read by others.
  *
+ * JSY-3: a source of the kind `ticket` names words of a ticket copied from the organisation's Jira, or of a comment of it
+ * (trackers/quotes.ts), read by people with a role on the project. Kill switch `specs.tracker_comments`.
+ *
  * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed`, `specs.source.dated` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
@@ -55,6 +58,7 @@ import {
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
   type RequirementSourceTarget,
+  type RequirementSourceTicket,
   type NamedSourceKind,
   type SourceValidity,
   type SPECS_SOURCES_ROUTES,
@@ -107,6 +111,7 @@ import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLine
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
+import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { frameChangesShown } from './source-changes/switch.ts'
@@ -171,6 +176,8 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   frame_not_ready: 'This frame is not marked ready for development in Figma, and the project takes only frames that are.',
   frame_not_read: 'Figma cannot be asked for this frame at the moment. Try it again later.',
   frame_too_large: 'The frame holds too much to be read: name a smaller one in it.',
+  ticket_not_found: 'No such ticket is copied into this project, or the copy has no comment of this number.',
+  ticket_words_not_found: 'The ticket or the comment does not say these words: copy a sentence of it word for word, and name the comment it stands in.',
 }
 
 /** What a quote that was not found, or that cannot be looked for, is refused as. */
@@ -214,6 +221,8 @@ export interface CheckedSource {
   quote: string | null
   /** RUL-1: the lines of a source of the kind `code`. */
   code: CheckedCode | null
+  /** JSY-3: the day the words are of, where they have one of their own (a comment of a ticket). */
+  day?: string | null
 }
 
 const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null }
@@ -341,6 +350,14 @@ export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, project
       if (!rows[0] || !(await hasProjectRole(tx, reader, projectId))) throw new SourceRefused('not_found')
       return { ...EMPTY, kind: 'comment', refId: target.commentId }
     }
+    case 'ticket': {
+      const said = (await hasProjectRole(tx, reader, projectId)) ? await ticketWords(tx, projectId, target.ticket, target) : null
+      if (!said) throw new SourceRefused('ticket_not_found')
+      const quoted = said.find(target.quote)
+      if (quoted === 'not_found') throw new SourceRefused('ticket_words_not_found')
+      const found = foundOr(quoted)
+      return { ...EMPTY, kind: 'ticket', refId: said.id, url: said.url, label: said.label, headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars), day: said.day }
+    }
     case 'statement': {
       const statement = oneLine(redactSecretsInText(target.statement))
       if (!statement) throw new SourceRefused('quote_missing')
@@ -361,6 +378,9 @@ export interface NamedSource {
   anchor: string
   /** A knowledge file, or a file the person attached to one of their chats. */
   fileId?: string | undefined
+  /** JSY-3: in place of a file, a ticket copied from Jira (`SHOP-14`), and the number of a comment of it. */
+  ticket?: string | undefined
+  comment?: number | undefined
   /** REG-4: in place of a file, the open point (`OP-12`) that the text goes on with: an assumption nobody confirmed. */
   point?: string | undefined
   section?: string | undefined
@@ -391,6 +411,10 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
     try {
       if (source.point !== undefined) {
         checked.push(await checkNamedPoint(tx, projectId, source.point))
+        continue
+      }
+      if (source.ticket !== undefined) {
+        checked.push(await checkSourceTarget(tx, reader, projectId, { kind: 'ticket', ticket: source.ticket, ...(source.comment === undefined ? {} : { comment: source.comment }), quote: source.quote ?? '' }, files))
         continue
       }
       const id = (source.fileId ?? '').trim().toLowerCase()
@@ -678,6 +702,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
 
   const open = await openedChanges(tx, reader, role ? refs('change') : [])
 
+  // the copied tickets are read by everyone with a role on the project
+  const tickets = role ? await ticketSourcesOf(tx, projectId, rows.filter((r) => r.kind === 'ticket')) : new Map<string, RequirementSourceTicket>()
+
   return rows.map((r) => {
     const base = {
       id: r.id,
@@ -762,6 +789,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         const shown = frames.get(r.id)
         // what was read went with its connection: the address stays
         if (role) return full(shown ? { ...shown, change: null } : {})
+        break
+      }
+      case 'ticket': {
+        const ticket = tickets.get(r.id)
+        if (ticket) return full({ ticket })
         break
       }
       case 'open_point': {

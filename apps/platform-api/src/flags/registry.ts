@@ -773,6 +773,16 @@ export const FLAGS = [
     enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
   },
   {
+    key: 'specs.tracker_comments',
+    description:
+      'Comments and attached files of the tickets copied from Jira (JSY-3): while off, no run asks for them, those that were read are not shown to anybody, read_tracker_item gives a ticket without them, read_ticket_file brings no file into Knowledge, and no ticket or comment can be named as a source. Sources that name one keep their words and their link. Once on again, the next run reads every ticket.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'trackers/read.ts and trackers/sync/hear.ts (each page of tickets), trackers/service.ts (the numbers of the settings), mcp/tools/read-tracker-item.ts, mcp/tools/read-ticket-file.ts and specs/requirement-sources.ts (a new source), per organisation',
+  },
+  {
     key: 'specs.agent_tracker_items',
     description:
       'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',

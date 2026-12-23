@@ -45,7 +45,9 @@
  *   checked as propose.ts does (`agentChatProposalLinkProblem`). `report_security_finding` (IMP-10) keeps a report on
  *   the store (`findings`), one that says what another said once (`sameFinding`), and answers each the same.
  *   `list_tracker_items` (JSY-1.2) reads the tickets of the fixture's `jira/` under the mapping of the store, with the
- *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused.
+ *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused. `read_tracker_item` (JSY-3)
+ *   gives one with its comments, `read_ticket_file` makes a knowledge note of an attached file, and the words of a comment
+ *   that a source or a side of an open point names are looked for in it.
  *   `propose_open_point` (REG-1.2) keeps its points on the store too (`points`), each side's words found and the same
  *   passages once, as the platform does (RUL-4: a rule that looks wrong found in its feature document, and asked once;
  *   the harness's code never changes), and `list_open_points` lists them. A store with a `programme` (SGN-4.2) is a
@@ -179,7 +181,7 @@ import { FIXTURE_PERSON, fixtureId, repositoryFileText, type FixtureAttachment, 
 import { ticketKeyOf, type LinkedTicket } from '../../src/trackers/groups.ts'
 import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
-import { copiedTicketsAnswer, linkedWorkItems } from './copied-tickets.ts'
+import { copiedFile, copiedTicketAnswer, copiedTicketsAnswer, copiedWords, linkedWorkItems } from './copied-tickets.ts'
 import { sameFinding as sameSecurityFinding } from '../../src/specs/finding-match.ts'
 import { graphArguments, isGraphTool, SKILL_GRAPH_TOOLS, type SkillCodeGraph, type SkillGraphTool } from './code-graph.ts'
 
@@ -229,6 +231,8 @@ export interface SkillChatSwitches {
   security?: boolean
   /** JSY-1.2: `specs.agent_tracker_items`, `list_tracker_items` (absent: on). */
   trackerItems?: boolean
+  /** JSY-3: `specs.tracker_comments`, `read_tracker_item` and `read_ticket_file` (absent: on). */
+  ticketComments?: boolean
   /** DSI-5: `specs.figma_frames`, `read_frames` (absent: on). */
   frames?: boolean
 }
@@ -274,6 +278,8 @@ export interface SkillProjectStore {
   points: SkillOpenPoint[]
   /** SGN-4.2: the project is a programme, with these numbers (a test sets it); left out, it is a project. */
   programme?: SkillProgramme
+  /** JSY-3: the knowledge file that each file attached to a ticket became, by the id it has in Jira. */
+  ticketFiles: Map<string, string>
 }
 
 /** SGN-4.2: what the projects of a programme publish today and did on the last page that was sent, and the page that waits. */
@@ -296,7 +302,7 @@ export interface SkillOpenPoint {
   assumed: string | null
   howToCheck: string | null
   ifWrong: string | null
-  sides: Array<{ kind: 'knowledge' | 'attachment' | 'document'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
+  sides: Array<{ kind: 'knowledge' | 'attachment' | 'document' | 'ticket'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
   /** RUL-4: the rule that looks wrong, as its feature document has it. */
   rule: { documentId: string; ref: string | null; text: string; key: string } | null
@@ -410,7 +416,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, mapping: null, points: [] }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], rules: new Map(), demands: null, mapping: null, points: [], ticketFiles: new Map() }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -1423,21 +1429,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           const note = side.fileId === undefined ? undefined : allNotes().find((n) => n.id === side.fileId)
           const file = side.fileId === undefined || note ? undefined : messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === side.fileId)
           const doc = side.documentId === undefined ? undefined : docs().find((d) => d.id === side.documentId)
-          const text = note?.markdown ?? file?.text ?? doc?.markdown
+          const ticket = side.ticket === undefined || switches.ticketComments === false ? undefined : copiedWords(fixture, side.ticket, side.comment)
+          const text = note?.markdown ?? file?.text ?? doc?.markdown ?? (ticket && '')
           if (text === undefined || text === null) {
             refused.push({ index, problem: file ? 'no_text' : 'not_found' })
             return []
           }
-          const passages = doc ? documentPassages(text) : noteSections(text)
+          const passages = ticket ? ticket.passages : doc ? documentPassages(text) : noteSections(text)
           const found = quoteIndex(passages).find(side.quote, side.section)
           if (typeof found === 'string') {
             refused.push({ index, problem: QUOTE_PROBLEMS[found] })
             return []
           }
-          const kind = note ? ('knowledge' as const) : file ? ('attachment' as const) : ('document' as const)
-          const id = side.fileId ?? side.documentId!
+          const kind = ticket ? ('ticket' as const) : note ? ('knowledge' as const) : file ? ('attachment' as const) : ('document' as const)
+          const id = ticket?.name ?? side.fileId ?? side.documentId!
           const passage = passageOf(`${kind} ${id}`, found.exact, passages.slice(found.passage))
-          return [{ kind, name: note?.name ?? file?.name ?? doc!.title, fileId: side.fileId ?? null, documentId: side.documentId ?? null, section: [...found.headingPath], quote: found.exact, date: side.date ?? null, passage }]
+          return [{ kind, name: ticket?.name ?? note?.name ?? file?.name ?? doc!.title, fileId: side.fileId ?? null, documentId: side.documentId ?? null, section: [...found.headingPath], quote: found.exact, date: side.date ?? ticket?.day ?? null, passage }]
         })
         if (refused.length > 0) throw new Refusal('source_refused', sidesRefusedText(named, refused))
         const concerns = ((input.concerns ?? []) as Array<{ spec?: string; documentId?: string; place?: string }>).map((c) => {
@@ -1745,6 +1752,28 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         } catch (err) {
           throw err instanceof McpToolFailure ? new Refusal(err.code, err.message) : err
         }
+      }
+      case 'read_tracker_item': {
+        project(str('project'))
+        try {
+          return copiedTicketAnswer(fixture, store.mapping, allItems(), input as z.output<(typeof SPECS_MCP_TOOLS)['read_tracker_item']['input']>, store.ticketFiles)
+        } catch (err) {
+          throw err instanceof McpToolFailure ? new Refusal(err.code, err.message) : err
+        }
+      }
+      case 'read_ticket_file': {
+        // JSY-3: what is attached to a ticket becomes a knowledge file, once
+        project(str('project'))
+        if (!mayManageKnowledge()) throw new Refusal('forbidden', `Your role in ${fixture.key} does not allow adding knowledge, so the file was not fetched: an Editor, Admin or Owner can.`)
+        const file = copiedFile(fixture, str('ticket')!, str('file')!)
+        if (!file) throw new Refusal('not_found', 'The copy of this ticket has no such file, or Jira does not show it any more. Take the id from files of read_tracker_item.')
+        const name = `${str('ticket')!.toUpperCase()} - ${file.name}`
+        const before = store.ticketFiles.get(str('file')!)
+        if (before) return { added: false, file: { fileId: before, name, status: 'ready' } }
+        const id = crypto.randomUUID()
+        store.notes.push({ id, name, markdown: file.text, documentId: crypto.randomUUID() })
+        store.ticketFiles.set(str('file')!, id)
+        return { added: true, file: { fileId: id, name, status: 'ready' } }
       }
       case 'get_push_changes': {
         // SYNC-1.2: a push of the fixture's `pushes.json`, by its repository (id or owner/name) and its two commits
@@ -2681,6 +2710,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     refusedAs((s) => {
       // REG-4: an assumption the agent proposed or read
       if (s.point !== undefined) return store.points.some((p) => `OP-${p.number}` === s.point && p.state !== 'wrong' && p.state !== 'dismissed') ? null : 'not_found'
+      if (s.ticket !== undefined) {
+        const said = switches.ticketComments === false ? undefined : copiedWords(fixture, s.ticket, s.comment)
+        const found = said && quoteIndex(said.passages).find(s.quote ?? '')
+        return found === undefined ? 'not_found' : typeof found === 'string' ? QUOTE_PROBLEMS[found] : null
+      }
       const text = texts.get(s.fileId ?? '')
       if (text === undefined) return 'not_found'
       if (text === null) return 'no_text'
@@ -3005,6 +3039,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding') &&
       (switches.trackerItems !== false || t !== 'list_tracker_items') &&
+      ((switches.trackerItems !== false && switches.ticketComments !== false) || (t !== 'read_tracker_item' && t !== 'read_ticket_file')) &&
       (switches.frames !== false || t !== 'read_frames'),
   )
 }

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TrackerConnectionKind } from '@nexgile/platform-client'
-import { createFakeJira, EPIC_LINK, jiraText, SPRINT, type FakeJira } from '../../../../test/fakes/fake-jira.ts'
+import { createFakeJira, EPIC_LINK, jiraText, SPRINT, type FakeJira, type JiraPerson } from '../../../../test/fakes/fake-jira.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { openSession } from '../../../knowledge/connections/session.ts'
@@ -15,13 +15,15 @@ import { jiraClient, jqlDate } from '../client.ts'
 let clock = Date.parse('2026-12-01T10:00:00Z')
 const jiras: Record<TrackerConnectionKind, FakeJira> = { jira_cloud: createFakeJira({ now: () => clock }), jira_datacenter: createFakeJira({ product: 'datacenter', address: 'https://tools.fabrikam.test/jira', now: () => clock }) }
 let server: SourceServer
+const readers: Partial<Record<TrackerConnectionKind, JiraPerson>> = {}
 const POINTS = { id: 'customfield_10042', name: 'Story Points', type: 'number', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:float' }
 const CRITERIA = { id: 'customfield_10043', name: 'Akzeptanzkriterien', type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textarea' }
 
 beforeAll(async () => {
   server = await serveSources(Object.values(jiras))
   for (const jira of Object.values(jiras)) {
-    jira.token('made-up-token', { account: jira.person('Reader', 'reader@fabrikam.test', { timeZone: 'Asia/Kolkata' }), ...(jira.product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+    const reader = (readers[jira.product === 'cloud' ? 'jira_cloud' : 'jira_datacenter'] = jira.person('Reader', 'reader@fabrikam.test', { timeZone: 'Asia/Kolkata' }))
+    jira.token('made-up-token', { account: reader, ...(jira.product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
     jira.type('Anforderung')
     jira.status('Erledigt', 'done')
     jira.field(POINTS)
@@ -44,7 +46,7 @@ async function all(client: TrackerClient, query: Partial<TicketQuery> & { projec
   const out: ReadTicket[] = []
   let from: TicketCursor | null = null
   do {
-    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, sprintField: null, size: 100, from, ...query })
+    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, sprintField: null, comments: false, size: 100, from, ...query })
     out.push(...page.tickets)
     from = page.next && (onPage?.(page.next) ?? page.next)
   } while (from)
@@ -109,6 +111,7 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
         labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], affectsVersions: ['1.9'], reporter: 'Mia Member', assignee: 'Mia Member', assigneeId: kind === 'jira_cloud' ? mia.accountId : mia.key, sprint: 'Sprint 7, the long one', dueOn: '2026-12-24', createdAt: new Date(clock - 3_600_000), changedAt: new Date(clock), resolvedAt: new Date(clock),
         fields: { [POINTS.id]: 5, [CRITERIA.id]: 'One\n\nTwo' },
         history: [{ at: new Date(clock).toISOString(), what: 'status', from: 'To Do', to: 'Erledigt' }, { at: new Date(clock).toISOString(), what: 'resolution', from: null, to: 'Done' }],
+        comments: null, files: null,
       })
       expect([externalId, typeId, statusId].every((id) => /^\d+$/.test(id))).toBe(true)
       expect(tickets.find((t) => t.key === other)!.links).toEqual([{ type: 'Blocks', words: 'is blocked by', key }])
@@ -162,9 +165,45 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       jira.remove(keys[2]!)
       jira.project('ELSE', 'Else')
       jira.move(keys[5]!, 'ELSE')
-      const found = await client.some(ids, { project, fields: [], epicField: null, sprintField: null })
+      const found = await client.some(ids, { project, fields: [], epicField: null, sprintField: null, comments: false })
       expect(found.map((t) => t.key)).toEqual(keys.filter((_, i) => i !== 2 && i !== 5))
-      expect(await client.some([], { project, fields: [], epicField: null, sprintField: null })).toEqual([])
+      expect(await client.some([], { project, fields: [], epicField: null, sprintField: null, comments: false })).toEqual([])
+    })
+
+    test('JSY-3: the comments of each ticket, oldest first with their numbers, who may see them, and the files', async () => {
+      const client = clientOf(kind)
+      const talk = jira.project('TALK', 'Talk', { serviceDesk: true })
+      const [quiet, long] = [talk.addTicket({ title: 'Quiet' }), talk.addTicket({ title: 'Long' })]
+      const reader = readers[kind]!
+      reader.groups.push('managers')
+      const anna = jira.person('Anna Voss', 'anna@fabrikam.test')
+      for (let i = 1; i <= 45; i++) jira.comment(long, { text: `Remark ${i}`, by: anna, at: clock + i * 1000, ...(i === 7 ? { group: 'managers' } : i === 8 ? { role: 'Administrators' } : i === 9 ? { internal: true } : {}) })
+      const id = jira.attach(long, { name: 'Rules für alle.docx', type: 'application/msword', bytes: new TextEncoder().encode('made up'), by: anna })
+      const project = await idOfProject(client, 'TALK')
+      server.forget()
+      const read = await all(client, { project, comments: true })
+      expect(read.map((t) => [t.key, t.comments!.total])).toEqual([[quiet, 0], [long, 44]])
+      const { read: comments } = read[1]!.comments!
+      expect(comments.map((c) => c.number)).toEqual(Array.from({ length: comments.length }, (_, i) => i + 1))
+      expect(comments[0]).toMatchObject({ author: 'Anna Voss', app: false, limited: false, body: 'Remark 1', files: [] })
+      expect(comments.filter((c) => c.limited).map((c) => c.body)).toEqual(['Remark 7', 'Remark 9'])
+      expect(comments.at(-1)!.body).toBe('Remark 45')
+      expect(read[1]!.files).toEqual([{ externalId: id, name: 'Rules für alle.docx', type: 'application/msword', size: 7, by: 'Anna Voss', createdAt: expect.any(Date) }])
+      expect(await client.some([read[1]!.externalId], { project, fields: [], epicField: null, sprintField: null, comments: true })).toEqual([read[1]!])
+      // not asked for: nothing is said
+      expect((await all(client, { project })).map((t) => [t.comments, t.files])).toEqual([[null, null], [null, null]])
+
+      expect(new TextDecoder().decode((await client.file({ externalId: id, name: 'Rules für alle.docx' }, 100))!)).toBe('made up')
+      expect(await client.file({ externalId: '999999', name: 'none.docx' }, 100)).toBeNull()
+      expect(await codeOf(() => client.file({ externalId: id, name: 'Rules für alle.docx' }, 3))).not.toBe('none')
+    })
+
+    test('JSY-3: 700 comments: the newest 500, with the numbers they have', async () => {
+      const client = clientOf(kind)
+      const key = jira.project('MUCH', 'Much').addTicket({ title: 'Much' })
+      for (let i = 1; i <= 700; i++) jira.comment(key, { text: `Remark ${i}`, at: clock + i * 1000 })
+      const [t] = await all(client, { project: await idOfProject(client, 'MUCH'), comments: true })
+      expect([t!.comments!.total, t!.comments!.read.length, t!.comments!.read[0]!.number, t!.comments!.read[0]!.body, t!.comments!.read.at(-1)!.number]).toEqual([700, 500, 201, 'Remark 201', 700])
     })
 
     test('a project that is hidden while it is read, an answer that is none, and one that is too long', async () => {
@@ -191,6 +230,22 @@ test('Cloud: a token that Jira does not know any more, twice: the list goes on b
     if (page++ % 2 === 0) jira.expirePages()
   })
   expect(read.map((t) => t.key)).toEqual(keys)
+})
+
+test('JSY-3, Cloud: a page of talkative tickets ends early, and the next goes on behind it: each ticket once, with all of its comments', async () => {
+  const client = clientOf('jira_cloud')
+  const jira = jiras.jira_cloud
+  const keys = jira.project('CHAT', 'Chat').fill({ tickets: 90 })
+  for (const key of keys) for (let i = 1; i <= 21; i++) jira.comment(key, { text: `Remark ${i}`, at: clock + i * 1000 })
+  const project = await idOfProject(client, 'CHAT')
+  let pages = 0
+  server.forget()
+  const read = await all(client, { project, comments: true }, () => void pages++)
+  expect(read.map((t) => t.key)).toEqual(keys)
+  expect(read.every((t) => t.comments!.read.length === 21)).toBe(true)
+  // 40 requests for comments in a page at most
+  expect(pages).toBe(2)
+  expect(server.requests).toBe(90 + 3)
 })
 
 test('Data Center: behind the 10,000th ticket, where startAt does not reach', async () => {

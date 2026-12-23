@@ -321,6 +321,8 @@ describe('bun run db:migrate', () => {
       'test_executions',
       'test_runs',
       'theme_proposals',
+      'tracker_comments',
+      'tracker_files',
       'tracker_hints',
       'tracker_items',
       'tracker_links',

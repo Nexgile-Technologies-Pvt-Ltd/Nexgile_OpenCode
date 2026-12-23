@@ -1593,6 +1593,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Tickets of one Jira project | Jira project | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |
 | Own fields of Jira that are copied | Jira project | 10 | — | 400 `validation_failed` | JSY-1 |
+| Comments of a ticket that are copied, the newest first | ticket | 500 | — | the older ones are counted as not read | JSY-3 |
+| A comment of a ticket | comment | 20,000 characters | — | the rest is cut | JSY-3 |
+| Attached files of a ticket that are listed, the newest first | ticket | 100 | — | the older ones are not listed | JSY-3 |
+| Names of programs whose comments are left out | Jira project | 50 | — | 400 `validation_failed` | JSY-3 |
 | Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |

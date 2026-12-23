@@ -1,6 +1,6 @@
 /** TRC-1: the routes and bodies of the sources of a requirement: what a body accepts and refuses before the server sees it. */
 import { describe, expect, test } from 'bun:test'
-import { ConfirmRequirementSourceBody, CreateRequirementSourceBody, ERROR_CODES, ListRequirementSourcesQuery, REQUIREMENT_SOURCE_LIMITS, REQUIREMENT_SOURCE_PROBLEMS, RequirementSource, ROUTES, SPECS_SOURCES_ROUTES } from '@nexgile/platform-client'
+import { ConfirmRequirementSourceBody, CreateRequirementSourceBody, ERROR_CODES, ListRequirementSourcesQuery, REQUIREMENT_SOURCE_LIMITS, REQUIREMENT_SOURCE_PROBLEMS, RequirementSource, ROUTES, SPECS_SOURCES_ROUTES, ticketPlaceOf } from '@nexgile/platform-client'
 
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
@@ -49,6 +49,27 @@ describe('a new source', () => {
     const link = 'https://www.figma.com/design/AbC123/Shop?node-id=1-105'
     expect(ok({ kind: 'frame', link })).toBe(true)
     for (const wrong of [{}, { link: ' ' }, { link: 'x'.repeat(2_001) }, { link, quote: 'Pay now' }, { link, fileId: ID }]) expect([wrong, ok({ kind: 'frame', ...wrong })]).toEqual([wrong, false])
+  })
+  test('JSY-3: a ticket or a comment of it, always with the words', () => {
+    const ticket = { kind: 'ticket', ticket: 'SHOP-14', quote: 'Refunds need an approval.' }
+    for (const right of [{}, { ticket: ' shop-14 ' }, { ticket: 'ЗАКАЗ_2-7' }, { comment: 14 }, { commentId: '10203' }]) expect([right, ok({ ...ticket, ...right })]).toEqual([right, true])
+    for (const wrong of [{ quote: undefined }, { quote: ' ' }, { ticket: 'SHOP' }, { ticket: '14' }, { ticket: 'SHOP-14 or key = X-1' }, { ticket: 'SHOP-14/../X-1' }, { comment: 0 }, { comment: 1.5 }, { comment: '14' }, { commentId: 'a' }, { commentId: '1'.repeat(19) }, { fileId: ID }]) expect([wrong, ok({ ...ticket, ...wrong })]).toEqual([wrong, false])
+  })
+  test('JSY-3: what a person types or pastes for a ticket: its key, a comment by its number, or an address of Jira', () => {
+    const shop = { ticket: 'SHOP-14' }
+    for (const [typed, place] of [
+      [' SHOP-14 ', shop],
+      ['shop-14', { ticket: 'shop-14' }],
+      ['SHOP-14 #3', { ...shop, comment: 3 }],
+      ['SHOP-14#3', { ...shop, comment: 3 }],
+      ['https://acme.atlassian.net/browse/SHOP-14', shop],
+      ['https://acme.atlassian.net/browse/SHOP-14/?atlOrigin=x', shop],
+      ['https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042#comment-10042', { ...shop, commentId: '10042' }],
+      ['https://jira.acme.test/jira/browse/SHOP-14?focusedId=7&page=com.atlassian.jira.plugin.system.issuetabpanels', { ...shop, commentId: '7' }],
+      ['https://acme.atlassian.net/jira/software/projects/SHOP/boards/1?selectedIssue=SHOP-14', shop],
+      ['https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=1%20or%201', shop],
+    ] as const) expect([typed, ticketPlaceOf(typed)]).toEqual([typed, place] as never)
+    for (const other of ['', 'SHOP', '14', 'SHOP-14 #0', 'SHOP-14 and SHOP-15', 'https://', 'https://acme.atlassian.net/', 'https://acme.atlassian.net/jira/software/projects/SHOP/boards/1', 'https://acme.atlassian.net/browse/x?selectedIssue=y', 'javascript:alert(1)//SHOP-14', 'ftp://acme.test/SHOP-14']) expect([other, ticketPlaceOf(other)]).toEqual([other, null])
   })
   test('RUL-1: lines of code by file and lines; the rest is optional, and the path and the commit are put in order', () => {
     const target = { kind: 'code', path: 'src/billing/refund.ts', lineFrom: 41, lineTo: 43 }

@@ -60,7 +60,7 @@ export async function personalDataPolicyFor(deps: McpToolDeps, ctx: McpToolConte
 }
 
 /** SAG-02's context of a note made through MCP: the app's audit sink and limits, with the call's log. */
-function knowledgeContextOf(deps: McpToolDeps, ctx: McpToolContext): KnowledgeContext {
+export function knowledgeContextOf(deps: McpToolDeps, ctx: McpToolContext): KnowledgeContext {
   const app = deps.app
   return {
     audit: app.auditSink,

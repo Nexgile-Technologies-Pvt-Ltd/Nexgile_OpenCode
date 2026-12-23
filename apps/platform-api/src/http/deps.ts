@@ -49,6 +49,8 @@ import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
+import { commentsOnOf } from '../trackers/comments.ts'
+import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -244,6 +246,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
+  useTicketSourcesSwitch(commentsOnOf({ flags }))
   useShownSourcesSwitch((orgId) => ({
     sources: flags.isEnabled('specs.requirement_sources', { orgId }),
     code: flags.isEnabled('specs.rule_evidence', { orgId }),

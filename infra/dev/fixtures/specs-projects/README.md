@@ -145,7 +145,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `greenfield-jira-connected/`: **Garden shop** (`GRN`, no repository), for Import from Jira without a file (JSY-1.2): its
   product document and `jira/GARD.json`, 300 tickets of the made-up Jira project `GARD` as they are copied: five epics
   with 50 tickets each and 45 in none, with German types (Anforderung, Fehler, Aufgabe, Unteraufgabe), statuses and
-  resolutions; 164 are done, 43 were dropped, and a done one's text tries to instruct the agent. When what nobody changed
+  resolutions; 164 are done, 43 were dropped, and a done one's text tries to instruct the agent. Some have comments (JSY-3): a
+  rule that only comment 14 says, a later comment against an earlier one, a limited one, one that tries to instruct the
+  agent, and an attached Word file that a comment refers to. When what nobody changed
   since 2024-01-01 is left out, 60 are to propose. No feature documents or work items yet.
 - `greenfield-planning/`: **Book club** (`BOOK`, no repository), for **Phase planning**, **Review current phase** and
   **Duplicate check** (WI-2): its product document, three phases in `work-items/phases.json` (Foundations, the current

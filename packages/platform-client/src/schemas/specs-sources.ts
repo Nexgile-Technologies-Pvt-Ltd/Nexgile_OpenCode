@@ -32,6 +32,9 @@
  * TRC-3: a source in a file that was withdrawn (`withdrawn`) is one to check too, until a person says that the place still
  * holds, names another source instead (`replaces`), or the file comes back.
  *
+ * JSY-3: a source of the kind `ticket` names words of a ticket that is copied from the organisation's Jira, or of a comment of it
+ * by its number; the address leads to that comment. `ticket` says who wrote it, and whether the copy still says so.
+ *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
  */
@@ -49,10 +52,10 @@ import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment, what a person said, lines of code, or a frame in Figma. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * comment here, what a person said, lines of code, a frame in Figma, or a ticket in Jira. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
  * that no line of code says, in one sentence (`quote`).
  */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame'] as const
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'ticket'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -167,6 +170,11 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   /** The same, and Figma does not answer now, so nobody knows whether it is. */
   'frame_not_read',
   'frame_too_large',
+  // JSY-3, words of a ticket copied from Jira
+  /** No ticket of this key is copied into the project, or its copy has no such comment (or this person may not read them). */
+  'ticket_not_found',
+  /** The ticket, or the comment, does not say these words, as of the last reading. */
+  'ticket_words_not_found',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -201,6 +209,46 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
+/** The key of a ticket, `SHOP-14`, in any case. */
+export const TicketKey = z.string().trim().min(1).max(255).regex(/^[\p{L}][\p{L}\p{N}_]*-\d{1,18}$/u, 'must be the key of a ticket, such as SHOP-14')
+export const CommentNumber = z.number().int().min(1).max(1_000_000)
+/** What Jira numbers a comment by, in the address that "Copy link to comment" gives. */
+export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
+
+/**
+ * The ticket and the comment that somebody typed or pasted: `SHOP-14`, `SHOP-14 #3`, or an address in Jira such as
+ * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; null for anything else.
+ */
+export function ticketPlaceOf(typed: string): { ticket: string; comment?: number; commentId?: string } | null {
+  const text = typed.trim()
+  const plain = /^(\S+?)(?:\s*#(\d{1,6}))?$/.exec(text)
+  const named = plain ? TicketKey.safeParse(plain[1]) : null
+  if (plain && named?.success) {
+    const comment = plain[2] === undefined ? undefined : CommentNumber.safeParse(Number(plain[2]))
+    return comment && !comment.success ? null : { ticket: named.data, ...(comment ? { comment: comment.data } : {}) }
+  }
+  if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return null
+  const url = new URL(text)
+  const key = TicketKey.safeParse(url.pathname.split('/').filter(Boolean).at(-1) ?? '')
+  const asked = url.searchParams.get('selectedIssue') ? TicketKey.safeParse(url.searchParams.get('selectedIssue')) : key
+  if (!asked.success) return null
+  const commentId = TicketCommentId.safeParse(url.searchParams.get('focusedCommentId') ?? url.searchParams.get('focusedId') ?? '')
+  return { ticket: asked.data, ...(commentId.success ? { commentId: commentId.data } : {}) }
+}
+
+/** JSY-3: whose words a source of the kind `ticket` quotes, and what became of them in Jira, as of the last reading. */
+export const RequirementSourceTicket = z.strictObject({
+  key: z.string().max(L.labelChars),
+  /** The comment's number on the day it was named; null: the ticket's own text. */
+  comment: z.number().int().min(1).nullable(),
+  author: z.string().max(255).nullable(),
+  /** When the comment was written. */
+  at: Timestamp.nullable(),
+  /** `changed`: it does not say these words any more; `gone`: it is not in the copy any more; null: nobody looks at the moment. */
+  state: z.enum(['here', 'changed', 'gone']).nullable(),
+})
+export type RequirementSourceTicket = z.infer<typeof RequirementSourceTicket>
+
 /** What a new source names, all but lines of code and frames: also what a side of an open point can name (REG-1). */
 export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -216,6 +264,11 @@ export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('web'), url: SourceUrl, title: z.string().trim().max(L.labelChars).optional(), quote: Quote.optional() }),
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
+  /**
+   * `ticket`: its key, such as SHOP-14; `comment`: the number of a comment of it, or `commentId`, the number in its address in Jira
+   * (`focusedCommentId`); without both, the words are the ticket's own.
+   */
+  z.strictObject({ kind: z.literal('ticket'), ticket: TicketKey, comment: CommentNumber.optional(), commentId: TicketCommentId.optional(), quote: Quote }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
 ])
 /** What a new source names. The server checks that the person may open it, and that the words are in it. */
@@ -386,6 +439,8 @@ export const RequirementSource = z.strictObject({
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
+  /** JSY-3: of a source of the kind `ticket`. Absent for another kind. */
+  ticket: RequirementSourceTicket.optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

@@ -104,7 +104,7 @@ test('names are one line, without signs that turn the text around; a moment with
   expect([momentOf('2026-01-09T02:02:12.000+0100')?.toISOString(), momentOf('2026-01-09T02:02:12.000Z')?.toISOString(), momentOf('soon'), momentOf(1)]).toEqual(['2026-01-09T01:02:12.000Z', '2026-01-09T02:02:12.000Z', null, null])
 })
 
-const NO_FIELDS = { epicField: null, sprintField: null }
+const NO_FIELDS = { epicField: null, sprintField: null, comments: false }
 test('a ticket without its fields is still one; what has no id or no key is none', () => {
   expect(ticketOf('cloud', { id: '7', key: 'A-1' }, [], NO_FIELDS)).toMatchObject({ externalId: '7', key: 'A-1', title: 'A-1', body: '', category: null, links: [], history: [] })
   expect([ticketOf('cloud', { key: 'A-1' }, [], NO_FIELDS), ticketOf('cloud', { id: '7' }, [], NO_FIELDS), ticketOf('cloud', { id: '7 OR 1', key: 'A-1' }, [], NO_FIELDS)]).toEqual([null, null, null])

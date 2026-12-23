@@ -18,6 +18,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../knowledge/connections/service.ts'
 import { registerSpecsResolver, SpecsForbidden, specsCheckOf } from '../specs/authz.ts'
 import { actorOf, projectResource, READS, traceProject } from '../specs/http.ts'
+import { commentsOnOf } from './comments.ts'
 import { TRACKERS_FLAG } from './read.ts'
 import { addTracker, getTracker, getTrackers, readTracker, removeTracker, trackerChoices, updateTracker, type TrackerDeps } from './service.ts'
 import { mappingView, removeMappingSet, saveMapping } from './mappings.ts'
@@ -36,7 +37,7 @@ export function registerTrackerResolver(registry: ResourceGrantRegistry = defaul
 }
 
 export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_ROUTES> {
-  const trackers: TrackerDeps = { db: deps.db, auditSink: deps.auditSink, connections: deps.knowledgeConnections, now: deps.now }
+  const trackers: TrackerDeps = { db: deps.db, auditSink: deps.auditSink, connections: deps.knowledgeConnections, comments: commentsOnOf(deps), now: deps.now }
   const check = specsCheckOf(deps)
   const callerOf = (ctx: RequestContext, orgId: string): ConnectionCaller => {
     const { userId, meta } = actorOf(ctx)
@@ -115,7 +116,7 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { tracker: await getTracker(orgScope(ctx).tx, params.trackerId) }
+        return { tracker: await getTracker(orgScope(ctx).tx, trackers, params.trackerId) }
       },
     },
 

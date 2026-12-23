@@ -85,6 +85,7 @@ export const FLAG_KEYS = [
   'specs.trackers',
   'specs.tracker_sync',
   'specs.tracker_sending',
+  'specs.tracker_comments',
   'specs.agent_tracker_items',
   'specs.figma_frames',
   'specs.done_work_items',

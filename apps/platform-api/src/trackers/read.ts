@@ -35,6 +35,7 @@ import { retryAfterAt } from '../knowledge/sync-rules.ts'
 import { SYNC_PLACES } from '../knowledge/sync.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { TrackerClient } from './client.ts'
+import { commentRuleOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
 import { countHere, markGone, missingOf, rowOf, storeTickets, type StoredCounts } from './items.ts'
 import { jiraClient } from './jira/client.ts'
@@ -74,6 +75,8 @@ export interface TrackerReadDeps {
   connections: ConnectionDeps
   /** The kill switch `specs.trackers` for the organisation. */
   enabled(orgId: string): boolean
+  /** JSY-3: the kill switch `specs.tracker_comments`. */
+  comments(orgId: string): boolean
   metrics?: TrackerMetrics
 }
 
@@ -116,7 +119,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     const orgId = ctx.orgId
     const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(orgId, work, { name: `trackers.${name}` })
     const taken = await inTx('take', async (tx) => {
-      const step = await takeStep(tx, runId, number, `${ctx.jobId}:${ctx.attempt}`, ctx.now())
+      const step = await takeStep(tx, runId, number, `${ctx.jobId}:${ctx.attempt}`, ctx.now(), deps.comments(orgId))
       return step && { step, policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null }
     })
     if (!taken) {
@@ -228,15 +231,18 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       if (over()) return 'more'
     }
     const fields = tracker.config.fields ?? []
+    const { comments } = step
+    // a project that reads none keeps none; while the kill switch is off, or a run began without them, those that are there stay
+    const rule = commentRuleOf(tracker.config)
 
     if (phase === 'reading') {
       let from = after === null ? null : { after, token: step.phase === 'reading' ? step.pageToken : null }
       let read = step.read
       for (;;) {
-        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, size: n }))
+        const page = await fitting((n) => client.tickets({ project: tracker.externalId, from, since: step.since, fields, ...special, comments, size: n }))
         const { next } = page
         if (next && BigInt(next.after) <= BigInt(from?.after ?? -1)) throw new TrackerError('not_understood')
-        const rows = page.tickets.map((t) => rowOf(t, policy))
+        const rows = page.tickets.map((t) => rowOf(t, policy, rule))
         read += rows.length
         if (read > TRACKER_LIMITS.tickets * 2) throw new TrackerError('too_many_tickets')
         lost()
@@ -272,10 +278,10 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         const some = missing.slice(i, i + size)
         const tickets = await fitting(async (n) => {
           const all = []
-          for (let j = 0; j < some.length; j += n) all.push(...(await client.some(some.slice(j, j + n), { project: tracker.externalId, fields, ...special })))
+          for (let j = 0; j < some.length; j += n) all.push(...(await client.some(some.slice(j, j + n), { project: tracker.externalId, fields, ...special, comments })))
           return all
         })
-        const rows = tickets.map((t) => rowOf(t, policy))
+        const rows = tickets.map((t) => rowOf(t, policy, rule))
         lost()
         count(
           await inTx('some', async (tx) => {
@@ -332,7 +338,7 @@ async function failuresOf(tx: OrgTx, runId: string): Promise<number> {
 // ── the schedule ─────────────────────────────────────────────────────────────
 
 /** `trackers.due`: starts the runs that are due, and ends the ones that lost their job. */
-export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'metrics'>, ctx: Pick<JobContext, 'db' | 'now' | 'log'>): Promise<{ started: number; lost: number }> {
+export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'comments' | 'metrics'>, ctx: Pick<JobContext, 'db' | 'now' | 'log'>): Promise<{ started: number; lost: number }> {
   const now = ctx.now()
   const lostBefore = new Date(now.getTime() - LOST_AFTER_MS)
   const { due, overdue } = await ctx.db.system(
@@ -363,7 +369,7 @@ export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'met
           select 1 from tracker_projects where id = ${id} and org_id = ${orgId} and next_read_at <= ${now} and state = 'active' for update skip locked`
         if (!still) return null
         await setNextRead(tx, id, now)
-        return deps.enabled(orgId) ? startRun(tx, id, { now }) : null
+        return deps.enabled(orgId) ? startRun(tx, id, { now, comments: deps.comments(orgId) }) : null
       },
       { name: 'trackers.start' },
     )

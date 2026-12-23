@@ -5,9 +5,9 @@
  * `e2e/specs/specs-jira-tickets.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TRACKER_FIELD_KINDS, TRACKER_PROBLEMS, TRACKER_RUN_STATES, Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TRACKER_COMMENT_LEFT_OUT, TRACKER_COMMENT_READING, TRACKER_FIELD_KINDS, TRACKER_LIMITS, TRACKER_PROBLEMS, TRACKER_RUN_STATES, Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
-import { CATEGORY_KEYS, didWords, failure, FIELD_KIND_KEYS, isWorking, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
+import { CATEGORY_KEYS, COMMENT_OUT_KEYS, COMMENT_READING_KEYS, didWords, failure, FIELD_KIND_KEYS, isWorking, namesIn, namesProblem, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
 import { TrackerCard, type TrackerCardProps } from '../TrackerCard'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -27,8 +27,10 @@ const detail = (over: Partial<TrackerDetail> = {}): TrackerDetail =>
     fields: [{ id: 'customfield_1', name: 'Acceptance criteria', kind: 'text' }],
     types: [{ id: '1', name: 'Anforderung', level: 'item', tickets: 80 }, { id: '2', name: 'Epic', level: 'epic', tickets: 40 }],
     statuses: [{ id: '3', name: 'Erledigt', category: 'done', tickets: 1200 }, { id: '4', name: 'Odd', category: null, tickets: 0 }],
-    ownFields: [], runs: [run(), run({ id: id(8), kind: 'changes', state: 'failed', errorCode: 'credential_refused' })], ...over,
+    ownFields: [], comments: COMMENTS, runs: [run(), run({ id: id(8), kind: 'changes', state: 'failed', errorCode: 'credential_refused' })], ...over,
   })
+const LEFT_OUT = { limited: 0, bot: 0, status: 0, secret: 0, personal_data: 0, older: 0 }
+const COMMENTS: TrackerDetail['comments'] = { enabled: true, read: 'open', bots: [], kept: 0, files: 0, leftOut: LEFT_OUT }
 const open = (over: Partial<TrackerRun>) => run({ state: 'running', phase: 'reading', finishedAt: null, ...over })
 const card = (over: Partial<Tracker> = {}, props: Partial<TrackerCardProps> = {}) =>
   render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} mappingHref="/o/acme/projects/SHOP/settings/tickets?mapping=1" syncHref="/o/acme/projects/SHOP/settings/tickets?sync=1" onAction={nothing} onToggleDetail={nothing} {...props} />)
@@ -140,6 +142,39 @@ describe('the card', () => {
     expect(textOf(card({}, { detail: { key: 'specs.trackers.errors.gone' } }))).toContain('Somebody else may have removed it.')
     // every state of a run is said
     for (const state of TRACKER_RUN_STATES) expect(textOf(card({}, { detail: detail({ runs: [run({ state })] }) }))).toMatch(/It (is running|waits|ended well|failed|was stopped)\./)
+  })
+
+  test('JSY-3: how many comments and files the copy has, and how many comments are not read, each with its reason', () => {
+    const shown = (comments: Partial<TrackerDetail['comments']>) => card({}, { detail: detail({ comments: { ...COMMENTS, ...comments } }) })
+    const out = (html: string) => [...html.matchAll(/data-tracker-comments-out="(\w+)"/g)].map(([, why]) => why)
+    const html = shown({ kept: 1240, files: 1, leftOut: { ...LEFT_OUT, limited: 3, bot: 1200, older: 1 } })
+    for (const part of ['Comments that everybody can read', '1,240 comments are copied.', '1 attached file is listed.', 'Not read:', '3 that only some people can read', '1,200 written by programs', '1 older one: only the newest 500 of a ticket are read']) expect(textOf(html)).toContain(part)
+    expect(out(html)).toEqual(['limited', 'bot', 'older'])
+    // nothing left out: nothing is said about it; no comments wanted, or the switch off: no numbers that would mislead
+    expect(textOf(shown({ kept: 2 }))).not.toContain('Not read:')
+    const none = shown({ read: 'none', leftOut: { ...LEFT_OUT, limited: 3 } })
+    expect([textOf(none).includes('No comments'), none.includes('data-tracker-comments-kept'), out(none)]).toEqual([true, false, []])
+    const off = shown({ enabled: false, kept: 5, leftOut: { ...LEFT_OUT, bot: 2 } })
+    expect([textOf(off).includes('Comments are not read at the moment.'), off.includes('data-tracker-comments-kept'), out(off)]).toEqual([true, false, []])
+    // each way to read and each reason has words, for one and for many
+    for (const read of TRACKER_COMMENT_READING) for (const key of Object.values(COMMENT_READING_KEYS[read])) expect(en(key)).not.toBe(key)
+    for (const why of TRACKER_COMMENT_LEFT_OUT) for (const count of [1, 2]) expect(en(COMMENT_OUT_KEYS[why], { count, number: String(count) })).toMatch(new RegExp(`^${count} [a-z]`))
+  })
+
+  test('JSY-3: the button for comments: for who manages, while they are read at all, not on a copy that is cut off from Jira', () => {
+    expect(buttons(card())).not.toContain('comments')
+    expect(buttons(card({}, { commentsOn: true }))).toContain('comments')
+    expect(buttons(card({ state: 'paused' }, { commentsOn: true }))).toContain('comments')
+    expect(buttons(card({ state: 'disconnected', connectionId: null }, { commentsOn: true }))).not.toContain('comments')
+    expect(buttons(card({}, { commentsOn: true, canManage: false }))).toEqual([])
+  })
+
+  test('JSY-3: the names of programs: one on each line, in any script, without repeated and empty ones', () => {
+    expect(namesIn(' Build  Bot \r\n\n\tbuild bot\nРобот\n自動化\n🤖 Deploys')).toEqual(['Build Bot', 'Робот', '自動化', '🤖 Deploys'])
+    expect([namesIn(''), namesIn(' \n\n ')]).toEqual([[], []])
+    expect(namesProblem(Array.from({ length: TRACKER_LIMITS.bots }, (_, n) => `Bot ${n}`))).toBeNull()
+    expect(en(namesProblem(Array.from({ length: TRACKER_LIMITS.bots + 1 }, (_, n) => `Bot ${n}`))!.key, { max: TRACKER_LIMITS.bots })).toBe(`At most ${TRACKER_LIMITS.bots} names.`)
+    expect([namesProblem(['x'.repeat(255)]), namesProblem(['x'.repeat(256)])?.values]).toEqual([null, { max: 255 }])
   })
 
   test('its page in Jira opens beside the app; an address that is not https has no link', () => {

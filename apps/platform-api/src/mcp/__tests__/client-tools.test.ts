@@ -20,7 +20,7 @@ const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedbac
 const PROPOSE = ['propose_contract', 'propose_cutover', 'propose_difference_reasons', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_parity', 'propose_open_point', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'suggest_quality_targets'] as const
 /** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
 const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
-const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug', 'write_programme_week', ...FEEDBACK_WRITES]
+const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'read_ticket_file', 'set_workflow_state', 'file_bug', 'write_programme_week', ...FEEDBACK_WRITES]
 /** The chat's own tools: the proposals, GRN-2's Questions card, AGT-8's web tools, and SCP-1's and RPL-1's reading. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'read_parity_folder'].sort()
 /**
@@ -32,7 +32,7 @@ const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {
-  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the six proposal tools, set_workflow_state, file_bug, write_programme_week and the feedback writes', () => {
+  test('may call the read tools and exactly suggest_spec_change, comment_on_document, add_comment, the proposal tools, read_ticket_file, set_workflow_state, file_bug, write_programme_week and the feedback writes', () => {
     const allowed = [...allowedToolsOf(SPECS_AGENT_CLIENT_ID, READ_WRITE)!].sort()
     expect(allowed).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
     expect(allowed.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())

@@ -345,6 +345,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_parity',
   'list_live_features',
   'list_tracker_items',
+  'read_tracker_item',
   'list_repository_templates',
   'get_spec_impact',
   'list_open_points',

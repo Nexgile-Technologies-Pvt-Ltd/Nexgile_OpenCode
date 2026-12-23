@@ -103,6 +103,9 @@ export function titleThere(title: string): string {
   return line.length <= TITLE_CHARS ? line : `${cut(line, TITLE_CHARS - 1).trimEnd()}…`
 }
 /** A label of Jira has no space in it. */
+/** How a comment of ours in Jira begins (deliver.ts): it says nothing about the product, and is not read back (JSY-3). */
+export const PUT_RIGHT = 'Nexgile sets these fields of the ticket'
+
 export const labelThere = (label: string): string => cut(label.trim().replace(/\s+/g, '-'), 255)
 export function labelsThere(labels: readonly string[]): string[] {
   const byName = new Map(labels.map((l) => [labelThere(l).toLowerCase(), labelThere(l)]))

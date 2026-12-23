@@ -15,6 +15,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
+import { commentsOnOf } from '../comments.ts'
 import { TRACKERS_FLAG } from '../read.ts'
 import { TRACKER_SENDING_FLAG } from '../send/send.ts'
 import { TRACKER_SYNC_FLAG } from './apply.ts'
@@ -71,7 +72,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
         await sees(ctx)(tx, await requireTracker(tx, params.trackerId))
         // turning it off gives the fields back, also while nothing is applied
         if (!syncEnabled(deps, params.orgId) && (body.on !== false || Object.keys(body).length > 1)) throw new ApiError('feature_disabled', undefined, { details: { flag: TRACKER_SYNC_FLAG } })
-        await updateSync(tx, deps, callerOf(ctx, params.orgId), params.trackerId, body)
+        await updateSync(tx, { ...deps, comments: commentsOnOf(deps) }, callerOf(ctx, params.orgId), params.trackerId, body)
         return { sync: await view(tx, params.orgId, params.trackerId, true) }
       },
     },

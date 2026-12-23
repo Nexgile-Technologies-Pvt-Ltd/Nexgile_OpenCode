@@ -73,6 +73,7 @@ import {
   RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
+  TRACKER_COMMENT_READING,
   TRACKER_GROUPINGS,
   RELEASE_STATES,
   PERSONAL_DATA_KINDS,
@@ -3590,9 +3591,9 @@ export const AUDIT_ACTIONS = {
   },
   'specs.tracker.updated': {
     targetType: 'tracker_project',
-    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['paused', 'resumed', 'fields'])).max(2), fields: Count }),
-    description: 'JSY-1: the reading of a project of the tracker was paused or resumed, or other own `fields` are copied, by number.',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['fields'], fields: 2 },
+    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['paused', 'resumed', 'fields', 'comments', 'bots'])).max(4), fields: Count, comments: z.enum(TRACKER_COMMENT_READING) }),
+    description: 'JSY-1: the reading of a project of the tracker was paused or resumed, other own `fields` are copied, by number, or (JSY-3) other `comments`, or the list of programs whose comments are left out was changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['fields', 'comments'], fields: 2, comments: 'all' },
   },
   'specs.tracker.read_asked': {
     targetType: 'tracker_project',

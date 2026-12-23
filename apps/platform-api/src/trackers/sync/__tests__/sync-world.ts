@@ -94,7 +94,7 @@ export async function settleAll(o: HearOptions & { turnMs?: number } = {}): Prom
 export async function runSyncJob(job: Job, o: HearOptions & { turnMs?: number; attempt?: number } = {}): Promise<Applied | HearOutcome> {
   const { attempt = 1, ...options } = o
   const ctx = { orgId: job.org_id, db: w.t.db, log: capture.logger, signal: new AbortController().signal, now: () => new Date(w.clock.now), attempt, maxAttempts: 8 }
-  const result = job.kind === TRACKER_APPLY_JOB ? await createApplyHandler(applyDeps(), options)(job.payload, ctx) : await createHearHandler({ connections, apply: applyDeps(), metrics }, { random: () => 0, ...options })(job.payload, ctx)
+  const result = job.kind === TRACKER_APPLY_JOB ? await createApplyHandler(applyDeps(), options)(job.payload, ctx) : await createHearHandler({ connections, comments: () => true, apply: applyDeps(), metrics }, { random: () => 0, ...options })(job.payload, ctx)
   await w.t.admin`update jobs set status = 'done', attempts = attempts + 1 where id = ${job.id}`
   return result
 }

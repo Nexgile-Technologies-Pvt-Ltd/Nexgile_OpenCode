@@ -55,6 +55,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_parity: { project: 'NEX', plan: 'The old shop', show: 'open', query: 'refund' },
   list_live_features: { project: 'NEX', place: 'Côte d’Ivoire', query: 'pay an invoice', cursor: '10' },
   list_tracker_items: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', groupBy: 'component', group: 'Kasse & Zahlung', show: 'open', cursor: '10042' },
+  read_tracker_item: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', cursor: '51' },
+  read_ticket_file: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', file: '40001', requestId: 'req-12345678' },
   list_repository_templates: { organisation: 'acme', project: 'NEX', template: 'acme/service-template', name: 'shop-api' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   search_web: { query: 'GDPR data retention period ⏳' },
@@ -143,7 +145,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("eighty-six tools (DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighty-eight tools (JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -169,6 +171,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_parity',
       'list_live_features',
       'list_tracker_items',
+      'read_tracker_item',
+      'read_ticket_file',
       'list_repository_templates',
       'read_demand_section',
       'get_spec_impact',
@@ -232,7 +236,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(86)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(88)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -946,14 +950,37 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /parity/.test(name))).toEqual(['read_parity_folder', 'list_parity', 'propose_parity'])
   })
 
-  test('JSY-1: list_tracker_items reads for every client; nothing writes to a tracker', () => {
+  test('JSY-1, JSY-3: list_tracker_items and read_tracker_item read for every client; nothing writes to a tracker', () => {
     expect([...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_AGENT_ONLY_TOOLS]).not.toContain('list_tracker_items')
     const def = SPECS_MCP_TOOLS.list_tracker_items
     expect(def.access).toBe('read')
     const takes = (over: Record<string, unknown>) => def.input.safeParse({ project: 'NEX', ...over }).success
     for (const over of [{}, { group: '(none)' }, { group: ' Kasse ' }, { ticket: 'SHOP-12' }, { show: 'done', group: 'SHOP-1' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: true })
     for (const over of [{ tracker: '' }, { group: 'a\nb' }, { groupBy: 'sprint' }, { show: 'left_out' }, { ticket: 'x'.repeat(256) }, { status: 'done' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: false })
-    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /tracker|jira/.test(name))).toEqual(['list_tracker_items'])
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /tracker|jira/.test(name))).toEqual(['list_tracker_items', 'read_tracker_item'])
+  })
+
+  test('JSY-3: a ticket is read by its key, a page of comments at a time; a file of it by the number Jira gives it, once per requestId', () => {
+    expect([...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_AGENT_ONLY_TOOLS]).not.toContain('read_tracker_item')
+    expect([...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_AGENT_ONLY_TOOLS]).not.toContain('read_ticket_file')
+    expect(SPECS_MCP_TOOLS.read_tracker_item.access).toBe('read')
+    expect(SPECS_MCP_TOOLS.read_ticket_file.access).toBe('write')
+    const reads = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.read_tracker_item.input.safeParse({ project: 'NEX', ticket: 'SHOP-14', ...over }).success
+    for (const over of [{}, { cursor: '51' }, { tracker: 'SHOP' }, { ticket: ' SHOP-14 ' }]) expect({ over, takes: reads(over) }).toEqual({ over, takes: true })
+    for (const over of [{ ticket: '' }, { ticket: undefined }, { ticket: 'SHOP-14\nSHOP-15' }, { ticket: 'x'.repeat(256) }, { cursor: 'x' }, { cursor: '' }, { cursor: '1234567890' }, { comment: 14 }]) expect({ over, takes: reads(over) }).toEqual({ over, takes: false })
+    const brings = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.read_ticket_file.input.safeParse({ ...VALID.read_ticket_file, ...over }).success
+    expect(brings({})).toBe(true)
+    // neither an address nor a name: the file is one the copy lists
+    for (const over of [{ file: 'https://jira.example/secure/attachment/1/a.docx' }, { file: '../1' }, { file: '' }, { file: undefined }, { requestId: 'x' }, { url: 'https://jira.example' }]) expect({ over, takes: brings(over) }).toEqual({ over, takes: false })
+  })
+
+  test('JSY-3: a source is a file, an open point or a ticket, never two of them, and a comment only of a ticket', () => {
+    const takes = (source: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document, sources: [{ anchor: '1.2', quote: 'Refunds over €50 need an approval.', ...source }] }).success
+    for (const ok of [{ fileId: DOC }, { ticket: 'SHOP-14' }, { ticket: 'SHOP-14', comment: 14 }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { comment: 14 }, { fileId: DOC, ticket: 'SHOP-14' }, { fileId: DOC, comment: 14 }, { ticket: 'SHOP-14', comment: 0 }, { ticket: 'SHOP-14', comment: 1.5 }, { ticket: '' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    const side = (over: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_open_point.input.safeParse({ ...VALID.propose_open_point, sides: [{ ticket: 'SHOP-14', quote: 'Refunds over €50 need an approval.' }, { quote: 'Refunds over €100 need an approval.', ...over }] }).success
+    for (const ok of [{ ticket: 'SHOP-14', comment: 14 }, { fileId: DOC }]) expect({ ok, takes: side(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{ comment: 14 }, { fileId: DOC, ticket: 'SHOP-14' }, { documentId: DOC, comment: 2 }]) expect({ bad, takes: side(bad) }).toEqual({ bad, takes: false })
   })
 
   test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {

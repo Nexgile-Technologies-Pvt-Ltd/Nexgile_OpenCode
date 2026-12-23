@@ -41,6 +41,7 @@ import { mayConfirmSources, mayEditSources } from './rights'
 import { WithoutSource } from './WithoutSource'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
 import { goToPlace, goToPlaceSoon, startAddingSource } from './useRequirementSources'
+import { useTicketsCopied } from './useTicketsCopied'
 
 export interface SourcesPanelViewProps extends Omit<SourceItemProps, 'source'> {
   status: 'loading' | 'ready' | 'error'
@@ -142,6 +143,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const mayEdit = mayEditSources(ctx) && editor !== null
   const evidence = useFlag('specs.rule_evidence', orgId)
   const frames = useFlag('specs.figma_frames', orgId)
+  const tickets = useTicketsCopied(client, orgId, ctx.shared === true ? null : projectId, adding !== null || replacing !== null)
   const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
   const [onlyToCheck, setOnlyToCheck] = useState(false)
   const [withoutOpen, setWithoutOpen] = useState(false)
@@ -252,7 +254,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
-  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames))
+  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames) && (k !== 'ticket' || tickets))
   const live = {
     status: snapshot.status,
     problem: snapshot.status === 'error' ? sourceProblem(snapshot.error) : null,

@@ -30,6 +30,33 @@ export interface TrackerShape {
   sprintField: string | null
 }
 
+/** A comment of a ticket (JSY-3). */
+export interface ReadComment {
+  externalId: string
+  /** Its place among the comments the account sees, the oldest is 1. */
+  number: number
+  author: string | null
+  /** An app wrote it and not a person, as the tracker says. */
+  app: boolean
+  /** Only a group, a role or the team sees it. */
+  limited: boolean
+  /** Markdown. */
+  body: string
+  /** Files of the ticket that it shows or links. */
+  files: string[]
+  createdAt: Date
+  changedAt: Date
+}
+/** A file attached to a ticket: what the tracker says of it. Its bytes are asked for alone (`file`). */
+export interface ReadFile {
+  externalId: string
+  name: string
+  type: string
+  size: number
+  by: string | null
+  createdAt: Date
+}
+
 export interface ReadTicket {
   externalId: string
   key: string
@@ -64,6 +91,9 @@ export interface ReadTicket {
   fields: Record<string, string | number>
   /** Newest first: changes of the status, the resolution, the type and the key. */
   history: TrackerChange[]
+  /** JSY-3: the newest of its comments, oldest first, of `total`, and its files, newest first; null: they were not asked for. */
+  comments: { total: number; read: ReadComment[] } | null
+  files: ReadFile[] | null
 }
 
 /** Where a list goes on: behind this id; `token` is the tracker's own name of that place, while it knows it. */
@@ -82,6 +112,8 @@ export interface TicketQuery {
   fields: readonly string[]
   epicField: string | null
   sprintField: string | null
+  /** With the comments and the names of the files. */
+  comments: boolean
   size: number
 }
 
@@ -99,8 +131,13 @@ export interface TrackerClient {
   /** The ids of the project's tickets behind `after`, in their order. */
   ids(project: string, after: string | null): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
-  some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField'>): Promise<ReadTicket[]>
+  some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField' | 'comments'>): Promise<ReadTicket[]>
+  /** The bytes of an attached file; null: it is not there, or not for this account. */
+  file(file: Pick<ReadFile, 'externalId' | 'name'>, maxBytes: number): Promise<Uint8Array | null>
 }
 
 /** Where a person opens a ticket. */
 export const ticketAddress = (address: string, key: string): string => `${address}/browse/${encodeURIComponent(key)}`
+/** JSY-3: where a person opens a comment of it: the page goes to the comment. Data Center shows it only in its own list. */
+export const commentAddress = (kind: string, address: string, key: string, comment: string): string =>
+  `${ticketAddress(address, key)}?focusedCommentId=${comment}${kind === 'jira_datacenter' ? `&page=com.atlassian.jira.plugin.system.issuetabpanels:comment-tabpanel#comment-${comment}` : ''}`

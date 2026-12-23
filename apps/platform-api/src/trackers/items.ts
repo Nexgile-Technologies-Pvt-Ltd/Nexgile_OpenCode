@@ -6,6 +6,8 @@
  * text out. What looks like a credential leaves the text out as well: people paste them into tickets. Such a ticket stays
  * in the copy, with its key, type and status, and says why its text is missing (`left_out`), so the counts stay right.
  *
+ * JSY-3: a ticket's comments and the names of its files are read with it and go through the same gates (comments.ts).
+ *
  * A digest of everything that is stored tells a ticket that did not change, which is then not written again.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -15,6 +17,7 @@ import { createHash } from 'node:crypto'
 import { ApiError } from '../http/errors.ts'
 import { judgeText } from '../knowledge/personal-data/texts.ts'
 import type { ReadTicket } from './client.ts'
+import { asideOf, storeAside, type CommentRule, type ReadAside } from './comments.ts'
 import { cut } from './jira/fields.ts'
 
 export type LeftOut = 'secret' | 'personal_data'
@@ -37,8 +40,10 @@ function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): 
 
 const filled = (facts: Record<string, unknown>) => Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0)))
 
-/** A ticket's row, without what depends on the copy (its id, when it was read). */
-export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null) {
+const digestOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
+
+/** A ticket's row, without what depends on the copy (its id, when it was read). `rule`: which of its comments are kept, if they were read. */
+export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rule: CommentRule | null) {
   let leftOut: LeftOut | null = null
   const may = (text: string, max: number, instead: string): string => {
     const came = cleaned(text, max, policy)
@@ -84,7 +89,10 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null) {
     resolved_on: ticket.resolvedAt?.toISOString() ?? null,
   }
   const all = { ...row, left_out: leftOut as LeftOut | null }
-  return { external_id: ticket.externalId, ...all, digest: createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 32) }
+  const aside: ReadAside | null = asideOf(ticket, rule, (text) => cleaned(text, TRACKER_LIMITS.commentChars, policy))
+  // a ticket without comments and files has none, also before they were first read; null: they were not read this time
+  const asideDigest = aside && (aside.comments_total > 0 || aside.files.length > 0 ? digestOf(aside) : '')
+  return { row: { external_id: ticket.externalId, ...all, digest: digestOf(all), aside_digest: asideDigest }, aside }
 }
 export type TicketRow = ReturnType<typeof rowOf>
 
@@ -105,31 +113,39 @@ const ANSWER_MAX_MS = 10 * 60_000
  */
 export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly TicketRow[], now: Date): Promise<StoredCounts> {
   // a page may name a ticket twice when it changed while the page was made: the last one counts
-  const given = [...new Map(rows.map((r) => [r.external_id, r])).values()]
+  const asides = new Map(rows.map((r) => [r.row.external_id, r.aside]))
+  const given = [...new Map(rows.map((r) => [r.row.external_id, r.row])).values()]
   if (given.length === 0) return { read: 0, added: 0, changed: 0, unchanged: 0, refused: 0 }
-  const [stored] = await tx.named('trackers.store')<{ added: number; changed: number }>`
+  const [stored] = await tx.named('trackers.store')<{ added: number; changed: number; ids: Record<string, string> }>`
     with given as materialized (
       select * from jsonb_to_recordset((${{ rows: given.map((r) => ({ ...r, id: Bun.randomUUIDv7() })) }}::jsonb) -> 'rows') as g (
         id uuid, external_id bigint, key text, number bigint, title text, type_id text, status_id text, type text, status text, category text, parent_key text, body text, left_out text,
-        facts jsonb, fields jsonb, history jsonb, due_on date, created_on timestamptz, changed_on timestamptz, resolved_on timestamptz, digest text)
+        facts jsonb, fields jsonb, history jsonb, due_on date, created_on timestamptz, changed_on timestamptz, resolved_on timestamptz, digest text, aside_digest text)
     ),
     before as materialized (
       select i.external_id from tracker_items i join given g on g.external_id = i.external_id where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId}
     ),
     stored as (
       insert into tracker_items as i (org_id, tracker_id, id, external_id, key, number, title, type_id, status_id, type, status, category, parent_key, body, left_out,
-        facts, fields, history, due_on, created_on, changed_on, resolved_on, digest, read_at)
+        facts, fields, history, due_on, created_on, changed_on, resolved_on, digest, aside_digest, read_at)
       select ${tx.orgId}, ${trackerId}, id, external_id, key, number, title, type_id, status_id, type, status, category, parent_key, body, left_out,
-        facts, fields, history, due_on, created_on, changed_on, resolved_on, decode(digest, 'hex'), ${now} from given order by external_id
+        facts, fields, history, due_on, created_on, changed_on, resolved_on, decode(digest, 'hex'), decode(aside_digest, 'hex'), ${now} from given order by external_id
       on conflict (org_id, tracker_id, external_id) do update set key = excluded.key, number = excluded.number, title = excluded.title, type_id = excluded.type_id,
         status_id = excluded.status_id, type = excluded.type, status = excluded.status, category = excluded.category, parent_key = excluded.parent_key, body = excluded.body,
         left_out = excluded.left_out, facts = excluded.facts, fields = excluded.fields, history = excluded.history, due_on = excluded.due_on, created_on = excluded.created_on,
-        changed_on = excluded.changed_on, resolved_on = excluded.resolved_on, digest = excluded.digest, state = 'here', read_at = excluded.read_at
-      where (i.digest <> excluded.digest or i.state <> 'here') and (excluded.changed_on >= i.changed_on or i.read_at < ${new Date(now.getTime() - ANSWER_MAX_MS)})
-      returning i.external_id
+        changed_on = excluded.changed_on, resolved_on = excluded.resolved_on, digest = excluded.digest, aside_digest = coalesce(excluded.aside_digest, i.aside_digest), state = 'here', read_at = excluded.read_at
+      where (i.digest <> excluded.digest or i.state <> 'here' or coalesce(excluded.aside_digest, i.aside_digest, '') <> coalesce(i.aside_digest, '')) and (excluded.changed_on >= i.changed_on or i.read_at < ${new Date(now.getTime() - ANSWER_MAX_MS)})
+      returning i.external_id, i.id
     )
-    select count(*) filter (where b.external_id is null)::int as added, count(*) filter (where b.external_id is not null)::int as changed from stored s left join before b on b.external_id = s.external_id`
-  const { added, changed } = stored!
+    select count(*) filter (where b.external_id is null)::int as added, count(*) filter (where b.external_id is not null)::int as changed,
+      coalesce(jsonb_object_agg(s.external_id::text, s.id), '{}'::jsonb) as ids
+    from stored s left join before b on b.external_id = s.external_id`
+  const { added, changed, ids } = stored!
+  // a run without comments leaves those that are there
+  await storeAside(tx, trackerId, Object.entries(ids).flatMap(([externalId, itemId]) => {
+    const aside = asides.get(externalId)
+    return aside ? [{ itemId, aside }] : []
+  }))
   return { read: given.length, added, changed, unchanged: given.length - added - changed, refused: given.filter((r) => r.left_out !== null).length }
 }
 

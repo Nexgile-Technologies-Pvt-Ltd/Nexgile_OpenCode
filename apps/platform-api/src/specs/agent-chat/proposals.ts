@@ -61,7 +61,7 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  */
-export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
 
 interface ProposalPlace {
   anchor: string
@@ -403,7 +403,7 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
 export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
   const named = proposal.sources ?? []
   if (named.length === 0) return { sources: [], left: 0 }
-  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
   const { checked } = await checkNamedSources(tx, { userId }, projectId, files)
   const connected = named.some((s) => 'code' in s) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0

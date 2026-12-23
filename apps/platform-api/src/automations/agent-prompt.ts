@@ -33,9 +33,9 @@ export type AgentPromptAction = Extract<AutomationAction, { type: 'agent_prompt'
  * An automation's run has no person reading its chat: never a tool that waits for one. Nor TST-5's `file_bug`, which
  * files bugs from a test run's execution for TST-4's test agent in a person's chat (an automation's policy cannot name
  * it, so its turn never lists it and a call answers Deny). Nor TST-4's `record_test_result`, a test agent turn's alone.
- * Nor IMP-10's `report_security_finding`: every run has it, so no policy names it (`automationToolPolicy`).
+ * Nor JSY-3's `read_ticket_file`, which adds to the project's knowledge at once. Nor IMP-10's `report_security_finding`: every run has it, so no policy names it (`automationToolPolicy`).
  */
-const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && t !== 'file_bug' && !isTestOnlyTool(t) && t !== REPORT_SECURITY_FINDING
+const forAutomations = (t: string): boolean => (!isChatOnlyTool(t) || isConfirmOnlyTool(t)) && !isWorkflowTool(t) && t !== 'file_bug' && t !== 'read_ticket_file' && !isTestOnlyTool(t) && t !== REPORT_SECURITY_FINDING
 
 /** The project agent's writes an automation may use: all but the chat's proposal tools (AGT-2.2), which wait for a person (RPO-8: `propose_document` may),  GRN-1.1's workflow progress and TST-5's `file_bug`. */
 export const AGENT_PROMPT_WRITE_TOOLS: readonly string[] = Object.freeze(SPECS_AGENT_WRITE_TOOLS.filter(forAutomations))

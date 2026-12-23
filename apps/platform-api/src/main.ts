@@ -166,6 +166,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
 import { registerTrackerSendingJobs } from './trackers/send/jobs.ts'
@@ -776,7 +777,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRemovalJob(registry, { objects: deps.objects })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
-    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), metrics: trackerMetrics })
+    const trackerComments = commentsOnOf(deps)
+    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), comments: trackerComments, metrics: trackerMetrics })
     registerTrackerRemovalJob(registry)
     // JSY-2.1: what a ticket says is applied to its work item, the tickets that a webhook named are read, and the webhooks looked after
     registerTrackerSyncJobs(registry, {
@@ -784,6 +786,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       publicUrl: config.publicUrl,
       enabled: (orgId) => syncEnabled(deps, orgId),
+      comments: trackerComments,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       metrics: trackerMetrics,
       syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },

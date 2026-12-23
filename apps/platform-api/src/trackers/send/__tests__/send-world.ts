@@ -114,7 +114,7 @@ export async function runJob(job: Job, options: SendOptions & { signal?: AbortSi
         ? await createSendHandler(sendDeps(), { random: () => 0, ...options })(job.payload, ctx)
         : job.kind === TRACKER_APPLY_JOB
           ? await createApplyHandler(applyDeps())(job.payload, ctx)
-          : await createHearHandler({ connections, apply: applyDeps(), metrics }, { random: () => 0 })(job.payload, ctx)
+          : await createHearHandler({ connections, comments: () => true, apply: applyDeps(), metrics }, { random: () => 0 })(job.payload, ctx)
     await w.t.admin`update jobs set status = 'done', attempts = attempts + 1 where id = ${job.id}`
     return result
   } catch (err) {
@@ -127,7 +127,7 @@ export const queued = async (): Promise<number> => ((await w.t.admin`select coun
 const scheduled = () => ({ db: w.t.db, log: capture.logger, now: () => new Date(w.clock.now) })
 /** What the two schedules start at this moment, and everything that follows from it. */
 export async function minute(trackerId: string): Promise<void> {
-  await startDueReads({ enabled: () => syncing.on, metrics }, scheduled())
+  await startDueReads({ enabled: () => syncing.on, comments: () => true, metrics }, scheduled())
   await startDueSends(sendDeps(), scheduled())
   await drain(trackerId)
   await settle({ later: w.clock.now + 30_000 })

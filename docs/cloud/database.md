@@ -1161,6 +1161,13 @@ The base tables:
   answered or people were told. `knowledge_connections` gets the names of the columns a SharePoint library keeps the days in. The checks
   and foreign keys are added `not valid` and then validated. `0272_knowledge_validity_indexes.sql` builds five indexes concurrently.
   Expand only.
+- `0273_tracker_comments.sql` (JSY-3, [../specs/jira.md](../specs/jira.md#comments-and-attached-files)) adds two tables on the
+  tenant convention: `tracker_comments` (a comment of a copied ticket as it was last read, known by Jira's own id, with its number)
+  and `tracker_files` (which knowledge file an attached file became). `tracker_items` gets `comments_total`, `comments_out` (the
+  numbers of the comments that are not here, by why), `files` (what Jira says of the attached files) and `aside_digest`;
+  `tracker_projects.comments_read` and `tracker_runs.comments` say whether comments were read. `requirement_sources.kind` and
+  `open_point_sides.kind` may be `ticket`; the checks are added `not valid` and then validated. Rows go with their ticket, project
+  and organisation. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

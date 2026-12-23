@@ -1,7 +1,7 @@
 /**
  * **Jira tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md), while the kill switch `specs.trackers` is
  * on: the Jira projects whose tickets are copied here. Everyone who can see the project reads what each is doing; Owners
- * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and remove.
+ * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and which comments are read (JSY-3), and remove.
  *
  * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`), with
  * `?sync=<id>` the page **Work items and tickets in step** (JSY-2, `SyncPage.tsx`).
@@ -15,6 +15,7 @@ import { Plus } from 'lucide-react'
 import type { SpecProjectDetail, Tracker, TrackerDetail, TrackerList } from '@nexgile/platform-client'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useShellSearch } from '../../shell/router'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -28,19 +29,19 @@ import { syncAsked, syncPath } from './sync-model'
 import { SyncPage } from './SyncPage'
 import { isWorking, PHASE_WORDS, phaseOf, trackerProblem, TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { TrackerCard, type TrackerAction } from './TrackerCard'
-import { AddTrackersDialog, FieldsDialog, RemoveTrackerDialog } from './TrackerDialogs'
+import { AddTrackersDialog, CommentsDialog, FieldsDialog, RemoveTrackerDialog } from './TrackerDialogs'
 
 interface CardState {
   running?: TrackerAction | null
   problem?: SpecsProblem | null
   detail?: TrackerDetail | 'loading' | SpecsProblem | null
 }
-type Dialog = { kind: 'add' } | { kind: 'fields' | 'remove'; tracker: Tracker }
+type Dialog = { kind: 'add' } | { kind: 'fields' | 'comments' | 'remove'; tracker: Tracker }
 
 const byName = (a: Tracker, b: Tracker) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
 /** The list's row of a detailed answer. */
-function summaryOf({ fields: _f, types: _t, statuses: _s, ownFields: _o, runs: _r, ...tracker }: TrackerDetail): Tracker {
+function summaryOf({ fields: _f, types: _t, statuses: _s, ownFields: _o, comments: _c, runs: _r, ...tracker }: TrackerDetail): Tracker {
   return tracker
 }
 
@@ -48,6 +49,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId } = org
+  const commentsOn = useFlag('specs.tracker_comments', orgId)
   const [list, setList] = useState<TrackerList | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [cards, setCards] = useState<Readonly<Record<string, CardState>>>({})
@@ -185,7 +187,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
     void refresh()
   }
   const act = (tracker: Tracker, action: TrackerAction) => {
-    if (action === 'fields' || action === 'remove') {
+    if (action === 'fields' || action === 'comments' || action === 'remove') {
       setNotice(null)
       setCard(tracker.id, { problem: null })
       setDialog({ kind: action, tracker })
@@ -224,6 +226,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
                 locale={locale}
                 now={now}
                 canManage={list.canManage}
+                commentsOn={commentsOn}
                 running={card.running ?? null}
                 problem={card.problem ?? null}
                 detail={card.detail ?? null}
@@ -247,6 +250,19 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
           onSaved={(detail) => {
             keep(detail)
             setNotice(t('specs.trackers.fields.saved', { project: detail.name }))
+            setDialog(null)
+          }}
+        />
+      )}
+      {dialog?.kind === 'comments' && (
+        <CommentsDialog
+          orgId={orgId}
+          tracker={dialog.tracker}
+          client={client}
+          onClose={close}
+          onSaved={(detail) => {
+            keep(detail)
+            setNotice(t('specs.trackers.comments.saved', { project: detail.name }))
             setDialog(null)
           }}
         />
