@@ -147,7 +147,13 @@ export interface SpecAgentJobTools {
   project: string;
   /** OPS-16's `specs.knowledge` is on: the knowledge tools answer. */
   knowledge: boolean;
+  /** TRC-8: `read_knowledge_outline` answers too, and the search names the sections of further hits. */
+  outline?: boolean;
 }
+
+/** TRC-8: how an agent reads a file that is too long for one look, in the chat and in jobs. */
+export const LONG_KNOWLEDGE_FILE_RULES =
+  'A long knowledge file: look at read_knowledge_outline first. It lists the headings with page and length, each with the id of its section. search_knowledge shows at most two passages of a file and names, below its hits, the other sections of it that match. A rule can be spread over many chapters: read every section that matches, with read_knowledge_file and its id as section, before you say what the file says.';
 
 /**
  * GRN-6.1: a source the person picked for the job ("Use these sources"), as platform-api read it as that person when
@@ -527,6 +533,7 @@ function toolsSection(tools: SpecAgentJobTools, openPoints: boolean): string[] {
       "- search_knowledge to find the team's knowledge files, by words and by what they mean (a hit whose match is meaning may be about something else: read it in its file before you quote it), and read_knowledge_file to read one whole: it answers a page at a time, so call it again with its next value as cursor until next is null. view_knowledge_image looks at a knowledge file that is an image (a screen, a whiteboard, a diagram).",
     );
   }
+  if (tools.knowledge && tools.outline) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} The chapters you did not read are named with your suggestions.`);
   if (openPoints) lines.push('- list_open_points for what is not settled in the project, and what was decided about it.');
   lines.push(
     `- Where a tool asks for them, pass organisation "${untrustedAttr(oneLine(tools.organisation))}" (the organisation's slug) and project "${untrustedAttr(oneLine(tools.project))}".`,

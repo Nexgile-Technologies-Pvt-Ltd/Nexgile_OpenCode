@@ -69,6 +69,8 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
 import type { KnowledgeContext } from '../../knowledge/files.ts'
+import { forgetReader, readsOf } from '../../knowledge/outline/reads.ts'
+import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { CommentsEnv } from '../comments.ts'
@@ -180,7 +182,7 @@ export interface AgentChatEnv {
   flagEnabled: (
     key:
       | 'specs.agent_chat'
-      | 'specs.knowledge'
+      | 'specs.knowledge' | 'specs.knowledge_outline'
       | 'specs.agent_chat_references'
       | 'specs.agent_chat_attachments'
       | 'specs.agent_chat_skills'
@@ -814,6 +816,9 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   // RPO-5.1: with the repositories an earlier question opened and this answer read too
   const codeRead = message.codeRead ? JSON.stringify(await finalCodeRead(tx, message.id, message.codeRead, input.commits)) : null
+  // TRC-8: the chapters it read of each long file, and those it did not
+  const knowledgeRead = outlinesOn(tx.orgId) ? await readsOf(tx, { messageId: message.id }) : []
+  await forgetReader(tx, { messageId: message.id })
   const at = new Date(env.now())
   const u = input.usage
   const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
@@ -825,6 +830,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
+      knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)

@@ -59,6 +59,8 @@ export interface McpToolContext {
   agentTurn?: AgentTurnRef | null
   /** TST-4: the test agent turn of a `nexgile-specs-agent` token bound to one (test-turn.ts); absent otherwise. */
   testTurn?: TestTurnRef | null
+  /** TRC-8: the agent job of a `nexgile-specs-agent` token bound to one; absent otherwise. */
+  agentJob?: AgentJobRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -70,6 +72,12 @@ export interface McpToolContext {
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
+
+/** TRC-8: the agent job a token was issued for. */
+export interface AgentJobRef {
+  orgId: string
+  jobId: string
+}
 
 export interface SpecsMcpToolModule {
   name: string

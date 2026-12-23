@@ -288,6 +288,12 @@
   "knowledge_passages": {
     "optional": true
   },
+  "knowledge_chapters": {
+    "optional": true
+  },
+  "knowledge_reads": {
+    "optional": true
+  },
   "knowledge_source_folders": {
     "optional": true
   },

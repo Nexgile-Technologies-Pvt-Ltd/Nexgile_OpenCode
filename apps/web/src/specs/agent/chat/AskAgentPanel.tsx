@@ -78,6 +78,7 @@ import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, mess
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { codeReadKey, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
+import { KnowledgeRead } from './KnowledgeRead'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
@@ -842,6 +843,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       <AnswerCode message={message} locale={props.locale} />
+      <KnowledgeRead message={message} place={props.place} />
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
           {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}

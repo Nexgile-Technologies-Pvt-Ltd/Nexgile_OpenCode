@@ -24,7 +24,8 @@
  *   `AGENT_CHAT_LIMITS.proposalsPerMessage` proposals.
  * - **What the reads answer** is made from the fixture and checked against the tool's output schema, so a skill's
  *   script reads what the server would send: `whoami`, `list_projects`, `list_spec_documents`, `read_spec_document`,
- *   `search_knowledge` (every word in a section of a note), `read_knowledge_file`, `list_skills`, `read_skill`,
+ *   `search_knowledge` (every word in a section of a note; two hits of a note and TRC-8's `moreHits` for the others),
+ *   `read_knowledge_outline` (a note's headings with their length), `read_knowledge_file`, `list_skills`, `read_skill`,
  *   `list_test_cases`, `list_document_comments` (the fixture's threads, open or resolved: GRN-3.1, KB-4; then the
  *   agent's: an earlier chat's given as `openThreads` and this chat's, GRN-4.1, and those of the store's other chats,
  *   open or resolved, SYNC-2.1), `list_knowledge_folders`, GRN-1.2's
@@ -782,7 +783,7 @@ export function skillRunDocuments(fixture: SkillFixture, store?: SkillProjectSto
 const STAMP = '2026-12-01T00:00:00.000Z'
 /** The commit a fixture repository's index answers from. */
 export const FIXTURE_COMMIT = '0123456789abcdef0123456789abcdef01234567'
-const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_file', 'view_knowledge_image']
+const KNOWLEDGE_TOOLS = ['search_knowledge', 'read_knowledge_outline', 'read_knowledge_file', 'view_knowledge_image']
 
 /** FB-3's feedback writes: off with `specs.feedback_agent`; in a chat, each is a `feedback` proposal. */
 const FEEDBACK_WRITE_TOOLS = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
@@ -926,6 +927,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         repositories: repositories.filter((r) => !onDemand(r)).map((r) => r.fullName),
         ...(reading.length > 0 ? { repositoriesOnDemand: reading.map((r) => r.fullName), searchesAllCode: true } : {}),
         knowledgeAvailable: switches.tools && switches.knowledge,
+        outlineAvailable: switches.tools && switches.knowledge,
         // TRC-1: a note the person may read (turns.ts)
         ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
@@ -1163,14 +1165,28 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
         return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
+      case 'read_knowledge_outline': {
+        const note = allNotes().find((n) => n.id === str('fileId'))
+        if (!note) throw new Refusal('not_found', `The knowledge file ${str('fileId')} was not found, or you cannot open it.`)
+        const all = noteOutline(note.markdown)
+        const under = str('section')
+        const [first, last] = under === undefined ? [0, Infinity] : sectionRun(under)
+        const inside = all.filter((e) => e.section !== under && sectionRun(e.section)[0] >= first && sectionRun(e.section)[1] <= last)
+        const from = Number(str('cursor') ?? 0)
+        const entries = inside.slice(from, from + SPECS_MCP_LIMITS.outlineEntries)
+        const next = from + entries.length < inside.length ? String(from + entries.length) : null
+        return { fileId: note.id, name: note.name, version: 1, chars: note.markdown.length, entries, next }
+      }
       case 'read_knowledge_file': {
         const note = allNotes().find((n) => n.id === str('fileId'))
         if (!note) throw new Refusal('not_found', `The knowledge file ${str('fileId')} was not found, or you cannot open it.`)
         let text = note.markdown
         if (str('section')) {
-          const section = noteSections(note.markdown).find((s) => s.headingPath.at(-1) === str('section'))
-          if (!section) throw new Refusal('not_found', `The file has no section "${str('section')}".`)
-          text = section.text
+          const sections = noteSections(note.markdown)
+          const section = sections.find((s) => s.headingPath.at(-1) === str('section'))
+          const run = str('section')!.startsWith('1:') ? sections.slice(sectionRun(str('section')!)[0], sectionRun(str('section')!)[1] + 1) : []
+          if (!section && run.length === 0) throw new Refusal('not_found', `The file has no section "${str('section')}".`)
+          text = section ? section.text : run.map((s) => s.text).join('')
         }
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
@@ -3001,16 +3017,42 @@ const noteFolderPath = (note: FixtureNote): string[] => (note.folder ? [note.fol
 
 function searchNotes(notes: readonly FixtureNote[], query: string) {
   const { need, not } = queryTerms(query)
-  const hits: Array<{ fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number }> = []
+  type Hit = { fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number; at: number; moreHits?: { count: number; sections: Array<{ section: string; heading: string }>; sectionsLeftOut?: number } }
+  const hits: Hit[] = []
   for (const note of notes) {
-    for (const s of noteSections(note.markdown)) {
+    for (const [at, s] of noteSections(note.markdown).entries()) {
       const hay = `${note.name}\n${s.text}`.toLowerCase()
       if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
       const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
-      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score })
+      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score, at })
     }
   }
-  return hits.sort((a, b) => b.score - a.score)
+  hits.sort((a, b) => b.score - a.score)
+  // TRC-8: two passages of a file are shown; its first says where the others are
+  const max = SPECS_MCP_LIMITS.knowledgeMoreSections
+  const shown = hits.flatMap((h) => {
+    const ofFile = hits.filter((x) => x.fileId === h.fileId)
+    const place = ofFile.indexOf(h)
+    if (place > 1) return []
+    const more = place === 0 ? ofFile.slice(2).sort((a, b) => a.at - b.at) : []
+    const sections = more.slice(0, max).map((x) => ({ section: `1:${x.at}-${x.at}`, heading: x.headingPath.join(' › ') }))
+    return [{ ...h, ...(more.length > 0 ? { moreHits: { count: more.length, sections, ...(more.length > max ? { sectionsLeftOut: more.length - max } : {}) } } : {}) }]
+  })
+  return shown.map(({ at: _at, ...h }) => h)
+}
+
+/** TRC-8: the first and the last section (`noteSections`) that a section's id names. */
+const sectionRun = (id: string): [number, number] => id.slice(2).split('-').map(Number) as [number, number]
+
+/** TRC-8: a note's headings as `read_knowledge_outline` lists them; a section is named by the sections it goes over (`noteSections`). */
+function noteOutline(markdown: string) {
+  const sections = noteSections(markdown)
+  return sections.flatMap((s, i) => {
+    if (s.headingPath.length === 0) return []
+    const next = sections.findIndex((x, k) => k > i && x.headingPath.length <= s.headingPath.length)
+    const end = next < 0 ? sections.length : next
+    return [{ section: `1:${i}-${end - 1}`, title: s.headingPath.at(-1)!, level: s.headingPath.length, page: null, chars: sections.slice(i, end).reduce((sum, x) => sum + x.text.length, 0) }]
+  })
 }
 
 /**

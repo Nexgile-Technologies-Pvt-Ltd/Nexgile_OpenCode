@@ -3891,6 +3891,16 @@ anyone else gets 404, signed out 401.
   headings it was named with. `cite.ts` turns what an answer of a chat cites (`[kb:<file>#<section> :: <words>]`) into a row of
   `knowledge_passages`, with the whole sentence as the file has it. `chunk-pages.ts` gives each passage of a PDF the page it starts on. Hiding
   values masks these rows and refusing or deleting the file removes them. Kill switch: `specs.knowledge_passages`.
+- **The map of a long file** (TRC-8, `outline/`, migration `0258_knowledge_outline.sql`; people: [knowledge.md](../../docs/specs/knowledge.md#the-map-of-a-long-file)).
+  `outline.ts` reads the headings, lengths and pages of a file from `knowledge_chunks`, and `@nexgile/spec-model`'s `outlineOf` makes the
+  outline of them; nothing of it is stored. The id of a section (`sections.ts`) names the reading (the id of the file's first chunk) and the
+  chunks it goes over, so an id from before the file was read anew is known as such. `read_knowledge_outline`
+  (`mcp/tools/knowledge-outline.ts`) answers it, `more-hits.ts` counts what a search did not show (`knowledge_file_matches`), and
+  `describe-kind.ts` is the job `describe_chapters`, whose sentences `knowledge_chapters` keeps for one reading (the prompt is
+  `@nexgile/shared`'s `specs/describe-chapters.ts`; the job starts when a chat's or a job's own token looks at the outline). `reads.ts` notes the
+  parts a chat turn or a job opened (`knowledge_reads`, by the message or job the token is bound to), from which `finishTurnIn` writes
+  `knowledge_read` of the answer and `chaptersNote` the line on a draft's first suggestion; the rows go with that. Switches:
+  `specs.knowledge_outline`, `specs.knowledge_chapters`.
 - **Sources to check** (TRC-2, `../specs/source-changes/to-check.ts`, `rows.ts`, `tell.ts` and `note.ts`, migration `0232_sources_to_check.sql`).
   `rows.ts` is the one place that says which sources wait for a person: a passage that changed or is gone, and lines of code that a
   push changed. The list of a project (`specs.sources.toCheck`) reads it with the reader's rights on each file and each document, the

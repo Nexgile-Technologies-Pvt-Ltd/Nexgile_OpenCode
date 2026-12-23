@@ -171,6 +171,7 @@ import { sendingEnabled, syncEnabled } from './trackers/sync/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
+import { registerDescribeChaptersKind } from './knowledge/outline/describe-kind.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
@@ -871,6 +872,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     registerDescribeDrawingsKind()
+    // TRC-8: the chapters of a long file
+    registerDescribeChaptersKind()
     // JSY-5: the approvals in an old file
     registerReadPastVersionsKind()
     registerAutomationExportParts()

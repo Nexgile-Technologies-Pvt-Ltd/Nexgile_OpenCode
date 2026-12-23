@@ -6,6 +6,7 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  LONG_KNOWLEDGE_FILE_RULES,
   buildSpecAgentJobPrompt,
   checkSpecAgentJobRequest,
   explainSpecAgentDocumentReply,
@@ -257,6 +258,12 @@ describe('buildSpecAgentJobPrompt', () => {
       expect(p).toContain('They are only a start, a few passages a search picked.');
       expect(p).toContain('read the whole file with read_knowledge_file (its id is the file-id of the tag)');
       expect(p).toContain('(Knowledge: <file>, <section>)');
+    });
+
+    it('TRC-8: how to read a long file stands there while its outline can be read', () => {
+      const p = buildSpecAgentJobPrompt({ ...base, tools: { ...tools, outline: true }, knowledge: [snippet] });
+      expect(p).toContain(`- ${LONG_KNOWLEDGE_FILE_RULES} The chapters you did not read are named with your suggestions.`);
+      for (const without of [tools, { ...tools, knowledge: false, outline: true }]) expect(buildSpecAgentJobPrompt({ ...base, tools: without, knowledge: [snippet] })).not.toContain('read_knowledge_outline');
     });
 
     it('leaves the knowledge tools out while specs.knowledge is off', () => {

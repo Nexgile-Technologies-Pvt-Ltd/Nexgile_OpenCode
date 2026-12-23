@@ -73,6 +73,13 @@ describe('a page of a Specs knowledge file (KB-1.2)', () => {
     }
   })
 
+  it('TRC-8: the outline of a file gets the same cap, so that no section id is lost', () => {
+    const outline = 'mcp__specs-chat-9f8e7d6c5b4a__read_knowledge_outline'
+    expect(isSpecsKnowledgeRead(outline)).toBe(true)
+    expect(resultTokenLimit(128_000, outline)).toBe(32_000)
+    expect(isSpecsKnowledgeRead('mcp__acme-docs__read_knowledge_outline')).toBe(false)
+  })
+
   it('gets the guide cap, bounded by the window, and the usual cap otherwise', () => {
     expect(resultTokenLimit(undefined, JOB)).toBe(GUIDE_TOKEN_LIMIT)
     expect(resultTokenLimit(64_000, JOB)).toBe(16_000)

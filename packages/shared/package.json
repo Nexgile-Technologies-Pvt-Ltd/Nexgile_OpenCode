@@ -353,6 +353,7 @@
     "./specs/tasks-md": "./src/specs/reexports/tasks-md.ts",
     "./specs/checkpoint": "./src/specs/reexports/checkpoint.ts",
     "./specs/grammar": "./src/specs/reexports/grammar.ts",
+    "./specs/describe-chapters": "./src/specs/describe-chapters.ts",
     "./specs/describe-drawings": "./src/specs/describe-drawings.ts",
     "./specs/past-approvals": "./src/specs/past-approvals.ts",
     "./specs/feedback-grouping": "./src/specs/feedback-grouping.ts",

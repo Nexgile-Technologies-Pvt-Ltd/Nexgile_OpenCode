@@ -1145,6 +1145,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_passages`, then `set specs.knowledge_passages --enabled true`. Chips of answers from
   meanwhile lead to the file only. Runbook: [specs-knowledge.md](specs-knowledge.md#the-text-of-a-file-and-its-passages).
 
+### specs.knowledge_outline
+
+- **When**: the map of long knowledge files (TRC-8) misbehaves: agents get wrong sections, a search takes long because it counts the
+  passages it does not show, or an answer names chapters as not read that it read.
+- **What people see**: agents have no `read_knowledge_outline` (not listed, a call answers `feature_disabled`) and their prompts say nothing
+  of it, `search_knowledge` answers no `moreHits`, and new answers and suggestions do not say which chapters were not read. **Keeps
+  working**: searching and reading, also by a section that was named already, and what older answers say.
+- **Command and back on**: `kill specs.knowledge_outline`, then `set specs.knowledge_outline --enabled true`. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
+
+### specs.knowledge_chapters
+
+- **When**: the sentences an agent writes of the chapters of long files (TRC-8, jobs of kind `describe_chapters`) misbehave: they say
+  what is not in the chapter, or cost too much of the organisations' daily limit.
+- **What people see**: no new sentences are written, a job that waits ends `feature_disabled`, and the sentences there are are not shown in the
+  outline or in a file's **Contents**. **Keeps working**: the outline with its headings, and everything of `specs.knowledge_outline`.
+- **Command and back on**: `kill specs.knowledge_chapters`, then `set specs.knowledge_chapters --enabled true`: the sentences there are are
+  shown again. Runbook: [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
+
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a

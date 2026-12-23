@@ -369,7 +369,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
   [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
   same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
-  drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
+  drafts** have four read tools: `search_knowledge`, `read_knowledge_outline` ([the map of a long
+  file](#the-map-of-a-long-file)), `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
   brief has a "Reference files" section naming the files linked to the item, with their ids. A file is linked to an
   item from the item's **Context** section too (WI-3, [work-items.md](work-items.md#context)): there it counts toward
@@ -714,6 +715,33 @@ or plain text in parts, which begin at its headings.
 - Of one file 10 million characters are kept, about 5,000 pages of text. The pages after that are left out, and named.
 - A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
   interrupted, since nothing of it is stored before it is done.
+
+## The map of a long file
+
+The answer to a question can be spread over ten chapters of one manual. So agents get a map of a file, and people see which
+chapters an answer rests on (TRC-8).
+
+- **The outline.** `read_knowledge_outline` gives an agent the headings of a file, each with its level, its page, its length and
+  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings is listed in pieces of
+  about 5,000 characters, each with its first line. An outline holds at most 300 entries: of a file with more headings the
+  deepest levels are left out, and `section` shows what is under an entry.
+- **What the search did not show.** `search_knowledge` shows at most two passages of a file. With the first it says how many more
+  match, and names up to 20 of their sections.
+- **What a chapter is about.** For a file above 100,000 characters (about 50 pages) the agent writes one sentence for each
+  chapter, at most 200 of them. The sentences help to find a chapter. They are never a source, and no search finds them. They
+  stand in the outline, and under the headings in the **Contents** of [the file's page](#the-text-of-a-file-and-the-address-of-a-passage),
+  marked as written by the agent.
+  - They are written when an agent looks at the outline of such a file for the first time, with the organisation's own AI
+    connection and within its daily limit ([agent-jobs.md](agent-jobs.md)). Without a connection the headings stand alone.
+  - They are written once each time the file is read: a new version, or one whose text was read anew, gets new ones. A try that
+    failed is made again after a day at the earliest.
+- **What was not read.** Under an answer of the agent stands, for each long file it read in part: "the answer read 6 of 31
+  chapters", with the names of the others. The first suggestion of a draft says the same in its note. The server counts what the
+  agent really opened, so this does not depend on what the agent says. A passage that only a search showed is not counted as
+  read. A file that was read whole, or that has one chapter only, is not named.
+
+A chapter is an outermost heading. When the whole file is under one heading (the title), its chapters are the headings below it.
+An operator can turn the map off (`specs.knowledge_outline`), or only the sentences (`specs.knowledge_chapters`).
 
 ## Lines that look like a secret
 

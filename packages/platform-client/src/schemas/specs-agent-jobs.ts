@@ -448,6 +448,14 @@ export const ReadPastVersionsReport = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 })
 
+/** TRC-8's `describe_chapters` report (what each chapter of a long file is about): the file, which reading of it, and counts. The sentences are in the file's outline. */
+export const DescribeChaptersReport = z.object({
+  kind: z.literal('describe_chapters'),
+  fileId: Id,
+  reading: z.string(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
 /** REG-4's `point_changes` report (an assumption that was wrong): counts only here. What it changed is on the point's page (`specs.openPoints.restsOnIt`). */
 export const PointChangesJobReport = z.object({
   kind: z.literal('point_changes'),
@@ -456,7 +464,7 @@ export const PointChangesJobReport = z.object({
 })
 export type PointChangesJobReport = z.infer<typeof PointChangesJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, PointChangesJobReport, ClearedReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

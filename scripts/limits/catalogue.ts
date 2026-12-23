@@ -52,6 +52,8 @@ import {
   KNOWLEDGE_FOLDERS_PER_PLACE,
   KNOWLEDGE_CONTENTS_MAX,
   KNOWLEDGE_QUOTES_MAX,
+  KNOWLEDGE_READ_FILES_MAX,
+  KNOWLEDGE_READ_NAMED_MAX,
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
@@ -125,8 +127,10 @@ import {
   CODE_IMPORT_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
+import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
+import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -1363,6 +1367,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Parts of the text of a knowledge file in one answer (each at most 1,500 characters)', key: 'request', limit: num(KNOWLEDGE_TEXT_PARTS), window: '—', over: 'the page reads the next ones on request', owner: 'TRC-6' },
     { what: 'Headings in the contents of a knowledge file', key: 'file', limit: num(KNOWLEDGE_CONTENTS_MAX), window: '—', over: 'the upper levels only, with how many are left out', owner: 'TRC-6' },
+    { what: 'Headings, or pieces of about 5,000 characters, in one answer about the outline of a knowledge file', key: 'request', limit: num(SPECS_MCP_LIMITS.outlineEntries), window: '—', over: 'the deepest levels are left out and counted, and `next` goes on', owner: 'TRC-8' },
+    { what: 'Sections named of the passages of a file that a search did not show', key: 'file of an answer', limit: num(SPECS_MCP_LIMITS.knowledgeMoreSections), window: '—', over: 'the others are counted', owner: 'TRC-8' },
+    { what: 'Chapters of a long knowledge file that an agent describes in one sentence', key: 'agent job', limit: `${num(DESCRIBE_CHAPTERS_MAX)}, of a file above ${num(DESCRIBED_FROM_CHARS)} characters, from at most ${num(DESCRIBE_CHAPTERS_TEXT_CHARS)} characters of it`, window: '1 reading of the file', over: 'the others stand in the outline with their headings alone', owner: 'TRC-8' },
+    { what: 'Long files an answer names as read in part, and chapters it names of each', key: 'answer', limit: `${num(KNOWLEDGE_READ_FILES_MAX)}, ${num(KNOWLEDGE_READ_NAMED_MAX)}`, window: '—', over: 'the other chapters are counted', owner: 'TRC-8' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
     { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },

@@ -28,6 +28,7 @@ import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
+import { forgetReader } from '../../knowledge/outline/reads.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
@@ -82,7 +83,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -163,7 +164,7 @@ export interface CreateAgentJobInput {
   workItemIds?: string[]
   /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
   driftCheckId?: string
-  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described; JSY-5's `read_past_versions`: the file it reads (never taken from a request body). */
+  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described; JSY-5's `read_past_versions` and TRC-8's `describe_chapters`: the file it reads (never taken from a request body). */
   knowledgeFileId?: string
   /** IMP-5's `urgent_fix`: the urgent fix the agent writes down (never taken from a request body). */
   urgentFixId?: string
@@ -541,6 +542,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
         select jsonb_agg(case when jsonb_typeof(e->'passage') = 'object' then jsonb_set(e - 'passageText', '{passage,quote}', '""'::jsonb) else e - 'passageText' end order by n)
         from jsonb_array_elements(sources) with ordinality as x(e, n)) end
     where id = ${job.id} and org_id = ${tx.orgId}`
+  await forgetReader(tx, { jobId: job.id })
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')
   const durationMs = Math.max(0, at.getTime() - row.createdAt.getTime())

@@ -278,15 +278,32 @@ a secret in it, `sourceUrl`; other hits have none of them. REG-2: a file that a 
 or deleted, or a person said that it no longer applies) is left out too, and `withdrawnLeftOut` says how many of them match; with
 `includeWithdrawn: true` they come after the hits that count and before the replaced ones, each with `withdrawn`: `at` (since when) and
 `reason` (`archived`, `deleted`, `out_of_scope`, `no_access`, `no_longer_applies`, or null when the source did not say). The text of the
-answer says it too, so that an agent asked for an old rule says that it was withdrawn. The person's own permissions decide which files are searched, before the search
+answer says it too, so that an agent asked for an old rule says that it was withdrawn. TRC-8: when more passages of a file match than
+are shown, its first hit has `moreHits`: `count` (the passages beyond those shown), `sections` (at most 20 of the sections they are
+in, in the file's order, those of the passages shown left out, each with the id by which `read_knowledge_file` reads it and its
+`heading`) and `sectionsLeftOut` when there are more. The text of the answer lists them after the hits. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
+
+### `read_knowledge_outline`
+
+Read (TRC-8). The map of a knowledge file by `fileId`, for a file that is too long to be read whole
+([knowledge.md](knowledge.md#the-map-of-a-long-file)): `name`, `version`, `chars` (the length of its text) and `entries` in the file's
+order, each with everything under it: `section` (its id, for `read_knowledge_file`), `title` (the heading), `level` (1 for the outermost),
+`page` (where it starts; null for a file without pages) and `chars`. A file without headings, and more than
+10,000 characters under one heading, are listed in pieces of about 5,000 characters, with their first line as `title`. `about` is one sentence an agent wrote of a chapter: help to find
+it, never a source. At most 300 entries: when a file has more headings, those of the deepest levels are left out, `deeperLeftOut` says
+how many, and `section` (the id of an entry) lists what is under it. While `next` is not null, call again with `cursor` set to it. An
+id is of one reading of the file: after the file was read anew it answers `invalid_input` and asks to call this tool again. The rights
+are those of `read_knowledge_file`. While `specs.knowledge_outline` is off the tool is not listed, a call answers `feature_disabled`, and no hit has `moreHits`.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_knowledge_file`
 
 Read (SAG-02). The text of a knowledge file by `fileId` (from a hit, or from a work item's "Reference files" in its
 brief), as it was converted and indexed: Markdown, each section under its headings, of the last version converted
-(`version`), with credentials redacted. `section` (a heading, as in `headingPath`) keeps only the text under it. Pages
+(`version`), with credentials redacted. `section` keeps only one part of it: the id of a section, from `read_knowledge_outline` or
+`moreHits` (TRC-8), or a heading as in `headingPath`, for the text under it. Pages
 of at most 50,000 characters: while `next` is not null, call again with `cursor` set to it. The answer has `fileId`,
 `name`, `folderPath` (KB-2: the folders the file is in, outermost first; the first page's text also starts with a line
 naming them), `documentId` (KB-4: a note written in the editor is a document, KB-3: read its text as it is now with
@@ -1755,7 +1772,7 @@ retries; pass `organisation` when asked.
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
@@ -1809,6 +1826,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (TRC-8):** new read tool `read_knowledge_outline` (the headings of a knowledge file with page, length and the id of each
+  section). A hit of `search_knowledge` may have `moreHits`: how many more passages of its file match, and in which sections.
+  `read_knowledge_file`'s `section` takes the id of a section too.
 - **2026-12 (TRC-3):** `search_knowledge` leaves out files that were withdrawn (their original was archived or deleted, or a person
   said that they no longer apply), answers how many in `withdrawnLeftOut`, and takes `includeWithdrawn`; a hit in one has `withdrawn` (`at`,
   `reason`). `read_knowledge_file` answers `withdrawn` too, and a source in `read_spec_document`'s `changedSources` may have it.

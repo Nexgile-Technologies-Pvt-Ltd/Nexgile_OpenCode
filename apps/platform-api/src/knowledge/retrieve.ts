@@ -39,6 +39,8 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
+import { moreHits, type MatchesAsked, type MoreHits } from './outline/more-hits.ts'
+import { outlinesOn } from './outline/switch.ts'
 import { hitPassages } from './passages/store.ts'
 import { passagesOn } from './passages/switch.ts'
 import type { KnowledgeEmbedder } from './embed/embedder.ts'
@@ -61,7 +63,8 @@ export type SetAside = 'replaced' | 'withdrawn'
 const SET_ASIDE = ['withdrawn', 'replaced'] as const satisfies readonly SetAside[]
 
 export interface FoundCounting {
-  hits: KnowledgeHit[]
+  /** TRC-8: with `more`, the first hit of a file says how many passages of it match beyond those shown, and where. */
+  hits: Array<KnowledgeHit & { moreHits?: MoreHits }>
   /** How many files of each kind would have been among the hits. */
   leftOut: Record<SetAside, number>
 }
@@ -80,6 +83,8 @@ export interface KnowledgeSearchInput {
   preferFileIds?: readonly string[]
   /** `searchCounting` only: also files of these kinds, after those that count. */
   include?: readonly SetAside[]
+  /** `searchCounting` only: also what matches in each file beyond the hits (TRC-8). */
+  more?: boolean
   /** `all` (default): every word of the query, as `websearch_to_tsquery` reads it; `any`: one of them (agent snippets). */
   match?: 'all' | 'any'
 }
@@ -141,8 +146,12 @@ interface HitRow {
 }
 
 /** The hits with the rows they were made of, in the same order. */
-interface Found extends FoundCounting {
+interface Found {
+  hits: KnowledgeHit[]
+  leftOut: FoundCounting['leftOut']
   rows: readonly HitRow[]
+  /** What was asked of PostgreSQL; null when nothing was. */
+  asked: MatchesAsked | null
 }
 
 interface AskInput {
@@ -216,7 +225,7 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
   async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
-    const nothing = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 } }
+    const nothing = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null }
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
     const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
@@ -286,7 +295,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
-    return { hits, leftOut, rows }
+    return { hits, leftOut, rows, asked: { questions, languages, scopes } }
   }
 
   async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
@@ -305,8 +314,19 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       return hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit))
     },
     async searchCounting(tx, input) {
-      const { hits, leftOut } = await timed(tx, input, input.include ?? [])
-      return { hits, leftOut }
+      const { hits, leftOut, rows, asked } = await timed(tx, input, input.include ?? [])
+      if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut }
+      const passages = await hitPassages(tx, rows)
+      const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
+      const first = new Set<string>()
+      return {
+        hits: hits.map((hit) => {
+          const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
+          first.add(hit.fileId)
+          return beyond ? { ...hit, moreHits: beyond } : hit
+        }),
+        leftOut,
+      }
     },
   }
 }

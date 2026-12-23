@@ -16,9 +16,10 @@ import {
   type KnowledgeTextQuery,
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { quoteIndex } from '@nexgile/spec-model'
+import { chaptersOf, outlineOf, quoteIndex } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { ownPiece, unbreakTags } from '../chunker.ts'
+import { chapterKey, chapterWords } from '../outline/chapters.ts'
 import { underSection } from '../text.ts'
 import { passageOf, type StoredPassage } from './store.ts'
 
@@ -38,6 +39,8 @@ interface Part {
 /** The parts of one version, with their texts read on demand. */
 export interface VersionText {
   version: number
+  /** False for an earlier version, whose text is only kept. */
+  isLast: boolean
   parts: Part[]
   /** The stored texts of parts by their ordinals. */
   textsOf(ordinals: readonly number[]): Promise<Map<number, string>>
@@ -51,6 +54,7 @@ const list = (values: readonly string[]) => ({ list: values })
 function lastRead(tx: OrgTx, fileId: string, version: number, parts: Part[]): VersionText {
   return {
     version,
+    isLast: true,
     parts,
     async textsOf(ordinals) {
       const rows = await tx.named('knowledge.passages.texts')<{ ordinal: number; text: string }>`
@@ -70,6 +74,7 @@ function lastRead(tx: OrgTx, fileId: string, version: number, parts: Part[]): Ve
 function earlier(tx: OrgTx, fileId: string, version: number, parts: Part[]): VersionText {
   return {
     version,
+    isLast: false,
     parts,
     async textsOf(ordinals) {
       const rows = await tx.named('knowledge.passages.earlier_texts')<{ ordinal: number; text: string }>`
@@ -205,12 +210,21 @@ async function hitIn(tx: OrgTx, fileId: string, text: VersionText | null, id: st
 }
 
 /** The headings of the text; those of the deepest levels are left out when there are too many. */
-function contentsOf(parts: readonly Part[]): Pick<KnowledgeText, 'contents' | 'contentsLeftOut'> {
+function contentsOf(parts: readonly Part[], words: ReadonlyMap<string, string>): Pick<KnowledgeText, 'contents' | 'contentsLeftOut'> {
   const all = parts.flatMap((p, part) => headingsBefore(parts, part).map((heading) => ({ part, ...heading, page: p.page })))
   let shown = all
   for (let depth = Math.max(0, ...all.map((h) => h.depth)) - 1; shown.length > KNOWLEDGE_CONTENTS_MAX && depth >= 1; depth--) shown = all.filter((h) => h.depth <= depth)
   shown = shown.slice(0, KNOWLEDGE_CONTENTS_MAX)
-  return { contents: shown, contentsLeftOut: all.length - shown.length }
+  // TRC-8: what an agent wrote of a chapter stands with its heading
+  const chapters = words.size === 0 ? [] : chaptersOf(outlineOf(parts.map((p) => ({ headingPath: p.headingPath, chars: 1, page: null }))))
+  const about = new Map(chapters.map((c) => [`${c.from}:${c.depth}`, words.get(chapterKey(c))]))
+  return {
+    contents: shown.map((h) => {
+      const sentence = about.get(`${h.part}:${h.depth}`)
+      return sentence ? { ...h, about: sentence } : h
+    }),
+    contentsLeftOut: all.length - shown.length,
+  }
 }
 
 /** The text of a file of the organisation; 404 without the file. */
@@ -233,7 +247,7 @@ export async function knowledgeText(tx: OrgTx, fileId: string, query: KnowledgeT
     kept: query.version === undefined || (text !== null && version === query.version),
     total: parts.length,
     parts: own.map((o, k) => ({ part: from + k, headings: headingsBefore(parts, from + k), text: o.text, page: parts[from + k]!.page })),
-    ...contentsOf(parts),
+    ...contentsOf(parts, text?.isLast ? await chapterWords(tx, fileId, null) : new Map()),
     passage,
   }
 }

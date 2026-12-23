@@ -575,6 +575,28 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_outline',
+    description:
+      'The map of a long knowledge file for agents (TRC-8): while off, the tool read_knowledge_outline is not offered (403 feature_disabled), a search says nothing of further passages of a file, and neither an answer of the agent nor a suggestion says which chapters were not read. Searching and reading go on as before, also by a section that was named already.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'mcp/tools/knowledge-outline.ts (knowledgeOutlineOn: the tool, its listing, and what is noted as read) and knowledge/outline/switch.ts (outlinesOn: the search, answers and suggestions), per organisation',
+  },
+  {
+    key: 'specs.knowledge_chapters',
+    description:
+      "What an agent writes of the chapters of a long knowledge file (TRC-8), one sentence each, once for a version: while off, no such agent job is made, and the outline shows the headings alone. Sentences that were written stay, and show again once it is on. The job also needs specs.agent_drafting and the organisation's AI connection.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'knowledge/outline/describe-kind.ts (startDescribingChapters and authorize) and knowledge/outline/chapters.ts (chapterWords), per organisation',
+  },
+  {
     key: 'specs.knowledge_passages',
     description:
       'The exact passage of a citation (TRC-6): while off, the text of a knowledge file cannot be opened (403 feature_disabled), what an answer of the agent cites is not kept with its words, and the citations, sources and search hits lead to the list of files as before. Passages that were kept stay, and lead to their place again once it is on',

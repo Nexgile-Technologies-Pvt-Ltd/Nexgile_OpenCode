@@ -1109,6 +1109,12 @@ The base tables:
   guest are nobody by name and see none. What reads another table of a list or of a file for a person joins one of the two.
   `demand_list_heads` gives the names of all lists of a project, for who may only know that there is one. The two searches
   of knowledge files are replaced by ones that ask the same function. Expand only.
+- `0258_knowledge_outline.sql` (TRC-8, [../specs/knowledge.md](../specs/knowledge.md#the-map-of-a-long-file)) adds two tables on the
+  tenant convention. `knowledge_chapters`: one sentence that an agent wrote of each chapter of a long file. `knowledge_reads`: the
+  parts of a file that the agent read for an answer or a job, while it works. A run of parts is of one `reading`, the id of the
+  file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
+  an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
+  `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

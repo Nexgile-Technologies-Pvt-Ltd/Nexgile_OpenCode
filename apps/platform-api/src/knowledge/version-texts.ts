@@ -19,6 +19,7 @@ import { sourceChangesOn } from '../specs/source-changes/switch.ts'
 import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
 import type { VersionRef } from './page-store.ts'
+import { forgetOutline } from './outline/reads.ts'
 import { forgetCited } from './passages/store.ts'
 import { chunksToMarkdown, chunksToPassages, knowledgeFileText } from './text.ts'
 
@@ -41,9 +42,10 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await replacedDue(tx, at.fileId)
 }
 
-/** The passages of the file that are kept with the sources of requirements. */
+/** The passages of the file that are kept with the sources of requirements, and what is kept of its chapters. */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetCited(tx, fileId)
+  await forgetOutline(tx, fileId)
   await tx.named('knowledge.source_passages.forget')`delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId})`
 }
 

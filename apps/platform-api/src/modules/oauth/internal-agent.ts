@@ -46,6 +46,8 @@ export interface InternalAgentTokenInput {
    * with it lets the turn record that execution's result (`record_test_result`) and file its bugs, nothing else.
    */
   testTurn?: { agentRunId: string; executionId: string }
+  /** TRC-8: the agent job the token is for instead, so that what it reads is known as that job's. It reads only. */
+  jobId?: string
 }
 
 export interface InternalAgentToken {
@@ -80,6 +82,7 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
   }
   if (input.turn && input.testTurn) throw new RangeError('an internal agent token is bound to a chat turn or to a test agent turn, not both')
   if (scopes.includes('specs:write') && !input.turn && !input.testTurn) throw new RangeError('an internal agent token with specs:write needs its turn')
+  if (input.jobId && (input.turn || input.testTurn)) throw new RangeError('an internal agent token is bound to a turn or to an agent job, not both')
   const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000)
   return db.system(
     'oauth.verify',
@@ -94,7 +97,7 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
       if (!grant) throw new Error('the internal agent grant could not be made')
       const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId } : undefined
       const testAgent = input.testTurn ? { orgId: input.orgId, agentRunId: input.testTurn.agentRunId, executionId: input.testTurn.executionId } : undefined
-      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}) })
+      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}), ...(input.jobId ? { agentJob: { orgId: input.orgId, jobId: input.jobId } } : {}) })
       return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }
     },
     { name: 'oauth.internal_agent.issue' },
