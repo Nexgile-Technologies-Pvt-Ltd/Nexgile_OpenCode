@@ -4120,12 +4120,16 @@ in each list (`term_key`, `termKey`), forced row-level security with the usual `
   that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
   `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
   `source` `agent`.
+- **A term's name in the code** (LNG-4, `withCodeNames`) is added to what `search_code_all` and the code search of a design
+  draft (`agent-jobs/code-query.ts`) look for, when their words have the term: "customer number" finds `KUNDNR`. The query stays
+  within the runner's limit (300 and 500 characters; a design draft's headings leave 120 for the names).
 - **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
   `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
   fields changed, never a word or a meaning. Logs hold ids only.
 
 Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
 `src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"LNG-4" in `src/specs/__tests__/open-repository.integration.ts` and `src/specs/agent-jobs/__tests__/code-query.test.ts`,
 "the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
 
 ## Document templates

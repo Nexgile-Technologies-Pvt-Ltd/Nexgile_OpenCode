@@ -1485,7 +1485,7 @@ export const FLAGS = [
   {
     key: 'specs.terms',
     description:
-      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
+      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, its searches of the code do not look for a term's name in the code, and an export writes no glossary.md. The terms themselves stay.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

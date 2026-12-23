@@ -28,6 +28,8 @@ export interface ReFeature {
   /** The design's code links: files and folders from the repository's root. */
   files: string[]
   folders?: string[]
+  /** LNG-4: the terms its Terminology section says, each with its name in the code. */
+  terms?: Array<{ term: string; meaning: string; codeName: string }>
 }
 
 /** The features of `brownfield-shop` (the `shop-demo` repository). */
@@ -205,6 +207,7 @@ export const featureMarkdown = (f: ReFeature) =>
     '',
     `${f.title}, as the code does it today (${f.paths.map((x) => `\`${x}\``).join(', ')}).`,
     '',
+    ...(f.terms ? ['## Terminology', '', ...f.terms.map((t) => `- **${t.term}**: ${t.meaning} In the code: \`${t.codeName}\`.`), ''] : []),
     '## Requirements',
     '',
     ...ruleIdsFor(f).slice(0, f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),

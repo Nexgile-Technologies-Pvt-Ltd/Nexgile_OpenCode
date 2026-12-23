@@ -21834,7 +21834,7 @@
   "specs.terms.form.avoidHint": "One per line, such as client. Documents get a hint at them.",
   "specs.terms.form.bothWays": "{{word}} is also the term or a word that is fine. Remove it from one of them.",
   "specs.terms.form.codeName": "Name in the code",
-  "specs.terms.form.codeNameHint": "Such as Customer or crm_customers.",
+  "specs.terms.form.codeNameHint": "Such as Customer or KUNDNR; put commas between several. The agent looks for it when it searches the code for this term.",
   "specs.terms.form.exceptions": "Phrases that are fine",
   "specs.terms.form.exceptionsHint": "One per line, such as HTTP client. They hold a word not to use and are right as they are.",
   "specs.terms.form.language": "Language",

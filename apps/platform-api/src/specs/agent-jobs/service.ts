@@ -300,6 +300,8 @@ export interface AgentJobBuildContext {
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
    */
   terms?: (about: { specId?: string | null; texts: readonly string[] }) => Promise<Term[]>
+  /** LNG-4: all of the project's agreed terms, for what the code calls the things a search of it asks for. */
+  allTerms?: () => Promise<Term[]>
   /**
    * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
    * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.

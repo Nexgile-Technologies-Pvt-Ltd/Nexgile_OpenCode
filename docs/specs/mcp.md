@@ -1154,6 +1154,9 @@ most three of a repository (ten when three or fewer were named). A hit has the `
 (`indexedAt`) its index is of, and a few lines of `text`, null when the repository's files are not on the agent's disk.
 `notSearched` names the others: `reading` (nobody opened it yet: it is being read for the first time, call again), `failed` and
 `not_read` (the person may not read it: BRN-4), each with a `reason`. A call waits at most 12 seconds for first readings.
+Where `query` has a term of the project ([terms.md](terms.md), agreed ones only) that has a name in the code, that name is looked
+for too, and counts among the `words`: "customer number" finds `KUNDNR`. The text says which names were added. They have the
+room that `query` leaves of the 300 characters, and there are none while `specs.terms` is off (LNG-4).
 
 Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`. It is not listed
 while the organisation's `specs.search_all_code` or `specs.open_repository` is off, and then answers `feature_disabled`. How many

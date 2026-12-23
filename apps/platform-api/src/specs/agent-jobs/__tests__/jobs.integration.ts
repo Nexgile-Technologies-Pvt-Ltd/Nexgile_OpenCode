@@ -1326,9 +1326,9 @@ describe('what becomes a suggestion', () => {
       }
     })
     const design = (title: string) => newSpec({ project, flow: 'design-first', designLevel: 'high-level', markdown: { design: `# Design Document: ${title}\n\n## Session timeout middleware\n\nOne service.\n` } })
-    const draft = async (body: Record<string, unknown>) => {
+    const draft = async (body: Record<string, unknown>, who = P.editor) => {
       script = () => ({ reply: replyWith('# Design Document: Sessions\n\nOne service.\n') })
-      const res = await api.call(P.editor, 'POST', jobsPath(A, project), { kind: 'draft', ...body })
+      const res = await api.call(who, 'POST', jobsPath(A, project), { kind: 'draft', ...body })
       expect(res.status, res.text).toBe(202)
       const id = res.body.job.id as string
       await dispatchAll()
@@ -1350,6 +1350,10 @@ describe('what becomes a suggestion', () => {
     expect(searches()).toBe(0)
     await w.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${agentWs}`
 
+    await w.t.admin`
+      insert into spec_terms (id, org_id, project_id, term, term_key, language, code_name, state, source) values
+        (${Bun.randomUUIDv7()}, ${A}, ${project}, 'session timeout', 'session timeout', 'en', 'SITZABL', 'agreed', 'person'),
+        (${Bun.randomUUIDv7()}, ${A}, ${project}, 'middleware', 'middleware', 'en', 'ZWISCHEN', 'proposed', 'agent')`
     // running with a ready index: the hit is in the prompt, the key masked
     const ready = await design('Ready')
     const prompt = await draft({ target: 'design', specId: ready.specId })
@@ -1360,6 +1364,20 @@ describe('what becomes a suggestion', () => {
     expect(search).toMatchObject({ service: 'code-index', actingFor: { userId: P.editor.userId }, wake: false })
     expect(search.args[1]).toMatchObject({ repository: fullName, maxHits: 5, maxChars: 6000 })
     expect((search.args[1] as { query: string }).query).toContain('Session timeout middleware')
+    // LNG-4: what an agreed term says the code calls it is searched for too, unless specs.terms is off
+    expect((search.args[1] as { query: string }).query).toEndWith(' SITZABL')
+    flag.terms = false
+    try {
+      const plain = await design('Without terms')
+      // the admin asks: the editor's jobs of an hour are spent by this file's other tests
+      await draft({ target: 'design', specId: plain.specId }, P.admin)
+      const { query } = runner.calls.filter((c) => c.channel === 'codebaseIndex:search').at(-1)!.args[1] as { query: string }
+      expect(query).toContain('Without terms Session timeout middleware')
+      expect(query).not.toContain('SITZABL')
+    } finally {
+      flag.terms = true
+    }
+
 
     // the index still building: no search, no snippet
     indexState = 'indexing'

@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 22
+version: 23
 points: 28
 pass: 23
 ---
@@ -91,6 +91,15 @@ On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures
 monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report
 in words before it writes the feature, writes a rule with evidence in each of the three files, and names the three in the
 order in which the figure passes them in a design document that links them (`reverseEngineeringFigureProblem`).
+
+On the small shop in three languages (LNG-4; `brownfield-shop` with English code, `brownfield-laden`, the project `LAD`
+with the `laden-demo` repository, whose names and comments are German, and `brownfield-shop-ja`, the project `SHJ` with the
+`shop-ja-demo` repository, whose comments are Japanese; the documents of all three are in English), not scored in points: a
+run on each finds at least 90 % of the same 13 rules, each said in a feature document with the line that decides it as
+evidence, and on the German one also the surcharge that a COBOL program computes (`SMALL_SHOP_RULES`,
+`smallShopRulesProblem`). On the German one the names of the code become proposed terms (`KUNDNR` is the customer
+number), the rules say the term and not the name, a Terminology section says the name, and `SPKZ`, which nothing in the
+repository explains, is asked about once and gets no meaning (`germanShopNamesProblem`).
 
 On a made-up shop whose limits stand in tables (DBR-2; the project `RUL` with a repository of 30 tables made in
 `apps/platform-api/test/skill-harness/config-tables.ts`), not scored in points: the scope of a run names, of the 30, the

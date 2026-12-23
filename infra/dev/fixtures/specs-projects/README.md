@@ -63,6 +63,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `brownfield-exports/`: **Purchasing** (`EXP`), for Reverse engineering on what people set up on the screens of a platform
   (DBR-9): the `exports-demo` repository, which holds exports of ServiceNow, Power Platform and SAP, and the same starter
   documents.
+- `brownfield-laden/`: **Eckladen** (`LAD`), for Reverse engineering on code with German names (LNG-4): the `laden-demo`
+  repository, whose documents are to say "customer number" for `KUNDNR`, and the same starter documents, in English.
+- `brownfield-shop-ja/`: **Corner shop with Japanese comments** (`SHJ`), for Reverse engineering on code with Japanese
+  comments (LNG-4): the `shop-ja-demo` repository and the same starter documents, in English.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

@@ -3218,7 +3218,7 @@ export function reverseEngineeringAreasOnRepository(first: readonly SkillRunAnsw
     ...changed.map((c) => `the second run calls ${c.name} on "${nameOfRef(targetOf(c))}" of the first run`),
   ].filter((x): x is string => Boolean(x));
   const [coveredA, coveredB] = runs.map((answers) => coveredFiles(answers));
-  const grew = coveredA !== null && coveredB !== null && coveredB > coveredA;
+  const grew = typeof coveredA === 'number' && typeof coveredB === 'number' && coveredB > coveredA;
   return [
     decides([...first, ...second]),
     { name: 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', met: cardProblems.length === 0, reason: cardProblems.length === 0 ? 'both runs: the scope card, then the tree card, and no write up to the tree answer' : cardProblems.join('; ') },

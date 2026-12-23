@@ -1867,7 +1867,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **What people see**: **Project settings > Terms** still shows the list and says that terms are turned off; adding,
   changing and deleting a term answer 403 `feature_disabled`. Documents have no hint for a term, the reading view no
   underlined terms, agent jobs and chats get no terms, the MCP tools `list_terms` and `propose_terms` are not listed and
-  answer `feature_disabled`, and an export writes no `glossary.md` (one it wrote before stays in the repository).
+  answer `feature_disabled`, a search of the code no longer looks for a term's name in the code (LNG-4), and an export
+  writes no `glossary.md` (one it wrote before stays in the repository).
   **Keeps working**: every other check, suggestions already made, and documents' own Terminology sections. No term is
   deleted.
 - **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
