@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -102,6 +102,8 @@ describe('matchSpecsRoute', () => {
     ['quality-questions', { page: 'qualityQuestions' }],
     // RPL-1.2: the parity plans; the plan, the filters and the open feature are in the query
     ['NEX/parity', { page: 'parity', key: 'NEX' }],
+    // SCP-1: the lists of demands; which one is in the query
+    ['NEX/demands', { page: 'demands', key: 'NEX' }],
     // SCP-4: the releases, a frozen one, a document of it and its comparison
     ['NEX/releases', { page: 'releases', key: 'NEX' }],
     ['NEX/releases/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'release', key: 'NEX', releaseId: '01a2273d-97a2-7000-9e62-918f72541cb0', documentId: null }],
@@ -119,6 +121,7 @@ describe('matchSpecsRoute', () => {
     'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity',
+    'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
@@ -150,6 +153,7 @@ describe('matchSpecsRoute', () => {
 
 describe('paths', () => {
   test('REG-1: the open points and one of them; every part is encoded', () => {
+    expect(demandsPath('acme dev', 'NEX', '?view=waiting')).toBe('/o/acme%20dev/specs/NEX/demands?view=waiting')
     expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
     expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
   })

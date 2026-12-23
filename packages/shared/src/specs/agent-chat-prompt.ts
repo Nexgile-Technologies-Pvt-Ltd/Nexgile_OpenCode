@@ -702,7 +702,8 @@ export interface AgentChatPromptInput {
   repositoryTemplatesAvailable?: boolean;
   /**
    * SCP-1: lists of demands are on (`specs.demands`): the agent reads the source of a list section by section
-   * (`read_demand_section`), and with `writesAvailable` proposes what it asks for (`propose_demands`).
+   * (`read_demand_section`) and the demands that count (`list_demands`), and with `writesAvailable` proposes what the
+   * source asks for (`propose_demands`) and the requirements that answer it (`propose_demand_links`).
    */
   demandsAvailable?: boolean;
   /**
@@ -878,11 +879,11 @@ export const AGENT_CHAT_QUALITY_TOOL_LINE =
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
 
-/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, and what it asks for. */
+/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, what it asks for, and what answers it. */
 export const AGENT_CHAT_DEMANDS_READ_LINE =
-  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
-  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the

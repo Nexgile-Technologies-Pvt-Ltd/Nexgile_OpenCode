@@ -96,11 +96,12 @@ import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
-import { FORBIDDEN as DEMANDS_FORBIDDEN, namedDemands, NO_LIST as NO_DEMAND_LIST, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
+import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
-import { missedPlaces, type DemandSection } from '@nexgile/spec-model/demands'
+import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
@@ -173,7 +174,7 @@ export interface SkillChatSwitches {
   terms?: boolean
   /** SCP-5: `specs.quality_targets`, `list_quality_questions` and `suggest_quality_targets`. */
   quality?: boolean
-  /** SCP-1: `specs.demands`, `read_demand_section` and `propose_demands`. */
+  /** SCP-1: `specs.demands`, `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`. */
   demands?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
@@ -234,6 +235,18 @@ export interface SkillDemandList {
   /** What the chats proposed, and how many of those were refused. */
   proposed: number
   refused: number
+  /** Whether a person accepted what was found: only then `list_demands` shows it. */
+  isAccepted?: boolean
+  /** The requirements the chats proposed for demands. */
+  links: SkillDemandLink[]
+}
+
+export interface SkillDemandLink {
+  demand: string
+  document: string
+  place: string
+  text: string
+  reason: string
 }
 
 /** A list of demands as a person makes it from the sections of a file. */
@@ -245,6 +258,7 @@ export function skillDemandList(name: string, sections: readonly DemandSection[]
     sections: sections.map((s, i) => ({ id: id(`section ${i}`), position: i, source: { ...s, fileId: id('file'), fileVersion: 1, hash: sha256(s.text) }, found: [], isRead: false })),
     proposed: 0,
     refused: 0,
+    links: [],
   }
 }
 
@@ -1226,6 +1240,43 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         list.proposed += named.length
         list.refused += result.refused.length
         return result
+      }
+      case 'list_demands': {
+        // SCP-1: the demands a person accepted, a page at a time, with the tool's own answer
+        const list = store.demands
+        if (!list || (str('list') !== undefined && str('list') !== list.id)) throw new Refusal('not_found', NO_DEMAND_LISTS)
+        const listed = list.isAccepted ? list.sections.flatMap((s) => s.found) : []
+        const requirementsOfDemand = (id: string) =>
+          list.links.filter((l) => l.demand === id).map((l) => ({ id: l.place, documentId: l.document, documentKind: 'requirements' as const, title: documentOf(l.document).title, specSlug: null, documentName: null, anchor: l.place, text: l.text, status: 'proposed' as const, reason: l.reason, source: 'agent' as const, isGone: false }))
+        const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && (str('query') === undefined || `${d.number} ${d.body}`.toLowerCase().includes(str('query')!.toLowerCase())))
+        const from = Number(str('cursor') ?? 0)
+        const to = from + SPECS_MCP_LIMITS.demandsRead
+        const counts = { listed: listed.length, waiting: 0, open: listed.length, met: 0, partly_met: 0, refused: 0, not_a_demand: 0, linked: 0, proposed: list.links.length }
+        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, requirements: requirementsOfDemand(d.id) }))
+        return demandsAnswer({ id: list.id, name: list.name, kind: 'tender', edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`).result
+      }
+      case 'propose_demand_links': {
+        // SCP-1: each place is looked up in its document, as specs/demands/links.ts does
+        const list = store.demands
+        if (!list || str('list') !== list.id) throw new Refusal('not_found', `The list ${str('list')} was not found in this chat's project.`)
+        if (!may('document.edit')) throw new Refusal('forbidden', DEMANDS_FORBIDDEN)
+        const known = new Set(list.isAccepted ? list.sections.flatMap((s) => s.found.map((d) => d.id)) : [])
+        const places = new Map<string, string[]>()
+        const results = (input.links as SkillDemandLink[]).map((l): LinkResult => {
+          if (!known.has(l.demand)) return { result: 'refused', problem: 'demand_not_found' }
+          const doc = docs().find((d) => d.id === l.document)
+          if (!doc || (doc.kind !== 'requirements' && doc.kind !== 'bugfix' && doc.kind !== 'feature')) return { result: 'refused', problem: 'document_not_found' }
+          const all = requirementsOf(doc.markdown, doc.kind)
+          const place = resolveSourceAnchor(l.place, all)
+          if (!place) {
+            places.set(doc.id, all.map((a) => a.id))
+            return { result: 'refused', problem: 'place_not_found' }
+          }
+          if (list.links.some((o) => o.demand === l.demand && o.document === l.document && o.place === place.id)) return { result: 'exists', problem: null }
+          list.links.push({ demand: l.demand, document: l.document, place: place.id, text: place.text, reason: l.reason })
+          return { result: 'added', problem: null }
+        })
+        return linksAnswer(results, places, list.links.length, `https://app.test/demands?list=${list.id}`).result
       }
       case 'list_quality_questions': {
         // SCP-5 (mcp/tools/list-quality-questions.ts): the product's catalogue, as no organisation changed it
@@ -2516,7 +2567,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.parity !== false || (t !== 'read_parity_folder' && t !== 'propose_parity')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&
-      (switches.demands !== false || (t !== 'read_demand_section' && t !== 'propose_demands')) &&
+      (switches.demands !== false || !isDemandTool(t)) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding') &&

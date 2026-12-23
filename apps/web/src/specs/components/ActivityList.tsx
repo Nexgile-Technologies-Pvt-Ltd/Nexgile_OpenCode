@@ -103,6 +103,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.demands.decided': 'specs.project.activity.demandsDecided',
   'specs.demand.created': 'specs.project.activity.demandCreated',
   'specs.demand.updated': 'specs.project.activity.demandUpdated',
+  'specs.demand.requirement_linked': 'specs.project.activity.demandRequirementLinked',
+  'specs.demand.requirement_unlinked': 'specs.project.activity.demandRequirementUnlinked',
+  'specs.demands.requirements_proposed': 'specs.project.activity.demandRequirementsProposed',
+  'specs.demands.requirements_decided': 'specs.project.activity.demandRequirementsDecided',
+  'specs.demands.changed': 'specs.project.activity.demandsChanged',
+  'specs.demands.reopened': 'specs.project.activity.demandsReopened',
+  'specs.demand_list.exported': 'specs.project.activity.demandListExported',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

@@ -1217,12 +1217,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.demands
 
 - **When**: lists of demands (SCP-1) misbehave: reading a source loads the database, a new version of a source drops or
-  changes the wrong demands, or somebody sees the text of a file they may not open (then also tell the security contact).
+  changes the wrong demands, filling in Excel files loads the API, or somebody sees the text of a file they may not open
+  (then also tell the security contact).
 - **What stops**: nobody makes, renames or deletes a list, starts a new version of its source, reads a section, accepts,
-  declines, adds or answers a demand (403 `feature_disabled`). The agent has neither `read_demand_section` nor
-  `propose_demands` and is not told of them.
-- **What stays**: every list, demand and answer can be read. Nothing that was found or decided is lost, and a source that was
-  read halfway goes on at the next section once the switch is back.
+  declines, adds or answers a demand, or links a requirement to one (403 `feature_disabled`). The tab Demands is not shown.
+  The agent has none of `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` and is not told of
+  them.
+- **What stays**: every list, demand and answer can be read and exported at its address. Nothing that was found or decided is
+  lost, and a source that was read halfway goes on at the next section once the switch is back. A demand still opens again
+  when the requirement it rests on is deleted, and comes back with it.
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 

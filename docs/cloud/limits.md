@@ -302,15 +302,23 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contracts.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contracts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.replace` (PUT /api/v1/orgs/:orgId/contracts/:documentId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.update` (PATCH /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.demandLinks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLinks.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/requirements/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLinks.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.exportCsv` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.fillWorkbook` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/workbook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.newEdition` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/editions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.workbook` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/workbook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandRequirements.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandSections.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections/:sectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandSections.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandSections.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/sections/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demands.changeMany` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
@@ -335,6 +343,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.documentDemands.list` (GET /api/v1/orgs/:orgId/documents/:documentId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/document-files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
@@ -1131,6 +1140,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
 | Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |
 | Demands accepted or declined at once; sections a person reads at once | request | 200; 200 | — | 400 `validation_failed`; the answer says how many sections are left | SCP-1 |
+| Demands changed at once; proposed requirements decided at once | request | 200; 200 | — | 400 `validation_failed` | SCP-1 |
+| Requirements that answer a demand, proposed ones too | demand | 20 | — | 422 `limit_reached` (`details.limit`: `requirements_per_demand`) | SCP-1 |
+| The customer's Excel file that is filled in with the answers | file | 20 MiB | — | 422 `demands_refused` (`details.problem`: `too_large`) | SCP-1 |
 | Repository templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `repository_templates_per_org`) | SCP-9 |
 | New repositories from a template that wait to be connected | project | 20 | — | 422 `limit_reached` (`details.limit`: `repository_creations_per_project`) | SCP-9 |
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
