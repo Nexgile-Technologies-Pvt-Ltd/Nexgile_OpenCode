@@ -9,6 +9,7 @@
  */
 
 import type { SpecDocKind, SpecType } from './types.ts';
+import { aiBehaviorSection } from './ai-behavior.ts';
 import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
 import { buildDataMigrationDesign, buildDataMigrationRequirements, buildDataMigrationTasks } from './data-migration-template.ts';
@@ -20,9 +21,10 @@ import { STARTER_TEXTS } from './starter-texts.ts';
 
 /**
  * RPL-2: a template a new feature spec can start from instead of the usual one, chosen when it is created. It changes
- * only the starting text: the spec has the type, the flow and the documents of every feature spec.
+ * only the starting text: the spec has the type, the flow and the documents of every feature spec. DSI-7: `ai_feature` changes the
+ * requirements alone, which get the section that says how the AI behaves.
  */
-export const SPEC_STARTERS = ['data_migration'] as const;
+export const SPEC_STARTERS = ['data_migration', 'ai_feature'] as const;
 export type SpecStarter = (typeof SPEC_STARTERS)[number];
 
 /** GRN-9: what a project's writing standard changes in a new spec's requirements. */
@@ -73,7 +75,7 @@ export function buildStarterDocument(
   switch (kind) {
     case 'requirements':
       // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
-      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined, ...names });
+      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined, ...names, ...(options.starter === 'ai_feature' && type === 'feature' ? { before: aiBehaviorSection(language) } : {}) });
     case 'bugfix':
       // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
       return buildBugfixTemplate({ title, report: intro || undefined }, language);

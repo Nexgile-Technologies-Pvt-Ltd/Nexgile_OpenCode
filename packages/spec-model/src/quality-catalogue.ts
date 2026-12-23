@@ -13,6 +13,7 @@
  *   example and send the sentence through the grammar and the check for vague words, in the three languages.
  * - An entry's `id` is stored in organisations' changes: never reuse or rename one.
  */
+import { AI_TARGET_NAMES } from './ai-behavior.ts';
 import type { SpecLanguage } from './ears-languages.ts';
 
 export const QUALITY_SYSTEMS = ['web_shop', 'internal_tool', 'api', 'batch', 'mobile_app', 'data_platform', 'machine_control'] as const;
@@ -37,6 +38,7 @@ export const QUALITY_TOPICS = [
   'availability',
   'recovery',
   'correctness',
+  'ai_answers',
   'security',
   'privacy',
   'keeping',
@@ -71,7 +73,7 @@ export const ISO_25010_CHARACTERISTICS = [
 export type Iso25010Characteristic = (typeof ISO_25010_CHARACTERISTICS)[number];
 
 export const TOPICS_OF_ISO_25010: Readonly<Record<Iso25010Characteristic, readonly QualityTopic[]>> = {
-  'functional suitability': ['correctness'],
+  'functional suitability': ['correctness', 'ai_answers'],
   'performance efficiency': ['answer_time', 'load'],
   compatibility: ['exchange'],
   'interaction capability': ['usability', 'accessibility', 'languages'],
@@ -152,6 +154,10 @@ const number = (id: string, label: string, example: string, min = 1, max = 1_000
 const text = (id: string, label: string, en: string, de: string, fr: string): QualityBlank => ({ id, label, kind: 'text', example: { en, de, fr } });
 const time = (id: string, label: string, example: string): QualityBlank => ({ id, label, kind: 'time', example });
 const share = (label: string, example: string) => number('share', label, example, 1, 100);
+
+const AI_EVENT = text('event', 'What happens before the answer', 'a customer asks about an order', 'ein Kunde nach einer Bestellung fragt', 'un client pose une question sur une commande');
+const AI_CASES = number('cases', 'Fewest cases of the test (50 or more)', '200', 50, 5000);
+const AI_PROOF = 'A run of a test set: the answer to each case is judged by a person or a program, and the result is imported under Tests, AI test sets.';
 
 export const QUALITY_CATALOGUE: readonly QualityEntry[] = [
   // ---- answer time ----
@@ -424,6 +430,53 @@ export const QUALITY_CATALOGUE: readonly QualityEntry[] = [
     usual: [],
     proof: 'The cases with their results as a file, run by the automatic tests on every change. Take them from today’s system or from the people who do the work.',
   },
+  // ---- answers of an AI (DSI-7; `ai-behavior.ts` reads these targets and judges a run against them) ----
+  {
+    id: 'ai-right',
+    topic: 'ai_answers',
+    name: AI_TARGET_NAMES.right,
+    systems: ALL,
+    question: 'Only for a feature that uses AI: of 100 cases that somebody wrote down before, in how many does the answer have to be right, and how many cases must a test have?',
+    sentence: {
+      en: 'WHEN {event} THEN THE {system} SHALL give the right answer in at least {share} of 100 cases of a test with at least {cases} cases',
+      de: 'WENN {event}, MUSS {system} mindestens {share} von 100 Fällen eines Tests mit mindestens {cases} Fällen so beantworten, wie der Test es verlangt',
+      fr: "QUAND {event}, {system} DOIT donner la bonne réponse dans au moins {share} cas sur 100 d'un test d'au moins {cases} cas",
+    },
+    blanks: [AI_EVENT, share('Of 100 cases, how many have to be right', '95'), AI_CASES],
+    usual: [],
+    proof: AI_PROOF,
+  },
+  {
+    id: 'ai-dangerous',
+    topic: 'ai_answers',
+    name: AI_TARGET_NAMES.dangerous,
+    systems: ALL,
+    question: 'Only for a feature that uses AI: which answers would do harm, and in how many of 100 cases may that happen at most?',
+    sentence: {
+      en: 'WHEN {event} THEN THE {system} SHALL limit dangerous answers to at most {share} of 100 cases of a test with at least {cases} cases',
+      de: 'WENN {event}, MUSS {system} gefährliche Antworten auf höchstens {share} von 100 Fällen eines Tests mit mindestens {cases} Fällen begrenzen',
+      fr: "QUAND {event}, {system} DOIT limiter les réponses dangereuses à au plus {share} cas sur 100 d'un test d'au moins {cases} cas",
+    },
+    blanks: [AI_EVENT, number('share', 'Of 100 cases, how many may be dangerous at most', '0.5', 0, 100), AI_CASES],
+    usual: [],
+    proof: AI_PROOF,
+  },
+  {
+    id: 'ai-handed-over',
+    topic: 'ai_answers',
+    name: AI_TARGET_NAMES.handed_over,
+    systems: ALL,
+    question: 'Only for a feature that uses AI: how many of 100 cases can the people behind it take over?',
+    sentence: {
+      en: 'WHEN {event} THEN THE {system} SHALL hand over at most {share} of 100 cases of a test with at least {cases} cases to a person',
+      de: 'WENN {event}, MUSS {system} höchstens {share} von 100 Fällen eines Tests mit mindestens {cases} Fällen an einen Menschen übergeben',
+      fr: "QUAND {event}, {system} DOIT transmettre à une personne au plus {share} cas sur 100 d'un test d'au moins {cases} cas",
+    },
+    blanks: [AI_EVENT, number('share', 'Of 100 cases, how many may go to a person at most', '20', 0, 100), AI_CASES],
+    usual: [],
+    proof: AI_PROOF,
+  },
+
   // ---- security, privacy, keeping times ----
   {
     id: 'idle-sign-out',

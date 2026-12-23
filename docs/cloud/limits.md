@@ -267,6 +267,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.apiCallers.look` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/look) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.remove` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand/:callerId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.setPlan` (PUT /api/v1/orgs/:orgId/contracts/:documentId/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.aiTestSets.cases` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.count` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results/:resultId/count) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/cases.csv) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/imports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.importResult` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.removeResult` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results/:resultId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
 | `specs.approvalDefault.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.approvalDefault.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.approvalTemplates.create` (POST /api/v1/orgs/:orgId/approval-templates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1475,6 +1485,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
 | A request body of `specs.apiCallers.importLog` | request | 10 MiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.aiTestSets.import` | request | 5 MiB | — | 413 `payload_too_large` | DSI-7 |
+| A request body of `specs.aiTestSets.importResult` | request | 5 MiB | — | 413 `payload_too_large` | DSI-7 |
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |

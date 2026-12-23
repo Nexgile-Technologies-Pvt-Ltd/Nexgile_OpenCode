@@ -55,6 +55,7 @@ import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { AiBehaviorHost } from '../ai/AiBehaviorHost'
 import { QualityTargetsHost } from '../quality/QualityTargetsHost'
 import { SharedRequirementsHost } from '../shared-requirements/SharedRequirementsHost'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
@@ -415,6 +416,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
         {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+        {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
         {!outside && !source && documentInfo.kind === 'requirements' && <SharedRequirementsHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
         <RuleVariantsHost ctx={ctx} variants={variants} />
         {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}

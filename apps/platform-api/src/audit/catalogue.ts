@@ -92,6 +92,7 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
+  SPEC_STARTER_TEMPLATES,
   CONTROL_PROOF_KINDS,
   DEMAND_DECISIONS,
   CONTRACT_SCOPE_MARKS,
@@ -193,6 +194,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** DSI-7: what a run of a test set came to, and how many targets it reaches, misses and says nothing about. */
+const AiCounts = { cases: Count, right: Count, dangerous: Count.nullable(), handedOver: Count.nullable(), reached: Count, missed: Count, undecided: Count }
 /** SRC-15: what a confidentiality label lets happen, and whose label it is. */
 const LabelRule = z.enum(['no_copy', 'search_only', 'connections', 'allow'])
 const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
@@ -1702,7 +1705,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(SPEC_STARTER_TEMPLATES).optional() }),
     description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
@@ -3428,6 +3431,49 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, importId: Uuid, tool: z.enum([...TEST_IMPORT_TOOLS, 'other']), created: Count, updated: Count, leftOut: Count }),
     description: 'Someone imported test cases from a file of another tool (DBR-7): how many are new, how many changed and how many rows could not be read; never the name of the file or of a tool that we do not know.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', importId: '01a2273d-97a2-7000-9e62-918f72541cb0', tool: 'qTest', created: 940, updated: 56, leftOut: 4 },
+  },
+  // DSI-7: the test sets of features that use AI (ids and counts; never a case, a model or the name of a set).
+  'specs.ai_test_set.imported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, cases: Count, leftOut: Count, hidden: Count }),
+    description: 'Someone imported a test set of a feature that uses AI, or a new version of one: how many cases it has, how many rows were left out and in how many cells something was hidden.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, cases: 100, leftOut: 1, hidden: 3 },
+  },
+  'specs.ai_test_set.renamed': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid }),
+    description: 'Someone renamed a test set of a feature that uses AI (never its names).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10' },
+  },
+  'specs.ai_test_set.deleted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, results: Count }),
+    description: 'A project admin deleted a test set of a feature that uses AI, with its versions and the results of its runs.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, results: 4 },
+  },
+  'specs.ai_test_set.exported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, cases: Count }),
+    description: 'Someone downloaded the cases of a version of a test set as CSV (how many; never their text).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, cases: 100 },
+  },
+  'specs.ai_test_result.imported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count, ...AiCounts, isLatest: z.boolean() }),
+    description: 'Someone imported what a run of a test set came to: how many cases were right, dangerous and handed over to a person (null: the run does not say), whether it is the last run, and how many targets it reaches and misses.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2, cases: 100, right: 93, dangerous: 0, handedOver: null, reached: 1, missed: 1, undecided: 0, isLatest: true },
+  },
+  'specs.ai_test_result.counted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count, ...AiCounts }),
+    description: 'Someone counted the last run of a test set again, after a target of a requirements document was added or changed.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2, cases: 100, right: 93, dangerous: 0, handedOver: null, reached: 1, missed: 1, undecided: 0 },
+  },
+  'specs.ai_test_result.deleted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count }),
+    description: 'Someone deleted the result of a run of a test set, with the test run that recorded it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2 },
   },
   // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
   'specs.release.created': {

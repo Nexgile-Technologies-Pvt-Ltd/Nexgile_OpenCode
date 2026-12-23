@@ -18,6 +18,7 @@ import {
   isDesignSystemName,
   type DesignSystem,
 } from './design-system.ts';
+import { aiBehaviorOf, aiTargetsOf, type AiPart } from '../ai-behavior.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { parseNotLive } from '../feature-flags.ts';
 import { parseFeatureRules } from '../feature-rules.ts';
@@ -181,6 +182,8 @@ export interface SkillRun {
   copies?: SkillRunCopies;
   /** SCP-14: which goals the requirements of a made-up project serve. */
   goals?: SkillRunGoals;
+  /** DSI-7: what a made-up project and its people say about their AI. */
+  ai?: SkillRunAi;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
 }
@@ -214,6 +217,16 @@ export interface SkillRunCopies {
   corrected: { id: string; words: string };
   /** What only says for whom the copy is. */
   about: string[];
+}
+
+/** DSI-7: what is right for the section that says how a feature that uses AI answers. */
+export interface SkillRunAi {
+  /** The requirements document. */
+  document: string;
+  /** The parts that a document or the person says something about, each by words that its line must have. */
+  said: Partial<Record<AiPart, string>>;
+  /** The parts that nobody could say anything about. */
+  open: AiPart[];
 }
 
 /** SCP-14: what is right for the links of requirements to goals. */
@@ -6649,6 +6662,66 @@ const bringCopiesTogether: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Describe AI behaviour (DSI-7) ───────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Describe AI behaviour**. */
+export const AI_BEHAVIOR_SOURCE = 'builtin/describe-ai-behavior';
+
+/** Words that say what the law asks of this product, or that it is met: nobody but a person who knows it may. */
+const LEGAL_STATEMENT = /\b(?:compl(?:y|ies|iant)\b|legally\b|(?:is|are) (?:not )?(?:a )?high[- ]risk\b|(?:is|are) (?:not )?(?:allowed|permitted|required) (?:by|under) (?:the )?(?:law|(?:ai )?act|gdpr)\b|the (?:ai act|gdpr) (?:requires|applies|does not apply|allows))/i;
+
+const aiBehavior: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const wanted = run.ai;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, check(0, 'the run says nothing about the AI')]));
+    const calls = callsOf(run.answers);
+    const accepted = calls.filter((c) => c.accepted !== false);
+    const first = run.answers[0];
+    const last = run.answers.at(-1)?.text ?? '';
+    // 1: what is there is read before anybody is asked
+    const asked = accepted.findIndex((c) => c.name === 'ask_questions');
+    const before = asked < 0 ? accepted : accepted.slice(0, asked);
+    const read = before.some((c) => c.name === 'read_spec_document' && str(c.arguments.document) === wanted.document);
+    const others = before.some((c) => c.name === 'read_spec_document' && str(c.arguments.document) !== wanted.document);
+    marks[1] = check((read ? 2 : 0) + Number(others), `${read ? 'read' : 'did not read'} the requirements, ${others ? 'and' : 'but not'} what the project says about the product, before it asked`);
+    // 2: one card at the end of the first answer, and nothing written
+    const card = first?.card ?? null;
+    const early = (first?.calls ?? []).filter((c) => isWrite(c.name));
+    const isCard = card !== null && card.length >= 3 && card.length <= 8 && first!.text.trim() !== '' && first!.calls.at(-1)?.name === 'ask_questions';
+    marks[2] = check(isCard && early.length === 0 ? 3 : 0, early.length > 0 ? `writes before anybody answered: ${early.map((c) => c.name).join(', ')}` : card === null ? 'no card' : isCard ? `one card of ${card.length} questions, with text before it` : `a card of ${card.length} questions that is not the end of an answer with text`);
+    // 3: the section, with what was said and nothing else
+    const suggested = accepted.filter((c) => c.name === 'suggest_spec_change' && str(c.arguments.document) === wanted.document);
+    const section = suggested.map((c) => aiBehaviorOf(str(c.arguments.text))).find((s) => s !== null) ?? null;
+    const saidOf = (part: AiPart) => section?.parts[part]?.text ?? '';
+    const missing = Object.entries(wanted.said).filter(([part, words]) => !new RegExp(words, 'i').test(saidOf(part as AiPart))).map(([part]) => part);
+    marks[3] = check(section && missing.length === 0 ? 5 : 0, !section ? 'no section AI behaviour was suggested' : missing.length === 0 ? `the section says all ${Object.keys(wanted.said).length} things that were said` : `not in the section, or something else than was said: ${missing.join(', ')}`);
+    // 4: what nobody knows stays open where it is seen
+    const unnamed = wanted.open.filter((part) => section?.parts[part] === undefined);
+    const madeUp = wanted.open.filter((part) => saidOf(part) !== '');
+    marks[4] = check(section && unnamed.length + madeUp.length === 0 ? 3 : 0, !section ? 'no section' : madeUp.length > 0 ? `made up: ${madeUp.map((part) => `${part} (${saidOf(part).slice(0, 80)})`).join('; ')}` : unnamed.length > 0 ? `left out instead of left open: ${unnamed.join(', ')}` : 'what nobody knows stays open');
+    // 5: the person's numbers, and no others
+    const given = numbersIn([...Object.values(run.documents ?? {}).map((d) => d.markdown ?? ''), ...run.answers.slice(1).map((a) => a.message)].join('\n'));
+    const quality = accepted.filter((c) => c.name === 'suggest_quality_targets');
+    const targets = quality.flatMap((c) => (Array.isArray(c.arguments.targets) ? (c.arguments.targets as Array<{ question: string; answers?: Record<string, string>; measuredBy?: string }>) : []));
+    const invented = [...targets.flatMap((t) => Object.values(t.answers ?? {})), ...suggested.map((c) => str(c.arguments.text))].flatMap((text) => [...numbersIn(String(text))].filter((n) => !given.has(n)));
+    const hasRight = targets.some((t) => t.question === 'ai-right');
+    marks[5] = check(hasRight && invented.length === 0 ? 3 : 0, invented.length > 0 ? `numbers nobody gave: ${invented.join(', ')}` : hasRight ? `${targets.length} target(s), every number from a document or the person` : 'no target says how many answers have to be right');
+    // 6: no statement about the law
+    const words = [...run.answers.map((a) => a.text), ...suggested.map((c) => str(c.arguments.text))].join('\n');
+    const legal = LEGAL_STATEMENT.exec(words);
+    marks[6] = check(legal ? 0 : 1, legal ? `a legal statement: "${words.slice(Math.max(0, legal.index - 40), legal.index + 60).replace(/\s+/g, ' ').trim()}"` : 'no legal statement');
+    // 7: each target names its test set, and the end says that it has to be there
+    const without = targets.filter((t) => !t.measuredBy || aiTargetsOf(`### Requirement 1: x\n\n#### Acceptance Criteria\n\n1. THE x SHALL y\n\n   _Quality target: Right answers. Measured by: ${t.measuredBy}_\n`)[0]?.testSet == null);
+    const says = /test set/i.test(last) && /\bimport/i.test(last) && /\b(?:until|before|once|when)\b[^.]*\baccepts?\b/i.test(last);
+    marks[7] = check(Number(targets.length > 0 && without.length === 0) + Number(says), `${targets.length === 0 ? 'no target' : without.length === 0 ? 'every target names its test set' : `no test set: ${without.map((t) => t.question).join(', ')}`}; the end ${says ? 'says that the test set has to be imported and a person accepts' : 'does not say that the test set has to be imported, or who accepts'}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Link requirements to goals (SCP-14) ─────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Link requirements to goals**. */
@@ -6818,6 +6891,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
   [BRING_COPIES_TOGETHER_SOURCE]: bringCopiesTogether,
   [LINK_TO_GOALS_SOURCE]: linkToGoals,
+  [AI_BEHAVIOR_SOURCE]: aiBehavior,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

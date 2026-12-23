@@ -1027,6 +1027,11 @@
  * SRC-13 (2026-12-23), threads from Slack: the route `webhooks.slack`, the limits of a thread, the kind `slack` with
  * its rights and the switch add 1327 bytes minified and 390 gzip (985,311 and 232,268 on Linux before them, with
  * IMP-4; 986,638 and 232,658 with them). The budget is now 964 KB minified and 228 KB gzip (963 and 227 before).
+ *
+ * DSI-7 (2026-12-23): the test sets of features that use AI (schemas/specs-ai-tests.ts: the sets with their versions,
+ * cases, runs and targets, and what an import would do), which the pages under Tests and the dialog in the editor
+ * read, add 7,535 bytes minified and 1,820 gzip (986,638 and 232,658 on Linux before them, with SRC-13; 994,173 and
+ * 234,478 with them). The budget is now 972 KB minified and 230 KB gzip (964 and 228 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1042,7 +1047,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 964 * 1024, gzipBytes: 228 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 972 * 1024, gzipBytes: 230 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

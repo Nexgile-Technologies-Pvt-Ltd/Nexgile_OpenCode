@@ -1455,6 +1455,12 @@ The base tables:
   convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
   has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
   workspace that a message of Slack names. Expand only.
+- `0342_ai_test_sets.sql` (DSI-7, [../specs/ai-features.md](../specs/ai-features.md)) adds five tables on the tenant convention.
+  `ai_test_sets`: a named list of cases for a feature that uses AI, with its newest version. `ai_test_set_versions` and
+  `ai_test_set_cases`: one import, which never changes, with up to 5,000 cases. `ai_test_results`: what a run of a version came
+  to, as a whole, by group and with one letter for each case; the answers are never stored. `ai_target_cases`: the test case that
+  stands for a target of a spec, so that a missed target is a failed result of its criterion. They go with their project or test
+  set; people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

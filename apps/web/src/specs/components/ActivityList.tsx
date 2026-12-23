@@ -117,6 +117,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
   // DBR-7: test cases of another tool (the entry holds counts, never a case or the name of a tool that somebody wrote)
   'specs.test_cases.imported': 'specs.project.activity.testCasesImported',
+  'specs.ai_test_set.imported': 'specs.project.activity.aiTestSetImported',
+  'specs.ai_test_set.renamed': 'specs.project.activity.aiTestSetRenamed',
+  'specs.ai_test_set.deleted': 'specs.project.activity.aiTestSetDeleted',
+  'specs.ai_test_set.exported': 'specs.project.activity.aiTestSetExported',
+  'specs.ai_test_result.imported': 'specs.project.activity.aiTestResultImported',
+  'specs.ai_test_result.counted': 'specs.project.activity.aiTestResultCounted',
+  'specs.ai_test_result.deleted': 'specs.project.activity.aiTestResultDeleted',
   'specs.test_case.rule_linked': 'specs.project.activity.testCaseRuleLinked',
   'specs.test_case.rule_unlinked': 'specs.project.activity.testCaseRuleUnlinked',
   'specs.test_case_rules.proposed': 'specs.project.activity.testCaseRulesProposed',

@@ -74,6 +74,8 @@ const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
 const TestBugPage = lazy(() => import('./tests/TestBugPage'))
 const TestBugsPage = lazy(() => import('./tests/TestBugsPage'))
 const TestLinksPage = lazy(() => import('./tests/TestLinksPage'))
+const AiTestSetsPage = lazy(() => import('./tests/ai/AiTestSetsPage'))
+const AiTestSetPage = lazy(() => import('./tests/ai/AiTestSetPage'))
 const TestRunPage = lazy(() => import('./tests/TestRunPage'))
 const TestRunsPage = lazy(() => import('./tests/TestRunsPage'))
 const DocumentFilePage = lazy(() => import('./doc-files/DocumentFilePage'))
@@ -260,6 +262,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
     case 'testBug':
       return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'aiTestSets':
+      return <AiTestSetsPage key={`${route.key}/tests/ai`} projectKey={route.key} />
+    case 'aiTestSet':
+      return <AiTestSetPage key={`${route.key}/tests/ai/${route.setId}`} projectKey={route.key} setId={route.setId} />
     case 'testLinks':
       return <TestLinksPage key={`${route.key}/tests/links`} projectKey={route.key} />
     case 'documentFile':
