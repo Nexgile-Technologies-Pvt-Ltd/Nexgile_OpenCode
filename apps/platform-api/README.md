@@ -433,7 +433,11 @@ automation, the MCP client and version, the token's id and name) come from the a
   `POST …/decision-log` writes the decision as a decision document (`logDecision`, `decidedDocMarkdown`). The routes
   take a session only; agents read with `list_open_points` and propose through `agent.ts`: the chat with
   `propose_open_point`, a draft with an `open-points` block after its document (`agent-jobs/document-kinds.ts`). Kill
-  switch `specs.open_points`. Tests: `src/specs/__tests__/open-points.integration.ts`,
+  switch `specs.open_points`. **Assumptions** (REG-4, migration `0238_open_points_assumptions.sql`): `questions.ts` keeps a
+  chat's unanswered questions, `rests.ts` finds what rests on a point (its places, the designs that name them, the work
+  items that build them) and which assumptions an item rests on, `changes.ts` the agent job `point_changes` that suggests
+  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. Tests:
+  `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
   `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent

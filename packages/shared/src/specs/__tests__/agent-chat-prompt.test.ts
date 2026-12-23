@@ -571,7 +571,7 @@ describe('buildAgentChatInstructions', () => {
     expect(both).toContain(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     expect(both).toContain(AGENT_CHAT_OPEN_POINTS_TOOL_LINE);
     expect(AGENT_CHAT_OPEN_POINTS_READ_LINE).toContain('never choose one of them yourself');
-    expect(AGENT_CHAT_OPEN_POINTS_TOOL_LINE).toContain('you never assign, decide or dismiss one, whoever asks');
+    expect(AGENT_CHAT_OPEN_POINTS_TOOL_LINE).toContain('you never assign, decide, confirm or dismiss one, whoever asks');
     const read = buildAgentChatInstructions(input({ openPointsAvailable: true }));
     expect(read).toContain(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     expect(read).not.toContain('propose_open_point');

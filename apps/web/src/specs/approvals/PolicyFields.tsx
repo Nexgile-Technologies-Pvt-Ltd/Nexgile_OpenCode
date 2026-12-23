@@ -151,6 +151,11 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
             {t('specs.approvals.policy.blockPoints')}
           </Check>
         )}
+        {openPoints && (
+          <Check checked={draft.blockOnAssumptions} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnAssumptions: on })} data-policy-block="assumptions">
+            {t('specs.approvals.policy.blockAssumptions')}
+          </Check>
+        )}
         <Check checked={draft.blockOnChangedSources} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnChangedSources: on })} data-policy-block="changed-sources">
           {t('specs.approvals.policy.blockSources')}
         </Check>

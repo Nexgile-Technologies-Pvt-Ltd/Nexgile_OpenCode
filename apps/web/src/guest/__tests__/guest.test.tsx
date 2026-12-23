@@ -177,7 +177,7 @@ describe('the approval panel', () => {
     expect(text).toContain(en('web.guest.signing.blockedByComments', { count: 2 }))
     expect([blockedKey({ comments: 0, suggestions: 1, openPoints: 2 }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0 })]).toEqual(['web.guest.signing.blockedBySuggestions', null])
     // REG-1.3: a guest is told how many questions are open, not which
-    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 3 } }))).toContain('3 questions about this spec are still open. They have to be decided before anybody can approve.')
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 3 } }))).toContain('3 questions about this spec are still open. They have to be settled before anybody can approve.')
     // TRC-2: and how many sources changed, not which
     expect(blockedKey({ comments: 0, suggestions: 0, openPoints: 0, sources: 2 })).toBe('web.guest.signing.blockedBySources')
     expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed. Somebody has to check them before anybody can approve.')

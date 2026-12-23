@@ -1,0 +1,63 @@
+/**
+ * REG-4: the questions of a chat with the agent (GRN-2's cards) that nobody answered, kept as assumptions with one press:
+ * each question is a title, and the answer the agent recommended is what the team goes on with, because that is what
+ * the agent works with once a card is skipped.
+ *
+ * Only the chat's own person sees it, so only they keep its questions. A question that an assumption of the project asks
+ * already is not kept twice; one that the agent proposed meanwhile is accepted. The assumptions concern the spec the chat
+ * was started on; without one they are the person's own.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { OPEN_POINT_LIMITS, openQuestionKey, unansweredQuestions, type AgentChatQuestion, type KeptQuestions } from '@nexgile/platform-client'
+import { ownChat, readMessages } from '../agent-chat/store.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { SourceReader } from '../requirement-sources.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { createPoint, decidePoint, requireOpenPoints, rightsOn, type OpenPointsEnv, type PlacedLink } from './service.ts'
+import { assumptionsByQuestion, lockProjectPoints, pointDocuments, readPoint } from './store.ts'
+
+const L = OPEN_POINT_LIMITS
+const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+
+const recommendedOf = (q: AgentChatQuestion): string | null => (q.kind === 'choice' ? (q.options.find((o) => o.id === q.recommended)?.label ?? null) : null)
+
+/** The spec a chat was started on, when it is one of the project. */
+async function specOfChat(tx: OrgTx, projectId: string, context: { kind: string; documentId?: string } | null): Promise<PlacedLink[]> {
+  if (context?.kind !== 'document' || !context.documentId) return []
+  const document = (await pointDocuments(tx, [context.documentId])).get(context.documentId)
+  return document?.specId && document.projectId === projectId ? [{ specId: document.specId }] : []
+}
+
+export async function keepQuestions(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, chatId: string): Promise<KeptQuestions> {
+  requireOpenPoints(env, tx.orgId, reader.userId)
+  const rights = await rightsOn(tx, reader, projectId)
+  if (!rights.comment) throw new ApiError('forbidden')
+  const chat = await ownChat(tx, chatId, reader.userId)
+  if (chat.projectId !== projectId) throw new ApiError('not_found')
+  const questions = unansweredQuestions(await readMessages(tx, chat.id)).slice(0, L.keptQuestions)
+  const links = await specOfChat(tx, projectId, chat.context)
+  await lockProjectPoints(tx, projectId)
+  const there = await assumptionsByQuestion(tx, projectId)
+  const out: KeptQuestions = { created: [], existing: [] }
+  for (const q of questions) {
+    const title = cut(q.text, L.titleChars)
+    const found = there.get(openQuestionKey(title))
+    if (found && !(found.state === 'proposed' && rights.edit)) {
+      if (!out.existing.includes(found.number)) out.existing.push(found.number)
+      continue
+    }
+    if (found) {
+      // the agent named it meanwhile: the press is the person's yes
+      const point = (await readPoint(tx, projectId, found.number))!
+      await decidePoint(tx, env, reader, actor, projectId, found.number, { outcome: 'accepted', updatedAt: new Date(point.updatedAt).toISOString() })
+      out.created.push({ number: found.number, title: point.title })
+      there.set(openQuestionKey(title), { number: found.number, state: 'open' })
+      continue
+    }
+    const body = { kind: 'assumption' as const, title, sides: [], assumed: recommendedOf(q), ...(title === q.text ? {} : { note: cut(q.text, L.noteChars) }) }
+    const point = await createPoint(tx, env, reader, actor, rights.project, { body, links, state: 'open' })
+    out.created.push({ number: point.number, title: point.title })
+    there.set(openQuestionKey(title), { number: point.number, state: point.state })
+  }
+  return out
+}

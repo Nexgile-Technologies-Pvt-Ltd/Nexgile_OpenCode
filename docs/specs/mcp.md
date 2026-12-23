@@ -500,14 +500,17 @@ changes that wait for a person). `places` are the lines that look like a demand 
 
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
 ([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
-`organisation`, `state` (`open` without it; `proposed`, `decided`, `dismissed` or `all`), `spec` and `document` (only the
+`organisation`, `state` (`open` without it; `proposed`, `decided`, `confirmed`, `wrong`, `dismissed` or `all`), `kind`
+(`contradiction` or `assumption`), `spec` and `document` (only the
 points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
 (`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
 
-Each point has its `key`, `url`, `kind` (`contradiction`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+Each point has its `key`, `url`, `kind` (`contradiction` or `assumption`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
 `decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
+An assumption (REG-4) has no sides: `assumed` is what the team goes on with, `howToCheck` how it can be found out, and
+`ifWrong` what changes when it does not hold. Once it is confirmed or was wrong, `decision` says what holds.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not
@@ -943,7 +946,8 @@ to be renamed and started again. SYNC-4: `answersThread`, the id of an open comm
 `list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
 person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
-message says to suggest the change without it. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
+message says to suggest the change without it. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
+place of `fileId` and `quote`. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
 which file the text rests on ([sources.md](sources.md)): `anchor`, the place as the document will have it (a criterion's
 or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a file attached to the chat, `section`, the
 heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
@@ -1159,6 +1163,10 @@ be decided, as a question), `sides` (2 to 6: each a `fileId`, a knowledge file o
 - The answer is `{ result, key, url, state }`. `result` is `proposed`, or `exists` when the project has a point about the
   same passages, whatever became of it; nothing is written then, and `key` and `state` are that point's. What a person
   dismissed is proposed again only after one of its passages was changed.
+- With `kind` `assumption` (REG-4, [open-points.md](open-points.md#assumptions)) it is what the agent goes on with because
+  nobody could tell it: `title` is the question, `assumed` what it goes on with (needed), and optional `howToCheck` and
+  `ifWrong`; no `sides`. An assumption that asks the same question is answered with `exists`. The places that rest on it
+  name it in `sources` of `suggest_spec_change` or `propose_document` (`point`).
 
 Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
 100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
@@ -1739,6 +1747,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
   with what each side says, its owner, due date and decision. `search_specs` finds open points (`in:points`,
   `objectType` `open_point`).
+- **2026-12 (REG-4):** `propose_open_point` takes `kind` `assumption` with `assumed`, `howToCheck` and `ifWrong`, and no
+  `sides`; `list_open_points` takes `kind` and the states `confirmed` and `wrong`, and answers those three fields; `sources`
+  of `suggest_spec_change` and `propose_document` may name a `point` in place of a file and its quote. `get_work_item`'s
+  brief lists the assumptions the item rests on.
 - **2026-12 (REG-1.2):** `propose_open_point`, a write tool of the chat's agent alone: sources that cannot all hold, with
   the words of each, as a point that waits for a person. A point about the same passages is answered in its place.
 - **2026-12 (RPO-1.2):** `propose_document`'s answer names the links into a repository that is not connected, with the

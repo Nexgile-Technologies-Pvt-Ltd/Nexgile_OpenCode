@@ -557,6 +557,7 @@ async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; num
   const env: OpenPointsEnv = { db: ctx.world.t.db, events: { audit: ctx.world.deps.auditSink }, now: () => ctx.world.clock.now }
   const title = `A secret point ${p.key}`
   const { point } = await addPoint(env, reader, actor, ctx.orgA.id, p.projectId, {
+    kind: 'contradiction',
     title,
     sides: ['five', 'two'].map((n) => ({ target: { kind: 'statement' as const, statement: `A secret side of ${n} days ${p.key}` } })),
     links: [{ specId: p.specId }],
@@ -1119,7 +1120,7 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
  * SAG-09: an Ask the agent chat of A's owner on A's requirements document, with a question and a finished answer that
  * cites the document and proposes a change (inserted as `finishTurn` stores them).
  */
-async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messageId: string; ids: string[] }> {
+async function anAgentChat(ctx: TwoOrgContext): Promise<{ projectId: string; chatId: string; messageId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const chatId = crypto.randomUUID()
   const questionId = crypto.randomUUID()
@@ -1143,11 +1144,11 @@ async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messag
     },
     { userId: ctx.members.A.owner.userId },
   )
-  return { chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
+  return { projectId: p.projectId, chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
 }
 
 /** A fixture of a route that names A's chat (and its answer) in its path. */
-function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function agentChatFixture(make: (r: { projectId: string; chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const r = await anAgentChat(ctx)
@@ -3064,6 +3065,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.openPoints.update': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { title: 'Renamed by B', updatedAt: p.updatedAt } })),
   'specs.openPoints.decide': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { outcome: 'decided', decision: 'Decided by B', reason: 'By B', updatedAt: p.updatedAt } })),
+  // REG-4
+  'specs.openPoints.restsOnIt': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
+  'specs.openPoints.changes': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
+  'specs.openPoints.followUp': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { itemId: crypto.randomUUID() } })),
+  'specs.openPoints.keepQuestions': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { chatId: r.chatId } })),
   'specs.openPoints.log': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { updatedAt: p.updatedAt } })),
   'specs.openPoints.comment': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { body: 'B was here' } })),
   'specs.openPoints.link': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { specId: crypto.randomUUID() } })),

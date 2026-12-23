@@ -137,11 +137,13 @@ const OpenPointRef = z.strictObject({
   pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
 })
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
-export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'dismissed']) })
+export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** REG-4: an assumption nobody confirmed; whose it is. */
+export const OpenPointOverduePayload = OpenPointDuePayload.extend({ ownerName: z.string().max(200).nullable() })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -611,6 +613,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDuePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // REG-4: an assumption that is open five working days after its date, to the project's Admins, once for each date.
+  'specs.open_point.overdue': {
+    category: 'specs',
+    owner: 'REG-4',
+    payload: OpenPointOverduePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

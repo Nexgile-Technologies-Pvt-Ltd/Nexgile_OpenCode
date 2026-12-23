@@ -80,7 +80,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.parity.asked', { ...SAMPLE_PAYLOADS['specs.parity.asked'], level: 'rule', actorName: null }, ctx)
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
-  for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
+  for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // RUL-3: one rule to check, from somebody whose account is gone
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)

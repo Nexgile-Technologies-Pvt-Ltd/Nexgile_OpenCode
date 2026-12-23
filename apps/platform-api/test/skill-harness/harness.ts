@@ -65,7 +65,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -256,9 +256,14 @@ export interface SkillProjectStore {
 /** REG-1.2: an open point as `list_open_points` answers it, with the passages of its sides. */
 export interface SkillOpenPoint {
   number: number
+  /** REG-4: an assumption has what the agent goes on with in place of the sides. */
+  kind: OpenPointKind
   state: OpenPointState
   title: string
   note: string | null
+  assumed: string | null
+  howToCheck: string | null
+  ifWrong: string | null
   sides: Array<{ kind: 'knowledge' | 'attachment' | 'document'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
 }
@@ -1274,15 +1279,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         project(str('project'))
         const state = str('state') ?? 'open'
         const key = (p: SkillOpenPoint) => `OP-${p.number}`
-        const found = store.points.filter((p) => (str('point') !== undefined ? key(p) === str('point') : state === 'all' || p.state === state)).reverse()
+        const found = store.points.filter((p) => (str('point') !== undefined ? key(p) === str('point') : (state === 'all' || p.state === state) && (str('kind') === undefined || p.kind === str('kind')))).reverse()
         const base = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/open-points`
         const points = found.map((p) => ({
           key: key(p),
           url: `${base}/${key(p)}`,
-          kind: 'contradiction',
+          kind: p.kind,
           state: p.state,
           title: p.title,
           note: p.note,
+          assumed: p.assumed,
+          howToCheck: p.howToCheck,
+          ifWrong: p.ifWrong,
           owner: null,
           dueOn: null,
           sides: p.sides.map((s) => ({ kind: s.kind, readable: true, says: s.quote, source: s.name, fileId: s.fileId, fileVersion: s.kind === 'knowledge' ? 1 : null, documentId: s.documentId, url: null, section: s.section.join(' > ') || null, date: s.date })),
@@ -1295,7 +1303,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // REG-1.2 (mcp/tools/propose-open-point.ts): each side's words looked for as the platform does; the same
         // passages once
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
-        const named = input.sides as NamedSide[]
+        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : 'contradiction'
+        const named = (input.sides ?? []) as NamedSide[]
         const refused: Array<{ index: number; problem: RefusedSource['problem'] }> = []
         const sides = named.flatMap((side, index): SkillOpenPoint['sides'] => {
           const note = side.fileId === undefined ? undefined : allNotes().find((n) => n.id === side.fileId)
@@ -1329,10 +1338,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           return { title: d.title, spec: d.spec?.slug ?? null, documentId: d.id, place: c.place ?? null }
         })
         const url = (n: number) => `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/open-points/OP-${n}`
-        const there = store.points.findLast((p) => samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage)))
+        // REG-4: an assumption is the same when it asks the same question
+        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
         if (there) return { result: 'exists', key: `OP-${there.number}`, url: url(there.number), state: there.state }
         const number = store.points.length + 1
-        store.points.push({ number, state: 'proposed', title: String(input.title), note: str('note') ?? null, sides, concerns })
+        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns })
         return { result: 'proposed', key: `OP-${number}`, url: url(number), state: 'proposed' }
       }
       case 'read_demand_section': {
@@ -2503,7 +2513,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: named, evidence: [], concluded: [] }, refused))
     }
     refusedAs((s) => {
-      const text = texts.get(s.fileId)
+      // REG-4: an assumption the agent proposed or read
+      if (s.point !== undefined) return store.points.some((p) => `OP-${p.number}` === s.point && p.state !== 'wrong' && p.state !== 'dismissed') ? null : 'not_found'
+      const text = texts.get(s.fileId ?? '')
       if (text === undefined) return 'not_found'
       if (text === null) return 'no_text'
       const found = quoteIndex(noteSections(text)).find(s.quote ?? '', s.section)

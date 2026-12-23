@@ -344,6 +344,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.parity.asked': parityAskedEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
+  'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
@@ -485,12 +486,12 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
   }
 }
 
-/** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
+/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), settled or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
-    ...(about.dueOn ? { dueOn: about.dueOn } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+    ...(about.dueOn ? { dueOn: about.dueOn, ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
   }
   const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
   return {

@@ -386,6 +386,8 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
     const count = detailNumber(error, 'count')
     if (count !== undefined) problem.values = { count }
+    // REG-4: nothing but assumptions, where the policy waits for those too
+    if (code === 'open_points' && count !== undefined && detailNumber(error, 'assumptions') === count) problem.key = 'specs.approvals.errors.assumptions'
     const current = detailString(error, 'currentPhase')
     if (current && Object.hasOwn(SPEC_DOC_FILE_NAMES, current)) problem.values = { file: SPEC_DOC_FILE_NAMES[current as SpecPhase] }
     const revision = detailNumber(error, 'revision')

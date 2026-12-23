@@ -606,6 +606,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
   // an open point has no decision to write down: decided ones are open-points.integration.ts
   'specs.openPoints.log': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decision-log`, { updatedAt: s.openPoint!.updatedAt }) },
+  // REG-4 (the rest of their cases: open-points-assumptions.integration.ts)
+  'specs.openPoints.restsOnIt': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', `${pointPath(s)}/rests-on-it`) },
+  // a chat of nobody's: who may do it learns that there is none, which is not "you may not"
+  'specs.openPoints.keepQuestions': { action: 'document.comment', ok: 404, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/from-questions`, { chatId: crypto.randomUUID() }) },
+  'specs.openPoints.changes': { action: 'document.edit', ok: 422, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/changes`) },
+  'specs.openPoints.followUp': { action: 'workItem.write', ok: 404, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/follow-ups`, { itemId: crypto.randomUUID() }) },
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },

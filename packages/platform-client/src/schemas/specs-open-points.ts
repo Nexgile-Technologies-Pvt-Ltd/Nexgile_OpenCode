@@ -1,5 +1,6 @@
 /**
- * The open points of a project (REG-1): what is not settled, with an owner, a date and a decision.
+ * The open points of a project (REG-1): what is not settled, with an owner, a date and a decision. Its assumptions
+ * (REG-4): what the team goes on with until somebody knows.
  *
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/open-points                            specs.openPoints.list     specs.project.view
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points                            specs.openPoints.create   specs.document.comment (201; Idempotency-Key)
@@ -9,10 +10,17 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments           specs.openPoints.comment  specs.document.comment (201; Idempotency-Key)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links              specs.openPoints.link     specs.document.comment
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId      specs.openPoints.unlink   specs.document.edit, or specs.document.comment for one's own point
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/from-questions             specs.openPoints.keepQuestions  specs.document.comment (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/rests-on-it        specs.openPoints.restsOnIt      specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes            specs.openPoints.changes        specs.document.edit (202)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups         specs.openPoints.followUp       specs.workItem.write (201)
  *
  * A contradiction has two to six sides: what each says, and the source that says it (TRC-1's fields, or a document of
  * the project). What a side says is shown only to people who may open its source, checked at each read; the point
  * itself, its title and its decision are shown to everyone who can view the project.
+ *
+ * An assumption has no sides: `assumed` (what the team goes on with), `howToCheck` and `ifWrong` (what changes then), all
+ * in the team's own words. It ends `confirmed` or `wrong`; the decision says what holds.
  *
  * `proposed` (an agent named it) becomes `open` when a person accepts it. A decision says who, when and why. A point
  * that is decided or dismissed can be opened again; nothing of its history is ever changed or taken away.
@@ -24,28 +32,25 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
+import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
-
-/** `contradiction`: two sources, or a source and a document, say different things. */
-export const OPEN_POINT_KINDS = ['contradiction'] as const
-export type OpenPointKind = (typeof OPEN_POINT_KINDS)[number]
-
-export const OPEN_POINT_STATES = ['proposed', 'open', 'decided', 'dismissed'] as const
-export type OpenPointState = (typeof OPEN_POINT_STATES)[number]
 
 /** What a side can be: a source as TRC-1 names it, or a document of the project. */
 export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document'] as const
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */
-export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'dismissed', 'reopened'] as const
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened'] as const
 export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
   titleChars: 300,
   noteChars: 4000,
   decisionChars: 2000,
+  /** What an assumption goes on with, how it can be checked, and what changes when it is wrong: each. */
+  assumptionChars: 2000,
   reasonChars: 2000,
   commentChars: 4000,
   /** What one side says, as a source's quote. */
@@ -66,6 +71,12 @@ export const OPEN_POINT_LIMITS = {
   dueDays: 1830,
   /** Days before its due date that an open point's owner is reminded, once. */
   remindDaysBefore: 2,
+  /** Working days after an assumption's date that the project's Admins are told that it is still open, once. */
+  overdueWorkingDays: 5,
+  /** Unanswered questions of one chat that are kept at once. */
+  keptQuestions: 50,
+  /** Requirements, designs and work items listed of those that rest on a point, of each. */
+  restsOnIt: 200,
 } as const
 
 const L = OPEN_POINT_LIMITS
@@ -110,25 +121,57 @@ export const OpenPointLinkBody = z
   .refine((b) => b.anchor === undefined || b.documentId !== undefined, { message: 'needs the document it is in', path: ['anchor'] })
 export type OpenPointLinkBody = z.infer<typeof OpenPointLinkBody>
 
-export const CreateOpenPointBody = z.strictObject({
-  title: Title,
-  /** More about it: what depends on it, who was asked. */
-  note: textOrNull(L.noteChars).optional(),
-  sides: z.array(OpenPointSideBody).min(L.sidesMin).max(L.sidesMax),
-  ownerId: Id.nullable().optional(),
-  dueOn: Day.nullable().optional(),
-  links: z.array(OpenPointLinkBody).max(20).optional(),
-  /** Add it although a point about the same passages is there (409 `open_point_exists` names that one). */
-  evenIfThere: z.boolean().optional(),
-})
+/** What an assumption says (REG-4). Each may wait until somebody writes it. */
+const assumptionFields = {
+  /** What the team goes on with. */
+  assumed: textOrNull(L.assumptionChars).optional(),
+  howToCheck: textOrNull(L.assumptionChars).optional(),
+  /** What changes when it is wrong. */
+  ifWrong: textOrNull(L.assumptionChars).optional(),
+} as const
+const ASSUMPTION_FIELDS = ['assumed', 'howToCheck', 'ifWrong'] as const
+const ONLY_ASSUMPTION = 'belongs to an assumption only'
+
+export const CreateOpenPointBody = z
+  .strictObject({
+    kind: z.enum(OPEN_POINT_KINDS).default('contradiction'),
+    /** The question. */
+    title: Title,
+    /** More about it: what depends on it, who was asked. */
+    note: textOrNull(L.noteChars).optional(),
+    /** Of a contradiction, 2 to 6; an assumption has none. */
+    sides: z.array(OpenPointSideBody).max(L.sidesMax).default([]),
+    ...assumptionFields,
+    /** Without it, an assumption about a spec goes to the spec's author, else to who adds it. */
+    ownerId: Id.nullable().optional(),
+    dueOn: Day.nullable().optional(),
+    links: z.array(OpenPointLinkBody).max(20).optional(),
+    /** Add it although a point about the same passages, or an assumption for the same question, is there (409 `open_point_exists` names that one). */
+    evenIfThere: z.boolean().optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.kind === 'assumption') {
+      if (b.sides.length > 0) ctx.addIssue({ code: 'custom', path: ['sides'], message: 'an assumption has no sides' })
+      return
+    }
+    if (b.sides.length < L.sidesMin) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs at least ${L.sidesMin} sides` })
+    for (const field of ASSUMPTION_FIELDS) if (b[field]) ctx.addIssue({ code: 'custom', path: [field], message: ONLY_ASSUMPTION })
+  })
 export type CreateOpenPointBody = z.input<typeof CreateOpenPointBody>
+
+/** A question as two people would write it alike: its words without the case, the spaces and the mark at its end. An assumption for the same one is there already. */
+export const openQuestionKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.?!:;…？！。；：]+$/u, '').trim()
+
+/** REG-4: keeps the questions of a chat with the agent that nobody answered as assumptions, each with the question as its title. */
+export const KeepQuestionsBody = z.strictObject({ chatId: Id })
+export type KeepQuestionsBody = z.infer<typeof KeepQuestionsBody>
 
 /** The version the writer saw (`updatedAt`): another one answers 409 `version_conflict` with the point as it is. */
 const seen = { updatedAt: Timestamp } as const
 
 export const UpdateOpenPointBody = z
-  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
-  .refine((b) => b.title !== undefined || b.note !== undefined || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
+  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ...assumptionFields, ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
+  .refine((b) => b.title !== undefined || b.note !== undefined || ASSUMPTION_FIELDS.some((f) => b[f] !== undefined) || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
 export type UpdateOpenPointBody = z.input<typeof UpdateOpenPointBody>
 
 /** The reason that everyone who can view the project reads beside the outcome. */
@@ -138,9 +181,13 @@ export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
   /** What holds from now on: a side's words (`sideId` says which one it follows) or a third answer. */
   z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: text(L.decisionChars), reason: Reason, ...seen }),
+  /** Of an assumption: it holds. `reason`: how it was confirmed; `decision`: what holds in better words than what was assumed. */
+  z.strictObject({ outcome: z.literal('confirmed'), decision: text(L.decisionChars).optional(), reason: Reason, ...seen }),
+  /** Of an assumption: it does not hold; `decision` says what does. */
+  z.strictObject({ outcome: z.literal('wrong'), decision: text(L.decisionChars), reason: Reason, ...seen }),
   /** There is nothing to decide. A proposal needs no reason. */
   z.strictObject({ outcome: z.literal('dismissed'), reason: Reason.optional(), ...seen }),
-  /** A decided or dismissed point is open again. */
+  /** A settled or dismissed point is open again. */
   z.strictObject({ outcome: z.literal('reopened'), reason: Reason, ...seen }),
 ])
 export type DecideOpenPointBody = z.infer<typeof DecideOpenPointBody>
@@ -204,9 +251,9 @@ export const OpenPointLink = z.strictObject({
 export type OpenPointLink = z.infer<typeof OpenPointLink>
 
 export const OpenPointDecision = z.strictObject({
-  /** The side it follows; null for a third answer and for a dismissed point. */
+  /** The side it follows; null for a third answer, for an assumption and for a dismissed point. */
   sideId: Id.nullable(),
-  /** Null for a dismissed point. */
+  /** What holds. Null for a dismissed point. */
   decision: z.string().max(L.decisionChars * 4).nullable(),
   reason: z.string().max(L.reasonChars * 4).nullable(),
   by: Id.nullable(),
@@ -224,6 +271,10 @@ export const OpenPoint = z.strictObject({
   state: z.enum(OPEN_POINT_STATES),
   title: z.string().max(L.titleChars * 4),
   note: z.string().max(L.noteChars * 4).nullable(),
+  /** REG-4: what an assumption goes on with, how to check it and what changes when it is wrong; null while nobody wrote it, and for a contradiction. */
+  assumed: z.string().max(L.assumptionChars * 4).nullable(),
+  howToCheck: z.string().max(L.assumptionChars * 4).nullable(),
+  ifWrong: z.string().max(L.assumptionChars * 4).nullable(),
   ownerId: Id.nullable(),
   ownerName: PersonName,
   dueOn: Day.nullable(),
@@ -285,9 +336,87 @@ export const OpenPointList = z.strictObject({
   items: z.array(OpenPoint).max(L.page),
   nextCursor: z.string().min(1).max(200).nullable(),
   /** How many the project has in each state (of the kind, the owner and the spec or document asked for). */
-  counts: z.strictObject({ proposed: z.number().int().min(0), open: z.number().int().min(0), decided: z.number().int().min(0), dismissed: z.number().int().min(0) }),
+  counts: z.strictObject({
+    proposed: z.number().int().min(0),
+    open: z.number().int().min(0),
+    decided: z.number().int().min(0),
+    confirmed: z.number().int().min(0),
+    wrong: z.number().int().min(0),
+    dismissed: z.number().int().min(0),
+  }),
 })
 export type OpenPointList = z.infer<typeof OpenPointList>
+
+/** REG-4: what became of a chat's unanswered questions: the assumptions made of them, and those that were there already. */
+export const KeptQuestions = z.strictObject({
+  created: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(L.titleChars * 4) })).max(L.keptQuestions),
+  /** Questions that an assumption, whatever its state, is there for already: their numbers. */
+  existing: z.array(z.number().int().min(1)).max(L.keptQuestions),
+})
+export type KeptQuestions = z.infer<typeof KeptQuestions>
+
+/** A place of a document that rests on a point: a criterion, a requirement or a section. */
+export const RestingPlace = z.strictObject({
+  document: OpenPointDocument,
+  anchor: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars),
+  /** Its words now. */
+  text: z.string().max(1000),
+  /** Whether the document is approved: it is opened again before it changes. */
+  approved: z.boolean(),
+  /** It says what holds already: the point's outcome is its source. */
+  changed: z.boolean(),
+})
+export type RestingPlace = z.infer<typeof RestingPlace>
+
+export const RestingItem = z.strictObject({
+  id: Id,
+  key: z.string().max(40),
+  title: z.string().max(4000),
+  /** Its status as the project calls it (null: the built-in name of its category), and the category. */
+  status: z.string().max(200).nullable(),
+  category: z.enum(WORK_ITEM_STATUSES),
+  specId: Id,
+  /** Its requirements that rest on the point. */
+  requirements: z.array(z.string().max(32)).max(200),
+})
+export type RestingItem = z.infer<typeof RestingItem>
+
+/** What the agent proposes for a finished work item, once it wrote the changes (`specs.openPoints.changes`). */
+export const PointFollowUp = z.strictObject({
+  itemId: Id,
+  itemKey: z.string().max(40),
+  title: z.string().max(300),
+  purpose: z.string().max(4000),
+  /** The work item made of it; null while nobody made one. */
+  createdKey: z.string().max(40).nullable(),
+})
+export type PointFollowUp = z.infer<typeof PointFollowUp>
+
+/** REG-4: what rests on a point: its places (TRC-1's sources), the designs that name those requirements, and the work items that build them. */
+export const RestsOnPoint = z.strictObject({
+  requirements: z.array(RestingPlace).max(L.restsOnIt),
+  designs: z.array(RestingPlace).max(L.restsOnIt),
+  items: z.array(RestingItem).max(L.restsOnIt),
+  /** The newest agent job that writes the changes a wrong assumption asks for; null while nobody asked. */
+  job: z
+    .strictObject({
+      id: Id,
+      status: z.string().max(40),
+      errorCode: z.string().max(60).nullable(),
+      suggestions: z.number().int().min(0),
+      /** Documents with suggestions of it. */
+      documents: z.array(z.strictObject({ document: OpenPointDocument, suggestions: z.number().int().min(0) })).max(50),
+      followUps: z.array(PointFollowUp).max(L.restsOnIt),
+      by: Id.nullable(),
+      byName: PersonName,
+      at: Timestamp,
+    })
+    .nullable(),
+})
+export type RestsOnPoint = z.infer<typeof RestsOnPoint>
+
+export const PointFollowUpBody = z.strictObject({ itemId: Id })
+export type PointFollowUpBody = z.infer<typeof PointFollowUpBody>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const PointParams = z.strictObject({ orgId: Id, projectId: Id, number: z.coerce.number().int().min(1).max(999_999_999) })
@@ -386,6 +515,50 @@ export const SPECS_OPEN_POINT_ROUTES = {
     path: `${BASE}/:number/links/:linkId`,
     params: PointParams.extend({ linkId: Id }),
     response: OpenPointDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.keepQuestions': defineRoute({
+    id: 'specs.openPoints.keepQuestions',
+    method: 'POST',
+    path: `${BASE}/from-questions`,
+    params: ProjectParams,
+    body: KeepQuestionsBody,
+    response: KeptQuestions,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.restsOnIt': defineRoute({
+    id: 'specs.openPoints.restsOnIt',
+    method: 'GET',
+    path: `${BASE}/:number/rests-on-it`,
+    params: PointParams,
+    response: RestsOnPoint,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.changes': defineRoute({
+    id: 'specs.openPoints.changes',
+    method: 'POST',
+    path: `${BASE}/:number/changes`,
+    params: PointParams,
+    response: RestsOnPoint,
+    status: 202,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.followUp': defineRoute({
+    id: 'specs.openPoints.followUp',
+    method: 'POST',
+    path: `${BASE}/:number/follow-ups`,
+    params: PointParams,
+    body: PointFollowUpBody,
+    response: PointFollowUp,
+    status: 201,
+    idempotency: 'supported',
     auth: 'session',
     scope: 'org',
   }),

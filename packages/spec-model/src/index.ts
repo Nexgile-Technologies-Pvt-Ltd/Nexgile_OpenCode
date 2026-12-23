@@ -211,6 +211,7 @@ export {
   specAgentCitations,
   specAgentSourceCitations,
   SPEC_AGENT_SOURCES_MAX,
+  parseSpecAgentAssumptions,
   parseSpecAgentGuesses,
   specAgentRuleChanges,
   SPEC_AGENT_GUESSES_MAX,

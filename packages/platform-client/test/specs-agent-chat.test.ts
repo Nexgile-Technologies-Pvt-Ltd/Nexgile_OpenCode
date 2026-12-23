@@ -36,6 +36,7 @@ import {
   SharedAgentChat,
   SharedAgentChatMessage,
   SPECS_AGENT_CHAT_ROUTES,
+  unansweredQuestions,
   UpdateAgentChatBody,
 } from '@nexgile/platform-client'
 
@@ -369,6 +370,25 @@ describe('GRN-2: the Questions card', () => {
     expect(AgentChat.parse(chat)).toEqual(chat as never)
     const { needsInput: _, ...without } = chat
     expect(AgentChat.safeParse(without).success).toBe(false)
+  })
+})
+
+describe('REG-4: the questions of a chat that nobody answered', () => {
+  const question = (id: string) => ({ id, question: `Question ${id}?`, type: 'text' as const })
+  const card = (id: string, ...ids: string[]) => ({ id, questions: ids.map(question) as unknown as AgentChatQuestion[] })
+  const answers = (messageId: string, ...answered: string[]) => ({ id: `a-${messageId}`, answers: { messageId, answers: answered.map((questionId) => ({ questionId, text: 'x' })) } as unknown as AgentChatAnswers })
+  const ids = (messages: Parameters<typeof unansweredQuestions>[0]) => unansweredQuestions(messages).map((q) => q.id)
+
+  test('those a card was sent back without, in the order they were asked', () => {
+    expect(ids([card('m1', 'q1', 'q2', 'q3'), answers('m1', 'q2'), { id: 'm2' }, card('m3', 'q4'), answers('m3')])).toEqual(['q1', 'q3', 'q4'])
+  })
+
+  test('none of a card that still waits, or that nobody sent back', () => {
+    expect(ids([card('m1', 'q1'), { id: 'm2' }])).toEqual([])
+    expect(ids([])).toEqual([])
+    expect(ids([card('m1', 'q1'), answers('m1', 'q1')])).toEqual([])
+    // answers of another card say nothing about this one
+    expect(ids([card('m1', 'q1'), answers('m9')])).toEqual([])
   })
 })
 

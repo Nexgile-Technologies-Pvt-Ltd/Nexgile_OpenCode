@@ -50,6 +50,7 @@ import { MentionPickerDialog, type MentionPerson } from '../../design-docs/Menti
 import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
@@ -115,6 +116,8 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
   changes?: ReactNode
+  /** REG-4: the open chat's questions that nobody answered, to keep as assumptions, above the question box. */
+  keepQuestions?: ReactNode
   /** RPO-13: a card for the end of one answer, by the answer's id. */
   answerCard?: { messageId: string; card: ReactNode } | null
   /**
@@ -1150,6 +1153,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       )}
       {props.changes}
       {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
+      {props.keepQuestions}
       {!props.setup && props.chip}
       {!props.setup && (
         <form
@@ -1569,6 +1573,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     changes && state.chatId !== null ? (
       <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
+  // REG-4: questions of this chat's cards that nobody answered can be kept as assumptions, by people who may comment
+  const keepQuestions =
+    changes && state.chatId !== null && share?.canShare && !state.messages.some((m) => m.status === 'streaming') ? (
+      <KeepQuestions key={`keep ${state.chatId}`} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} messages={state.messages} place={place} />
+    ) : null
   // RPO-13: the offer under the answer that ended a recovery run, read again when an answer ends
   const drift = useDriftOffer(pick ?? null, state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
   const driftAnswer = driftCardAnswer(drift.state)
@@ -1682,6 +1691,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         code={code.state}
         onRetryCode={() => void code.refresh?.()}
         changes={box}
+        keepQuestions={keepQuestions}
         answerCard={answerCard}
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}

@@ -679,8 +679,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
   off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
-  `propose_open_point`, drafts are not asked where their sources contradict each other, nobody is reminded of a due
-  date, and no approval waits for an open point (nobody could decide one). **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  `propose_open_point`, drafts are not asked where their sources contradict each other or what they had to assume, nobody
+  is reminded of a due date, no approval waits for an open point or an assumption (nobody could settle one), a chat
+  does not offer to keep its unanswered questions, and work items and their briefs do not say that they rest on an
+  assumption. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent

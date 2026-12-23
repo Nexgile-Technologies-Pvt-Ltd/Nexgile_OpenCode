@@ -554,7 +554,7 @@ describe('the list', () => {
     expect((await list(P.owner, `?${ofSpec}&owner=me`)).items.map((p) => p.number)).toEqual([points[1]!.number])
     // page by page, every one once
     const first = await list(P.viewer, `?${ofSpec}&limit=2`)
-    expect(first.counts).toEqual({ proposed: 0, open: 3, decided: 0, dismissed: 0 })
+    expect(first.counts).toEqual({ proposed: 0, open: 3, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 })
     const second = await list(P.viewer, `?${ofSpec}&limit=2&cursor=${first.nextCursor}`)
     expect([...first.items, ...second.items].map((p) => p.number)).toEqual([points[2]!.number, points[0]!.number, points[1]!.number])
     expect(second.nextCursor).toBeNull()
@@ -610,7 +610,7 @@ describe('the date of a point', () => {
     await decide(P.editor, done, decided())
     const run = async () => runDuePoints({ ...env, db: w.t.db, now: () => w.clock.now }, { batch: 1 })
     expect(await run()).toMatchObject({ failed: 0 })
-    expect(await run()).toEqual({ reminded: 0, failed: 0 })
+    expect(await run()).toEqual({ reminded: 0, overdue: 0, failed: 0 })
     expect((await told('due', soon.key)).map((n) => [n.to, n.dueOn])).toEqual([[P.owner.userId, soon.dueOn]])
     expect((await told('due', unowned.key)).map((n) => n.to)).toEqual([P.commenter.userId])
     expect([await told('due', later.key), await told('due', done.key)]).toEqual([[], []])
@@ -618,7 +618,7 @@ describe('the date of a point', () => {
     const now = (await get(P.editor, soon.number)).point
     expect(now.updatedAt).toBe(soon.updatedAt)
     const moved = OpenPointDetail.parse((await patch(P.editor, now, { dueOn: day(1) })).body).point
-    expect(await run()).toEqual({ reminded: 1, failed: 0 })
+    expect(await run()).toEqual({ reminded: 1, overdue: 0, failed: 0 })
     expect(await told('due', soon.key)).toHaveLength(2)
     expect(moved.dueOn).toBe(day(1))
   })

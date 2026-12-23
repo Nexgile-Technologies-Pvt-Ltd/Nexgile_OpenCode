@@ -2,9 +2,11 @@
  * REG-1: whom a change of an open point is told, through PLT-12's notifier in the transaction of the change:
  *
  * - `specs.open_point.assigned`: the person who is to decide it, unless they took it themselves;
- * - `specs.open_point.decided`: who added it, who was to decide it and who commented on it, once it is decided or
- *   dismissed, except the person who did;
- * - `specs.open_point.due`: who is to decide it, and without one who added it, two days before its date (reminders.ts).
+ * - `specs.open_point.decided`: who added it, who was to decide it and who commented on it, once it is decided,
+ *   confirmed, wrong or dismissed, except the person who did;
+ * - `specs.open_point.due`: who is to decide it, and without one who added it, two days before its date; an assumption's
+ *   owner on the date (reminders.ts);
+ * - `specs.open_point.overdue` (REG-4): the project's Admins, once an assumption is open five working days after its date.
  *
  * Whoever stands in for the person of the first and the last hears of it too (SGN-8).
  *
@@ -12,7 +14,7 @@
  * decision or a quote. Nobody is told of a project they can no longer open (the catalogue's `resource`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { openPointKey } from '@nexgile/platform-client'
+import { isSettledPoint, openPointKey } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { deputiesToTell, type DeputiesAt } from '../deputies/store.ts'
 import type { OpenPointRow } from './store.ts'
@@ -64,7 +66,7 @@ export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, 
     type: 'specs.open_point.decided',
     orgId: tx.orgId,
     recipients,
-    payload: { ...about.payload, actorName: about.actorName, outcome: point.state === 'dismissed' ? 'dismissed' : 'decided' },
+    payload: { ...about.payload, actorName: about.actorName, outcome: isSettledPoint(point.state) ? (point.state as 'decided' | 'confirmed' | 'wrong') : 'dismissed' },
     actorId,
     dedupeKey: `open-point:${point.id}:decided:${versionOf(point)}`,
   })
@@ -84,4 +86,16 @@ export async function notifyDue(tx: OrgTx, env: NotifyEnv, point: OpenPointRow &
     })
   await tell(recipient!)
   for (const d of await deputiesFor(tx, env, point, recipient!, null)) await tell(d.userId, { standsInFor: d.forName })
+}
+
+export async function notifyOverdue(tx: OrgTx, env: NotifyEnv, point: OpenPointRow & { dueOn: string }, admins: readonly string[]): Promise<void> {
+  const about = env.notifier && admins.length > 0 ? await base(tx, point, null) : null
+  if (!about) return
+  await env.notifier!.notify(tx, {
+    type: 'specs.open_point.overdue',
+    orgId: tx.orgId,
+    recipients: [...admins],
+    payload: { ...about.payload, ownerName: point.ownerName?.slice(0, 200) ?? null, dueOn: point.dueOn },
+    dedupeKey: `open-point:${point.id}:overdue:${point.dueOn}`,
+  })
 }

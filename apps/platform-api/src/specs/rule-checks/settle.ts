@@ -126,7 +126,7 @@ export async function openDisagreement(env: OpenPointsEnv, actor: SpecsChangeAct
           const link: PlacedLink = { documentId, ...(place ? { place } : {}) }
           const { sides, note } = pointOf(rule, verdict, confirmedBy)
           const point = await createPoint(tx, env, { userId: actor.userId }, actor, project, {
-            body: { title: cut(`People answered a rule differently: ${rule.ref ?? rule.text}`, 300), sides, ...(withNote ? { note } : {}), ownerId: owner, evenIfThere: true },
+            body: { kind: 'contradiction', title: cut(`People answered a rule differently: ${rule.ref ?? rule.text}`, 300), sides, ...(withNote ? { note } : {}), ownerId: owner, evenIfThere: true },
             links: [link],
             state: 'open',
           })

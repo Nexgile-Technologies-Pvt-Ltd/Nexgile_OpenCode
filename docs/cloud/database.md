@@ -1020,6 +1020,10 @@ The base tables:
   account) and `as_deputy` say whom an approval was given for, `spec_phase_reopens.for_user_id` the same of a phase that was
   sent back or reopened, and `guest_people()` lets a guest read that name. `0237_deputies_indexes.sql` builds the index of the
   first concurrently. Expand only.
+- `0238_open_points_assumptions.sql` (REG-4, [../specs/open-points.md](../specs/open-points.md#assumptions)) adds to
+  `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
+  Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
+  null with the job). Its kind and states were in 0206's checks already. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

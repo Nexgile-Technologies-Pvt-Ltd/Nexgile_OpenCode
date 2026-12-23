@@ -4,6 +4,9 @@ What is not settled in a project: a question with what each side says, an owner,
 with its reason (REG-1). When the policy says 14 days and the handbook says 30, nobody has to pick one in silence: the
 question stands in the project until somebody decides it, and everyone can read later why.
 
+There are two kinds. A **contradiction** has what each side says. An **assumption** ([below](#assumptions)) is what the
+team goes on with while nobody knows the answer yet.
+
 The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`); one point is
 `/o/<org>/specs/<KEY>/open-points/OP-12`.
 
@@ -25,9 +28,11 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
 | Proposed by the agent | an agent found it, nobody looked at it yet |
 | Open | somebody has to decide it |
 | Decided | the decision, the reason, who and when; which side it follows, or that it is a third answer |
+| Confirmed | an assumption that holds: what holds, how it was found out, who and when |
+| Wrong | an assumption that does not hold: what holds instead, how it was found out, who and when |
 | Dismissed | there is nothing to decide, and why |
 
-A decided or dismissed point can be opened again, with a reason. What was decided stays in its history.
+A decided, confirmed, wrong or dismissed point can be opened again, with a reason. What was decided stays in its history.
 
 ## Who may do what
 
@@ -47,6 +52,53 @@ everyone in the project: the form says that the reason is read by everyone.
 
 The policy for personal data ([personal-data.md](personal-data.md)) applies to notes, comments, decisions and reasons as
 it does to comments: a hint while typing, and what the policy hides or refuses is hidden or refused by the server.
+
+## Assumptions
+
+"Nobody knows the answer yet" is normal at the start (REG-4). The team goes on with a guess, and the assumption keeps it
+from being forgotten. It has the question as its title and, in place of the sides:
+
+- **What we assume**, which is needed when a person or an agent adds one;
+- **How it can be checked**: who can tell, or where it is written;
+- **What changes if it is wrong**. Each at most 2,000 characters.
+
+Without an owner in the form, an assumption about a spec goes to the person who created the spec, else to whoever adds
+it: somebody has to find out.
+
+**Where they come from:**
+
+- **By hand**, with **Add open point** and **An assumption**.
+- **From questions nobody answered**: when a [Questions card](ask-the-agent.md) of a chat, such as those of the guided
+  start, was sent back with questions left out, the chat says how many there are and offers **Keep as assumptions**. One press
+  adds them, each with the question as its title, at most 50; those that have an assumption already are left alone. What
+  is assumed is then written by whoever finds out.
+- **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
+  ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
+  instead of writing it as a fact. Both wait as proposed.
+
+**What rests on it.** A requirement or a criterion names an assumption as its source ([the place in a
+document](#the-place-in-a-document)), and its mark says so. The point's page lists three levels: the requirements, the
+designs that name one of them ("Validates: Requirements 1.1"), and the work items that build one, with their status; at
+most 200 of each. A spec the point only concerns as a whole is not among them, since nobody said which of its requirements
+rest on it. A work item shows **Rests on an assumption** in its Context and in the brief agents get.
+
+**When somebody found out**, people who may edit the documents press one of:
+
+- **Confirm**: what holds and how it was found out. The places then name that as an ordinary source, with the person
+  and the day.
+- **It was wrong**: what holds instead. The places keep naming the wrong assumption until each is changed. **Suggest
+  the changes** starts one job that writes suggestions for the requirements on the list and for nothing else,
+  and proposes a follow-up for each finished work item that built one; somebody makes it with a press. A requirement
+  whose suggestion is accepted names what holds as its source. The designs on the list are left to a person. The job is a
+  background job of Spec agents ([agent-jobs.md](agent-jobs.md)): it uses the organisation's own AI connection, and the
+  kill switch `specs.agent_drafting` turns it off.
+
+**Reminders.** The owner is reminded on the date, and when it is still open five working days later the project's Admins
+are told, each once for each date.
+
+**Work goes on.** An assumption blocks no approval: the Approve dialog counts those that concern the spec. A spec whose
+policy says **Assumptions nobody confirmed block an approval** waits for them ([approvals.md](approvals.md#who-may-approve)). **Run in cloud** of a work item that rests on one
+lists it and asks once: **Start anyway**.
 
 ## From the agent
 
@@ -70,7 +122,8 @@ proposals that wait.
 
 A spec cannot be approved while an open point concerns it: the spec itself, one of its documents or a place in one. The
 Approve dialog says how many there are and links to each, and the approval goes on as soon as they are decided or
-dismissed. Points in the state Proposed do not count until somebody accepts them. The setting **Open points about the
+dismissed. Points in the state Proposed do not count until somebody accepts them, and assumptions block only where the
+policy says so. The setting **Open points about the
 spec block an approval** in the [approval settings](approvals.md#who-may-approve) turns this off for a spec or for the
 specs a template starts; specs from before it have it off. A [guest](guests.md) who is asked to approve reads how many
 questions are open, never what they are about.
@@ -100,7 +153,8 @@ what was typed. Nothing is overwritten.
 A new point about the same passages as another, whatever its state, is refused with 409 `open_point_exists` and the
 number of that one. A person can add it all the same; an agent cannot: it is told which point there is and what became of
 it, so what a person dismissed is not proposed again until one of its passages is changed. Two points are about the same passages when each
-side touches a sentence of the other's: a sentence that was changed since is another one.
+side touches a sentence of the other's: a sentence that was changed since is another one. Two assumptions are the same
+when they ask the same question: capitals, spaces and the mark at the end do not count.
 
 ## The place in a document
 
@@ -115,7 +169,8 @@ and releases keep what was named at their time.
 
 Through the notification settings, in the app and by email: the owner when somebody gives them a point; whoever added
 it, owns it or commented on it when it is decided or dismissed; the owner (or, without one, whoever added it) two days
-before the date, once for each date (the hourly job `specs.open_points.due`). A notification names the project and the
+before the date, once for each date; of an assumption, the owner on the date and the Admins five working days later (the
+hourly job `specs.open_points.due`). A notification names the project and the
 key, never the title, a side or the decision.
 
 While somebody stands in for the owner ([deputies.md](deputies.md)), what the owner is told about a point given to them or
@@ -134,15 +189,19 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `dismissed`, `all`), `kind`, `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
-| `POST /` | `{ title, sides, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `POST /` | `{ kind?, title, sides?, assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
+| `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, and `log`: the document of the decision log that has its decision |
-| `PATCH /:number` | `title`, `note`, `ownerId`, `dueOn`, and `updatedAt` |
-| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
+| `PATCH /:number` | `title`, `note`, `assumed`, `howToCheck`, `ifWrong`, `ownerId`, `dueOn`, and `updatedAt` |
+| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `confirmed` and `wrong` (an assumption: `decision`, `reason`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
 | `POST /:number/decision-log` | `{ updatedAt }`: writes the decision to the decision log; `Idempotency-Key` |
 | `POST /:number/comments` | `{ body }` up to 4,000 characters; `Idempotency-Key` |
 | `POST /:number/links` | `{ specId }` or `{ documentId, anchor? }` |
 | `DELETE /:number/links/:linkId` | |
+| `GET /:number/rests-on-it` | `requirements`, `designs`, `items`, and the newest `job` that writes what it changes |
+| `POST /:number/changes` | starts that job for one that was wrong: 202; 409 `job_running`; `Idempotency-Key` |
+| `POST /:number/follow-ups` | `{ itemId }`: makes the proposed follow-up of a finished work item, once; `Idempotency-Key` |
 
 A project holds 2,000 points, decided ones included (422 `limit_reached`, `open_points`), 100 of them proposals that wait
 (`open_points_proposed`); a point 50 links

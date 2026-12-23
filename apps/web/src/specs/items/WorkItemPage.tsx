@@ -817,6 +817,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={item.key}
+          assumptions={item.assumptions}
           preferWorkspaceId={runDialog.preferWorkspaceId}
           onClose={() => {
             setRunDialog(null)
@@ -885,6 +886,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               projectKey={project.key}
               itemKey={item.key}
               canWrite={itemRights(project.allowed).edit}
+              assumptions={item.assumptions}
               client={client}
               reload={contextTick}
               onChanged={() => void eventList.refresh()}

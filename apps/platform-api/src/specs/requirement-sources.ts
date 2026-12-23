@@ -34,8 +34,12 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
+  OPEN_POINT_KEY_PATTERN,
+  openPointKey,
   REQUIREMENT_SOURCE_LIMITS,
   type CreateRequirementSourceBody,
+  type OpenPointKind,
+  type OpenPointState,
   type RequirementSource,
   type RequirementSourceCode,
   type RequirementSourceKind,
@@ -309,7 +313,9 @@ async function hasProjectRole(tx: OrgTx, reader: SourceReader, projectId: string
 export interface NamedSource {
   anchor: string
   /** A knowledge file, or a file the person attached to one of their chats. */
-  fileId: string
+  fileId?: string | undefined
+  /** REG-4: in place of a file, the open point (`OP-12`) that the text goes on with: an assumption nobody confirmed. */
+  point?: string | undefined
   section?: string | undefined
   quote?: string | undefined
 }
@@ -336,7 +342,11 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
   const refused: RefusedSource[] = []
   for (const [index, source] of named.entries()) {
     try {
-      const id = source.fileId.trim().toLowerCase()
+      if (source.point !== undefined) {
+        checked.push(await checkNamedPoint(tx, projectId, source.point))
+        continue
+      }
+      const id = (source.fileId ?? '').trim().toLowerCase()
       if (!UUID.test(id)) throw new SourceRefused('not_found')
       const quote = { quote: source.quote ?? '', ...(source.section ? { section: source.section } : {}) }
       checked.push(
@@ -350,6 +360,16 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
     }
   }
   return { checked, refused }
+}
+
+/** An open point as a source: itself while it is not settled, what holds once it is. One that was wrong or dismissed holds nothing. */
+export async function checkNamedPoint(tx: OrgTx, projectId: string, key: string): Promise<CheckedSource> {
+  const number = OPEN_POINT_KEY_PATTERN.test(key.trim()) ? Number(key.trim().slice('OP-'.length)) : 0
+  const [point] = await tx.named('specs.sources.named_point')<{ id: string; state: OpenPointState; decision: string | null }>`
+    select id, state, decision from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
+  if (!point || point.state === 'wrong' || point.state === 'dismissed') throw new SourceRefused('not_found')
+  const as = { ...EMPTY, refId: point.id, label: openPointKey(number) }
+  return point.state === 'open' || point.state === 'proposed' ? { ...as, kind: 'open_point' } : { ...as, kind: 'statement', quote: cutChars(oneLine(point.decision ?? ''), L.quoteChars) }
 }
 
 /** Sources that go with a suggestion when it is made (`suggestions.ts`), their files and words checked. */
@@ -584,11 +604,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   }
   // code is shown to people of the project only, as snippets are, and not to those a document was shared with
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
-  const points = new Map<string, { title: string }>()
+  const points = new Map<string, { title: string; number: number; kind: OpenPointKind; state: OpenPointState }>()
   const pointIds = role ? refs('open_point') : []
   if (pointIds.length > 0) {
-    const found = await tx.named('specs.sources.open_points')<{ id: string; title: string }>`
-      select id, title from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
+    const found = await tx.named('specs.sources.open_points')<{ id: string; title: string; number: number; kind: OpenPointKind; state: OpenPointState }>`
+      select id, title, number, kind, state from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
     for (const p of found) points.set(p.id, p)
   }
 
@@ -667,7 +687,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'open_point': {
         // read by everyone with a role on the project, like the point itself
         const point = r.refId ? points.get(r.refId) : undefined
-        if (role) return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label })
+        if (role) return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label, ...(point ? { point: { number: point.number, kind: point.kind, state: point.state } } : {}) })
         break
       }
     }

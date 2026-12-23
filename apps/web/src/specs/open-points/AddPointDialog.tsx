@@ -3,11 +3,15 @@
  * source** finds them (`SourceTarget`), beside each other where there is room. Owner, date and the spec it concerns can
  * be given now or later. What is missing is said under its field, and the first one gets the focus.
  *
- * A point about the same passages is named with a way to it, and can be added all the same.
+ * An assumption (REG-4) has what the team goes on with, how to check it and what changes when it is wrong in place of the
+ * sides.
+ *
+ * A point about the same passages, or an assumption for the same question, is named with a way to it, and can be added
+ * all the same.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint } from '@nexgile/platform-client'
+import { createIdempotencyKey, OPEN_POINT_KINDS, OPEN_POINT_LIMITS, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
 import { Plus } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -17,7 +21,7 @@ import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { AddField, AddValues } from '../sources/add-source'
 import { SourceTarget } from '../sources/SourceTarget'
 import { Submitter } from '../submission'
-import { checkPoint, emptyPoint, emptySide, isSound, pointBody, pointProblem, SIDE_KINDS, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, emptySide, isSound, KIND_CHOICE_KEYS, pointBody, pointProblem, SIDE_KINDS, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
 import { FIELD, OwnerOptions, PointProblemNotice, type Members, type Place } from './parts'
 
 const L = OPEN_POINT_LIMITS
@@ -89,16 +93,18 @@ export interface AddPointDialogProps {
   rights: PointRights
   /** The spec the list is filtered by. */
   specId?: string | null
+  /** The kind the list is filtered by. */
+  kind?: OpenPointKind | null
   onClose(): void
   onAdded(point: OpenPoint): void
 }
 
 const NONE: PointFaults = { sides: {} }
 
-export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, onClose, onAdded }: AddPointDialogProps) {
+export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, onClose, onAdded }: AddPointDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<PointValues>(() => emptyPoint(specId ?? ''))
+  const [values, setValues] = useState<PointValues>(() => emptyPoint(specId ?? '', kind ?? 'contradiction'))
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PointProblem | null>(null)
@@ -119,6 +125,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
     setProblem((now) => (now?.sides ? null : now))
     setValues((now) => ({ ...now, sides: now.sides.map((s) => (s.id === sideId ? next : s)) }))
   }
+  const assumption = values.kind === 'assumption'
   const faults = tried ? checkPoint(values, Date.now()) : NONE
 
   const submit = async (evenIfThere = false) => {
@@ -147,7 +154,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
     <SettingsDialog
       name="add-open-point"
       title={t('specs.openPoints.add.heading')}
-      description={<p>{t('specs.openPoints.add.description')}</p>}
+      description={<p>{t(assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
       wide="xl"
       scrollBody
       busy={busy}
@@ -161,10 +168,27 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
       }
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <Field id={`${id}-title`} label={t('specs.openPoints.add.title')} hint={t('specs.openPoints.add.titleHint')} fault={faults.title}>
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <legend className="mb-1 text-label-sm font-medium">{t('specs.openPoints.add.kind')}</legend>
+          {OPEN_POINT_KINDS.map((k) => (
+            <label key={k} className="flex min-w-0 cursor-pointer items-start gap-2 text-label-sm">
+              <input type="radio" name={`${id}-kind`} className="mt-1 shrink-0" checked={values.kind === k} disabled={busy} onChange={() => change({ kind: k })} data-point-kind-choice={k} />
+              <span className="min-w-0">{t(KIND_CHOICE_KEYS[k])}</span>
+            </label>
+          ))}
+        </fieldset>
+        <Field id={`${id}-title`} label={t('specs.openPoints.add.title')} hint={t(assumption ? 'specs.openPoints.assumption.titleHint' : 'specs.openPoints.add.titleHint')} fault={faults.title}>
           {(props) => <input {...props} dir="auto" autoFocus autoComplete="off" value={values.title} onChange={(e) => change({ title: e.target.value })} className={FIELD} data-point-title="" />}
         </Field>
-        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        {assumption && ASSUMPTION_FIELDS.map((field) => (
+          <div key={field} className="flex min-w-0 flex-col gap-2">
+            <Field id={`${id}-${field}`} label={t(ASSUMPTION_LABELS[field].label)} hint={t(ASSUMPTION_LABELS[field].hint)} fault={faults[field]}>
+              {(props) => <textarea {...props} rows={2} dir="auto" value={values[field]} onChange={(e) => change({ [field]: e.target.value })} className={`${FIELD} py-1.5`} data-point-assumption-input={field} />}
+            </Field>
+            <PersonalDataHint text={values[field]} onHide={(text) => change({ [field]: text })} />
+          </div>
+        ))}
+        {!assumption && <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {values.sides.map((side, i) => {
             const refused = problem?.sides?.find((s) => s.index === i)
             return (
@@ -182,8 +206,8 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
               />
             )
           })}
-        </div>
-        {values.sides.length < L.sidesMax && <SecondaryButton className="w-fit gap-1.5" onClick={addSide} data-side-add=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.openPoints.add.addSide')}</SecondaryButton>}
+        </div>}
+        {!assumption && values.sides.length < L.sidesMax && <SecondaryButton className="w-fit gap-1.5" onClick={addSide} data-side-add=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.openPoints.add.addSide')}</SecondaryButton>}
         <Field id={`${id}-note`} label={t('specs.openPoints.add.note')} hint={t('specs.openPoints.add.noteHint')} fault={faults.note}>
           {(props) => <textarea {...props} rows={2} dir="auto" value={values.note} onChange={(e) => change({ note: e.target.value })} className={`${FIELD} py-1.5`} data-point-note="" />}
         </Field>

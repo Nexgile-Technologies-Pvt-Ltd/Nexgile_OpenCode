@@ -14,8 +14,8 @@ an answer in the document, not only in the note of an old suggestion.
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
   connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
-  **open point** that concerns it ([open-points.md](open-points.md)); once that is decided, its decision stands there
-  instead. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
+  **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
+  confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
   with the place, and is not counted as a source.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version

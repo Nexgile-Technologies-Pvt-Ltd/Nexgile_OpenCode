@@ -43,12 +43,12 @@ export interface ApprovalCallTarget {
 export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null }) {
   const { t, i18n } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
   // SGN-8: in a phase with steps each of them says for whom the approval would be
   const forPerson = group ? (group.standsInFor ?? null) : step.standsInFor
-  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0) || (policy.blockOnChangedSources === true && step.changedSources > 0)
+  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0) || (policy.blockOnChangedSources === true && step.changedSources > 0) || (policy.blockOnAssumptions === true && (assumptions?.count ?? 0) > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
       <p data-approve-revision={revision ?? ''}>
@@ -86,6 +86,8 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
         ))}
         {/* REG-1.3: what is not settled about the spec */}
         {points && <PointsToDecide points={points} at={points.at} blocks={policy.blockOnOpenPoints === true} />}
+        {/* REG-4: what it rests on that nobody confirmed; working with assumptions is allowed, so only a policy makes it block */}
+        {assumptions && assumptions.count > 0 && <PointsToDecide kind="assumption" points={assumptions} at={assumptions.at} blocks={policy.blockOnAssumptions === true} />}
         {/* RPL-2: the policy asks for a rehearsal in which every check held */}
         {rehearsal && (
           <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>
@@ -109,13 +111,15 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, step, policy, rehearsal, points, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, step, policy, rehearsal, points, assumptions, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   step: StepView
   policy: ApprovalPolicy
   rehearsal: RehearsalState | null
   /** Null while open points are switched off. */
   points: PointsOfSpec | null
+  /** REG-4: the assumptions, the same way. */
+  assumptions: PointsOfSpec | null
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
   /** An API contract changed, came or went since, or an open point came: the page reads the approvals again. */
@@ -198,7 +202,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, points, onClose
           ))}
         </fieldset>
       )}
-      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} />
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />

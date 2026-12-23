@@ -131,6 +131,9 @@ const STEP_RULES = {
  */
 const blockOnOpenPoints = z.boolean().optional()
 
+/** REG-4: an assumption nobody confirmed blocks like an open point. Off for every new spec: working with assumptions is allowed. */
+const blockOnAssumptions = z.boolean().optional()
+
 /** Who may approve a spec's phases and how many approvals a phase needs. */
 export const ApprovalPolicy = z.strictObject({
   ...WHO,
@@ -146,12 +149,13 @@ export const ApprovalPolicy = z.strictObject({
    */
   requireRehearsal: z.boolean().default(false),
   blockOnOpenPoints,
+  blockOnAssumptions,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object({ blockOnOpenPoints, ...STEP_RULES })
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 /** Standard: the policy of a new spec whose project chose no template. */
@@ -358,6 +362,9 @@ export const SpecPhaseStatus = z.strictObject({
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
 
+/** The first open points of a kind that concern a spec, and how many there are. */
+const PointsOfSpec = z.strictObject({ count: z.number().int().min(0), items: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(1200) })).max(APPROVAL_LIMITS.openPointsListed) })
+
 /** A spec's approvals: the policy, each phase of its flow, and the history (newest first, at most 200 of each). */
 export const SpecApprovals = z.strictObject({
   specId: Id,
@@ -373,9 +380,9 @@ export const SpecApprovals = z.strictObject({
    */
   rehearsal: z.enum(REHEARSAL_STATES).nullable(),
   /** REG-1.3: the open points that concern the spec, the next due date first (absent while open points are switched off, and for a Quick spec). */
-  openPoints: z
-    .strictObject({ count: z.number().int().min(0), items: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(1200) })).max(APPROVAL_LIMITS.openPointsListed) })
-    .optional(),
+  openPoints: PointsOfSpec.optional(),
+  /** REG-4: the open assumptions the spec rests on, as `openPoints` holds its contradictions. */
+  assumptions: PointsOfSpec.optional(),
   /** The caller may change the policy (owners and admins of the project). */
   mayManagePolicy: z.boolean(),
   /** The caller may ask for review (editors and up). */

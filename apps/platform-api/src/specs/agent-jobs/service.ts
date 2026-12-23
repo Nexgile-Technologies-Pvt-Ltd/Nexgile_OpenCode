@@ -167,6 +167,8 @@ export interface CreateAgentJobInput {
   knowledgeFileId?: string
   /** IMP-5's `urgent_fix`: the urgent fix the agent writes down (never taken from a request body). */
   urgentFixId?: string
+  /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
+  openPoint?: number
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -262,6 +264,8 @@ export interface AgentJobBuildContext {
    * `specs.knowledge` are on for the person who asked, and there is a knowledge file they may read.
    */
   openPoints?: boolean
+  /** REG-4: the prompt asks for the assumptions the agent went on with (`specs.open_points` on for the person who asked). */
+  assumptions?: boolean
   /**
    * SSK-2.2: the team's writing rules go into the prompt (the skills tied to the target's kind of writing, read as the
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.

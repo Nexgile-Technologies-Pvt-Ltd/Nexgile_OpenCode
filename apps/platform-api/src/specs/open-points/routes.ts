@@ -12,8 +12,14 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
+import { configuredAgentJobsEnv, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import { agentJobsEnvOf } from '../agent-jobs/env.ts'
+import { AGENT_JOB_CREATES } from '../agent-jobs/handlers.ts'
 import { readerOf } from '../requirement-sources.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
+import { workItemsContext } from '../work-items/routes.ts'
+import { createFollowUp, registerPointChangesKind, restsOnPoint, startChanges } from './changes.ts'
+import { keepQuestions } from './questions.ts'
 import { addPoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
 import { listPointRows, pointsFor, readPoint } from './store.ts'
 
@@ -31,7 +37,11 @@ export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
 type R = typeof SPECS_OPEN_POINT_ROUTES
 
 export function openPointHandlers(deps: AppDeps): Handlers<R> {
+  registerPointChangesKind()
   const env = () => openPointsEnv(deps)
+  // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
+  let own: AgentJobsEnv | null = null
+  const jobsEnv = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
   /** Who reads, once the switch is on for them. */
   const readerIn = (ctx: RequestContext, params: { orgId: string; projectId: string }) => {
     const reader = readerOf(ctx.principal)
@@ -119,6 +129,43 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       authz: comment,
       async handle(ctx, { params }) {
         return unlinkPoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, params.linkId)
+      },
+    },
+
+    // REG-4: assumptions
+    'specs.openPoints.keepQuestions': {
+      ...write,
+      authz: comment,
+      async handle(ctx, { params, body }) {
+        return keepQuestions(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, body.chatId)
+      },
+    },
+
+    'specs.openPoints.restsOnIt': {
+      ...read,
+      async handle(ctx, { params }) {
+        readerIn(ctx, params)
+        const { tx } = orgScope(ctx)
+        const row = await readPoint(tx, params.projectId, params.number)
+        if (!row) throw new ApiError('not_found')
+        return restsOnPoint(tx, row)
+      },
+    },
+
+    'specs.openPoints.changes': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: AGENT_JOB_CREATES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        return startChanges(orgScope(ctx).tx, env(), jobsEnv(), readerIn(ctx, params), params.projectId, params.number)
+      },
+    },
+
+    'specs.openPoints.followUp': {
+      ...write,
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: projectResource },
+      async handle(ctx, { params, body }) {
+        return createFollowUp(orgScope(ctx).tx, env(), workItemsContext(deps, ctx), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.itemId)
       },
     },
   }

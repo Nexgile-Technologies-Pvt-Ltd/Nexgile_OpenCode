@@ -1640,3 +1640,17 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     scope: 'org',
   }),
 } as const
+
+/**
+ * REG-4: the questions of a chat's cards that a person skipped or left out, in the order they were asked. A card that
+ * still waits for its answers, and one that a later message closed without them, holds none: nobody passed over them.
+ */
+export function unansweredQuestions(messages: ReadonlyArray<{ id: string; questions?: readonly AgentChatQuestion[] | null | undefined; answers?: AgentChatAnswers | null | undefined }>): AgentChatQuestion[] {
+  const given = new Map(messages.flatMap((m) => (m.answers ? [[m.answers.messageId, m.answers] as const] : [])))
+  return messages.flatMap((m) => {
+    const answers = given.get(m.id)
+    if (!m.questions || !answers) return []
+    const answered = new Set(answers.answers.map((a) => a.questionId))
+    return m.questions.filter((q) => !answered.has(q.id))
+  })
+}

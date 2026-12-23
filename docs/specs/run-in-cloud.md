@@ -39,6 +39,8 @@ dialog cannot start the run it says why and offers what helps:
 
 - **This item already has a cloud run**: **View run**.
 - **Assigned to someone else**: **Take over and run** assigns the item to you and tells the previous assignee.
+- **Its requirements rest on an [assumption](open-points.md#assumptions)** that nobody confirmed: the dialog lists each with a link, and the
+  button reads **Start anyway**. The run's thread is told in the item's brief.
 - **Items it waits for are not done**: the dialog lists them; **Start anyway** starts the run, and its thread is told
   which items were not done.
 - **The organisation's limits** (below): the dialog says which one.
