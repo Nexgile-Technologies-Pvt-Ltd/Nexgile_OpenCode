@@ -24,11 +24,11 @@ export function touchedWords({ inside, maybe, outside }: Numbers, t: Translate):
 /** Why a call that uses the route is not touched by the change, or only perhaps. */
 const REACH_KEYS = { field: 'specs.apiCallers.touched.readsField', send: 'specs.apiCallers.touched.sendsField', route: null } as const
 
-export function ChangeCallers({ touched }: { touched: ApiTouched }) {
+export function ChangeCallers({ touched, isCodeKnown }: { touched: ApiTouched; isCodeKnown: boolean }) {
   const { t } = useTranslation()
   const { reach, calls, callers, hidden } = touched
   const words = touchedWords(touched, t)
-  const why = reach.name === null ? null : REACH_KEYS[reach.kind]
+  const why = isCodeKnown && reach.name !== null ? REACH_KEYS[reach.kind] : null
   const left = touched.inside + touched.maybe + touched.outside - calls.length - callers.length
   return (
     <div className="mt-1 flex min-w-0 flex-col gap-1 border-s-2 border-border ps-2 text-label-sm" data-api-touched={`${touched.inside}/${touched.maybe}/${touched.outside}`}>

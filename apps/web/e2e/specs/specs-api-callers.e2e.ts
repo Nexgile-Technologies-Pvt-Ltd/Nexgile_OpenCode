@@ -162,6 +162,7 @@ test('IMP-4: a log with user names is refused by the column; one without says wh
   await editor.locator('[data-api-caller-add]').click()
   await hand.locator('[data-api-caller-name]').fill('WAREHOUSE SYNC')
   await hand.locator('[data-api-caller-contact]').fill('nobody@shop.test')
+  team.people[EDITOR]!.consoleGuard.allow(/409/)
   await hand.locator('[data-api-caller-save]').click()
   await expect(hand).toContainText(en('specs.apiCallers.errors.nameTaken'))
   await expect(hand.locator('[data-api-caller-name]')).toBeFocused()

@@ -10,11 +10,12 @@
  * - No row is held while the runner is asked. Files, routes and names never go into a log line.
  */
 import type { ApiLookMissing } from '@nexgile/platform-client'
-import { callCodeIndex, type CodeIndexEnv } from '../../code-index/env.ts'
+import { callCodeIndex, CODE_INDEX_AUTOMATION, CODE_INDEX_SERVICE, STATUS_TIMEOUT_MS, type CodeIndexEnv } from '../../code-index/env.ts'
 import { ApiError } from '../../http/errors.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { connectedCode, machineOf, notAnswered, type ConnectedCode, type Machine, type NotAnswered } from '../code-uses/machine.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
 import { callsAnswer, type CallsAnswer } from './answer.ts'
@@ -49,15 +50,18 @@ const PASSES: readonly ApiLookMissing[] = ['starting', 'not_fetched', 'building'
 
 async function ask(env: ApiLookEnv, orgId: string, look: { askedBy: string | null; projectId: string }, repo: ConnectedCode, machine: Machine, question: Question): Promise<Extract<CallsAnswer, { state: 'answered' }> | ApiLookMissing> {
   if ('answer' in machine) return reasonOf(machine.answer)
+  const target = { orgId, workspaceId: machine.workspaceId }
+  const actingFor = look.askedBy ? { userId: look.askedBy } : CODE_INDEX_AUTOMATION
   let raw: unknown
+  let isUp = false
   try {
-    raw = await callCodeIndex<unknown>(env, { orgId, workspaceId: machine.workspaceId }, 'codebaseIndex:apiCalls', [{ repository: repo.fullName, ...question.request }], {
-      timeoutMs: LOOK_TIMEOUT_MS,
-      ...(look.askedBy ? { actingFor: { userId: look.askedBy } } : {}),
-    })
+    await runnerWorkspaceId(env.runnerCalls, target, { service: CODE_INDEX_SERVICE, actingFor, wake: false, timeoutMs: STATUS_TIMEOUT_MS })
+    isUp = true
+    raw = await callCodeIndex<unknown>(env, target, 'codebaseIndex:apiCalls', [{ repository: repo.fullName, ...question.request }], { timeoutMs: LOOK_TIMEOUT_MS, actingFor })
   } catch (err) {
     if (!(err instanceof RunnerCallError)) throw err
-    return reasonOf(notAnswered(err))
+    // right after its start a machine does not even say in time which workspace it has: the code was not looked at yet
+    return !isUp && err.reason === 'timeout' ? 'starting' : reasonOf(notAnswered(err))
   }
   const answer = callsAnswer(raw, question.routes)
   if (!answer) {

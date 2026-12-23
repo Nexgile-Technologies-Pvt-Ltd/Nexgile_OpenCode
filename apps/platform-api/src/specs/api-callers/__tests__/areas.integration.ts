@@ -34,9 +34,11 @@ beforeAll(async () => {
   id = await make(specId, shopApi({ without: ['total'] }))
   expect((await s.w.call(s.P.lead, 'POST', s.org(`/contracts/${first}/callers/by-hand`), { name: CALLER, contact: 'partners@shop.test', routes: ['GET /orders/{orderId}'] })).status).toBe(201)
   gina = await s.w.signIn(`gina-${crypto.randomUUID().slice(0, 8)}@client.test`)
-  const invited = await s.w.call(s.P.lead, 'POST', s.of('/guests'), { email: gina.email, role: 'approver', specId })
+  // everything of Shipping, and the spec to approve beside it
+  const invited = await s.w.call(s.P.lead, 'POST', s.of('/guests'), { email: gina.email, role: 'commenter', documentIds: [s.features.shipping], withArea: true })
   const { acceptUrl } = invited.body as { acceptUrl: string }
   expect((await s.w.call(gina, 'POST', '/api/v1/guest-invitations/accept', { token: new URL(acceptUrl).hash.replace('#token=', '') })).status).toBe(200)
+  expect((await s.w.call(s.P.lead, 'POST', s.of('/guests'), { email: gina.email, role: 'approver', specId })).status).toBe(201)
 }, 120_000)
 afterAll(() => s?.w.close(), 60_000)
 

@@ -13,6 +13,7 @@ import type { ApiCallers } from '@nexgile/platform-client'
 import { RetryJobAt } from '../../../jobs/registry.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { closeSpecsContracts } from '../../contracts/runner.ts'
 import { putMember } from '../../store.ts'
 import { apiWorld, COMMIT, places, shopApi, type ApiWorld } from './world.ts'
@@ -178,8 +179,16 @@ describe('a machine that is not there', () => {
     expect((await a.work())[0]).toBeInstanceOf(RetryJobAt)
     expect((await a.callers(id, viewer)).looking).toMatchObject({ state: 'waiting', wake: true })
     await w.t.admin`update workspaces set state = 'running' where id = ${workspace}`
-    a.runner.onCall('codebaseIndex:apiCalls', () => ({ state: 'building' }))
+    // just up, it does not answer in time: that is no search that took too long
+    const listed = [{ id: 'engine-ws', rootPath: '/data/config/workspaces/cloud' }]
+    forgetRunnerWorkspace()
+    a.runner.onCall('workspaces:get', () => {
+      throw new RunnerCallError('timeout', 'late')
+    })
     expect((await a.work(2))[0]).toMatchObject({ retryAt: new Date(w.clock.now + 15_000) })
+    a.runner.onCall('workspaces:get', () => listed)
+    a.runner.onCall('codebaseIndex:apiCalls', () => ({ state: 'building' }))
+    expect((await a.work(3))[0]).toMatchObject({ retryAt: new Date(w.clock.now + 15_000) })
     // it waits for 15 minutes at most
     w.clock.now += 15 * 60_000
     expect(await a.work(60)).toEqual([null])

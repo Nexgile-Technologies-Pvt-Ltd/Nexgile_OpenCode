@@ -135,8 +135,8 @@ export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, c
       {result?.plan && result.state === 'compared' && (
         <ChangePlan client={client} orgId={orgId} documentId={contract.id} answer={result.plan} callers={result.callers} changeIds={result.changes.filter((c) => c.breaking).map((c) => c.id)} mayEdit={mayPlan} onChanged={() => void compare(base, true)} />
       )}
-      {result && callersOn && result.callers === null && result.breaking > 0 && (
-        <p className="text-label-sm" data-contract-callers-unknown="">{t('specs.apiCallers.spec.notLooked')} <ShellLink href={callersHref} className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.apiCallers.spec.look')}</ShellLink></p>
+      {result && callersOn && !result.callers?.lookedAt && result.breaking > 0 && (
+        <p className="text-label-sm" data-contract-callers-unknown={result.callers ? 'code' : 'all'}>{t(result.callers ? 'specs.apiCallers.spec.codeNotLooked' : 'specs.apiCallers.spec.notLooked')} <ShellLink href={callersHref} className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.apiCallers.spec.look')}</ShellLink></p>
       )}
       {result && <Comparison result={result} base={base} onShowLine={onShowLine} />}
     </section>
@@ -197,7 +197,7 @@ function ChangeList({ title, group, changes, callers = null, onShowLine }: { tit
                 {t('specs.contracts.read.showLine', { line: change.afterLine })}
               </button>
             )}
-            {touched.has(change.id) && <ChangeCallers touched={touched.get(change.id)!} />}
+            {touched.has(change.id) && <ChangeCallers touched={touched.get(change.id)!} isCodeKnown={callers?.lookedAt != null} />}
             {change.afterLine === null && change.beforeLine !== null && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.lineBefore', { line: change.beforeLine })}</p>}
           </li>
         ))}

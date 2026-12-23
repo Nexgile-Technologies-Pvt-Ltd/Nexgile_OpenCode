@@ -53,6 +53,13 @@ describe('the Callers page', () => {
     expect(textOf(reader)).toContain(en('specs.apiCallers.code.neverReader'))
   })
 
+  test('a number of none is said only where somebody looked', () => {
+    const facts = (over: Partial<ApiCallers>) => /data-api-route-facts="">([^<]*)</.exec(view(callers({ routes: [route({ inside: 1, outside: 0 })], inside: [call()], ...over })))![1]
+    expect(facts({ look: look() })).toBe('1 call in code')
+    expect(facts({ look: look(), logs: [LOG] })).toBe('1 call in code · 0 callers outside')
+    expect(facts({ logs: [LOG], routes: [route({ inside: 0, outside: 1 })], inside: [], outside: [outside()] })).toBe('1 caller outside')
+  })
+
   test('each route has its callers inside and outside, the last use and whom to tell', () => {
     const html = view(callers({
       look: look(), logs: [LOG], period: { from: '2025-11-01', to: '2026-12-15', months: 13 },
@@ -139,14 +146,16 @@ const plan = (over: Partial<NonNullable<ApiPlanAnswer['plan']>> = {}): NonNullab
 
 describe('whom a breaking change touches', () => {
   test('names the call that reads the field, with its owners, and says when nobody is known', () => {
-    const html = render(<ChangeCallers touched={touched({ inside: 1, maybe: 1, outside: 2, hidden: 1, calls: [{ repository: 'acme/shop', file: 'src/orders.ts', line: 12, url: null, routine: null, isSure: true, owners: ['@acme/shop'], route: 'GET /orders/{id}', isTouched: 'yes' }], callers: [{ name: 'Partner portal', calls: 5, lastSeen: '2026-12-18', contact: 'p@example.test' }] })} />)
+    const html = render(<ChangeCallers touched={touched({ inside: 1, maybe: 1, outside: 2, hidden: 1, calls: [{ repository: 'acme/shop', file: 'src/orders.ts', line: 12, url: null, routine: null, isSure: true, owners: ['@acme/shop'], route: 'GET /orders/{id}', isTouched: 'yes' }], callers: [{ name: 'Partner portal', calls: 5, lastSeen: '2026-12-18', contact: 'p@example.test' }] })} isCodeKnown />)
     expect(html).toContain('data-api-touched="1/1/2"')
     expect(html).toContain('data-api-touched-call="src/orders.ts:12" data-touched="yes"')
     const said = textOf(html)
     for (const words of ['@acme/shop', 'total', 'Partner portal', 'p@example.test']) expect(said).toContain(words)
     // two of the four are not listed
     expect(said).toContain(en('specs.apiCallers.touched.more', { count: 2, callers: '2' }))
-    expect(textOf(render(<ChangeCallers touched={touched()} />))).toContain(en('specs.apiCallers.touched.nobody'))
+    expect(textOf(render(<ChangeCallers touched={touched()} isCodeKnown />))).toContain(en('specs.apiCallers.touched.nobody'))
+    // nothing is said of calls in code that nobody looked for
+    expect(textOf(render(<ChangeCallers touched={touched({ outside: 1 })} isCodeKnown={false} />))).not.toContain('total')
   })
 
   test('counts in words with their plurals', () => {
@@ -203,9 +212,14 @@ describe('the contracts of a spec', () => {
   })
 
   test('says that nobody looked, and does not say that nobody is touched', () => {
-    const html = render(<SpecApisList items={[api({ isKnown: false, inside: 0, outside: 0, changes: [] })]} place={place} />)
-    expect(html).toContain('data-spec-api-unknown')
+    const html = render(<SpecApisList items={[api({ isKnown: false, lookedAt: null, inside: 0, outside: 0, changes: [] })]} place={place} />)
+    expect(html).toContain('data-spec-api-unknown="all"')
     expect(textOf(html)).not.toContain(en('specs.apiCallers.touched.nobodyAll'))
+    // a log was imported, and the code was not searched
+    const half = render(<SpecApisList items={[api({ lookedAt: null, inside: 0 })]} place={place} />)
+    expect(half).toContain('data-spec-api-touched="0/0/1"')
+    expect(textOf(half)).toContain(en('specs.apiCallers.spec.codeNotLooked'))
+    expect(render(<SpecApisList items={[api()]} place={place} />)).not.toContain('data-spec-api-unknown')
   })
 
   test('each state of a comparison has words', () => {

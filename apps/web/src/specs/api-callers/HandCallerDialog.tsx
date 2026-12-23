@@ -2,7 +2,7 @@
  * A caller of an API that no log knows, such as a partner or a team whose code is not here, or the contact of one that a log
  * knows by the same name (IMP-4). Without a route it is not known which routes it calls.
  */
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API_CALLER_LIMITS, type ApiCallerByHand, type ApiCallerRoute } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -44,6 +44,10 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<CallersProblem | null>(null)
   const running = useRef(false)
+  // a field takes the focus only once it is no longer disabled
+  useEffect(() => {
+    if (problem?.field === 'name') document.getElementById(`${id}-name`)?.focus()
+  }, [problem, id])
 
   const missing = { name: name.trim() === '', contact: contact.trim() === '' }
   const tooMany = chosen.length > L.routesPerCaller
@@ -68,11 +72,10 @@ export function HandCallerDialog({ client, orgId, documentId, caller, routes, st
       onSaved()
     } catch (error) {
       const next = callersProblem(error)
-      setProblem(next)
-      if (next.stale) onGone()
-      if (next.field === 'name') document.getElementById(`${id}-name`)?.focus()
       running.current = false
       setBusy(false)
+      setProblem(next)
+      if (next.stale) onGone()
     }
   }
 

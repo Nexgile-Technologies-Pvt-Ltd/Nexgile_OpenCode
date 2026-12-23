@@ -308,10 +308,11 @@ function RouteRow({ route, at, callers, isOpen, onToggle, onOpen }: { route: Api
   const { period } = callers
   const tell = whomToTell(callers, at)
   const known = isCalled(route)
+  // a number of none is said only where somebody looked
   const facts = [
-    t('specs.apiCallers.inCode', { count: route.inside, calls: formatNumber(route.inside) }),
+    ...(route.inside > 0 || callers.look ? [t('specs.apiCallers.inCode', { count: route.inside, calls: formatNumber(route.inside) })] : []),
     ...(route.tests > 0 ? [t('specs.apiCallers.inTests', { count: route.tests, calls: formatNumber(route.tests) })] : []),
-    t('specs.apiCallers.outside', { count: route.outside, callers: formatNumber(route.outside) }),
+    ...(route.outside > 0 || callers.logs.length + callers.byHand.length > 0 ? [t('specs.apiCallers.outside', { count: route.outside, callers: formatNumber(route.outside) })] : []),
     ...(route.lastUse ? [t('specs.apiCallers.lastUse', { day: dayWords(route.lastUse) })] : []),
   ]
   const head = (

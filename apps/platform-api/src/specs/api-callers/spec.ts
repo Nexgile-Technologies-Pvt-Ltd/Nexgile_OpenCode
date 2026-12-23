@@ -80,14 +80,10 @@ export interface PlansOfSpec {
   apis: ComparedApi[] | null
 }
 
-/**
- * Read before the approval holds its rows: a comparison may take seconds. Whoever approves, a guest or somebody with a part of
- * the project too, is held to all that is there, though they may not read it: they are told which contracts have no plan.
- */
+/** Read before the approval holds its rows: a comparison may take seconds. A guest who approves is held to it too, and told only which contracts have no plan. */
 export async function plansForApproval(env: ContractsEnv, orgId: string, userId: string, specId: string, isAsked: boolean): Promise<PlansOfSpec> {
-  const whole: ContractsEnv = { ...env, db: { withOrg: (id, run, opts) => env.db.withOrg(id, run, { ...opts, areas: false }) } }
-  const plans = await whole.db.withOrg(orgId, async (tx) => plansOf(tx, (await listContracts(tx, specId)).map((c) => c.id)), { userId, name: 'specs.api_callers.approval_plans' })
-  return { plans, apis: isAsked ? await apisOfSpec(whole, orgId, userId, specId) : null }
+  const plans = await env.db.withOrg(orgId, async (tx) => plansOf(tx, (await listContracts(tx, specId)).map((c) => c.id)), { userId, name: 'specs.api_callers.approval_plans' })
+  return { plans, apis: isAsked ? await apisOfSpec(env, orgId, userId, specId) : null }
 }
 
 export const approvedPlan = ({ version, due, told }: PlanRow): NonNullable<ApprovedContract['plan']> => ({ version, due, told })

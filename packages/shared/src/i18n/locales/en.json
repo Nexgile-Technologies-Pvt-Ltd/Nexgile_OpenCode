@@ -8601,6 +8601,7 @@
   "specs.apiCallers.showAll_one": "Show the {{callers}} caller",
   "specs.apiCallers.showAll_other": "Show all {{callers}} callers",
   "specs.apiCallers.spec.blocks": "Each API contract needs a plan for its breaking changes before you can approve.",
+  "specs.apiCallers.spec.codeNotLooked": "The code was not searched for its callers yet.",
   "specs.apiCallers.spec.loading": "Comparing the API contracts…",
   "specs.apiCallers.spec.look": "Find out who calls it",
   "specs.apiCallers.spec.notCompared": "It could not be compared now. Open its changes to try again.",
