@@ -99,6 +99,7 @@ import {
   TEST_BUG_LINK_ORIGINS,
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
+  TEST_IMPORT_TOOLS,
   TEST_AGENT_RUN_ERRORS,
   TEST_CASE_STATUSES,
   TEST_RESULTS,
@@ -3020,6 +3021,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, count: Count, changed: Count, fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length) }),
     description: 'Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', count: 12, changed: 10, fields: ['status', 'labels'] },
+  },
+  'specs.test_cases.imported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, importId: Uuid, tool: z.enum([...TEST_IMPORT_TOOLS, 'other']), created: Count, updated: Count, leftOut: Count }),
+    description: 'Someone imported test cases from a file of another tool (DBR-7): how many are new, how many changed and how many rows could not be read; never the name of the file or of a tool that we do not know.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', importId: '01a2273d-97a2-7000-9e62-918f72541cb0', tool: 'qTest', created: 940, updated: 56, leftOut: 4 },
   },
   // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
   'specs.release.created': {

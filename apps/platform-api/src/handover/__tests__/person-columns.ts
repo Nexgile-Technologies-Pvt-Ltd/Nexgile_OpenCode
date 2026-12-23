@@ -238,6 +238,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'test_bugs.created_by',
     'test_bugs.reporter_id',
     'test_case_events.actor_user_id',
+    'test_case_import_tools.imported_by',
+    'test_case_origins.imported_by',
     'test_cases.created_by',
     'test_comments.author_user_id',
     'test_execution_events.actor_user_id',

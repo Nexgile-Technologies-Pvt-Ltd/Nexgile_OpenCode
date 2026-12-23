@@ -1269,6 +1269,11 @@ The base tables:
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
+- `0299_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+  tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
+  folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
+  change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
+  file is not kept; the person who imported is set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

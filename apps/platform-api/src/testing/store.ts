@@ -24,6 +24,7 @@ import {
   type TestCaseGroup,
   type TestCaseGroupCount,
   type TestCaseListQuery,
+  type TestCaseOrigin,
   type TestCaseStatus,
   type TestResult,
   type TestCaseSummary,
@@ -37,6 +38,7 @@ import {
 } from '@nexgile/platform-client'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
+import { originsOf } from './imports/store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -163,7 +165,7 @@ export async function criteriaOf(tx: OrgTx, caseId: string): Promise<TestCaseCri
   return rows.map((r) => ({ ref: criterionRef(r.slug, r.criterionId), specId: r.specId, specSlug: r.slug, criterionId: r.criterionId, text: texts.get(r.specId)?.get(r.criterionId) ?? null }))
 }
 
-export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[]): TestCaseSummary {
+export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | 'title' | 'status' | 'defaultAssigneeId' | 'defaultAssigneeName' | 'version' | 'createdAt' | 'updatedAt'> & { stepCount: number }, labels: WorkItemLabel[], origin: TestCaseOrigin | null): TestCaseSummary {
   return {
     id: row.id,
     key: testCaseKey(row.number),
@@ -175,6 +177,7 @@ export function summaryJson(row: Pick<CaseRow, 'id' | 'projectId' | 'number' | '
     labels,
     stepCount: row.stepCount,
     version: row.version,
+    origin,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }
@@ -197,8 +200,9 @@ export async function caseJson(tx: OrgTx, row: CaseRow): Promise<TestCase> {
   const workItems = await workItemsOf(tx, row.id)
   const criteria = await criteriaOf(tx, row.id)
   const bugs = await bugsOfCase(tx, row.id)
+  const origin = (await originsOf(tx, [row.id])).get(row.id) ?? null
   return {
-    ...summaryJson({ ...row, stepCount: row.steps.length }, labels),
+    ...summaryJson({ ...row, stepCount: row.steps.length }, labels, origin),
     description: row.description,
     preconditions: row.preconditions,
     steps: row.steps.map((s) => ({ action: s.action, expected: s.expected })),
@@ -257,7 +261,8 @@ interface ListFilters {
   workItemId: string | null
   criterion: { specId: string; criterionId: string } | null
   like: string | null
-  keyNumber: number | null
+  /** `TC-12`: the case of that number, and an imported one with that key in its tool. */
+  key: { number: number; there: string } | null
 }
 
 /** The work item a list filter names (its key or id), in the project; null when there is none (the list is empty). */
@@ -310,7 +315,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     workItemId,
     criterion,
     like: q.q && !keyed ? likePattern(q.q.trim()) : null,
-    keyNumber: keyed ? Number(keyed[1]) : null,
+    key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
   }
 }
 
@@ -325,8 +330,10 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
       and (${f.workItemId}::uuid is null or exists (select 1 from test_case_work_items cw where cw.org_id = c.org_id and cw.case_id = c.id and cw.work_item_id = ${f.workItemId}::uuid))
       and (${f.criterion?.specId ?? null}::uuid is null or exists (
         select 1 from test_case_criteria cc where cc.org_id = c.org_id and cc.case_id = c.id and cc.spec_id = ${f.criterion?.specId ?? null}::uuid and cc.criterion_id = ${f.criterion?.criterionId ?? null}::text))
-      and (${f.like}::text is null or c.title ilike ${f.like}::text)
-      and (${f.keyNumber}::int is null or c.number = ${f.keyNumber}::int)`
+      and (${f.like}::text is null or c.title ilike ${f.like}::text or exists (
+        select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and (o.external_key ilike ${f.like}::text or o.folder ilike ${f.like}::text)))
+      and (${f.key?.number ?? null}::int is null or c.number = ${f.key?.number ?? null}::int or exists (
+        select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))`
 }
 
 function orderOf(tx: OrgTx, groupBy: TestCaseGroup) {
@@ -381,12 +388,11 @@ export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQue
   const [count] = await tx.named('tests.case_total')<{ n: number }>`select count(*)::int as n from test_cases c where ${where}`
   const groups = await groupCounts(tx, projectId, f, q.groupBy)
   const page = rows.slice(0, q.limit)
-  const labels = await labelsOf(
-    tx,
-    page.map((r) => r.id),
-  )
+  const ids = page.map((r) => r.id)
+  const labels = await labelsOf(tx, ids)
+  const origins = await originsOf(tx, ids)
   return {
-    items: page.map((r) => summaryJson(r, labels.get(r.id) ?? [])),
+    items: page.map((r) => summaryJson(r, labels.get(r.id) ?? [], origins.get(r.id) ?? null)),
     nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
     total: count?.n ?? 0,
     groups,

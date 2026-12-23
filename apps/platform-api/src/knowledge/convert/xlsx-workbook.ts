@@ -44,6 +44,15 @@ export const oneLine = (text: string) =>
     .filter((line) => line !== '')
     .join(' / ')
 
+/** The text of a cell with its lines, for a reader that needs them (the steps of a test case); no blank line at either end. */
+export const allLines = (text: string) =>
+  plain(text)
+    .replace(/\r\n?|[\u000b\u2028\u2029]/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[\u0000-\u0008\u000c\u000e-\u001f\u007f]/g, '').replace(/\u00a0/g, ' ').trimEnd())
+    .join('\n')
+    .replace(/^\n+|\s+$/g, '')
+
 /** What formulas and values of the whole workbook need. */
 export interface WorkbookFacts {
   names: NamedRange[]

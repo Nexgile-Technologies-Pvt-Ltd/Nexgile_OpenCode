@@ -942,7 +942,13 @@
   "test_case_events": {
     "optional": true
   },
+  "test_case_import_tools": {
+    "optional": true
+  },
   "test_case_labels": {
+    "optional": true
+  },
+  "test_case_origins": {
     "optional": true
   },
   "test_case_work_items": {

@@ -117,6 +117,7 @@ import {
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
   TEST_BUG_LIMITS,
+  TEST_IMPORT_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
@@ -487,6 +488,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.secondLook.*', 'RUL-6'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
+  ['specs.testCases.import', 'DBR-7'],
+  ['specs.testCases.importTools', 'DBR-7'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
   ['specs.testRuns.agentRunGet', 'TST-4'],
@@ -1588,6 +1591,8 @@ function testCaseRows(): Limit[] {
   const invalid = '422 `invalid_test_case` naming the field; nothing is stored'
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   return [
+    { what: 'Rows of one file of test cases, and its size', key: 'file', limit: `${num(TEST_IMPORT_LIMITS.rows)} and ${num(TEST_IMPORT_LIMITS.fileBytes / 1024 / 1024)} MiB`, window: '—', over: '400 `validation_failed`, `too_many_rows`; 413 `payload_too_large`', owner: 'DBR-7' },
+    { what: 'Tools whose columns are kept', key: 'spec project', limit: num(TEST_IMPORT_LIMITS.toolsPerProject), window: '—', over: 'the one used longest ago is forgotten', owner: 'DBR-7' },
     { what: 'Test cases (not deleted)', key: 'spec project', limit: num(t.casesPerProject), window: '—', over: reached('cases_per_project'), owner: 'TST-1' },
     {
       what: "A test case's title, description and preconditions",

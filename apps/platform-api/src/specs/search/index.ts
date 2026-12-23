@@ -15,9 +15,12 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
-import { indexDocument, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
+import { casesOfImport } from '../../testing/imports/store.ts'
+import { addWrites, indexDocument, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
+/** Imported test cases that one transaction indexes. */
+const IMPORT_BATCH = 200
 
 /** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
 export const SEARCH_ACTIVITY_VERBS = [
@@ -39,6 +42,8 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.test_case.created',
   'specs.test_case.updated',
   'specs.test_case.deleted',
+  // DBR-7: many at once, from a file
+  'specs.test_cases.imported',
   // REG-1: open points (by key, title, note and decision)
   'specs.open_point.created',
   'specs.open_point.updated',
@@ -94,10 +99,33 @@ async function documentChangedAt(tx: OrgTx, documentId: string): Promise<Date | 
   return row?.updatedAt ?? null
 }
 
+/** The cases an import wrote, a portion in each transaction: it can write as many as a project holds. */
+async function indexImport(env: SearchIndexEnv, entry: SpecsActivityEntry, importId: string): Promise<IndexWrite> {
+  let write = NO_WRITE
+  for (let after: string | null = null; ; ) {
+    const done: { last: string | null; write: IndexWrite } = await env.db.withOrg(
+      entry.orgId,
+      async (tx) => {
+        const ids = await casesOfImport(tx, entry.projectId, importId, after, IMPORT_BATCH)
+        let written = NO_WRITE
+        for (const id of ids) written = addWrites(written, await indexTestCase(tx, id))
+        return { last: ids.length === IMPORT_BATCH ? ids.at(-1)! : null, write: written }
+      },
+      { name: 'specs.search.index_import' },
+    )
+    write = addWrites(write, done.write)
+    if (done.last === null) break
+    after = done.last
+  }
+  report(env, 'test_case_import', importId, write, entry.at)
+  return write
+}
+
 /** The chunks one activity row changes (exported for tests). */
 export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> {
   env.beforeActivityWrite?.(entry)
   const data = (entry.data ?? {}) as Record<string, unknown>
+  if (entry.verb === 'specs.test_cases.imported') return indexImport(env, entry, String(data.importId))
   return env.db.withOrg(
     entry.orgId,
     async (tx) => {

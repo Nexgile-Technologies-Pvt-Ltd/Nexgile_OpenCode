@@ -848,6 +848,16 @@ export const FLAGS = [
     enforcedIn: 'specs/rule-evidence/env.ts (what is refused and stored, per organisation), used by specs/rule-evidence/check.ts, jobs.ts and pushes.ts',
   },
   {
+    key: 'specs.test_case_import',
+    description:
+      'Test cases imported from a file of another tool (DBR-7): while off, no file is read (403 feature_disabled) and the Import button is hidden. Cases that were imported stay, with their key in the other tool, and are changed like any other.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.testCases.import', 'specs.testCases.importTools'] },
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',
@@ -1746,6 +1756,8 @@ export const FLAGS = [
         'specs.testCases.create',
         'specs.testCases.bulk',
         'specs.testCases.criteria',
+        'specs.testCases.import',
+        'specs.testCases.importTools',
         'specs.testCases.get',
         'specs.testCases.update',
         'specs.testCases.delete',

@@ -4367,6 +4367,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.list': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { q: 'secret', groupBy: 'label' } })),
   'specs.testCases.create': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { title: 'Made by B', steps: [{ action: 'B acts', expected: 'B sees' }] } })),
   'specs.testCases.bulk': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { ids: [c.caseId], status: 'deprecated' } })),
+  'specs.testCases.importTools': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.testCases.import': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { tool: 'qTest' } })),
   'specs.testCases.criteria': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { specId: c.specId } })),
   'specs.testCases.get': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.update': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { version: 1, title: 'Renamed by B' } })),
