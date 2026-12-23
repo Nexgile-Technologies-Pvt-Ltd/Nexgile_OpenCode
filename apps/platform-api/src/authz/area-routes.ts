@@ -45,6 +45,8 @@ const ROUTES = [
   'specs.document.markdown',
   // the checks of a requirement leave out what nobody builds now
   'specs.scope.document',
+  // which goals it serves: the product documents that have them are not of a part, so there are none to name
+  'specs.goals.document',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',

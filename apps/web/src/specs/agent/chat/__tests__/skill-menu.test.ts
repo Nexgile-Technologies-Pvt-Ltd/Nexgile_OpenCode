@@ -157,6 +157,9 @@ describe('suggestions per page', () => {
     // SCP-10: Bring copies together has its button in the project's settings, Variants
     const copies: ChatSkill = { ...skill(47, 'bring-copies-together', 'Bring copies together', 'requirements'), source: 'builtin/bring-copies-together' }
     expect(suggestedSkills([copies, demands, topics, parity, people, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // SCP-14: Link requirements to goals has its button on the page Goals
+    const goals: ChatSkill = { ...skill(48, 'link-to-goals', 'Link requirements to goals', 'requirements'), source: 'builtin/link-to-goals' }
+    expect(suggestedSkills([goals, copies, demands, topics, parity, people, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
     // RPO-10: Compare releases has its button on the page Releases
     const releases: ChatSkill = { ...skill(46, 'compare-releases', 'Compare releases', 'knowledge'), source: 'builtin/compare-releases' }
     expect(suggestedSkills([releases], ['knowledge'])).toEqual([])
