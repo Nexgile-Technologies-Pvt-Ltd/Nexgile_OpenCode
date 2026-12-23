@@ -26,7 +26,8 @@ export function ticketOfLabel(label: string | null): { key: string; comment: num
   return m ? { key: m[1]!, comment: Number(m[2]) } : { key: label ?? '', comment: null }
 }
 
-const passagesOf = (markdown: string): QuotePassage[] => sectionsOf(markdown).map((s) => ({ headingPath: s.path, text: s.lines.join('\n') }))
+/** The text of a comment, cut where a quote may be looked for. */
+export const passagesOf = (markdown: string): QuotePassage[] => sectionsOf(markdown).map((s) => ({ headingPath: s.path, text: s.lines.join('\n') }))
 
 export interface TicketWords {
   /** The row of the comment, or of the ticket. */
@@ -47,7 +48,8 @@ interface TicketText {
   body: string
   fields: Record<string, string | number>
 }
-const ticketPassages = (t: Pick<TicketText, 'title' | 'body' | 'fields'>): QuotePassage[] => [{ headingPath: [], text: t.title }, ...passagesOf(t.body), ...Object.values(t.fields).flatMap((v) => (typeof v === 'string' ? passagesOf(v) : []))]
+/** What a ticket says itself: its title, its text and its copied own fields. */
+export const ticketPassages = (t: Pick<TicketText, 'title' | 'body' | 'fields'>): QuotePassage[] => [{ headingPath: [], text: t.title }, ...passagesOf(t.body), ...Object.values(t.fields).flatMap((v) => (typeof v === 'string' ? passagesOf(v) : []))]
 
 /** What a ticket copied into the project says, or its comment of this number; null when it is not in the copy. */
 export async function ticketWords(tx: OrgTx, projectId: string, ticket: string, comment: number | null): Promise<TicketWords | null> {

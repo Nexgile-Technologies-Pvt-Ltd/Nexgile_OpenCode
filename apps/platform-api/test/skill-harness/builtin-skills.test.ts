@@ -6802,7 +6802,7 @@ describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
     expect(importSkill).toMatchObject({ skillSource: IMPORT_FROM_JIRA_SOURCE, title: 'Import from Jira or old documents', category: 'general', rules: [] })
     // JSY-1.2: `left_out` is a word of list_tracker_items' answer
     const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((n) => n !== 'left_out')
-    expect(named).toEqual(['list_tracker_items', 'ask_questions', 'read_chat_attachment', 'read_knowledge_file', 'propose_document', 'read_skill', 'propose_work_items', 'suggest_spec_change'])
+    expect(named).toEqual(['list_tracker_items', 'ask_questions', 'read_chat_attachment', 'read_knowledge_file', 'propose_document', 'read_skill', 'propose_work_items', 'suggest_spec_change', 'read_tracker_item', 'propose_open_point', 'read_ticket_file'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([jira.key, jira.kind, jira.repository, jira.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)]).toEqual(['WEB', 'greenfield', null, ['product']])
     expect(jiraExport).toMatchObject({ contentType: 'text/csv' })
