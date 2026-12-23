@@ -25,7 +25,7 @@ import {
 import { limitsOfRule } from '@nexgile/spec-model/hold-behavior'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { howKey, NO_GRAPH_KEYS, whatWord } from '../code-uses/model'
-import { designDocPath, featurePath, isDocumentKind, projectDocPath, projectPath, specContractPath, specPath, testCasePath, workItemPath } from '../paths'
+import { designDocPath, featurePath, isDocumentKind, openPointPath, projectDocPath, projectPath, specContractPath, specPath, testCasePath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -56,6 +56,7 @@ const COUNT_KEYS = { routes: 'specs.impact.count.routes', jobs: 'specs.impact.co
 // ── words ───────────────────────────────────────────────────────────────────
 
 export const GROUP_KEYS: Readonly<Record<ImpactGroupName, string>> = {
+  oddities: 'specs.oddities.impact.group',
   routes: 'specs.impact.group.routes',
   jobs: 'specs.impact.group.jobs',
   code: 'specs.impact.group.code',
@@ -79,11 +80,13 @@ const WAY_KEYS: Readonly<Record<Exclude<ImpactEntry['how'], CodeUseKind>, string
   checks: 'specs.impact.how.checks',
   same_repository: 'specs.impact.how.sameRepository',
 }
+/** IMP-7: an oddity is in the code itself; a rule of a document rests on it. */
+const ODDITY_WAY_KEYS: Partial<Record<ImpactEntry['how'], string>> = { evidence: 'specs.oddities.impact.evidence', same_file: 'specs.oddities.impact.sameFile' }
 const isUse = (how: ImpactEntry['how']): how is CodeUseKind => (CODE_USE_KINDS as readonly string[]).includes(how)
 
 /** Of code: what it does with what it was found from, by the names of the starts ("Changes employees.salary"); of anything else a sentence. */
-export function howOf(entry: Pick<ImpactEntry, 'how' | 'steps' | 'from'>, starts: readonly Pick<ImpactStart, 'name'>[], t: Translate): string {
-  if (!isUse(entry.how)) return t(WAY_KEYS[entry.how])
+export function howOf(entry: Pick<ImpactEntry, 'how' | 'steps' | 'from'>, starts: readonly Pick<ImpactStart, 'name'>[], t: Translate, group?: ImpactGroupName): string {
+  if (!isUse(entry.how)) return t((group === 'oddities' ? ODDITY_WAY_KEYS[entry.how] : undefined) ?? WAY_KEYS[entry.how])
   const how = t(howKey(entry.how, entry.steps <= 1, undefined))
   const names = [...new Set(entry.from.flatMap((i) => (starts[i] ? [starts[i].name] : [])))]
   return names.length > 0 ? t('specs.impact.how.from', { how, names: names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '') }) : how
@@ -99,9 +102,11 @@ const DOCUMENT_KEYS: Readonly<Record<string, string>> = {
   feature: 'specs.impact.what.feature',
   contract: 'specs.impact.what.contract',
 }
-/** What an entry is: the kind of code or document, a rule's id. The status of a work item has words of its own (`STATUS_KEYS`). */
+/** What an entry is: the kind of code or document, a rule's id, what was said of an oddity. The status of a work item has words of its own (`STATUS_KEYS`). */
 export function entryWhat(group: ImpactGroupName, what: string, t: Translate): string {
   if (isCode(group)) return what ? whatWord(what, t) : ''
+  // nobody said yet whether it stays
+  if (group === 'oddities') return t(what === 'keep' ? 'specs.oddities.impact.keep' : what === 'fix' ? 'specs.oddities.impact.fix' : 'specs.oddities.impact.undecided')
   return group === 'designs' && Object.hasOwn(DOCUMENT_KEYS, what) ? t(DOCUMENT_KEYS[what]!) : group === 'rules' ? what : ''
 }
 
@@ -199,6 +204,7 @@ export function entryHref(target: ImpactTarget | null, orgSlug: string): string 
   if (kind === 'project') return projectPath(orgSlug, key)
   if (kind === 'work_item') return number === null ? null : workItemPath(orgSlug, key, `${key}-${number}`)
   if (kind === 'test_case') return number === null ? null : testCasePath(orgSlug, key, number)
+  if (kind === 'open_point') return number === null ? null : openPointPath(orgSlug, key, number)
   if (kind === 'spec') return spec === null ? null : specPath(orgSlug, key, spec)
   if (spec !== null) return documentKind === 'contract' ? specContractPath(orgSlug, key, spec, target.id) : specPath(orgSlug, key, spec, documentKind !== null && isDocumentKind(documentKind) ? documentKind : null)
   if (name === null) return null

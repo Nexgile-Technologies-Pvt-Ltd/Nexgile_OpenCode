@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -399,6 +399,21 @@ and measurements, and its reasons. While the kill switch `specs.quality_targets`
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
 `feature_disabled`.
 
+### `list_measurements`
+
+Read (IMP-8, `specs:read`, every client, the Ask the agent chat's included). What people measured of the system that runs
+today ([measurements.md](measurements.md)): `project`, with `organisation` and `system` (a kind of system, as in
+`list_quality_questions`) optional. `measurements` has at most 100 names, the newest file first, each with its `average`,
+`p95` (null for few values), `worst` with its day (`worstOn`), the number of `values`, the days they are `from` and `to`,
+`hasMonthEnd` (false: no end of a month is in them, when runs often take longest), `change` since the values before
+(`slower by 18%`, null for the first), `marginIn` (`percent`, or `minutes` for a time of day; null: no target is made of
+it) and `requirements`, the criteria that were set from it, each with its `limit`, whether what was measured last needs a
+look (`changed`) and whether it is `beyond` the limit. Values are written out in English. `omitted` counts the names past
+the limit, and `url` is the page. With `system`, `toMeasure` has the lines of a file that are worth measuring. No tool
+imports a file or removes one. While the kill switch `specs.measurements` is off the tool is not listed and a call answers
+`feature_disabled`. Names and values reach no log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`,
+`feature_disabled`.
+
 ### `list_topics`
 
 Read, Ask the agent turns only (SCP-12, [missing-topics.md](missing-topics.md)): what a product of this kind must say
@@ -719,14 +734,15 @@ changes that wait for a person). `places` are the lines that look like a demand 
 
 Read (IMP-1, `specs:read`, every client, the Ask the agent chat's included). What a spec touches ([impact.md](impact.md)):
 the newest report a person had made. `project` and `spec` (slug or id), with `organisation` and `group` optional
-(`routes`, `jobs`, `code`, `tests`, `rules`, `features`, `designs`, `specs`, `work_items`, `test_cases`, `projects`).
+(`oddities`, `routes`, `jobs`, `code`, `tests`, `rules`, `features`, `designs`, `specs`, `work_items`, `test_cases`, `projects`).
 
 `report` is null before the first one. It has `lookedAt`, `old` (what changed since: `starts`, `design`, `files`,
 `commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
 `starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
 is, `how` it was found, over how many `steps`, and its place. A rule also has `tested` (null when nobody knows it) and
 `heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
-([hold-behavior.md](hold-behavior.md)). `looking` says that a new report is being worked out.
+([hold-behavior.md](hold-behavior.md)). An entry of `oddities` (IMP-7, [oddities.md](oddities.md)) is something that looks wrong and
+that somebody may rely on: `what` is `keep`, `fix`, `unknown` or empty (nobody decided), `in` who relies on it. `looking` says that a new report is being worked out.
 
 The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and
 the database. An agent may explain an entry; no tool adds one, removes one, marks one, has the spec looked at again or
@@ -739,11 +755,11 @@ not listed and a call answers `feature_disabled`. Reads are not audited. Errors:
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
 ([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
 `organisation`, `state` (`open` without it; `proposed`, `decided`, `confirmed`, `wrong`, `dismissed` or `all`), `kind`
-(`contradiction`, `assumption` or `behaviour`), `spec` and `document` (only the
+(`contradiction`, `assumption`, `behaviour` or `oddity`), `spec` and `document` (only the
 points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
 (`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
 
-Each point has its `key`, `url`, `kind` (`contradiction`, `assumption` or `behaviour`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+Each point has its `key`, `url`, `kind` (`contradiction`, `assumption`, `behaviour` or `oddity`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
 `decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
@@ -754,6 +770,9 @@ still `inText`, its `documentId` and its lines of `code`; the sides say otherwis
 says why), `fix` (the code is wrong, `decision.decision` says what is right, `bug` has the `key` and `status` of its bug) or
 `unknown` (still open). The feature document says what the product does today until the code changed: an agent does not write
 what is right into it.
+An `oddity` (IMP-7, [oddities.md](oddities.md)) is something the code does that looks wrong and no rule says: `title` is what the
+product does, `note` why it looks wrong, `code` its files and lines; it has no sides, and `verdict`, `bug` and `decision` as a
+`behaviour`. `reliedOnBy`, of both, says who relies on it. Without `kind`, an oddity without a decision is left out until it is 30 days old.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not
@@ -1084,19 +1103,23 @@ rules as such, in words instead of XML: a process (BPMN), a decision table (DMN)
 decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
 ([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Or a file that computes a figure (CIX-10): a load
 package of SSIS (`.dtsx`), a report of SSRS (`.rdl`, `.rdlc`), a program of SAS (`.sas`) or a notebook (`.ipynb`), which is given
-without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Takes the `project`, the `path` from the root
+without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Or what was set up on the
+screens of a platform (DBR-9): an update set or a list of ServiceNow (`.xml`), a solution of Power Platform (`.zip`) or the contents of a table of
+SAP (`.tabu.json`), as an administrator [exported it](../cloud/platform-exports.md). Takes the `project`, the `path` from the root
 of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
 (40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
 
 The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
-`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`), `entries` (its processes, decisions and rules, or its loads, reports, data
+`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`, `ServiceNow`, `Power Platform`, `SAP`), `exportedOn` (only of an export: its day, or null when it
+does not say it), `entries` (its processes, decisions and rules, or its loads, reports, data
 sets, programs, steps, macros and parts, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
-many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
+many `rules` it says, and of an export its `origin`: `standard`, `configured` or `custom`; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
 40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
 that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools, a filter, a join or a computed column (none in a
 notebook). `next` is the cursor of the next page. The
 text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
-[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
+[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote. Of an export the lines are those of the words and
+not of the file, whose own lines say nothing ([evidence](rule-evidence.md#an-export-of-a-platform)); who made or changed something is left out of them.
 
 The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
 not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
@@ -1560,6 +1583,11 @@ and optional `section` and `date`), and optional `note` and
   while its code is as it was, is answered with `exists`. The document stays as it is. While `specs.rule_decisions` is off
   the call answers `feature_disabled` and says to comment instead. A rule that is not in the text, or is there twice, is
   `not_found`, with what to do.
+- With `kind` `oddity` (IMP-7, [oddities.md](oddities.md)) it is something the code does that looks wrong and that somebody may
+  rely on: `title` is what the product does, `note` why it looks wrong, `code` the lines that show it (1 to 10 places, each with
+  its `path`, `lineFrom`, `lineTo` and these lines as the `quote`); no `sides`. `reliedOnBy` says who relies on it, only when a
+  source or the code does; a `behaviour` takes it too. Lines that are not there refuse the call. The same words, or the same lines of a
+  file, are answered with `exists`. While `specs.oddities` is off the call answers `feature_disabled` and says to name it in the answer instead.
 
 Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
 100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
@@ -1597,6 +1625,23 @@ kind of system and its new reasons are one suggestion each. While a suggestion w
 refused, because it would take the same numbers. Rights, writing rules, limits and record are those of
 `suggest_spec_change`. While `specs.quality_targets` is off the tool is not listed and a call answers
 `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
+`feature_disabled`, `request_id_reused`.
+
+### `suggest_measured_targets`
+
+Write, Ask the agent turns only (IMP-8, [measurements.md](measurements.md)). Writes targets out of measured values into a
+spec's requirements document of the chat's project, as one suggestion: `document`, `called` (what the sentences call the
+system, optional), `targets` (1 to 20, each a `measurement` by its name, the `margin` a person chose, and optionally
+`what`, the words for a name that is a code, and `measuredBy`) and `note`. The margin is in percent, or in minutes for a
+time of day; 0 keeps today's value. The value, the sentence with today's average, the worst day and the period, and the
+criterion's source (TRC-1) are the server's. One target that cannot be made (a name nobody imported, a start time or a
+share, a margin out of range, words that do not read as a requirement) refuses the whole call with `invalid_input`.
+
+The answer has the `suggestion` (`id`, `status`, `url`) and `criteria`, each with the `id` it gets once accepted, its
+`measurement` and its `text`. They go under the requirement **Quality targets**, so while a suggestion with targets waits in
+the document, another one is refused (`needs_person`). Rights, writing rules, limits and record are those of
+`suggest_spec_change`. While `specs.measurements` is off the tool is not listed and a call answers `feature_disabled`.
+Errors: `not_found`, `forbidden`, `invalid_input`, `needs_person`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
 ### `record_topics`
@@ -2082,6 +2127,7 @@ retries; pass `organisation` when asked.
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
@@ -2094,7 +2140,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
-| Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
+| Processes, decision tables, loads, reports and exports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets, steps and objects listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Code of releases | `open_code_release` and `compare_code_releases`: 20 releases an answer, 4 open at a time in a chat; a call waits at most 20 seconds; a comparison lists 300 files or 200 folders, and shows the differences of 10 files a call |
@@ -2154,6 +2200,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   definitions together stay below the limit; no name, type or rule changed.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
   suggestion that a person reads beside the difference).
+- **2026-12 (IMP-7):** `propose_open_point` takes `kind` `oddity` with `code` and `reliedOnBy`; `list_open_points` answers `code` and
+  `reliedOnBy`, and takes that `kind`; `get_spec_impact` has the group `oddities`; the brief of a work item has the section
+  "Kept on purpose".
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
   `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
   pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.
@@ -2225,6 +2274,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
 - **2026-12 (CIX-10):** `read_code_file_as_rules` also reads loads of SSIS, reports of SSRS, programs of SAS and notebooks of
   Jupyter: `language` and the `kind` of an entry have new values.
+- **2026-12 (DBR-9):** `read_code_file_as_rules` also reads exports of ServiceNow, Power Platform and SAP: `language` has new values,
+  the answer `exportedOn`, and an entry `origin`. The lines of an export are those of its words.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
@@ -2257,6 +2308,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (IMP-8):** `list_measurements`, a read tool of every client (`specs:read`): what people measured of the system
+  that runs today, how it changed and the requirements set from it; and `suggest_measured_targets`, a write tool of the Ask
+  the agent chat only: targets out of these values with the margin a person chose. Kill switch `specs.measurements`.
 - **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
   Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
   on one. Kill switch `specs.figma_frames`.

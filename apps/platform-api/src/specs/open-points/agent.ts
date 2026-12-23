@@ -8,7 +8,8 @@
  * refuses the point (`SidesRefused`, which side and why). An assumption (REG-4) has no sides: it says what the agent goes
  * on with, and is there already when one of the project asks the same question. RUL-4: a rule of a feature that looks
  * wrong is named by its id or its words (`rule`), with one to five sides that say otherwise; it is there already while its
- * code is as it was, whatever a person decided. A point about the same passages is answered in its place,
+ * code is as it was, whatever a person decided. IMP-7: an oddity of the code has the lines that show it in place of sides,
+ * read from their repository before; one with the same title or in the same lines is there already. A point about the same passages is answered in its place,
  * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -18,6 +19,9 @@ import type { SpecsProjectRef } from '../authz.ts'
 import { PROBLEM_TEXT, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
 import { namedRule, type RuleNotFound } from './behaviour.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { codeRefusalText } from '../rule-evidence/check.ts'
+import type { PlacesRefused } from './oddities.ts'
+import type { OddityPlace } from './oddity-rows.ts'
 import { createPoint, OpenPointExists, SidesRefused, type OpenPointsEnv, type PlacedLink } from './service.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -47,6 +51,10 @@ export interface ProposedPoint {
   rule?: { documentId: string; rule: string } | undefined
   /** Of a contradiction, and what speaks against a rule that looks wrong. */
   sides?: readonly NamedSide[] | undefined
+  /** IMP-7, of what looks wrong: who relies on it. */
+  reliedOnBy?: string | undefined
+  /** IMP-7, of an oddity: its lines of code, as they were read (`readPlaces`). */
+  places?: readonly OddityPlace[] | undefined
   /** Of an assumption. */
   assumed?: string | undefined
   howToCheck?: string | undefined
@@ -112,10 +120,12 @@ export async function proposePoint(tx: OrgTx, env: OpenPointsEnv, reader: Source
         title: cut(redactSecretsInText(point.title), OPEN_POINT_LIMITS.titleChars),
         ...(point.note ? { note: cut(redactSecretsInText(point.note), OPEN_POINT_LIMITS.noteChars) } : {}),
         ...(ruleId ? { ruleId } : {}),
-        sides: kind === 'assumption' ? [] : await sideBodies(tx, reader, project.id, point.sides ?? []),
+        ...(point.reliedOnBy ? { reliedOnBy: cut(redactSecretsInText(point.reliedOnBy), OPEN_POINT_LIMITS.reliedOnByChars) } : {}),
+        sides: kind === 'assumption' || kind === 'oddity' ? [] : await sideBodies(tx, reader, project.id, point.sides ?? []),
         ...(kind === 'assumption' ? { assumed: long(point.assumed), howToCheck: long(point.howToCheck), ifWrong: long(point.ifWrong) } : {}),
       },
       links: point.links,
+      places: point.places,
       state: 'proposed',
       sourceRef: point.sourceRef,
     })
@@ -140,3 +150,9 @@ export function sidesRefusedText(sides: readonly NamedSide[], refused: SidesRefu
   return `Nothing was written: ${refused.length === 1 ? 'a side was' : `${refused.length} sides were`} refused.\n${lines.join('\n')}`
 }
 
+
+/** What a refusal of an oddity's lines says to the agent: which place, and why. */
+export function placesRefusedText(places: ReadonlyArray<{ path: string }>, refused: PlacesRefused['refused']): string {
+  const lines = refused.map((r) => `code[${r.index}] (${places[r.index]?.path ?? ''}): ${codeRefusalText(r) || PROBLEM_TEXT[r.problem]}`)
+  return `Nothing was written: ${refused.length === 1 ? 'a place in the code was' : `${refused.length} places in the code were`} refused.\n${lines.join('\n')}`
+}

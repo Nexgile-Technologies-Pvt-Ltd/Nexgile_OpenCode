@@ -3,17 +3,22 @@
 /**
  * `contradiction`: two sources, or a source and a document, say different things. `assumption` (REG-4): nobody knows the
  * answer yet, and the team goes on with a guess. `behaviour` (RUL-4): a rule of a feature, which says what the product
- * does today, looks wrong beside what somebody else says.
+ * does today, looks wrong beside what somebody else says. `oddity` (IMP-7): something the product does that looks wrong and
+ * that somebody may rely on, named by its lines of code: no rule of a feature says it.
  */
-export const OPEN_POINT_KINDS = ['contradiction', 'assumption', 'behaviour'] as const
+export const OPEN_POINT_KINDS = ['contradiction', 'assumption', 'behaviour', 'oddity'] as const
 export type OpenPointKind = (typeof OPEN_POINT_KINDS)[number]
 
-/** A contradiction and a rule that looks wrong end `decided`, an assumption `confirmed` or `wrong`, all `dismissed` when there was nothing to settle. */
+/** What is on the page Oddities: what the product does today and looks wrong, whether a rule of a feature says it or not. */
+export const ODDITY_KINDS = ['behaviour', 'oddity'] as const satisfies readonly OpenPointKind[]
+export const isOddityKind = (kind: OpenPointKind): boolean => (ODDITY_KINDS as readonly OpenPointKind[]).includes(kind)
+
+/** A contradiction and what looks wrong end `decided`, an assumption `confirmed` or `wrong`, all `dismissed` when there was nothing to settle. */
 export const OPEN_POINT_STATES = ['proposed', 'open', 'decided', 'confirmed', 'wrong', 'dismissed'] as const
 export type OpenPointState = (typeof OPEN_POINT_STATES)[number]
 /** The states a point ends in with an answer. */
 export const OPEN_POINT_SETTLED_STATES = ['decided', 'confirmed', 'wrong'] as const satisfies readonly OpenPointState[]
-/** RUL-4: what a person says of a rule that looks wrong: it stays so (`keep`), the code is wrong (`fix`), or nobody can say yet (`unknown`: the point stays open, with an owner and a date). */
+/** RUL-4, IMP-7: what a person says of a rule or an oddity: it stays so (`keep`), the code is wrong (`fix`), or nobody can say yet (`unknown`: the point stays open, with an owner and a date). */
 export const RULE_VERDICTS = ['keep', 'fix', 'unknown'] as const
 export type RuleVerdict = (typeof RULE_VERDICTS)[number]
 /**

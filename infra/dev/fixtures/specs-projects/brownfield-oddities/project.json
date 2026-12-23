@@ -1,0 +1,7 @@
+{
+  "name": "Order exchange",
+  "key": "OXC",
+  "description": "The service that sends a shop's orders to its partners; the code is in the hello-world repository.",
+  "kind": "brownfield",
+  "repository": "hello-world"
+}

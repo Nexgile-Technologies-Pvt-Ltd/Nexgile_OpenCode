@@ -81,6 +81,12 @@ export function fileReaders(readers: KnowledgeFileReaders, projectId: string | n
 const CLOSED: Readonly<Record<string, string>> = {
   not_read_yet: 'specs.knowledge.readers.closed.notReadYet',
   source_gone: 'specs.knowledge.readers.closed.sourceGone',
+  // SRC-6.3
+  no_right: 'specs.knowledge.readers.closed.noRight',
+  not_found: 'specs.knowledge.readers.closed.notFound',
+  above_unknown: 'specs.knowledge.readers.closed.aboveUnknown',
+  own_permissions: 'specs.knowledge.readers.closed.ownPermissions',
+  check_failed: 'specs.knowledge.readers.closed.checkFailed',
 }
 export const closedKey = (reason: string): string => (Object.hasOwn(CLOSED, reason) ? CLOSED[reason]! : 'specs.knowledge.readers.closed.other')
 

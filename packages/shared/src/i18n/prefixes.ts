@@ -275,6 +275,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   productMerge: 'specs',
   parity: 'specs',
   parityRuns: 'specs',
+  // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
+  measurements: 'specs',
   cutover: 'specs',
   places: 'specs',
   transition: 'specs',
@@ -345,6 +347,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   rules: 'specs',
   // RUL-3: rules sent to the people who know them.
   ruleChecks: 'specs',
+  // IMP-7: what looks wrong and somebody relies on.
+  oddities: 'specs',
   // RUL-7: what changed in the code since the rules of the features were read.
   whatChanged: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.

@@ -14,6 +14,9 @@
  *   - Nothing does: `gone`. The old lines stay.
  *   Evidence that is `changed` or `gone` is followed too: when a later push brings the old lines back it is `checked`
  *   again.
+ * - **The export of a platform** (DBR-9) is compared as its words, which is what its evidence names. A new export often has a
+ *   name of its own (`Purchasing_1_2_0_6.zip`), so evidence of one is looked for in the other exports that a push changed,
+ *   and gets the day of the export it was found in.
  * - **A forced push.** When the branch does not follow from that commit, the comparison says nothing of what was dropped:
  *   the head's list of files (GitHub), or a direct comparison (GitLab), says which files differ. Evidence that is still
  *   right gets the new head as its commit; of the rest `commit_gone` says that its commit is no longer in the branch.
@@ -29,6 +32,8 @@
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { CodeSourceState } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
+import { exportedObject, exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeLinesOf, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { repositoryOf } from '../../code-index/store.ts'
@@ -41,8 +46,10 @@ import { treeOf } from '../design-docs/tree-cache.ts'
 import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import { atMost, CODE_FILE_MAX_BYTES, codeFileText, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
+import { atMost, CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
+import { codeFileText } from './file-text.ts'
 import { addedPlaces, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
+import { rulesInWords } from './in-words.ts'
 import { enqueueEvidenceCheck } from './jobs.ts'
 import { codeIdentity, codeLabel, storedLines } from './rows.ts'
 
@@ -131,6 +138,9 @@ export interface FollowCounts {
   gone: number
 }
 
+/** What can be an export of a platform, by its name. */
+const EXPORT_FILE = /\.(?:zip|xml|tabu\.json)$/i
+
 /** A piece of evidence as a push finds it. */
 interface Piece {
   id: string
@@ -139,6 +149,7 @@ interface Piece {
   path: string
   lineFrom: number
   lineTo: number
+  routine: string | null
   text: string
   blob: string | null
   nowPath: string | null
@@ -154,6 +165,8 @@ const standing = (p: Piece): { path: string; range: CodeRange | null } =>
 interface ReadFile {
   lines: string[]
   blob: string | null
+  /** What a line of a platform's export belongs to; null for every other file. */
+  objectAt: ((line: number) => string | null) | null
 }
 /** `unread`: the file is there, and holds no text or too much of it. */
 type FileAt = ReadFile | 'unread' | null
@@ -191,7 +204,9 @@ class Files {
     const got = await this.host.readFileAt(this.ref, commit, path, CODE_FILE_MAX_BYTES)
     if (!got) return null
     const text = got.bytes && codeFileText(path, got.bytes, this.codePage)
-    return text === null ? 'unread' : { lines: codeLinesOf(text), blob: got.sha }
+    if (text === null) return 'unread'
+    const words = exportLanguageOf(text) === undefined ? null : rulesInWords(path, text)
+    return { lines: codeLinesOf(text), blob: got.sha, objectAt: words && ((line) => exportedObject(words, line)) }
   }
 }
 
@@ -231,24 +246,28 @@ class Moves {
     return find(words)
   }
 
-  /** The words in a file that the push put them into, but for `skip`, which was looked at: of several, the one most like the old file. */
-  async find(words: string, from: string, skip: string | null): Promise<Place | null> {
+  /**
+   * The words in a file that the push put them into, but for `skip`, which was looked at: of several, the one most like the
+   * old file. `exported`: they are of a platform's export, so only exports are looked at, and not by the diff of their XML.
+   */
+  async find(words: string, from: string, skip: string | null, exported: boolean): Promise<Place | null> {
     const unlike = (path: string) => (extensionOf(path) === extensionOf(from) ? 0 : 2) + (folderOf(path) === folderOf(from) ? 0 : 1)
     const others = this.changed.filter((f) => f.status !== 'removed' && f.status !== 'unchanged' && f.path !== skip)
     others.sort((a, b) => unlike(a.path) - unlike(b.path) || (a.path < b.path ? -1 : 1))
     for (const f of others) {
       let hint = 0
-      if (f.patch !== null) {
+      if (exported && !EXPORT_FILE.test(f.path)) continue
+      if (f.patch !== null && !exported) {
         const added = this.added(f.path, f.patch, words)[0]
         if (!added) continue
         hint = added.from
       } else {
-        if (NOT_CODE.test(f.path) || (f.status === 'renamed' && f.additions === 0 && !f.edited)) continue
+        if ((NOT_CODE.test(f.path) && !exported) || (f.status === 'renamed' && f.additions === 0 && !f.edited)) continue
         if (!this.withoutDiff.has(f.path) && this.withoutDiff.size >= FILES_WITHOUT_DIFF) continue
         this.withoutDiff.add(f.path)
       }
       const after = await this.files.at(this.head, f.path)
-      if (!after || after === 'unread') continue
+      if (!after || after === 'unread' || (exported && !after.objectAt)) continue
       const before = hint > 0 || f.status === 'added' ? null : await this.files.at(this.base, f.previousPath ?? f.path)
       // the diff is from the merge base on: the file itself says where they stand
       const range = newPlace(new Compared(linesIn(before), after.lines).for(words), words, hint)
@@ -263,6 +282,7 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
   if (after === 'unread') return { piece, to: 'unknown' }
   const at = standing(piece)
   const words = piece.text
+  const exported = isExportedPlace(piece.path, piece.routine)
   const compared = after && new Compared(linesIn(before), after.lines)
   const inFile = (range: CodeRange): Place => ({ path: afterPath!, range, file: after! })
 
@@ -274,7 +294,7 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
   }
   // the words may have gone to another file; when something stands in their place they have to say more
   if (isTelling(words, piece.state === 'changed' || old?.state === 'changed')) {
-    const moved = await moves.find(words, at.path, afterPath)
+    const moved = await moves.find(words, at.path, afterPath, exported)
     if (moved) return { piece, to: 'here', place: moved }
   }
   const now = piece.state === 'changed' ? compared && followCode(compared.for(piece.nowText!), piece.nowText!, at.range!) : old
@@ -360,7 +380,7 @@ async function followFrom(run: Run, base: string, wasSeen: boolean): Promise<boo
   const onBranch = ahead || wasSeen || base === run.before || (run.before !== null && follows((await host.compareCommits?.(ref, base, run.before)) ?? null))
 
   const pieces = await inTx(run, 'at_base', (tx) => tx.named('specs.rule_evidence.at_base')<Piece>`
-    select x.source_id as id, x.state, x.repository, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.lines as text, x.blob_sha as blob,
+    select x.source_id as id, x.state, x.repository, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.routine, x.lines as text, x.blob_sha as blob,
            x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowText"
     from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id
     where ${atBase(tx, repo.id, base)} and r.removed_at is null order by x.path, x.source_id`)
@@ -398,7 +418,7 @@ async function followFrom(run: Run, base: string, wasSeen: boolean): Promise<boo
   }
   const back: Outcome[] = []
   for (const piece of elsewhere) {
-    const place = isTelling(piece.text, piece.state === 'changed') ? await moves.find(piece.text, standing(piece).path, null) : null
+    const place = isTelling(piece.text, piece.state === 'changed') ? await moves.find(piece.text, standing(piece).path, null, isExportedPlace(piece.path, piece.routine)) : null
     if (place) back.push({ piece, to: 'here', place })
     else same.push(piece)
   }
@@ -419,12 +439,12 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       // evidence from a branch that is not merged yet waits for its lines
       if (o.to === 'unknown' || (o.to !== 'here' && !onBranch)) continue
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
-      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
+      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objectAt?.(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
       let rows: unknown[]
       if (o.to === 'here') {
         rows = await tx.named('specs.rule_evidence.follow_here')`
           update requirement_source_code x set state = 'checked', seen_commit_sha = ${head.commitSha}, commit_sha = ${head.commitSha}, path = ${code!.path}, line_from = ${code!.lineFrom}, line_to = ${code!.lineTo}, lines = ${code!.text},
-            blob_sha = ${o.place.file.blob}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, commit_gone = false, checked_at = ${at}, updated_at = ${at}
+            blob_sha = ${o.place.file.blob}, routine = ${code!.routine}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, commit_gone = false, checked_at = ${at}, updated_at = ${at}
           where ${mine} returning 1`
         if (rows.length > 0) await tx.named('specs.rule_evidence.follow_label')`update requirement_sources set label = ${codeLabel(code!)}, quote_sha256 = ${codeIdentity(code!)} where org_id = ${tx.orgId} and id = ${piece.id}`
       } else if (o.to === 'changed') {

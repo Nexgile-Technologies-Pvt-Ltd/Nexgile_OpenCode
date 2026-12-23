@@ -76,7 +76,8 @@
  * DSI-4 adds the read tool `list_terms` (the project's word for each thing; coding agents have it too) and the chat's
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
- * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only.
+ * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only. IMP-8 adds the read
+ * tool `list_measurements` for every client, and the chat's `suggest_measured_targets`, chat-only.
  * SCP-12 adds the chat's `list_topics` (what a product of its kind must say something about) and `record_topics` (which of
  * it the documents say, with the words that prove it, and what is missing), chat-only. No tool takes a topic out.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
@@ -137,6 +138,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_skill',
   'list_terms',
   'list_quality_questions',
+  'list_measurements',
   'list_topics',
   'list_parity',
   'list_live_features',
@@ -197,6 +199,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_open_point',
   'propose_terms',
   'suggest_quality_targets',
+  'suggest_measured_targets',
   'record_topics',
   'propose_demands',
   'propose_demand_links',

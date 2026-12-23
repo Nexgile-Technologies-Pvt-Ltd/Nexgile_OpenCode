@@ -18,7 +18,7 @@ const L = OPEN_POINT_LIMITS
 
 /** `DecideOpenPointBody` without the version, which `onSend` adds. */
 export type Outcome = DecideOpenPointBody extends infer B ? (B extends { updatedAt: string } ? Omit<B, 'updatedAt'> : never) : never
-export type TextChange = Pick<UpdateOpenPointBody, 'title' | 'note' | 'assumed' | 'howToCheck' | 'ifWrong'>
+export type TextChange = Pick<UpdateOpenPointBody, 'title' | 'note' | 'assumed' | 'howToCheck' | 'ifWrong' | 'reliedOnBy' | 'code'>
 
 export interface DialogProps<B> {
   point: OpenPoint
@@ -233,7 +233,7 @@ export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: Dialog
     <Shell
       name={again ? 'reopen-open-point' : 'dismiss-open-point'}
       title={t(again ? 'specs.openPoints.reopen.title' : 'specs.openPoints.dismiss.title', { key: point.key })}
-      intro={t(again ? 'specs.openPoints.reopen.intro' : 'specs.openPoints.dismiss.intro')}
+      intro={t(again ? 'specs.openPoints.reopen.intro' : point.kind === 'oddity' ? 'specs.oddities.dismiss.intro' : 'specs.openPoints.dismiss.intro')}
       submit={t(again ? 'specs.openPoints.reopen.submit' : 'specs.openPoints.dismiss.submit')}
       busy={busy}
       problem={problem}

@@ -24,7 +24,7 @@ const noop = () => {}
 
 const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
   OpenPoint.parse({
-    id: id(30), projectId: id(3), number: 12, key: 'OP-12', kind: 'assumption', state: 'open', title: 'How long may a fridge come back?', note: null, assumed: '14 days, as in the old shop', howToCheck: 'Ask sales', ifWrong: null, rule: null, verdict: null, fix: null,
+    id: id(30), projectId: id(3), number: 12, key: 'OP-12', kind: 'assumption', state: 'open', title: 'How long may a fridge come back?', note: null, assumed: '14 days, as in the old shop', howToCheck: 'Ask sales', ifWrong: null, rule: null, verdict: null, fix: null, reliedOnBy: null, code: [], test: null,
     ownerId: null, ownerName: null, dueOn: null, decision: null, sides: [], links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
   })
 const decision = { sideId: null, decision: '30 days hold.', reason: 'Sales said so.', by: EDDIE, byName: 'Eddie Editor', at: T0 }

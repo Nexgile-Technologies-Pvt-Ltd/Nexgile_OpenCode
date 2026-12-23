@@ -71,6 +71,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
@@ -86,6 +87,7 @@
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
@@ -210,6 +212,7 @@ export type SpecsRoute =
   | { page: 'securityFinding'; key: string; findingId: string }
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
+  | { page: 'oddities'; key: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'sourceQuestions'; key: string }
@@ -232,6 +235,8 @@ export type SpecsRoute =
   /** SCP-3: the project's change requests, and one by its number; null: a new one. */
   | { page: 'changes'; key: string }
   | { page: 'change'; key: string; number: number | null }
+  /** IMP-8: what was measured of the system that runs today. */
+  | { page: 'measurements'; key: string }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
@@ -421,6 +426,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
     if (third === undefined) return { page: 'ruleChecks', key }
@@ -433,6 +439,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
+  if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
@@ -813,6 +820,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
 
+/** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
+export function odditiesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/oddities${search}`
+}
+
 /** RUL-3: the rules that wait for the reader's word, one at a time. */
 export function ruleChecksPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/checks`
@@ -878,6 +890,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** What was measured of the project's system, and the targets set from it (IMP-8). */
+export function measurementsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/measurements`
 }
 
 /** The features whose code changed since their rules were last right (RUL-7). */

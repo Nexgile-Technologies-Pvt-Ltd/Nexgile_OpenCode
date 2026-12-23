@@ -15,6 +15,9 @@ import {
   type KnowledgeConnectionKind,
   type KnowledgeConnectionPlaceRight,
   type KnowledgeConnectionRight,
+  type KnowledgeReaderPlaceRight,
+  type KnowledgeReaderRight,
+  tellsReaders,
   type TrackerSendingBody,
 } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -220,6 +223,38 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   'can view': 'web.settings.connections.right.figmaView',
 }
 
+/** SRC-6.3: the same for the rights that tell who may open each file. */
+export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> = {
+  'GroupMember.ReadBasic.All': 'web.settings.connections.readers.right.groups',
+  'User.ReadBasic.All': 'web.settings.connections.readers.right.people',
+  'read:space.permission:confluence': 'web.settings.connections.readers.right.spaces',
+  'read:group:confluence': 'web.settings.connections.readers.right.groups',
+  'read:user:confluence': 'web.settings.connections.readers.right.people',
+}
+export const READER_PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeReaderPlaceRight, string>> = {
+  fullcontrol: 'web.settings.connections.readers.right.fullControl',
+  'Confluence Administrator': 'web.settings.connections.readers.right.administrator',
+}
+
+export const readersClosedKey = (kind: KnowledgeConnectionKind): string =>
+  kind === 'sharepoint' ? 'web.settings.connections.readers.closedSites' : kind === 'confluence_datacenter' ? 'web.settings.connections.readers.closedOwnSpaces' : 'web.settings.connections.readers.closedSpaces'
+
+/** What there is to say about reading who may open files: the rights that are missing by name, and the places. */
+export interface ReadersNotes {
+  rights: string[]
+  /** Nobody is told. */
+  closed: string[]
+  /** People who come in by a group of the site are not told. */
+  groups: string[]
+  /** We are told, by a role that could write too. */
+  writable: string[]
+}
+export function readersNotesOf(c: Pick<KnowledgeConnection, 'missingReaderRights' | 'places'>): ReadersNotes | null {
+  const named = (is: (place: KnowledgeConnection['places'][number]) => boolean) => c.places.filter(is).map(placeName)
+  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && tellsReaders(p)) }
+  return Object.values(notes).some((names) => names.length > 0) ? notes : null
+}
+
 /** The words for a reason of the server (`KNOWLEDGE_CONNECTION_PROBLEMS`); an unknown one reads in general words. */
 const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   tenant_unknown: 'web.settings.connections.problem.tenantUnknown',
@@ -314,6 +349,8 @@ export interface ConnectionForm {
   token: string
   /** Google Drive: the whole JSON file of the service account's key. */
   keyFile: string
+  /** Confluence Cloud, optional: a key of the Atlassian organisation. */
+  organisationKey: string
   /** `yyyy-mm-dd`, or empty. */
   ends: string
   /** One site, space or project a line. */
@@ -334,12 +371,13 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   privateKey: '',
   token: '',
   keyFile: '',
+  organisationKey: '',
   ends: '',
   places: '',
 })
 
 /** Without what must not stay in memory once the dialog closed. */
-export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '' })
+export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '', organisationKey: '' })
 
 export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 
@@ -400,6 +438,8 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   } else if (way === 'token') {
     const token = secretProblem(form.token, 'web.settings.connections.form.tokenMissing')
     if (token) out.token = token
+    const key = form.kind === 'confluence_cloud' && form.organisationKey.trim() ? secretProblem(form.organisationKey, '') : null
+    if (key) out.organisationKey = key
   } else if (way === 'secret') {
     const secret = secretProblem(form.secret, 'web.settings.connections.form.secretMissing')
     if (secret) out.secret = secret
@@ -459,7 +499,7 @@ export const writerProblems = (form: ConnectionForm, now: Date): FormProblems =>
 export const hasProblems = (problems: FormProblems): boolean => Object.keys(problems).length > 0
 
 const endOf = (form: ConnectionForm) => (signsInWith(form) === 'certificate' ? null : expiresAtOf(form.ends))
-const tokenOf = (form: ConnectionForm) => ({ token: form.token.trim() })
+const tokenOf = (form: ConnectionForm) => ({ token: form.token.trim(), ...(form.kind === 'confluence_cloud' && form.organisationKey.trim() ? { organisationKey: form.organisationKey.trim() } : {}) })
 const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
 const appOf = (form: ConnectionForm) => ({ tenant: form.tenant.trim(), clientId: form.clientId.trim() })
 
@@ -515,6 +555,7 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   const at = path.replace(/^body\./, '')
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
+  if (at === 'credential.organisationKey') return 'organisationKey'
   // the app that writes in a tracker is given with its credential
   if (at === 'credential.tenant') return 'tenant'
   if (at === 'credential.clientId') return 'clientId'

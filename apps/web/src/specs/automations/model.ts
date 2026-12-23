@@ -164,6 +164,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_skill: 'specs.automations.tool.readSkill',
   list_terms: 'specs.automations.tool.listTerms',
   list_quality_questions: 'specs.automations.tool.listQualityQuestions',
+  list_measurements: 'specs.automations.tool.listMeasurements',
   list_parity: 'specs.automations.tool.listParity',
   list_live_features: 'specs.automations.tool.listLiveFeatures',
   list_tracker_items: 'specs.automations.tool.listTrackerItems',

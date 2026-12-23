@@ -9,10 +9,14 @@
  *   read the site. `site.closePages()` refuses them, as Microsoft might for an app with `Sites.Selected`: its page on
  *   selected permissions names lists and files, and says nothing of pages.
  *
+ * - **Who may read** (#909): a list, a row, a folder of a list and a page have the site's permissions, or those given with
+ *   `permissions(…)`. Graph tells them at `…/permissions`, to an app that owns the site or controls it fully. Which rows have
+ *   permissions of their own only SharePoint's own service says (`HasUniqueRoleAssignments` of `/_api/web/lists(…)/items`).
+ *
  * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
  */
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
-import type { FakePerson } from './fake-graph.ts'
+import type { FakePerson, ItemGrant } from './fake-graph.ts'
 
 /** A column as Microsoft describes it, without what each has: its type is the one key that is an object. */
 export type FakeColumn = { name: string; displayName?: string; hidden?: boolean; readOnly?: boolean; columnGroup?: string } & Partial<
@@ -29,7 +33,7 @@ export type FakeFields = Record<string, unknown>
 export interface FakeList {
   readonly id: string
   readonly name: string
-  addRow(fields: FakeFields, by?: FakePerson): number
+  addRow(fields: FakeFields, by?: FakePerson, folder?: number): number
   /** Thousands of rows in one call. */
   fill(rows: number, fields: (index: number) => FakeFields): void
   changeRow(id: number, fields: FakeFields, by?: FakePerson): void
@@ -41,6 +45,8 @@ export interface FakeList {
   /** The apps have no right on it (any more), or have it again. */
   close(closed?: boolean): void
   expireMarkers(): void
+  /** Permissions of its own for the list, or for one row or folder of it; `null`: those of what it is in again. */
+  permissions(grants: ItemGrant[] | null, entry?: number): void
 }
 
 export interface FakeWebPart {
@@ -61,6 +67,7 @@ export interface FakePage {
   checkOut(): void
   remove(): void
   close(closed?: boolean): void
+  permissions(grants: ItemGrant[] | null): void
 }
 export interface AddPage {
   /** From left to right and from the top, a section for each. */
@@ -85,6 +92,8 @@ export interface Tools {
   system: FakePerson
   identity(person: FakePerson): Record<string, unknown>
   error(status: number, code: string, message: string, headers?: Record<string, string>): SourceAnswer
+  /** Permissions as Graph tells them; `null`: the site's. */
+  permissionsJson(grants: ItemGrant[] | null, of: string): Record<string, unknown>[]
   listOf(request: SourceRequest, context: string, items: readonly unknown[], max?: number): SourceAnswer
 }
 
@@ -97,6 +106,9 @@ interface Row {
   seq: number
   deleted: boolean
   folder: boolean
+  /** The entry of the folder it is in. */
+  parent: Row | null
+  grants: ItemGrant[] | null
 }
 interface ListState extends FakeList {
   template: string
@@ -109,6 +121,7 @@ interface ListState extends FakeList {
   markersFrom: number
   closed: boolean
   changedAt: number
+  grants: ItemGrant[] | null
 }
 interface PageState extends FakePage {
   name: string
@@ -122,14 +135,17 @@ interface PageState extends FakePage {
   by: FakePerson
   edits: number
   closed: boolean
+  grants: ItemGrant[] | null
 }
 
 export interface SiteContent {
   list(name: string, options?: { columns?: FakeColumn[]; template?: string; hidden?: boolean; description?: string }): FakeList
   page(title: string, options?: AddPage): FakePage
   closePages(closed?: boolean): void
-  /** The answer of `/lists…` or `/pages…` below the site; null for another address. */
-  answer(request: SourceRequest, path: string): SourceAnswer | null
+  /** The answer of `/lists…` or `/pages…` below the site; null for another address. `owns`: the app sees all permissions. */
+  answer(request: SourceRequest, path: string, owns: boolean): SourceAnswer | null
+  /** `/_api/web/lists(guid'…')/items` of SharePoint's own service, for an app that sees the list. */
+  entries(request: SourceRequest, listId: string): SourceAnswer | null
 }
 
 const COLUMN: Omit<FakeColumn, 'name'> = { columnGroup: 'Custom Columns', hidden: false, readOnly: false }
@@ -150,7 +166,7 @@ const isLookup = (value: unknown): value is FakeLookup => typeof value === 'obje
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 export function siteContent(site: { id: string; address: string }, tools: Tools): SiteContent {
-  const { now, graph, iso, guidOf, system, identity, error, listOf } = tools
+  const { now, graph, iso, guidOf, system, identity, error, listOf, permissionsJson } = tools
   const lists: ListState[] = []
   const pages: PageState[] = []
   let pagesClosed = false
@@ -174,14 +190,14 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       if (!row || row.deleted) throw new Error(`the made-up list ${name} has no row ${id}`)
       return row
     }
-    const add = (fields: FakeFields, by: FakePerson, folder = false) => {
-      const row: Row = { id: ++last, fields, edits: 0, at: 0, by, seq: 0, deleted: false, folder }
+    const add = (fields: FakeFields, by: FakePerson, folder = false, parent: Row | null = null) => {
+      const row: Row = { id: ++last, fields, edits: 0, at: 0, by, seq: 0, deleted: false, folder, parent, grants: null }
       touch(row, by)
       return row.id
     }
     const list: ListState = {
-      id: guidOf(`list:${site.id}:${name}`), name, template: o.template ?? 'genericList', hidden: o.hidden ?? false, description: o.description ?? '', columns: o.columns ?? [TITLE], rows: new Map(), seq: 0, markers: 0, markersFrom: 0, closed: false, changedAt: now(),
-      addRow: (fields, by = system) => add(fields, by),
+      id: guidOf(`list:${site.id}:${name}`), name, template: o.template ?? 'genericList', hidden: o.hidden ?? false, description: o.description ?? '', columns: o.columns ?? [TITLE], rows: new Map(), seq: 0, markers: 0, markersFrom: 0, closed: false, changedAt: now(), grants: null,
+      addRow: (fields, by = system, folder) => add(fields, by, false, folder === undefined ? null : need(folder)),
       fill(rows, fields) {
         for (let i = 0; i < rows; i++) add(fields(i), system)
       },
@@ -207,6 +223,10 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       },
       expireMarkers() {
         list.markersFrom = list.markers
+      },
+      // not an edit: the list of changes does not name it
+      permissions(grants, entry) {
+        ;(entry === undefined ? list : need(entry)).grants = grants
       },
     }
     return list
@@ -302,23 +322,42 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
     }
   }
 
-  function listRoutes(request: SourceRequest, path: string): SourceAnswer {
+  const holding = (list: ListState, row: Row | null): ItemGrant[] | null => (row ? (row.grants ?? holding(list, row.parent)) : list.grants)
+
+  /** Not documented: a role below `owner` is told nothing, as Graph's page on the permissions of a file says of files. */
+  function permissionRoutes(request: SourceRequest, list: ListState, entry: string | undefined, owns: boolean): SourceAnswer {
+    const answer = (grants: ItemGrant[] | null, of: string) => listOf(request, 'permissions', owns ? permissionsJson(grants, of) : [])
+    if (entry === undefined) return answer(list.grants, list.id)
+    const id = decodeURIComponent(entry).toLowerCase()
+    const page = list === sitePages ? pages.find((p) => p.id === id) : undefined
+    if (page) return page.closed ? denied() : answer(page.grants ?? list.grants, page.id)
+    const row = list.rows.get(Number(id))
+    return row && !row.deleted ? answer(holding(list, row), `${list.id}/${row.id}`) : notFound()
+  }
+
+  function listRoutes(request: SourceRequest, path: string, owns: boolean): SourceAnswer {
     const select = request.url.searchParams.get('$select')
+    const all = [...lists, sitePages]
     // "Lists with the system facet are hidden by default"
-    if (path === '') return listOf(request, 'lists', lists.map((list) => picked(listJson(list), select)))
+    if (path === '') return listOf(request, 'lists', all.map((list) => picked(listJson(list), select)))
     const [, id = '', rest = ''] = /^\/([^/]+)(\/.*)?$/.exec(path) ?? []
-    const list = lists.find((l) => l.id === decodeURIComponent(id).toLowerCase() || l.name === decodeURIComponent(id))
+    const list = all.find((l) => l.id === decodeURIComponent(id).toLowerCase() || l.name === decodeURIComponent(id))
     if (!list) return notFound()
     if (list.closed) return denied()
     if (rest === '') return { status: 200, body: { '@odata.context': `${graph}/$metadata#lists/$entity`, ...picked(listJson(list), select) } }
     if (rest === '/columns') return listOf(request, 'columns', [...list.columns, ...OWN].map((c) => columnJson(list, c)))
     if (rest === '/items/delta') return delta(list, request)
+    const permissions = /^(?:\/items\/([^/]+))?\/permissions$/.exec(rest)
+    if (permissions) return permissionRoutes(request, list, permissions[1], owns)
     if (rest !== '/items') return notFound()
     const fields = fieldsOf(list, request)
     if (isAnswer(fields)) return fields
     const rows = [...list.rows.values()].filter((row) => !row.deleted).sort((a, b) => a.id - b.id)
     return listOf(request, 'items', rows.map((row) => rowJson(list, row, select, fields)), 5000)
   }
+
+  /** The library of the site's pages, which every site has. */
+  const sitePages = makeList('Site Pages', { template: 'webPageLibrary' })
 
   // ── pages ────────────────────────────────────────────────────────────────
 
@@ -331,7 +370,7 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
   function makePage(title: string, o: AddPage): PageState {
     const page: PageState = {
       id: guidOf(`page:${site.id}:${o.folder ?? ''}:${title}`), title, name: `${title.replace(/[^\p{L}\p{N}]+/gu, '-')}.aspx`, kind: o.kind ?? 'sitePage', folder: o.folder ?? '', version: o.published === false ? '0.1' : '1.0', level: o.published === false ? 'draft' : 'published',
-      parts: o.parts ?? [], side: o.side ?? [], at: now(), by: o.by ?? system, edits: 1, closed: false,
+      parts: o.parts ?? [], side: o.side ?? [], at: now(), by: o.by ?? system, edits: 1, closed: false, grants: null,
       change(c) {
         Object.assign(page, { ...(c.title === undefined ? {} : { title: c.title }), ...(c.parts ? { parts: c.parts } : {}), ...(c.side ? { side: c.side } : {}), version: nextVersion(page.version, c.publish === true), level: c.publish ? 'published' : 'draft', at: now(), by: c.by ?? system, edits: page.edits + 1 })
       },
@@ -346,6 +385,9 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       },
       close(closed = true) {
         page.closed = closed
+      },
+      permissions(grants) {
+        page.grants = grants
       },
     }
     return page
@@ -400,11 +442,23 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
     closePages(closed = true) {
       pagesClosed = closed
     },
-    answer(request, path) {
+    answer(request, path, owns) {
       const m = /^\/(lists|pages)(\/.*)?$/.exec(path)
       if (!m) return null
       if (request.method !== 'GET') return error(405, 'invalidRequest', 'The HTTP method is not allowed on this resource.')
-      return m[1] === 'lists' ? listRoutes(request, m[2] ?? '') : pageRoutes(request, m[2] ?? '')
+      return m[1] === 'lists' ? listRoutes(request, m[2] ?? '', owns) : pageRoutes(request, m[2] ?? '')
+    },
+    entries(request, listId) {
+      const list = lists.find((l) => l.id === listId.toLowerCase())
+      if (!list || list.closed) return null
+      const q = request.url.searchParams
+      const [size, after] = [countOf(q.get('$top'), 100, 5000), Number(/p_ID=(\d+)/.exec(q.get('$skiptoken') ?? '')?.[1] ?? 0)]
+      const later = [...list.rows.values()].filter((row) => !row.deleted && row.id > after).sort((a, b) => a.id - b.id)
+      const some = later.slice(0, size)
+      const next = new URL(request.url)
+      next.searchParams.set('$skiptoken', `Paged=TRUE&p_ID=${some.at(-1)?.id}`)
+      const value = some.map((row) => ({ Id: row.id, ID: row.id, FileSystemObjectType: row.folder ? 1 : 0, HasUniqueRoleAssignments: row.grants !== null }))
+      return { status: 200, body: { value, ...(later.length > size ? { 'odata.nextLink': next.href } : {}) } }
     },
   }
 }

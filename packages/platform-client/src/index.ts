@@ -52,6 +52,8 @@
  * - closing the old system, with the proof of each point and later dates (`SPECS_CLOSING_ROUTES`, `CLOSING_LIMITS`, RPL-9);
  * - what the old and the new system answered differently, run by run (`SPECS_PARITY_RUN_ROUTES`, `PARITY_RUN_LIMITS`, RPL-6);
  * - a role on a part of a project only (`SPECS_AREA_ROUTES`, `SPECS_AREA_ROLES`, SGN-7);
+ * - what a customer measured of the system that runs today, and the targets set from it (`SPECS_MEASUREMENT_ROUTES`,
+ *   `MEASUREMENT_LIMITS`, IMP-8);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -134,6 +136,7 @@ export * from './schemas/specs-comparisons.ts'
 export * from './schemas/specs-recovery.ts'
 export * from './schemas/specs-places.ts'
 export * from './schemas/specs-parity-runs.ts'
+export * from './schemas/specs-measurements.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-quality.ts'
 export * from './schemas/specs-controls.ts'

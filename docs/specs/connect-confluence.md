@@ -38,9 +38,26 @@ reads:
   it. When the owner lets others see their email address in their Atlassian profile, Nexgile compares it with the accounts here, and shows the
   colleague behind it. The address is not kept and not shown. Atlassian hides addresses from the start; then only the name is shown.
 
-Nexgile asks for nothing else to read. Please do not add scopes that start with `write:` or `delete:` (only a second account may
+That is enough to copy pages. Please do not add scopes that start with `write:` or `delete:` (only a second account may
 write, when you want to [publish approved specs](#publish-approved-specs)). When the account can do
 more than read, Nexgile shows a warning that names what is too much.
+
+### When the same people are to read the copies
+
+Your colleague chooses who reads the copies of a space: people whom they name, everybody on the project, or **the same people as in
+Confluence**. Only the last one needs more. Ask your colleague whether they want it. If not, skip this table: without it, such
+copies stay closed to everybody.
+
+| Right for permissions | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `read:space.permission:confluence` | Confluence Cloud, as a scope of the token | Reads which roles people have in a chosen space. |
+| `read:group:confluence` | Confluence Cloud, as a scope of the token | Reads who is in a group that may open a page. |
+| `read:user:confluence` | Confluence Cloud, as a scope of the token | Reads the email address of these people, so that Nexgile finds the same person among your colleagues. |
+| `read:directories:admin` | Confluence Cloud, as the scope of a second key, made for your organisation | Only when people hide their email address in Atlassian, which is how an account begins. Without this key, such a person reads no copy. |
+| Confluence Administrator | Confluence Data Center, as the permission of the account | A Data Center tells only its administrators who may see a space and who is in a group. Such an account could also change pages. Nexgile never does, and calls nothing that would. |
+
+You make the second key in [Atlassian Administration](https://admin.atlassian.com) under **Settings**, **API keys**, with this scope and no
+other. Your colleague enters it beside the token.
 
 ## Confluence Cloud
 
@@ -54,8 +71,8 @@ You need to be an administrator of your organisation at Atlassian.
    the space.
 3. Go back to the service account and select **Create credentials**, **API token**. Give it a name and the day it ends, at
    most one year ahead.
-4. Choose the five scopes of the table above, and the two others if you like. They cannot be changed later: a token with other
-   scopes is a new token.
+4. Choose the five scopes of the table above, the three of the next one when the same people are to read the copies, and the two
+   others if you like. They cannot be changed later: a token with other scopes is a new token.
 5. Select **Create** and copy the token. Atlassian shows it once.
 
 Atlassian describes this in
@@ -71,7 +88,8 @@ You need to be a Confluence administrator, and your Confluence needs version 7.1
    **Create token**. Give it a name and the number of days until it ends.
 4. Copy the token. Confluence shows it once.
 
-A token of Data Center has no scopes: it may do whatever its user may. That is why the user must only read.
+A token of Data Center has no scopes: it may do whatever its user may. That is why the user must only read, unless the same people
+are to read the copies. Then the user must be a Confluence administrator: open **General configuration**, **Global permissions**.
 
 Nexgile must reach your Confluence over the internet with HTTPS and a certificate that browsers trust. An address inside
 your own network does not work, and Nexgile refuses it.
@@ -95,6 +113,7 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - signs in with the token,
 - reads the name of each chosen space and one of its pages,
 - with Confluence Cloud, makes one small call for each scope, so that it can name one that is missing,
+- asks who may see each chosen space, to find out whether Confluence tells it,
 - asks to make a page without a title, which Confluence never does, to find out from the answer whether the account could
   write. No page is made. You may see this request in your logs.
 
@@ -105,6 +124,10 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **The address, and the names and keys of the chosen spaces**, until the connection is removed.
 - **Copies of the pages that your colleagues choose in these spaces**, with their attached files, titles, addresses,
   versions and labels, and the name of who keeps each page, until somebody deletes them or removes the connection with its copies.
+- **Who may open each copied page**, when the same people are to read the copies: the ids of people and groups, and the email address of
+  each person. Nobody can look them up in Nexgile, where your colleagues see only how many people read a page. Nexgile reads them
+  again at least once a day, and before a page is shown when they are older than 60 minutes. They are deleted when the space is no
+  longer connected.
 - **A list of all pages of a chosen space that the account can read**: their titles, addresses and places in the page
   tree, also when only some of them are copied. It is deleted when the connection is removed.
 - When a page is deleted in Confluence, your colleagues choose per source whether its copy stays, or is deleted with the next
@@ -116,6 +139,10 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 Confluence, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
 confirmed and is written to the audit log. Keep the account
 out of restricted pages that nobody needs here.
+
+**The same people as in Confluence** means: who may see the space, and is let in by every restriction from the page up to the top. A
+page below a whiteboard or a database is read by nobody, because Confluence does not say who may open these. Access for people
+without an account lets nobody in here.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
 asks for the status of the page by its number, with the same rights.

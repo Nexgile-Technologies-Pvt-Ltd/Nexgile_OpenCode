@@ -314,8 +314,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
-        const hits = await retriever.search(orgScope(ctx).tx, { projectId: params.projectId, viewerId: callerOf(ctx), query: query.q, limit: query.limit })
-        return { hits }
+        const { hits, notChecked } = await retriever.answer(orgScope(ctx).tx, { projectId: params.projectId, viewerId: callerOf(ctx), query: query.q, limit: query.limit })
+        return { hits, ...(notChecked.length > 0 ? { notChecked } : {}) }
       },
     },
 

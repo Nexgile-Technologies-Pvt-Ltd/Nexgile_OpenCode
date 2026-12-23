@@ -25,6 +25,8 @@ import { requestsOfItem } from '../project-requests/links.ts'
 import { scopeOn } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import { registerAssumptionsBriefSection } from '../open-points/brief.ts'
+import { odditiesForItem, registerOdditiesBriefSection } from '../open-points/oddity-brief.ts'
+import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { assumptionsOfItem } from '../open-points/rests.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { registerRequestsBriefSection } from '../project-requests/brief.ts'
@@ -96,7 +98,7 @@ async function located(ctx: RequestContext, tx: OrgTx, key: string): Promise<Ite
 }
 
 /** The item as its page shows it: dependencies both ways, links, children, linked criteria, and the brief when asked. */
-export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; assumptions?: boolean; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
+export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; assumptions?: boolean; oddities?: { viewerId: string } | null; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
   const item = itemJson(row)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
   // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
@@ -108,6 +110,8 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
   const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []
+  // IMP-7: what looks wrong in its code, and whether it stays
+  const oddities = opts.oddities ? await odditiesForItem(tx, item, opts.oddities.viewerId) : []
   const out: z.input<typeof WorkItemDetail> = {
     ...item,
     waitsFor: deps.waitsFor,
@@ -117,12 +121,13 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     criteria,
     ...(requests ? { requests } : {}),
     ...(assumptions.length > 0 ? { assumptions } : {}),
+    ...(oddities.length > 0 ? { oddities } : {}),
   }
   if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor }, opts.brief.viewerId, { logger: opts.brief.logger })
   return out
 }
 
-async function detailOf(tx: OrgTx, id: string, opts: { assumptions: boolean }): Promise<z.input<typeof WorkItemDetail>> {
+async function detailOf(tx: OrgTx, id: string, opts: { assumptions: boolean; oddities: { viewerId: string } | null }): Promise<z.input<typeof WorkItemDetail>> {
   const row = await readItem(tx, id)
   if (!row) throw new ApiError('not_found')
   return detailJson(tx, row, opts)
@@ -134,6 +139,9 @@ const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
   // SGN-5: the brief says what the item waits for from other projects, and which of their requests it answers
   registerRequestsBriefSection(deps.now)
+  // IMP-7: and what looks wrong in its code and stays ("Kept on purpose"), before what a long brief may lose
+  const oddOn = (orgId: string, userId?: string) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, ...(userId ? { userId } : {}) }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId, ...(userId ? { userId } : {}) })
+  registerOdditiesBriefSection(oddOn)
   // WI-3: the brief lists the item's Context ("Context")
   registerContextBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
@@ -142,7 +150,10 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   registerHoldsBriefSection((orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }))
   // REG-4: and the assumptions its requirements rest on ("Assumptions")
   registerAssumptionsBriefSection((orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }))
-  const assumed = (ctx: RequestContext, orgId: string) => ({ assumptions: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId: actorOf(ctx).userId }) })
+  const assumed = (ctx: RequestContext, orgId: string) => {
+    const { userId } = actorOf(ctx)
+    return { assumptions: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId }), oddities: oddOn(orgId, userId) ? { viewerId: userId } : null }
+  }
   const knowledgeContext = (ctx: RequestContext) => ({
     audit: deps.auditSink,
     onLimit: (limit: string) => {

@@ -44,7 +44,7 @@ export function namedFile(name: string, mediaType: string | null): { name: strin
   return extension ? { name: `${name}.${extension}`, contentType: type } : { name, contentType: /\.tmp$/i.test(name) ? 'application/octet-stream' : type }
 }
 
-type ReadOptions = Pick<SessionRequest, 'maxRedirects'> & { signal: AbortSignal }
+type ReadOptions = Pick<SessionRequest, 'maxRedirects' | 'method' | 'headers' | 'body' | 'signedFor' | 'timeoutMs'> & { signal: AbortSignal }
 
 export interface ConnectionReader {
   session: ConnectionSession
@@ -88,6 +88,15 @@ export async function openSourceConnection(deps: ConnectionDeps, source: SyncedS
 
 /** The same for a connection without a source: a person chooses what to connect. */
 export async function openConnectionReader(deps: ConnectionDeps, { orgId, connectionId }: ConnectorConnection, kind: KnowledgeConnectionKind): Promise<ConnectionReader> {
+  return connectionReader(
+    () => openConnection(deps, orgId, connectionId),
+    (problem) => noteConnection(deps, orgId, connectionId, problem),
+    kind,
+  )
+}
+
+/** `note` is told what stays wrong with the connection, and null when it works. */
+export async function connectionReader(open: () => Promise<ConnectionSession>, note: (problem: KnowledgeConnectionProblem | null) => Promise<void>, kind: KnowledgeConnectionKind): Promise<ConnectionReader> {
   const calling = async <T>(call: () => Promise<T>): Promise<T> => {
     try {
       return await call()
@@ -95,11 +104,11 @@ export async function openConnectionReader(deps: ConnectionDeps, { orgId, connec
       if (!(err instanceof ConnectionProblem)) throw err
       if (err instanceof BusyProblem) throw new ConnectorError('throttled', { retryAfter: err.retryAfter })
       if (MAY_PASS.has(err.code)) throw new ConnectorError('unavailable')
-      await noteConnection(deps, orgId, connectionId, err.code)
+      await note(err.code)
       throw new ConnectorError('unauthorized')
     }
   }
-  const session = await calling(() => openConnection(deps, orgId, connectionId))
+  const session = await calling(open)
   if (session.kind !== kind) throw new ConnectorError('unauthorized')
   const answerOf = (res: SafeResponse): Json | null => {
     if (isMissing(res)) return null
@@ -131,6 +140,6 @@ export async function openConnectionReader(deps: ConnectionDeps, { orgId, connec
       if (res.status !== 200 || !res.stream) throw new ConnectorError('unavailable')
       return res.stream
     },
-    works: () => noteConnection(deps, orgId, connectionId, null),
+    works: () => note(null),
   }
 }

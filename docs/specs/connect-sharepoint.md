@@ -13,10 +13,25 @@ The app belongs to you. You choose its sites, you can see each of its sign-ins, 
 | `Sites.Selected` | Microsoft Entra, as an application permission of Microsoft Graph | It lets the app ask Microsoft for a site. On its own it opens no site at all. |
 | `read` | On each site you choose, as the app's role there | It lets the app read the names and the contents of the files, the lists and the pages on this site. It cannot change, add or delete anything. |
 
-Nexgile asks for nothing else to read (only a second app may write, when you want to
-[publish approved specs](#publish-approved-specs)). Please do not add `Sites.Read.All`, `Files.Read.All` or anything with `Write` or
+That is enough to copy files (only a second app may write, when you want to
+[publish approved specs](#publish-approved-specs)). Please do not add `Sites.Read.All`, `Files.Read.All` or a permission with `Write` or
 `FullControl` in its name: each of them opens every site or lets the app change files. When the app has more than it
 needs, Nexgile shows a warning that names what is too much.
+
+### When the same people are to read the copies
+
+Your colleague chooses who reads the copies of a library: people whom they name, everybody on the project, or **the same people
+as in SharePoint**. Only the last one needs more, because Microsoft tells a weaker app nothing about who else may open a file.
+Ask your colleague whether they want it. If not, skip this table: without it, such copies stay closed to everybody.
+
+| Right for permissions | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `fullcontrol` | On each site you choose, in place of `read` | With this role alone, Microsoft tells an app everybody who may open a file. The role could also change files and permissions. Nexgile never does, and calls nothing that would. |
+| `GroupMember.ReadBasic.All` | Microsoft Entra, as an application permission of Microsoft Graph | Reads who is in a group that may open a file. |
+| `User.ReadBasic.All` | Microsoft Entra, as an application permission of Microsoft Graph | Reads the name and the email address of these people, so that Nexgile finds the same person among your colleagues. |
+| `Sites.Selected` of SharePoint | Microsoft Entra, as an application permission of the API called SharePoint | Reads who is in the groups of a site, such as "Handbook Members". Microsoft allows it only to an app that signs in with a certificate. |
+
+You can give `fullcontrol` on one site and `read` on another.
 
 ## Before you start
 
@@ -42,9 +57,14 @@ needs, Nexgile shows a warning that names what is too much.
 3. A new app often has `User.Read` already. Nexgile does not use it, so you can remove it.
 4. Select **Grant admin consent**. The status of `Sites.Selected` turns to granted.
 
+When the same people are to read the copies, add `GroupMember.ReadBasic.All` and `User.ReadBasic.All` in the same way. Then
+select **Add a permission** once more, choose **SharePoint** in place of Microsoft Graph, **Application permissions**, and tick its
+own `Sites.Selected`. Grant the consent after that.
+
 ## Step 3: make a certificate or a secret
 
-The app proves who it is with one of these. A certificate is safer, because its private key is never sent to Microsoft.
+The app proves who it is with one of these. A certificate is safer, because its private key is never sent to Microsoft. When the
+same people are to read the copies, it must be a certificate: with a secret, people whom only a group of the site lets in read none.
 
 - **A certificate:** open **Certificates & secrets**, **Certificates**, and upload the public part (`.cer` or `.pem`). It
   must have an RSA key. Your colleague gets the certificate and its private key, both as text that starts with
@@ -83,6 +103,9 @@ Content-Type: application/json
 }
 ```
 
+**When the same people are to read the copies of this site,** write `FullControl` in place of `Read` in the last command, or
+`fullcontrol` in place of `read` in the last request.
+
 Microsoft describes both steps in
 [Overview of selected permissions](https://learn.microsoft.com/en-us/graph/permissions-selected-overview).
 
@@ -120,6 +143,9 @@ They may come back to you when Nexgile says **No access to site** for one of the
 | Your SharePoint administrator has not opened this site for Nexgile yet. | Do step 4 for this site. |
 | The app lacks the permission `Sites.Selected`. | Do step 2, with **Grant admin consent**, and then step 4 for this site. |
 
+When Nexgile says that it **cannot read everywhere who may open a file**, it names the site and what is missing: the role
+`fullcontrol` (step 4), one of the permissions of the second table (step 2), or the certificate (step 3).
+
 A new right can take a few minutes to work. Your colleague presses **Check again** then; nothing has to be entered twice.
 
 When a site's lists or its pages are missing in Nexgile, Microsoft refused them to the app. A list can have a role of its own
@@ -132,6 +158,7 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 
 - signs in as the app,
 - reads the name of each chosen site and one entry of its library,
+- asks who may open that library, and who is in one of the groups of the site, to find out whether Microsoft tells it,
 - asks to start an upload to the site, to find out whether the app could write. Microsoft refuses this when the app may
   only read. If Microsoft allows it, Nexgile cancels the upload at once and sends no file. You may see this request in
   your logs.
@@ -144,6 +171,10 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions, the text in
   them and the name of who changed them last, until somebody deletes them or removes the connection with its copies. In a
   library with drafts, only published versions are copied.
+- **Who may open each copied file**, when the same people are to read the copies: the ids of people and groups, the email address
+  and the sign-in name of each person, and the names of the groups. Nobody can look them up in Nexgile, where your colleagues see only
+  how many people read a file. Nexgile reads them again at least once a day, and before a file is shown when they are older than 60
+  minutes. They are deleted when the library is no longer connected.
 - **Lists and pages that your colleagues choose**, as text. A list becomes a table with the columns people see, and of people
   in it Nexgile keeps only their initials. A page becomes its text; of pictures and other web parts on it only the name and
   the description are kept. Files that are attached to a row, and comments, are not read.
@@ -164,8 +195,12 @@ signed in for each sync. Nexgile names them as left out. To have one here, expor
 SharePoint, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
 confirmed and is written to the audit log.
 
-A list whose rows not everybody may open: each copy has all the rows that the app can read. So name the people yourself for
-such a list.
+**A list whose rows not everybody may open:** a copy holds up to 2,000 rows. When the same people are to read the copies, somebody
+reads such a copy only if they may open the list and every row in it. When more than 100 of its rows have permissions of their own,
+nobody reads it: name the people yourself for such a list.
+
+**When the same people read the copies, some people read less here than in SharePoint.** A link for everybody in your company, a link
+for anyone, and "Everyone except external users" let nobody in yet. Nexgile leaves a person out when it is not sure.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
 file by its number, with the same right.

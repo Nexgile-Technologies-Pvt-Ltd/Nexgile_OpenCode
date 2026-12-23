@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, RuleWhyAnswer } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { ticketAddress } from '../../trackers/client.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { ownerAndName, type ConnectedRepository } from '../repo-sync/store.ts'
@@ -41,13 +42,14 @@ const PIECES_READ = 20
 
 /**
  * The lines of code named for the rule that a connected repository can say something of, those that hold its words now
- * first. Lines that a push changed since are asked about at the commit they were read at.
+ * first. Lines that a push changed since are asked about at the commit they were read at. Lines of a platform's export are
+ * lines of its words, which no commit changed (DBR-9): they are not among them.
  */
 export async function codeOfRule(tx: OrgTx, rule: Pick<CheckableRule, 'documentId' | 'anchor' | 'textKey'>): Promise<RuleCode[]> {
   if (rule.anchor === null) return []
-  const rows = await tx.named('specs.rule_why.code')<Omit<ConnectedRepository, 'owner' | 'name' | 'removed'> & { htmlUrl: string | null; path: string; lineFrom: number; lineTo: number; commit: string }>`
+  const rows = await tx.named('specs.rule_why.code')<Omit<ConnectedRepository, 'owner' | 'name' | 'removed'> & { htmlUrl: string | null; path: string; lineFrom: number; lineTo: number; commit: string; routine: string | null }>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch",
-           c.specs_root as "specsRoot", c.steering_root as "steeringRoot", ${repositoryUrlSql(tx)} as "htmlUrl", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit
+           c.specs_root as "specsRoot", c.steering_root as "steeringRoot", ${repositoryUrlSql(tx)} as "htmlUrl", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine
     from requirement_sources s
       join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
       join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
@@ -56,7 +58,7 @@ export async function codeOfRule(tx: OrgTx, rule: Pick<CheckableRule, 'documentI
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and x.commit_sha is not null and x.state <> 'wrong' and r.removed_at is null
     order by coalesce(s.wording_key = ${rule.textKey}, true) desc, x.state = 'checked' desc, s.activated_at desc, s.id
     limit ${PIECES_READ}`
-  return rows.map(({ path, lineFrom, lineTo, commit, htmlUrl, ...repository }) => ({
+  return rows.filter((r) => !isExportedPlace(r.path, r.routine)).map(({ path, lineFrom, lineTo, commit, htmlUrl, routine: _, ...repository }) => ({
     repository: { ...repository, ...ownerAndName(repository.fullName), removed: false },
     provider: repository.provider,
     htmlUrl,

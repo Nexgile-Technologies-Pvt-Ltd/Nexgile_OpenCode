@@ -59,6 +59,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
   // RPL-6: a run of differences, a decision on them, or an expected one
   'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
+  // IMP-8: what was measured of the system that runs today
+  'specs.measurement.imported': 'specs.project.activity.measurementsImported',
+  'specs.measurement.deleted': 'specs.project.activity.measurementsDeleted',
   // RPL-9: closing the old system, on the plan's project and on the old system's
   'specs.closing.changed': 'specs.project.activity.closingChanged',
   'specs.closing.closed': 'specs.project.activity.closingClosed',

@@ -68,6 +68,8 @@ async function read(db: Db, orgId: string, userId: string, documentId: string | 
 export interface GuestBlocks {
   openPoints?: boolean
   impact?: boolean
+  /** Of the impact: whether what looks wrong on purpose has to be looked at too (IMP-7). */
+  oddities?: boolean
 }
 const signingOf = (db: Db, orgId: string, actor: SpecsActor, given: readonly Given[], blocks: GuestBlocks = {}) => db.withOrg(orgId, (tx) => readGuestSigning(tx, actor, given, blocks), { userId: actor.userId, name: 'guests.signing' })
 

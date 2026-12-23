@@ -63,6 +63,7 @@ import {
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_CONNECTION_LIMITS,
+  KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SOURCES_PER_PLACE,
   KNOWLEDGE_SYNC_ASK_MINUTES,
@@ -105,6 +106,7 @@ import {
   RECOVERY_LIMITS,
   CLOSING_LIMITS,
   PARITY_RUN_LIMITS,
+  MEASUREMENT_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -199,7 +201,8 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
-import { LIST_ROWS_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
+import { LIST_ROWS_MAX, OWN_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
+import { CHECK_MS, CHECKED_FILES_MAX } from '../../apps/platform-api/src/knowledge/readers/fresh.ts'
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
@@ -308,6 +311,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.suggestions.pendingDocuments', 'EDT-2'],
   ['specs.sources.*', 'TRC-1'],
   ['specs.openPoints.*', 'REG-1'],
+  ['specs.openPoints.holdTest', 'IMP-7'],
   ['specs.changeRequests.*', 'SCP-3'],
   ['specs.sources.confirm', 'RUL-1'],
   ['specs.sources.validity.*', 'TRC-4'],
@@ -460,6 +464,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.controlProofs.*', 'SCP-7'],
   ['specs.controlLists.*', 'SCP-7'],
   ['specs.scope.*', 'SCP-11'],
+  ['specs.measurements.*', 'IMP-8'],
   ['specs.demandLists.*', 'SCP-1'],
   ['specs.demandSections.*', 'SCP-1'],
   ['specs.demands.*', 'SCP-1'],
@@ -987,6 +992,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'What an assumption says: what the team goes on with, how to check it, what changes when it is wrong', key: 'text', limit: `${num(OPEN_POINT_LIMITS.assumptionChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'REG-4' },
       { what: 'Questions of a chat kept as assumptions', key: 'press', limit: num(OPEN_POINT_LIMITS.keptQuestions), window: '—', over: 'the rest with another press', owner: 'REG-4' },
       { what: 'Requirements, designs and work items listed of those that rest on an assumption', key: 'point, each', limit: num(OPEN_POINT_LIMITS.restsOnIt), window: '—', over: 'the rest is not listed', owner: 'REG-4' },
+      { what: 'Files or places in files of an oddity', key: 'point', limit: num(OPEN_POINT_LIMITS.codePlaces), window: '—', over: '400 `validation_failed`', owner: 'IMP-7' },
+      { what: 'Who relies on what looks wrong', key: 'text', limit: `${num(OPEN_POINT_LIMITS.reliedOnByChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'IMP-7' },
+      { what: 'Oddities without a decision that the list of all open points leaves out', key: 'point', limit: `${num(OPEN_POINT_LIMITS.oddityDays)} days`, window: 'since it was added', over: 'it is in the list', owner: 'IMP-7' },
       { what: 'Specs, documents and places an open point concerns', key: 'point', limit: num(OPEN_POINT_LIMITS.links), window: '—', over: reached('open_point_links'), owner: 'REG-1' },
       { what: 'Lines of the history of an open point, comments among them', key: 'point', limit: num(OPEN_POINT_LIMITS.events), window: '—', over: reached('open_point_history'), owner: 'REG-1' },
       { what: 'Change requests, decided ones too', key: 'project', limit: num(CHANGE_REQUEST_LIMITS.perProject), window: '—', over: reached('change_requests'), owner: 'SCP-3' },
@@ -1072,6 +1080,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Features the table of the transition steps lists', key: 'plan', limit: num(TRANSITION_LIMITS.featuresListed), window: '—', over: 'the rest is left out, and the table says so', owner: 'RPL-3' },
       { what: 'Features or rules one is paired with', key: 'item of a parity plan', limit: num(PARITY_LIMITS.pairsPerItem), window: '—', over: '400 `validation_failed`', owner: 'RPL-1' },
       { what: 'Features or rules decided on, or proposals answered, at once', key: 'request', limit: num(PARITY_LIMITS.itemsPerDecision), window: '—', over: '400 `validation_failed`', owner: 'RPL-1' },
+      { what: 'Rows of one file of measurements, and its size', key: 'file', limit: `${num(MEASUREMENT_LIMITS.rows)} and ${num(MEASUREMENT_LIMITS.bytes / 1024 / 1024)} MiB`, window: '—', over: '400 `validation_failed`, `too_many_rows`; 413 `payload_too_large`', owner: 'IMP-8' },
+      { what: 'Names in one file of measurements', key: 'file', limit: num(MEASUREMENT_LIMITS.names), window: '—', over: '400 `validation_failed`, `too_many_names`', owner: 'IMP-8' },
+      { what: 'Imported files of measurements', key: 'project', limit: num(MEASUREMENT_LIMITS.imports), window: '—', over: reached('measurement_imports'), owner: 'IMP-8' },
+      { what: 'Targets suggested from measurements at once', key: 'request', limit: num(MEASUREMENT_LIMITS.targets), window: '—', over: '400 `validation_failed`', owner: 'IMP-8' },
       { what: 'Requirements a Scope board shows', key: 'spec or planned release', limit: num(SCOPE_LIMITS.requirements), window: '—', over: reached('requirements_per_scope'), owner: 'SCP-11' },
       { what: 'Requirements that one requirement needs', key: 'requirement', limit: num(SCOPE_LIMITS.needs), window: '—', over: reached('needs_per_requirement'), owner: 'SCP-11' },
       { what: 'Lists of demands (of tenders, contracts, regulations)', key: 'project', limit: num(DEMAND_LIMITS.listsPerProject), window: '—', over: reached('demand_lists_per_project'), owner: 'SCP-1' },
@@ -1454,6 +1466,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Reminders of a question without an answer', key: 'question', limit: num(SOURCE_QUESTION_LIMITS.remindAfterDays.length), window: `after ${SOURCE_QUESTION_LIMITS.remindAfterDays.join(' and ')} working days`, over: 'no more are sent; it stays on the list', owner: 'TRC-5' },
     { what: 'Days before its last day from which people are asked about a rule that ends', key: 'source of a requirement', limit: num(KNOWLEDGE_VALIDITY_WARN_DAYS), window: '—', over: 'it is listed among the sources to check, and once more on the day after its last one', owner: 'TRC-4' },
     { what: 'What a person writes about a file they mark as withdrawn', key: 'file', limit: `${num(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'TRC-3' },
+    { what: 'People chosen to read the files of a connected source', key: 'source', limit: num(KNOWLEDGE_READERS_MAX_PEOPLE), window: '—', over: '400 `validation_failed`', owner: 'SRC-6' },
+    { what: 'Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour)', key: 'answer', limit: num(CHECKED_FILES_MAX), window: duration(CHECK_MS / 1000), over: 'the others are left out and named by their source; they are asked about in the background', owner: 'SRC-6' },
+    { what: 'Rows and folders of a SharePoint list with permissions of their own, in one file', key: 'file', limit: num(OWN_MAX), window: '—', over: 'nobody reads the file until an Admin chooses who does', owner: 'SRC-6' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
     { what: 'Sites, spaces or projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },

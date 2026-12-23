@@ -624,6 +624,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.measurements.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -639,6 +644,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.fileBug` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/bug) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.followUp` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.holdTest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/test) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-7 |
 | `specs.openPoints.keepQuestions` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/from-questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -1292,6 +1298,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
+| A request body of `specs.measurements.import` | request | 6 MiB | — | 413 `payload_too_large` | IMP-8 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -1463,6 +1470,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | What an assumption says: what the team goes on with, how to check it, what changes when it is wrong | text | 2,000 characters | — | 400 `validation_failed` | REG-4 |
 | Questions of a chat kept as assumptions | press | 50 | — | the rest with another press | REG-4 |
 | Requirements, designs and work items listed of those that rest on an assumption | point, each | 200 | — | the rest is not listed | REG-4 |
+| Files or places in files of an oddity | point | 10 | — | 400 `validation_failed` | IMP-7 |
+| Who relies on what looks wrong | text | 1,000 characters | — | 400 `validation_failed` | IMP-7 |
+| Oddities without a decision that the list of all open points leaves out | point | 30 days | since it was added | it is in the list | IMP-7 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |
 | Change requests, decided ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `change_requests`) | SCP-3 |
@@ -1541,6 +1551,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features the table of the transition steps lists | plan | 2,000 | — | the rest is left out, and the table says so | RPL-3 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
+| Rows of one file of measurements, and its size | file | 50,000 and 6 MiB | — | 400 `validation_failed`, `too_many_rows`; 413 `payload_too_large` | IMP-8 |
+| Names in one file of measurements | file | 200 | — | 400 `validation_failed`, `too_many_names` | IMP-8 |
+| Imported files of measurements | project | 200 | — | 422 `limit_reached` (`details.limit`: `measurement_imports`) | IMP-8 |
+| Targets suggested from measurements at once | request | 20 | — | 400 `validation_failed` | IMP-8 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |
@@ -1734,6 +1748,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of a question without an answer | question | 2 | after 5 and 10 working days | no more are sent; it stays on the list | TRC-5 |
 | Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
+| People chosen to read the files of a connected source | source | 500 | — | 400 `validation_failed` | SRC-6 |
+| Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour) | answer | 20 | 2 s | the others are left out and named by their source; they are asked about in the background | SRC-6 |
+| Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Sites, spaces or projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |

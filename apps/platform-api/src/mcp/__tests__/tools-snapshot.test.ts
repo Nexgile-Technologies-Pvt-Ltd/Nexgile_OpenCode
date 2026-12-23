@@ -109,6 +109,14 @@ describe('the tools clients see', () => {
     const { additionalProperties: _, ...open } = inner
     expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
     expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
+
+    // what `requestId` is (as `project` and `cursor`): in the first tool that takes one; a coding agent reads it in each
+    const id = { type: 'string', minLength: 8, description: 'New for each change' }
+    const writes = ['read', 'first', 'second', 'third'].map((name) => ({ name, inputSchema: { type: 'object' as const, properties: (name === 'read' ? { note: id } : { note: id, requestId: id }) as Record<string, object>, additionalProperties: false } }))
+    const said = (oneOrganisation: boolean) => shortList({ tools: writes }, oneOrganisation).tools.map((t) => (t.inputSchema.properties as Record<string, { description?: string }>).requestId?.description ?? null)
+    expect(said(true)).toEqual([null, 'New for each change', null, null])
+    expect(said(false)).toEqual([null, 'New for each change', 'New for each change', 'New for each change'])
+    expect(shortList({ tools: writes }, true).tools[2]!.inputSchema.properties).toEqual({ note: id, requestId: { type: 'string', minLength: 8 } })
   })
 
   test('a turn reads what an argument is once in each tool; another argument with the same words keeps them', () => {
@@ -134,7 +142,7 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })

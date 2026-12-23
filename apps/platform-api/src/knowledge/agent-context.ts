@@ -55,6 +55,8 @@ export interface AgentKnowledgeInput {
 export interface AgentKnowledge {
   snippets: SpecAgentKnowledgeSnippet[]
   used: KnowledgeUsed[]
+  /** SRC-6.3: the sources whose files are left out, since they did not say in time who may open them. */
+  notChecked: string[]
 }
 
 export type AgentKnowledgeSearch = (tx: OrgTx, input: AgentKnowledgeInput) => Promise<AgentKnowledge>
@@ -109,11 +111,11 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
   return (tx, input) => tx.readFilesAs({ userId: input.viewerId }, () => search(tx, input))
 
   async function search(tx: OrgTx, input: AgentKnowledgeInput): ReturnType<AgentKnowledgeSearch> {
-    if (!options.enabled(tx.orgId)) return { snippets: [], used: [] }
+    if (!options.enabled(tx.orgId)) return { snippets: [], used: [], notChecked: [] }
     const query = agentKnowledgeQuery(input)
-    if (!query) return { snippets: [], used: [] }
+    if (!query) return { snippets: [], used: [], notChecked: [] }
     const preferFileIds = input.documentId ? await linkedFileIds(tx, 'document', input.documentId) : []
-    const { hits } = await options.retriever.searchCounting(tx, {
+    const { hits, notChecked } = await options.retriever.searchCounting(tx, {
       projectId: input.projectId,
       viewerId: input.viewerId,
       query,
@@ -144,6 +146,7 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
         })),
       ],
       used: [...used.values()],
+      notChecked,
     }
   }
 }

@@ -17,7 +17,7 @@ import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
-import { DescriptionForm, FileRow, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
+import { DescriptionForm, FileRow, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
@@ -344,6 +344,13 @@ describe('the parts of the page', () => {
     expect(textOf(html)).toContain('Organisation file')
     expect(html).not.toContain('<script>')
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
+  })
+
+  test('SRC-6.3: the search names the sources that did not say who may open their files, and says nothing when all did', () => {
+    const words = textOf(render(<NotChecked sources={['Rules of the clinic', 'Handbook']} />))
+    expect(words).toContain('Files of Rules of the clinic and Handbook match too, but are not shown')
+    expect(render(<NotChecked sources={['Rules of the clinic']} />)).toContain('role="status"')
+    expect(render(<NotChecked sources={[]} />)).toBe('')
   })
 
   test('LNG-1: only a hit that no word of the question led to says that it was found by its meaning', () => {

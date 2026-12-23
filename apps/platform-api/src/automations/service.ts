@@ -38,7 +38,7 @@ import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automation
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
-import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
+import { mayOnKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -183,20 +183,20 @@ async function checkTriggers(
  */
 export async function checkKnowledgeFile(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, callerId: string, projectId: string, fileId: string, path: string): Promise<void> {
   if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) throw invalid(path, 'cannot be used: knowledge is turned off for this organisation')
-  if (!(await knowledgeFileReadable(tx, env, callerId, projectId, fileId))) throw invalid(path, 'is not a knowledge file of this project or its organisation that you may read')
+  if (!(await knowledgeFileReadable(tx, env, callerId, projectId, fileId, 'refuse'))) throw invalid(path, 'is not a knowledge file of this project or its organisation that you may read')
 }
 
 /**
  * SYNC-5: whether a person may read a knowledge file for an automation of a project: a file of the project or of its
  * organisation, not deleted, theirs to read, while knowledge is on for the organisation. A run checks it as the run-as
- * person when it starts.
+ * person when it starts. `whenUnchecked`: SRC-6.3, for a file whose source could not say just now who may open it.
  */
-export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string): Promise<boolean> {
+export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string, whenUnchecked: WhenUnchecked = 'leave_out'): Promise<boolean> {
   if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) return false
   const [file] = await tx.readFilesAs({ userId }, () => tx.named('automations.knowledge_file')<{ projectId: string | null }>`
     select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   if (!file || (file.projectId !== null && file.projectId !== projectId)) return false
-  return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read')
+  return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read', whenUnchecked)
 }
 
 /**

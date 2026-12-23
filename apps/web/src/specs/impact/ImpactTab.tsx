@@ -290,6 +290,7 @@ function Group({ name, headingId, report, only, orgSlug, onMark }: { name: Impac
           </SecondaryButton>
         )}
       </div>
+      {name === 'oddities' && <p className="text-label-sm text-foreground/70">{t('specs.oddities.impact.intro')}</p>}
       <SpecsProblemNotice problem={problem} />
       {shown.length > 0 && (
         <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">

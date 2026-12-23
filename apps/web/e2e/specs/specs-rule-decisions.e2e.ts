@@ -36,6 +36,7 @@ const RECEIVER = 'A gift is paid to the person who got it.'
 const FEATURE = ['# Refunds', '', '## Requirements', '', `- REQ-REF-001: ${DOWN}`, `- REQ-REF-002: ${GIFT}`, ''].join('\n')
 const TITLE = 'Is a refund rounded down or up?'
 const REASON = 'Customers count on the amounts on their receipts.'
+const WHO = 'The bookkeeping adds the lines again.'
 
 const featureUrl = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, KEY)}/features/refunds`
 const pointUrl = (team: SpecsTeam, n: number) => `${specsPaths.project(team.orgSlug, KEY)}/open-points/OP-${n}`
@@ -247,8 +248,11 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
     const theirs = dialog(page, 'keep-rule')
     await theirs.locator('[data-point-text="reason"]').fill('Nobody ever complained.')
     await mine.locator('[data-point-text="reason"]').fill(REASON)
+    // IMP-7: who relies on it stands with the point, and on the page Oddities
+    await mine.locator('[data-point-text="relied-on-by"]').fill(WHO)
     await mine.locator('[data-point-confirm="keep-rule"]').click()
     await expect(mine).toHaveCount(0)
+    await expect(view(editor).locator('[data-point-relied-on]')).toContainText(WHO)
     await expect(view(editor).locator('[data-point-outcome="decided"]')).toContainText(REASON)
     await theirs.locator('[data-point-confirm="keep-rule"]').click()
     await expect(theirs.getByRole('alert')).toContainText(en('specs.openPoints.errors.decided'))
@@ -267,6 +271,9 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
   await test.step('the oddities of the project: what was kept, by its filter in the address', async () => {
     await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/open-points?state=all&kind=behaviour&verdict=keep`, page.locator('[data-point-row="OP-1"]'))
     await expect(page.locator('[data-point-filter-verdict]')).toHaveValue('keep')
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/oddities?state=all&verdict=keep`, page.locator('[data-point-row="OP-1"]'))
+    await expect(page.locator('[data-point-row="OP-1"]')).toContainText(en('specs.openPoints.kind.behaviour'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/open-points?state=all&kind=behaviour&verdict=keep`, page.locator('[data-point-row="OP-1"]'))
     await expect(page.locator('[data-point-row]')).toHaveCount(1)
     await expectNoSeriousViolations(page)
     await page.locator('[data-point-filter-verdict]').selectOption('fix')

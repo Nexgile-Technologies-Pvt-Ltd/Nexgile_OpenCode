@@ -7,9 +7,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
 import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
-import { PLACE_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
+import { PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
 import { rightsOf } from '../../settings/pages/publish-model'
 import { en } from '../../specs/__tests__/fixtures'
 import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
@@ -32,6 +32,17 @@ describe('the rights in the code, the form and the guides', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table
     expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 4, 3, 3])
+  })
+
+  test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
+    const table = (id: GuideId) => guide(id).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right for permissions' ? block.rows.map((row) => inlineText(row[0]!)) : []))
+    const needed = (id: GuideId) => KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind): string[] => [...KNOWLEDGE_READER_RIGHTS[kind], KNOWLEDGE_READER_PLACE_RIGHTS[kind] ?? []].flat())
+    // Microsoft has two rights of this name; the key of the organisation is only for people who hide their address
+    const besides: Partial<Record<GuideId, string[]>> = { 'connect-sharepoint': ['Sites.Selected of SharePoint'], 'connect-confluence': ['read:directories:admin'] }
+    for (const id of SYSTEMS) expect({ id, rights: table(id).sort() }).toEqual({ id, rights: [...needed(id), ...(besides[id] ?? [])].sort() })
+    expect(Object.keys(READER_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_READER_RIGHTS).flat())].sort())
+    expect(Object.keys(READER_PLACE_RIGHT_KEYS).sort()).toEqual(Object.values(KNOWLEDGE_READER_PLACE_RIGHTS).filter((right) => right !== null).sort())
+    for (const key of [...Object.values(READER_RIGHT_KEYS), ...Object.values(READER_PLACE_RIGHT_KEYS)]) expect(en(key)).toMatch(/^[A-Z].{20,}\.$/)
   })
 
   test('the second account of Jira, which may write, is given the rights that the code asks Jira for', () => {
@@ -98,7 +109,9 @@ describe('the rights in the code, the form and the guides', () => {
     )
     // the scopes that the check tries because a token must not have them
     for (const tried of ['write:page:confluence', 'write:jira-work', 'file_comments:write', 'file_dev_resources:write']) expect(named.delete(tried)).toBe(true)
-    const known = new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())
+    // stronger ones that hold what we ask for, so that it is not called missing
+    for (const stronger of ['GroupMember.Read.All', 'Group.Read.All', 'Directory.Read.All', 'User.Read.All']) expect(named.delete(stronger)).toBe(true)
+    const known = new Set<string>([...Object.values(KNOWLEDGE_CONNECTION_RIGHTS), ...Object.values(KNOWLEDGE_READER_RIGHTS)].flat())
     expect([...named].filter((right) => !known.has(right))).toEqual([])
     expect(named.size).toBeGreaterThan(4)
   })

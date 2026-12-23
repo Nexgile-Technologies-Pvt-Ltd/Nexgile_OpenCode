@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
+import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
@@ -336,6 +337,44 @@ describe('what is missing, and what is too much', () => {
     expect(await rights('confluence_datacenter', configs.confluence_datacenter(['SHOP', 'TEAM']), { token: 'writes' })).toEqual({ missing: [], excess: [], writable: ['Shop handbook'], problem: null })
     expect(await rights('confluence_datacenter', configs.confluence_datacenter(), TOKEN)).toEqual({ missing: [], excess: [], writable: [], problem: null })
     expect(own.pageCount()).toBe(pages)
+  })
+
+  describe('who may open files', () => {
+    const readers = async (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => {
+      const { missingReaderRights, missingRights, excessRights, places, problem: why } = await checkConnection(session(kind, config, credential))
+      return { missing: missingReaderRights, others: [...missingRights, ...excessRights], places: places.map((p) => p.readers), problem: why }
+    }
+
+    test('SharePoint: with full control and a certificate all; with a secret not those in a group of the site; else none', async () => {
+      const { certificate, privateKey } = madeUpCertificate()
+      const make = (permissions: string[], sharePointPermissions: string[] = []) => {
+        const clientId = crypto.randomUUID()
+        graph.app({ clientId, secret: 'made-up-secret', certificate, permissions, sharePointPermissions })
+        for (const [path, name] of [['/sites/handbook', 'Handbook'], ['/sites/people', 'People']] as const) graph.site(path, name).grant(clientId, name === 'People' ? 'fullcontrol' : 'read')
+        return { ...configs.sharepoint([site('/sites/handbook'), site('/sites/people'), site('/sites/nowhere')]), clientId }
+      }
+      const certified = (config: ConnectionConfig): [ConnectionConfig, ConnectionCredential] => [{ ...config, credential: 'certificate' }, { certificate, privateKey }]
+      const every = ['Sites.Selected', 'GroupMember.ReadBasic.All', 'User.ReadBasic.All']
+      expect(await readers('sharepoint', ...certified(make(every, ['Sites.Selected'])))).toEqual({ missing: [], others: [], places: ['none', 'all', undefined], problem: null })
+      // SharePoint's own permission is not given
+      expect((await readers('sharepoint', ...certified(make(every)))).places).toEqual(['none', 'people', undefined])
+      expect((await readers('sharepoint', make(every, ['Sites.Selected']), SECRET)).places).toEqual(['none', 'people', undefined])
+      expect(await readers('sharepoint', make(['Sites.Selected']), SECRET)).toEqual({ missing: ['GroupMember.ReadBasic.All', 'User.ReadBasic.All'], others: [], places: ['none', 'people', undefined], problem: null })
+      // a stronger one holds the one that is asked for, and is too much
+      expect(await readers('sharepoint', make(['Sites.Selected', 'Directory.Read.All']), SECRET)).toEqual({ missing: [], others: ['Directory.Read.All'], places: ['none', 'people', undefined], problem: null })
+    })
+
+    test('Confluence Cloud: each scope for it is tried and named, and none of them is missing for the copies or too much', async () => {
+      const ours = [...KNOWLEDGE_READER_RIGHTS.confluence_cloud]
+      expect(await readers('confluence_cloud', configs.confluence_cloud(), scoped('readers-all', [...all, ...ours]))).toEqual({ missing: [], others: [], places: ['all'], problem: null })
+      for (const left of ours) expect([left, await readers('confluence_cloud', configs.confluence_cloud(), scoped(`readers-without-${left.replaceAll(/[^a-z]/g, '-')}`, [...all, ...ours.filter((r) => r !== left)]))]).toEqual([left, { missing: [left], others: [], places: ['all'], problem: null }])
+    })
+
+    test('Confluence Data Center: an administrator is told, another account is not', async () => {
+      own.token('admin', { account: own.person('Admin', 'admin@fabrikam.test', { admin: true }) })
+      expect(await readers('confluence_datacenter', configs.confluence_datacenter(), { token: 'admin' })).toEqual({ missing: [], others: [], places: ['all'], problem: null })
+      expect(await readers('confluence_datacenter', configs.confluence_datacenter(), TOKEN)).toEqual({ missing: [], others: [], places: ['none'], problem: null })
+    })
   })
 
   test('a token whose contents cannot be read says nothing; the write that is tried still does', async () => {

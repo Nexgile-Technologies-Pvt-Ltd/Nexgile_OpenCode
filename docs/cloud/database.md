@@ -1259,6 +1259,21 @@ The base tables:
   spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
 - `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
   its branch is pushed to and when it changes. Expand only.
+- `0297_measurements.sql` (IMP-8, [../specs/measurements.md](../specs/measurements.md)) adds three tables on the tenant convention
+  for what was measured of a system that runs today. `measurement_imports`: a file, with its number of rows, its days and the
+  digest of what was read; the rows are not kept. `measurement_series`: what one name of a file came to (average, places of 100,
+  worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
+  since. Rows go with their project, import or source; the person who imported is set to null. The check of
+  `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
+- `0298_knowledge_readers_checked.sql` (SRC-6, [../specs/knowledge.md](../specs/knowledge.md#how-the-people-of-the-source-are-found))
+  adds as of when the readers of a file hold (`knowledge_files.access_checked_at`), when a person's address was read
+  (`knowledge_principals.read_at`) and when a source's permissions are read next (`knowledge_sources.readers_next_at`, which is
+  now for the sources that are there). `0299_knowledge_readers_checked_index.sql` builds two indexes concurrently: the files of a source
+  with that moment, and the sources that are due. Expand only.
+- `0300_oddities.sql` (IMP-7, [../specs/oddities.md](../specs/oddities.md)) lets an open point be an oddity (`kind` `oddity`): something the
+  product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
+  looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
+  files and lines. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -1287,6 +1302,11 @@ query, route or tool cannot forget it:
   file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
   `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
 - An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- **How old may it be?** The policy knows who reads a file as it was read last. Before words of a file go to somebody,
+  `unchecked()` (`knowledge/readers/fresh.ts`) asks whether that was in the last 60 minutes; `knowledgeFileScope`,
+  `mayOnKnowledgeFile`, `readableKnowledgeFiles` and the retriever do it for you. When it was not, `AppDeps.db` rolls the transaction
+  back, asks the source, and **runs it again**: do nothing outside the database in it that must not happen twice. A job's own
+  `ctx.db` does not ask, so for it such a file is not there.
 - `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
   reads files asks it itself, as `knowledge_search` does.
 

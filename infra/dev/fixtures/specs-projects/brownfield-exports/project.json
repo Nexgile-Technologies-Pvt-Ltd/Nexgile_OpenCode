@@ -1,0 +1,7 @@
+{
+  "name": "Purchasing",
+  "key": "EXP",
+  "description": "How a company buys, set up on the screens of ServiceNow, Power Platform and SAP and exported from there into the exports-demo repository, beside one program. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "exports-demo"
+}

@@ -136,13 +136,21 @@ const DECISION_TABLE_RE = /\.drl\.(?:xlsx|csv)$/
 /** Processes and decisions that are kept as `.xml` and say so in their name. */
 const RULES_XML_RE = /\.(?:bpmn\d*|dmn)\.xml$/
 
+/**
+ * A solution of Power Platform by the name that its export gives it (DBR-9): the solution's, its version, and whether it is
+ * managed: `Purchasing_1_2_0_5.zip`, `Purchasing_1_2_0_5_managed.zip`. No other package is opened for the index.
+ */
+const SOLUTION_RE = /_\d+(?:_\d+){1,3}(?:_managed)?\.zip$/
+/** An update set of ServiceNow, and the contents of a table of SAP, by the names that their exports give them. */
+const EXPORT_RE = /^sys_remote_update_set.*\.xml$|\.tabu\.json$/
+
 /** Whether a decision table of Drools can be in a file with this ending. */
 export const canHoldDecisionTable = (relPath: string): boolean => /\.(?:xlsx|csv)$/i.test(relPath)
 
 /** The verdict of a file's name alone, without its folders and its size. */
 export function classifyName(relPath: string, generated: GeneratedNames = 'minified'): PathVerdict {
   const base = baseNameOf(relPath)
-  if (DECISION_TABLE_RE.test(base)) return 'indexed'
+  if (DECISION_TABLE_RE.test(base) || SOLUTION_RE.test(base)) return 'indexed'
   if (LOCK_FILENAMES.has(base)) return 'lock_file'
   if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
@@ -167,8 +175,8 @@ export function isAlwaysSkippedDir(name: string): boolean {
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
 /**
  * The same for source code (CIX-9), whose largest file is often the most important one of an old system, for the
- * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7), and for processes and decision
- * tables (CIX-8).
+ * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7), for processes and decision
+ * tables (CIX-8), and for the exports of platforms, where one file holds everything that was set up (DBR-9).
  */
 export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
 
@@ -177,7 +185,7 @@ export function indexedMaxBytes(relPath: string): number {
   const base = baseNameOf(relPath)
   const type = fileTypeOf(base, fileExtension(base))
   return type?.group === 'source' || type?.language === 'PL/SQL' || type?.language === 'Salesforce metadata' || base.endsWith('-meta.xml')
-    || RULES_XML_RE.test(base) || base.endsWith('.xlsx')
+    || RULES_XML_RE.test(base) || base.endsWith('.xlsx') || SOLUTION_RE.test(base) || EXPORT_RE.test(base)
     ? SOURCE_FILE_MAX_BYTES
     : INDEXED_FILE_MAX_BYTES
 }

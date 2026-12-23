@@ -57,6 +57,7 @@ const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>>
   privateKey: 'web.settings.connections.form.privateKey',
   token: 'web.settings.connections.form.token',
   keyFile: 'web.settings.connections.google.key',
+  organisationKey: 'web.settings.connections.form.organisationKey',
   ends: 'web.settings.connections.form.ends',
 }
 

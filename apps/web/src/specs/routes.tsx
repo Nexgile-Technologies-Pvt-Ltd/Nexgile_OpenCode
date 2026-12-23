@@ -35,6 +35,7 @@ const KnowledgePage = lazy(() => import('./knowledge/KnowledgePage'))
 const LibrarySkillPage = lazy(() => import('./skills-library/LibrarySkillPage'))
 const SkillsLibraryPage = lazy(() => import('./skills-library/SkillsLibraryPage'))
 const StandardsPage = lazy(() => import('./standards/StandardsPage'))
+const OdditiesPage = lazy(() => import('./open-points/OdditiesPage'))
 const OpenPointPage = lazy(() => import('./open-points/OpenPointPage'))
 const OpenPointsPage = lazy(() => import('./open-points/OpenPointsPage'))
 const CheckProgressPage = lazy(() => import('./rule-checks/CheckProgressPage'))
@@ -93,6 +94,7 @@ const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
+const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
@@ -259,6 +261,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
+    case 'oddities':
+      return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
@@ -269,6 +273,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'measurements':
+      return <MeasurementsPage key={`${route.key}/measurements`} projectKey={route.key} />
     case 'places':
       return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':

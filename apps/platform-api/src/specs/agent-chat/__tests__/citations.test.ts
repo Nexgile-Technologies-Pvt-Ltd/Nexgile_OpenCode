@@ -32,6 +32,11 @@ describe('codeUrl', () => {
     expect(codeUrl(imported, 'sales/orders.sql', null, null)).toBe('https://app.test/o/acme/specs/NC/database/7?file=sales%2Forders.sql')
   })
 
+  test("the export of a platform opens as a file, without a line: a citation names a line of its words (DBR-9)", () => {
+    expect(codeUrl(repo, 'crm/Purchasing_1_2_0_5.zip', 13, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/crm/Purchasing_1_2_0_5.zip`)
+    expect(codeUrl(repo, 'sap/data/t169g.tabu.json', 6, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/sap/data/t169g.tabu.json`)
+  })
+
   test('only http(s) repositories; too long a link is none', () => {
     expect(codeUrl({ ...repo, htmlUrl: 'javascript:alert(1)' }, 'a.ts', 1, null)).toBeNull()
     expect(codeUrl({ ...repo, htmlUrl: 'file:///etc' }, 'a.ts', 1, null)).toBeNull()

@@ -7,14 +7,14 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, tellsReaders, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
@@ -96,6 +96,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           </Finding>
         )}
         <ExcessFinding connection={c} />
+        <ReadersFinding connection={c} />
         {endsSoon(c, now) && c.state !== 'expired' && <Finding tone="warning" name="ends">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
@@ -179,12 +180,18 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
   )
 }
 
+const FINDING_TONE = {
+  error: 'border-destructive/40 bg-destructive/5 text-destructive',
+  warning: 'border-info-border bg-info-tint text-info-text',
+  note: 'border-border bg-sunken text-foreground',
+} as const
+
 /** One thing the check found, in words; the tone is also said by the icon's place in front of them. */
-export function Finding({ tone, name, children }: { tone: 'error' | 'warning'; name: string; children: ReactNode }) {
-  const Icon = tone === 'error' ? CircleAlert : TriangleAlert
+export function Finding({ tone, name, children }: { tone: 'error' | 'warning' | 'note'; name: string; children: ReactNode }) {
+  const Icon = tone === 'error' ? CircleAlert : tone === 'warning' ? TriangleAlert : CircleHelp
   return (
     <div
-      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-label-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-info-border bg-info-tint text-info-text'}`}
+      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-label-sm ${FINDING_TONE[tone]}`}
       data-connection-finding={name}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -206,7 +213,7 @@ function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: 
   )
 }
 
-export const excessOf = (c: Pick<KnowledgeConnection, 'excessRights' | 'places'>): Excess => ({ rights: c.excessRights, places: c.places.filter(p => p.writable).map(placeName) })
+export const excessOf = (c: Pick<KnowledgeConnection, 'excessRights' | 'places'>): Excess => ({ rights: c.excessRights, places: c.places.filter(p => p.writable && !tellsReaders(p)).map(placeName) })
 
 function ExcessFinding({ connection }: { connection: KnowledgeConnection }) {
   const { t } = useTranslation()
@@ -217,6 +224,25 @@ function ExcessFinding({ connection }: { connection: KnowledgeConnection }) {
       <p className="font-medium">{t('web.settings.connections.excess.title')}</p>
       <ExcessWords kind={connection.kind} excess={excess} />
       <p>{t('web.settings.connections.excess.advice')}</p>
+    </Finding>
+  )
+}
+
+/** SRC-6.3: where we are not told who may open files, and that the role which tells it could write. The connection works all the same. */
+function ReadersFinding({ connection: c }: { connection: KnowledgeConnection }) {
+  const { t } = useTranslation()
+  const notes = readersNotesOf(c)
+  if (!notes || c.state === 'paused') return null
+  const places = (names: string[]) => ({ places: names.join(', ') })
+  const missing = notes.rights.length + notes.closed.length + notes.groups.length > 0
+  return (
+    <Finding tone="note" name="readers">
+      {missing && <p className="font-medium">{t('web.settings.connections.readers.title')}</p>}
+      {notes.rights.length > 0 && <p>{t('web.settings.connections.readers.missing', { rights: notes.rights.join(', ') })}</p>}
+      {notes.closed.length > 0 && <p>{t(readersClosedKey(c.kind), places(notes.closed))}</p>}
+      {notes.groups.length > 0 && <p>{t('web.settings.connections.readers.groups', places(notes.groups))}</p>}
+      {missing && <p>{t('web.settings.connections.readers.effect')}</p>}
+      {notes.writable.length > 0 && <p>{t('web.settings.connections.readers.writable', places(notes.writable))}</p>}
     </Finding>
   )
 }
@@ -234,32 +260,53 @@ export function ExcessQuestion({ kind, excess }: { kind: KnowledgeConnectionKind
 
 // ── what the administrator gives ─────────────────────────────────────────────
 
+function RightRows({ rights }: { rights: ReadonlyArray<readonly [string, string]> }) {
+  const { t } = useTranslation()
+  return (
+    <dl className="flex flex-col gap-2">
+      {rights.map(([right, key]) => (
+        <div key={right} data-right={right}>
+          <dt className="font-mono text-caption font-medium [overflow-wrap:anywhere]">{right}</dt>
+          <dd className="text-secondary">{t(key)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** Each right a connection reads with, and why it is needed. */
 function readingRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
   const placeRight = KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]
   return [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map(right => [right, RIGHT_KEYS[right]] as const), [placeRight, PLACE_RIGHT_KEYS[placeRight]]]
 }
 
+/** Each right it takes, besides these, to be told who may open a file there. */
+function readerRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
+  const placeRight = KNOWLEDGE_READER_PLACE_RIGHTS[kind]
+  return [...KNOWLEDGE_READER_RIGHTS[kind].map(right => [right, READER_RIGHT_KEYS[right]] as const), ...(placeRight ? [[placeRight, READER_PLACE_RIGHT_KEYS[placeRight]] as const] : [])]
+}
+
 /**
  * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
  * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17).
  */
-export function RightsExplained({ kind, origin, rights = readingRights(kind), section }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string }) {
+export function RightsExplained({ kind, origin, rights, section }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string }) {
   const { t } = useTranslation()
   const id = useId()
   const [copied, setCopied] = useState<boolean | null>(null)
   const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
+  const forReaders = rights ? [] : readerRights(kind)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
       <h3 id={id} className="font-semibold">{t('web.settings.connections.rightsTitle')}</h3>
-      <dl className="flex flex-col gap-2">
-        {rights.map(([right, key]) => (
-          <div key={right} data-right={right}>
-            <dt className="font-mono text-caption font-medium [overflow-wrap:anywhere]">{right}</dt>
-            <dd className="text-secondary">{t(key)}</dd>
-          </div>
-        ))}
-      </dl>
+      <RightRows rights={rights ?? readingRights(kind)} />
+      {forReaders.length > 0 && (
+        <div className="flex flex-col gap-2" data-reader-rights="">
+          <h4 className="font-semibold">{t('web.settings.connections.readers.rightsTitle')}</h4>
+          <p className="text-secondary">{t('web.settings.connections.readers.rightsHelp')}</p>
+          <RightRows rights={forReaders} />
+        </div>
+      )}
       {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[kind]) })}</p>}
       <p>{t('web.settings.connections.guideHelp')}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -381,9 +428,10 @@ const PROOF_KEYS: Readonly<Record<Proof, { label: string; long: string; hint: st
 /**
  * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again.
  * `tokenHint` and `endsHint`: other words under the two, where the credential is not the one that reads (JSY-2.2).
- * `keeps`: what a connection signs in with whose credential is replaced; an app stays an app, and a token a token.
+ * `toPublish`: it only writes (SRC-17). `keeps`: what a connection signs in with whose credential is replaced; an app stays
+ * an app, and a token a token.
  */
-export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; keeps?: KnowledgeConnection['credential'] }) {
+export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean; keeps?: KnowledgeConnection['credential'] }) {
   const { t } = useTranslation()
   const field = useLine(props)
   const { form, busy, keeps, onChange } = props
@@ -407,6 +455,8 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
       {way === 'key' && <KeyFileField {...props} />}
       {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
       {way === 'secret' && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
+      {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
+      {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
       {way === 'certificate' && (
         <>
           <TextArea {...props} field="certificate" rows={4} label={t('web.settings.connections.form.certificate')} hint={t('web.settings.connections.form.certificateHint')} />

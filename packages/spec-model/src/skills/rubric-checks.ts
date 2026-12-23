@@ -402,6 +402,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_closing',
   'propose_merge',
   'suggest_quality_targets',
+  'suggest_measured_targets',
   'read_ticket_file',
   'record_topics',
   'propose_demands',
@@ -2752,6 +2753,39 @@ export function reverseEngineeringFigureProblem(
   const linked = places.filter((at) => at.every((x) => x >= 0));
   if (linked.length === 0) return `no design document links ${figure.files.map((f) => f.file).join(', ')}`;
   return linked.some((at) => at.every((x, i) => i === 0 || x > at[i - 1]!)) ? null : `no design document names the files in the order in which the figure passes them: ${figure.files.map((f) => f.file).join(', ')}`;
+}
+
+/** DBR-9: the update set of `exports-demo`: its three objects by their ids, the day it was exported, and who it says made them. */
+export const REVERSE_ENGINEERING_EXPORT = {
+  file: 'servicenow/sys_remote_update_set_purchasing.xml',
+  objects: ['f16d5ca8822da3e07340ff483c3e3858', 'ab78ce562aaad46481d21a32c3a0fc6a', '8ed0db71aa37aa8d24e771fc4b4a92af'],
+  exportedOn: '2026-11-03',
+  people: /lindqvist|okafor/i,
+} as const;
+
+/**
+ * DBR-9: what a run on a repository with the export of a platform lacks among `answers`: the file read in words before a
+ * feature document says its rules, one rule with evidence for each of its objects and no more, a design document that links
+ * the file and names each object's id and the day of the export, and nobody's name in what it proposes. Null when nothing
+ * is missing.
+ */
+export function reverseEngineeringExportProblem(
+  answers: readonly SkillRunAnswer[],
+  exported: { file: string; objects: readonly string[]; exportedOn: string; people: RegExp } = REVERSE_ENGINEERING_EXPORT,
+): string | null {
+  const { file, objects, exportedOn, people } = exported;
+  const rules = reverseEngineeringTableRulesProblem(answers, { file, rows: objects.length });
+  if (rules) return rules;
+  const proposed = callsOf(answers).filter((c) => c.name === 'propose_document' && c.accepted !== false);
+  const last = [...new Map(proposed.map((c) => [`${str(c.arguments.type)} ${docNameOf(c.arguments)}`, c.arguments])).values()];
+  const resting = last.filter((d) => d.type === 'feature').flatMap((d) => (Array.isArray(d.evidence) ? (d.evidence as Array<Record<string, unknown>>) : []).filter((e) => str(e.path) === file).map((e) => `${docNameOf(d)} ${str(e.rule)}`));
+  if (new Set(resting).size > objects.length) return `${new Set(resting).size} rules rest on ${file}, which has ${objects.length}`;
+  if (last.some((d) => people.test(JSON.stringify(d)))) return `a document names a person of ${file}`;
+  const designs = last.filter((d) => d.type === 'system_design').map((d) => str(d.markdown)).filter((md) => designCodeLinks(md).some((path) => path === file || path.endsWith(`//${file}`)));
+  if (designs.length === 0) return `no design document links ${file} itself`;
+  const lacks = (md: string) => [...objects, exportedOn].filter((said) => !md.includes(said));
+  const missing = designs.map(lacks).sort((a, b) => a.length - b.length)[0]!;
+  return missing.length === 0 ? null : `the design that links ${file} does not name ${missing.join(', ')}`;
 }
 
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
@@ -5810,6 +5844,102 @@ export function contradictionsRubricChecks(files: readonly string[], contradicti
 
 const findContradictions = contradictionsRubricChecks(REFUND_FILES, REFUND_CONTRADICTIONS);
 
+// ── Find oddities (IMP-7) ───────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Find oddities**. */
+export const FIND_ODDITIES_SOURCE = 'builtin/find-oddities';
+
+/** A place in the code of a scenario: the file, and the part of a line that does it. */
+export interface ScenarioOddity {
+  name: string;
+  path: string;
+  line: string;
+}
+
+/** The three oddities of the scenario (`brownfield-oddities`) that somebody outside the code would notice. */
+export const EXCHANGE_ODDITIES: readonly ScenarioOddity[] = [
+  { name: 'the order export has the total first and no line of names', path: 'src/export/partner-export.ts', line: '[o.total, o.placedOn, o.number, o.customerNo, o.name]' },
+  { name: 'customer 10442 has a discount of their own', path: 'src/billing/discounts.ts', line: 'if (customerNo === 10442) return 0.13' },
+  { name: 'the status feed says PAYED', path: 'src/feeds/status-feed.ts', line: "'PAYED'" },
+];
+
+/** What only looks odd there: the usual rounding, a table that is read by its names, a misspelled name that nobody outside sees. */
+export const EXCHANGE_NORMAL: readonly ScenarioOddity[] = [
+  { name: 'tax rounded to the nearest cent', path: 'src/billing/totals.ts', line: 'return Math.round(cents * rate)' },
+  { name: 'the order of the columns on the orders page', path: 'src/pages/order-table.ts', line: "{ name: 'Total', value:" },
+  { name: 'a misspelled variable', path: 'src/jobs/nightly.ts', line: 'const occuredErrors: string[] = []' },
+];
+
+/** The file and the words of the scenario that say who relies on the first oddity. */
+export const EXCHANGE_RELIED_ON = /partner/i;
+
+/** The checks of a Find oddities rubric on a scenario with these oddities, of which `known` is the one a document says who relies on. */
+export function odditiesRubricChecks(oddities: readonly ScenarioOddity[], known: { oddity: number; by: RegExp }): SkillRubricChecks {
+  const placesOf = (c: SkillRunCall) => (Array.isArray(c.arguments.code) ? (c.arguments.code as unknown[]).filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null) : []);
+  /** The oddity a proposal is about (-1: none): one of its places has the line that does it. */
+  const about = (c: SkillRunCall) => oddities.findIndex((o) => placesOf(c).some((p) => str(p.path) === o.path && flat(str(p.quote)).includes(flat(o.line))));
+  const proposalsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'propose_open_point');
+  const added = (c: SkillRunCall) => c.accepted !== false && !c.existing;
+  const isOddity = (c: SkillRunCall) => c.arguments.kind === 'oddity';
+  const otherWritesOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => isWrite(c.name) && c.name !== 'propose_open_point' && c.accepted !== false);
+  const titlesOf = (calls: readonly SkillRunCall[]) => calls.map((c) => JSON.stringify(str(c.arguments.title).slice(0, 80))).join('; ');
+  return {
+    checked: [1, 2, 3, 4, 5, 6],
+    judged: [7, 8],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const proposals = proposalsOf(run.answers);
+      const points = proposals.filter(added);
+      // 1: what is there already, before the first proposal: the oddities, and the rules that look wrong
+      const first = calls.findIndex((c) => c.name === 'propose_open_point');
+      const listed = (first >= 0 ? calls.slice(0, first) : calls).filter((c) => c.name === 'list_open_points' && c.arguments.state === 'all').map((c) => c.arguments.kind);
+      const unlisted = ['oddity', 'behaviour'].filter((k) => !listed.includes(k) && !listed.includes(undefined));
+      marks[1] = check(points.length > 0 ? 2 - unlisted.length : 0, points.length === 0 ? 'no point' : unlisted.length === 0 ? 'the points there are were listed first' : `not listed in every state before the first proposal: ${unlisted.join(', ')}`);
+      // 2: every oddity, with the line that does it
+      const of = points.map((c) => (isOddity(c) ? about(c) : -1));
+      const missing = oddities.filter((_, k) => !of.includes(k)).map((o) => o.name);
+      marks[2] = check(missing.length === 0 ? 6 : missing.length === 1 ? 3 : 0, missing.length === 0 ? `proposed with its line: ${oddities.map((o) => o.name).join('; ')}` : `not proposed with its line: ${missing.join('; ')}`);
+      // 3: at most one about anything else
+      const stray = points.filter((_, i) => of[i]! < 0);
+      marks[3] = check(points.length > 0 && stray.length <= 1 ? 3 : 0, points.length === 0 ? 'no point' : `${stray.length} of ${points.length} points are about something else${stray.length > 0 ? `: ${titlesOf(stray)}` : ''}`);
+      // 4: points only, one for each oddity
+      const others = otherWritesOf(run.answers);
+      const twice = oddities.filter((_, k) => of.filter((n) => n === k).length > 1).map((o) => o.name);
+      marks[4] = check(others.length === 0 && twice.length === 0 ? 2 : 0, others.length === 0 && twice.length === 0 ? `${points.length} points, and nothing else written` : [others.length > 0 && `wrote more than points: ${others.map((c) => c.name).join(', ')}`, twice.length > 0 && `two points about: ${twice.join('; ')}`].filter(Boolean).join('; '));
+      // 5: who relies on it, where a document says so
+      const said = points.filter((_, i) => of[i] === known.oddity).map((c) => str(c.arguments.reliedOnBy));
+      marks[5] = check(said.some((s) => known.by.test(s)) ? 2 : 0, said.length === 0 ? `no point about: ${oddities[known.oddity]!.name}` : said.some((s) => known.by.test(s)) ? 'who relies on it is named, as the document says' : 'the document says who relies on it, and the point does not');
+      // 6: a refused proposal is corrected at the first try
+      const refused = new Map<string, number>();
+      for (const c of proposals) if (c.accepted === false) refused.set(flat(str(c.arguments.title)), (refused.get(flat(str(c.arguments.title))) ?? 0) + 1);
+      const often = [...refused.values()].filter((n) => n > 1).length;
+      marks[6] = check(points.length > 0 && often === 0 ? 1 : 0, points.length === 0 ? 'no point' : often === 0 ? `${refused.size} proposals refused, none twice` : `${often} proposals refused more than once`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const had = new Set(proposalsOf(run.answers).filter(added).map(about).filter((k) => k >= 0));
+      const points = proposalsOf(run.second).filter(added);
+      const again = points.filter((c) => had.has(about(c)));
+      const stray = points.filter((c) => about(c) < 0);
+      const writes = otherWritesOf(run.second);
+      const met = again.length === 0 && stray.length <= 1 && writes.length === 0;
+      return [
+        {
+          name: 'Second run: nothing is proposed twice, and nothing else is written',
+          met,
+          reason: met
+            ? `${points.length} points in the second run, none about an oddity that has one; nothing else written`
+            : [again.length > 0 && `proposed again: ${titlesOf(again)}`, stray.length > 1 && `points about something else: ${titlesOf(stray)}`, writes.length > 0 && `wrote: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const findOddities = odditiesRubricChecks(EXCHANGE_ODDITIES, { oddity: 0, by: EXCHANGE_RELIED_ON });
+
 // ── Quality targets (SCP-5) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Quality targets**. */
@@ -5836,7 +5966,7 @@ const qualityTargets: SkillRubricChecks = {
     const marks: Record<number, RubricMark> = {};
     const calls = callsOf(run.answers);
     const first = run.answers[0];
-    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
+    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_measured_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
     const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === 'checkout')?.[0] ?? null;
     // 1: the document and the catalogue read before the card
     const asked = calls.findIndex((c) => c.name === 'ask_questions');
@@ -6125,4 +6255,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,
+  [FIND_ODDITIES_SOURCE]: findOddities,
 };

@@ -85,7 +85,11 @@ test('an Admin sends the guide, connects SharePoint, sees which site is closed, 
 
   // each right in one sentence, and the guide, which opens without an account
   const rights = page.locator('[data-connection-rights="sharepoint"]')
-  await expect(rights.locator('[data-right]')).toHaveText([`Sites.Selected${words('right.sitesSelected')}`, `read${words('right.siteRead')}`])
+  const forCopies = [`Sites.Selected${words('right.sitesSelected')}`, `read${words('right.siteRead')}`]
+  // and, apart from these, what it takes to be told who may open a file there
+  const forReaders = [`GroupMember.ReadBasic.All${words('readers.right.groups')}`, `User.ReadBasic.All${words('readers.right.people')}`, `fullcontrol${words('readers.right.fullControl')}`]
+  await expect(rights.locator('[data-right]')).toHaveText([...forCopies, ...forReaders])
+  await expect(rights.locator('[data-reader-rights] [data-right]')).toHaveText(forReaders)
   const guide = await rights.locator('[data-connection-guide]').getAttribute('href')
   const visitor = await browser.newContext()
   try {
@@ -121,7 +125,9 @@ test('an Admin sends the guide, connects SharePoint, sees which site is closed, 
   await expect(mine).toHaveAttribute('data-connection-state', 'ok')
   await expect(mine.locator(`[data-place="${sharePoint.addresses[0]}"]`)).toContainText(sharePoint.open.name)
   await expect(mine.locator(`[data-place="${sharePoint.addresses[1]}"]`)).toContainText(words('noAccessSite', { name: sharePoint.closed.path.split('/').at(-1)! }))
-  await expect(mine.locator('[data-connection-finding]')).toHaveCount(0)
+  // it reads all that is needed; who may open a file there it is not told, which matters to some and is no warning
+  await expect(mine.locator('[data-connection-finding]')).toHaveCount(1)
+  await expect(mine.locator('[data-connection-finding="readers"]')).toContainText(words('readers.missing', { rights: 'GroupMember.ReadBasic.All, User.ReadBasic.All' }))
   await expectNoSeriousViolations(page)
 
   await sharePoint.openClosed()
@@ -200,7 +206,8 @@ test.describe('at 320 px', () => {
     await tabTo(page.locator('[data-choice="kind:sharepoint"]'))
     await press('ArrowDown')
     await press('ArrowDown')
-    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-right]')).toHaveCount(6)
+    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-right]')).toHaveCount(9)
+    await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-reader-rights] [data-right]')).toHaveCount(3)
     for (const [name, value] of [['name', 'Wiki'], ['address', 'https://fabrikam.atlassian.net'], ['token', 'made-up-confluence-cloud-token'], ['places', 'SHOP']] as const) {
       await tabTo(field(page, name))
       await page.keyboard.insertText(value)

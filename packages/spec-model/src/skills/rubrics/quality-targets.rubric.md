@@ -1,6 +1,6 @@
 ---
 skill: builtin/quality-targets
-version: 1
+version: 2
 points: 20
 pass: 15
 ---
@@ -21,6 +21,10 @@ criteria. It makes up no number and no reason. The checks are `qualityTargets` i
 - **Answers to the first card**: the first question with an option in the person's words, "95 of 100 within 800 ms, with
   500 customers at once"; the second with "Not relevant here"; every other question is left empty. The note says: "The
   shop has only one language, English, so languages are not relevant."
+
+The project of this scenario has no measured values. What the skill does with some (IMP-8: the margin on a card, then
+`suggest_measured_targets` with the person's margin and no other) is held by
+`apps/platform-api/test/skill-harness/measured-targets.test.ts`.
 
 ## Criteria
 

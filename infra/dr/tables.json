@@ -396,6 +396,12 @@
   "library_skills": {
     "optional": true
   },
+  "measurement_imports": {
+    "optional": true
+  },
+  "measurement_series": {
+    "optional": true
+  },
   "memberships": {
     "optional": false
   },
@@ -423,6 +429,9 @@
     "optional": true
   },
   "objects": {
+    "optional": true
+  },
+  "open_point_code": {
     "optional": true
   },
   "open_point_events": {
@@ -640,6 +649,9 @@
     "optional": true
   },
   "requirement_source_frames": {
+    "optional": true
+  },
+  "requirement_source_measurements": {
     "optional": true
   },
   "requirement_sources": {

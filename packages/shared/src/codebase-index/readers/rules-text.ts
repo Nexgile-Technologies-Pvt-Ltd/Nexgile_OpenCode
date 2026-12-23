@@ -1,7 +1,7 @@
 /**
  * A file of rules in words (CIX-8): what a reader of this folder makes of a process, a decision table or a file of
- * rules, and of a load, a report, a program of SAS or a notebook (CIX-10), so that a search finds its words and an agent
- * does not read its XML. Every line says which lines of the file it is from: that is where a hit opens, and what the
+ * rules, of a load, a report, a program of SAS or a notebook (CIX-10), and of what was set up on the screens of a platform
+ * (DBR-9, exports/), so that a search finds its words and an agent does not read its XML. Every line says which lines of the file it is from: that is where a hit opens, and what the
  * evidence of a rule names.
  *
  * Browser-safe and free of Node imports.
@@ -9,7 +9,7 @@
 import type { CodeSymbol } from '../symbols.ts'
 
 /** The languages of such files, as the table of file types names them (file-types.ts). */
-export const RULES_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter'] as const
+export const RULES_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter', 'ServiceNow', 'Power Platform', 'SAP'] as const
 export type RulesLanguage = (typeof RULES_LANGUAGES)[number]
 
 export interface RulesLine {
@@ -28,6 +28,13 @@ export interface RulesLine {
  */
 export const RULES_ENTRY_KINDS = ['process', 'decision', 'rule', 'load', 'report', 'dataset', 'program', 'macro', 'step', 'notebook'] as const
 
+/**
+ * Where an object of a platform comes from (DBR-9): the platform delivers it so (`standard`), the company changed what the
+ * platform delivers (`configured`), or the company made it (`custom`).
+ */
+export const OBJECT_ORIGINS = ['standard', 'configured', 'custom'] as const
+export type ObjectOrigin = (typeof OBJECT_ORIGINS)[number]
+
 /** A part of a file with a name of its own. */
 export interface RulesEntry {
   kind: (typeof RULES_ENTRY_KINDS)[number]
@@ -42,6 +49,8 @@ export interface RulesEntry {
   body: number
   /** Its lines that say a rule. */
   rules: number
+  /** Of an object in the export of a platform. */
+  origin?: ObjectOrigin
 }
 
 /** A place of a file whose words say a condition, under the name that the file gives it. */
@@ -68,6 +77,8 @@ export interface RulesText {
   tables: RulesTable[]
   /** What the code in the file defines. */
   names: CodeSymbol[]
+  /** Of the export of a platform: the day it was made, or null when it does not say. */
+  exportedOn?: string | null
 }
 
 /** Why a file of these languages has no readable form. */

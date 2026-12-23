@@ -441,9 +441,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   a bug through `src/testing/bugs.ts`) and says whether a rule has a point already (`ruleThere`: by the rule and the hashes of
   its lines of code), `behaviour-rows.ts` reads them and works out how far a fix is (`RuleFixStage`), `wording.ts` files a
   bug later and suggests the new words. `GET …/documents/:id/rules` has each rule's decision; what is right is never the source of
-  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. Tests:
+  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. **Oddities** (IMP-7, migration `0300_oddities.sql`,
+  [oddities.md](../../docs/specs/oddities.md)): `oddities.ts` reads the files somebody names (`readPlaces`), finds one that is there
+  (`oddityThere`), decides it and makes the work item of its test (`makeTestItem`), `oddity-rows.ts` has their places,
+  `warned.ts` whom a change concerns (`placesInFiles` for the impact report, `placesAround` for a work item), `named-files.ts` the
+  files a text names, `oddity-brief.ts` the brief's section and the item's list. Kill switch `specs.oddities`. Tests:
   `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
-  `open-points-behaviour.integration.ts`, `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
+  `open-points-behaviour.integration.ts`, `oddities.integration.ts`, `open-points-agent.integration.ts`,
+  `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -2994,7 +2999,8 @@ runner and agent, every role), `test/workspaces.integration.ts` ("RPO-5.1").
 **Processes and decision tables in words** (CIX-8, [docs/cloud/code-index.md](../../docs/cloud/code-index.md#processes-and-decision-tables-in-words)).
 `@nexgile/shared/codebase-index/readers` turns BPMN, DMN and Drools files into lines of words that know their lines of the file; and load
 packages of SSIS, reports of SSRS, programs of SAS and notebooks
-([CIX-10](../../docs/cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)).
+([CIX-10](../../docs/cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Exports of ServiceNow, Power Platform and SAP
+have words in place of their text, for the evidence too (`textOfFile`, [DBR-9](../../docs/cloud/code-index.md#exports-of-platforms-in-words)).
 
 - `mcp/tools/read-code-file-as-rules.ts`: the tool of every client (`specs:read`, Viewers and above): one file of a connected repository at a
   commit, in pages. Kill switch `specs.rule_files`; with it on, the turn's prompt names the tool (`ruleFiles`, `specs/agent-chat/turn-prompt.ts`).
@@ -4007,6 +4013,31 @@ The targets of a document are only in its text (`@nexgile/spec-model/quality-tar
 copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
 and read through `@nexgile/spec-editor/quality-section`, as the app does.
 
+## Measurements
+
+`src/specs/measurements/` (IMP-8, #1031; migration `0297_measurements.sql`): what a customer measured of the system that runs
+today, and quality targets set from it ([docs/specs/measurements.md](../../docs/specs/measurements.md)). What a unit, a period, a
+place of 100, a change and a sentence are is `@nexgile/spec-model/{measurement-values,measurements,measured-targets}`, without a
+database, which the web app and the skill harness use too. Kill switch `specs.measurements`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements` | `tests.read`, also with a token of the scope `specs:read` | The newest of each name with the one before, how it differs and the requirements set from it; also with the switch off |
+| `POST …/measurements/imports?decimal=&check=` | `tests.write`, also with a token of the scope `specs:write` | `text/csv`, up to 50,000 rows and 6 MiB; 60 an hour a person. `check=true` only looks. 400 `validation_failed` with `reason`, `column` and `row`, never a value |
+| `DELETE …/measurements/imports/:importId` | `tests.write` | Targets keep the values they were set with |
+| `POST …/measurements/targets` | `specs.document.suggest` of the document | Up to 20 targets as one suggestion; 409 `conflict` with `targets_waiting` while one waits |
+
+- `read-file.ts` (no database) streams the file and keeps one summary for each name; the rows are gone after it.
+- `service.ts`, `importMeasurements`: one import, held by an advisory lock of the project. **Another reader** (the durations a
+  scheduler knows, DBR-6) hands its rows to the same function. The digest is of the values, so that the same ones in another
+  order or unit are one import.
+- `targets.ts` writes the sentences and puts them into the document as one suggestion, through the same section as the quality
+  targets (`@nexgile/spec-editor/quality-section`). Each target is a source of the kind `measurement`
+  (`requirement_source_measurements`): the values of then, the limit, and what was measured since.
+- An import compares each target of its names with the newest values: 5% or 15 minutes worse, or beyond the limit, makes it one of
+  the sources to check, and the people who follow the document are told once (`specs/source-changes`).
+- **Events**: `specs.measurement.imported` (rows and names, as numbers) and `.deleted`, both sent as `measurements.changed`.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of
@@ -4637,17 +4668,30 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
   - *Stored objects* (`objects.ts`): the export of an organisation leaves out the bytes and the names of files that the person who
     asked may not open, and says how many.
+  - *Asked at the source* (SRC-6.3, migrations `0298_knowledge_readers_checked.sql` and `0299_knowledge_readers_checked_index.sql`):
+    a connector's `readers(files)` answers the layers of each file or why it is closed (`connectors/readers.ts`;
+    `sharepoint-readers.ts` with the places of a library, list or page, `confluence-readers.ts`). `reading.ts` stores it, with as of when
+    (`access_checked_at`; a group's people are read once for all files and again after 45 minutes). It is asked by the sync with each
+    copy, in the same transaction; by `daily.ts` for every file after 18 hours (`knowledge.readers_due`, every minute, takes the sources
+    whose `readers_next_at` has come; `knowledge.readers` runs with a lease; closed with `check_failed` after 24 hours); and before
+    an answer when it is older than 60 minutes (`fresh.ts`, `now.ts`): at most 20 files and 2 seconds, then the transaction runs again.
+    What could not be asked is left out: `notChecked` at a search, 503 `unavailable` with `readers_not_checked` for one file. A search, a tool
+    and an agent's prompt name the sources. `connections/check.ts` says of each place whether it tells the readers (`readers`: `all`,
+    `people`, `none`) and `missingReaderRights`. Kill switch `specs.knowledge_source_permissions`: off, nobody is asked and the files of rule
+    `source` close within the hour. **A database that does not come from `deps.db` never asks**: such a file is then not there.
   - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
     `readers` at a source and at a file.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
-    rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
+    rules, groups and folders, `knowledge-source-readers.integration.ts` when a source is asked, `knowledge-source-readers-http.integration.ts`
+    the way from the made-up SharePoint and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
+    `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

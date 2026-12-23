@@ -19,9 +19,13 @@ export interface Reader {
   userId: string
   /** Whether the person's session or token, and the organisation, let them read tests at all. */
   readsTests: boolean
+  /** Whether the organisation has oddities now (`specs.oddities`): while it is off, a report of before names none and nobody has to look at one. */
+  readsOddities: boolean
   /** A guest who approves the design: what is of the spec's own project counts for them, though they open none of it. */
   isGuest?: boolean | undefined
 }
+
+const NO_ENTRIES: StoredGroup = { total: 0, by: {}, entries: [] }
 
 /** What one person may open of a report. */
 export interface Sees {
@@ -72,8 +76,9 @@ export async function readImpact<S extends ImpactSpec>(tx: OrgTx, spec: S, reade
 export async function readImpact<S extends ImpactSpec>(tx: OrgTx, spec: S, reader: Reader, approvalId?: string): Promise<ImpactRead<S> | null> {
   const kept = approvalId === undefined ? null : await keptWith(tx, spec.id, approvalId)
   if (approvalId !== undefined && !kept) return null
-  const { done: report, open, failedAt } = kept ? { done: await doneReport(tx, kept.reportId), open: null, failedAt: null } : await reportsOf(tx, spec.id)
-  if (!report) return { spec, done: null, open, failedAt, kept }
+  const { done: stored, open, failedAt } = kept ? { done: await doneReport(tx, kept.reportId), open: null, failedAt: null } : await reportsOf(tx, spec.id)
+  if (!stored) return { spec, done: null, open, failedAt, kept }
+  const report = reader.readsOddities ? stored : { ...stored, groups: { ...stored.groups, oddities: NO_ENTRIES } }
   const repositories = await repositoriesOf(tx, report.id)
   const ids = [...new Set([spec.projectId, ...IMPACT_GROUPS.filter((g) => !isCode(g)).flatMap((g) => Object.keys(report.groups[g].by))])]
   const projects = new Set([spec.projectId, ...(await visibleProjectKeys(tx, reader.userId, ids)).keys()])

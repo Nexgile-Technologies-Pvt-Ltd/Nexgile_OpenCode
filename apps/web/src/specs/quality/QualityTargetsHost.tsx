@@ -4,15 +4,24 @@
  */
 import { lazy, Suspense, useEffect } from 'react'
 import type { SpecDocumentContext } from '../editor/registries'
-import { orgQualityPath } from '../paths'
+import { useFlag } from '../../shell/flags'
+import { MEASUREMENTS_FLAG } from '../measurements/flag'
+import { measurementsPath, orgQualityPath, projectOfPath } from '../paths'
 import { askAboutQuality, askAboutQualityShown } from './ask-agent'
 import { closeQualityTargets, useOpenQuality } from './open-state'
 
 const QualityTargetsDialog = lazy(() => import('./QualityTargetsDialog'))
 
+/** IMP-8: the measurements of the project whose page this is; undefined on a page outside it. */
+function measurementsHere(): string | undefined {
+  const at = projectOfPath(window.location.pathname)
+  return at ? measurementsPath(at.orgSlug, at.key) : undefined
+}
+
 export function QualityTargetsHost({ ctx, orgSlug }: { ctx: SpecDocumentContext; orgSlug: string | undefined }) {
   const { documentId, editor } = ctx
   const open = useOpenQuality(documentId)
+  const measurementsOn = useFlag(MEASUREMENTS_FLAG, ctx.orgId)
   useEffect(() => () => closeQualityTargets(documentId), [documentId])
   if (!open || !editor) return null
   const close = () => closeQualityTargets(documentId)
@@ -22,6 +31,7 @@ export function QualityTargetsHost({ ctx, orgSlug }: { ctx: SpecDocumentContext;
         ctx={ctx}
         topic={open.topic}
         entriesHref={orgSlug ? orgQualityPath(orgSlug) : undefined}
+        measurementsHref={measurementsOn ? measurementsHere() : undefined}
         onAskAgent={
           askAboutQualityShown(ctx)
             ? () => {

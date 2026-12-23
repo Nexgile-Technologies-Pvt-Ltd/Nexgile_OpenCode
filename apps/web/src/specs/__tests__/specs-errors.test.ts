@@ -41,6 +41,13 @@ describe('specsProblem', () => {
     expect(specsProblem(error(404, 'not_found'))).toEqual({ key: 'specs.project.errors.notFound', gone: true })
   })
 
+  test('SRC-6.3: a copied file whose source did not say in time who may open it: the source is named, and it can be tried again', () => {
+    const problem = specsProblem(error(503, 'unavailable', { details: { reason: 'readers_not_checked', source: 'Rules of the clinic' } }))
+    expect(problem).toEqual({ key: 'specs.knowledge.readers.notChecked', values: { source: 'Rules of the clinic' }, retryable: true })
+    expect(en(problem.key, problem.values)).toBe('Rules of the clinic did not answer just now, so we could not check whether you may still open this. Try again in a moment.')
+    expect(specsProblem(error(503, 'unavailable', { details: { reason: 'readers_not_checked', source: null } }))).toEqual({ key: 'specs.knowledge.readers.notCheckedAny', retryable: true })
+  })
+
   test('503 unavailable, 429, offline and timeouts can be retried', () => {
     expect(specsProblem(error(503, 'unavailable'))).toEqual({ key: 'specs.project.errors.unavailable', retryable: true })
     expect(specsProblem({ status: 503 })).toEqual({ key: 'specs.project.errors.unavailable', retryable: true })

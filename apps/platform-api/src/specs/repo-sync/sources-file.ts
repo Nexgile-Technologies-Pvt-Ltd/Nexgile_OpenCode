@@ -9,8 +9,9 @@
  * organisation); any other is `"restricted": true` without them, as a file attached to somebody's chat always is.
  * Nobody's name is written. Lines of code (RUL-1) are named by repository, path, lines and commit: the code itself is
  * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. An open point is not
- * written, nor is why the code of a rule was changed (DBR-3.2, `change`) or a cell of a configuration table (DBR-2): others
- * may read the repository. A ticket in Jira or a comment of it (JSY-3) is named by its address, its key and the quoted words, as they were on the day it was named.
+ * written, nor is why the code of a rule was changed (DBR-3.2, `change`), a cell of a configuration table (DBR-2) or what
+ * was measured of a system (IMP-8, `measurement`): others may read the repository. A ticket in Jira or a comment of it (JSY-3)
+ * is named by its address, its key and the quoted words, as they were on the day it was named.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
  * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
@@ -400,7 +401,7 @@ export async function planSources(tx: OrgTx, reader: SourceReader, projectId: st
     where org_id = ${tx.orgId} and document_id = any(${uuidArray([...new Set(wanted.map((w) => w.document.id))])}::uuid[])`
   const have = new Map(rows.map((r) => [`${r.documentId} ${r.id}`, r]))
   const here = await filesHere(tx, reader, projectId, wanted.map((w) => w.entry))
-  const files = new QuotedFiles(tx, reader, projectId)
+  const files = new QuotedFiles(tx, reader, projectId, 'leave_out')
   const repositories = new Map<string, CodeRepository>()
   if (wanted.some((w) => w.entry.kind === 'code')) for (const r of await codeRepositories(tx, projectId)) if (!repositories.has(r.fullName.toLowerCase())) repositories.set(r.fullName.toLowerCase(), r)
   const places = new Map(documents.map((d) => [d.id, sourceAnchorsOf(d.markdown, d.kind)]))

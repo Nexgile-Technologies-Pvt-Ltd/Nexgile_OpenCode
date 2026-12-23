@@ -274,6 +274,8 @@ export interface QualityTargetsDialogProps {
   topic: QualityTopic | null
   /** The organisation's page of the questions; absent: no link. */
   entriesHref?: string
+  /** IMP-8: what was measured of today's system; absent: no link. */
+  measurementsHref?: string
   /** **Let the agent ask**, where the agent and its skill are there. */
   onAskAgent?: () => void
   onClose(): void
@@ -282,7 +284,7 @@ export interface QualityTargetsDialogProps {
   client?: SpecsClient
 }
 
-export default function QualityTargetsDialog({ ctx, topic, entriesHref, onAskAgent, onClose, onDone, client = platform }: QualityTargetsDialogProps) {
+export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurementsHref, onAskAgent, onClose, onDone, client = platform }: QualityTargetsDialogProps) {
   const { t } = useTranslation()
   const { editor, orgId, projectId, documentId } = ctx
   const kind = ctx.kind === 'product' ? 'product' : 'requirements'
@@ -397,10 +399,11 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, onAskAge
       }
     >
       <div ref={body} className="flex min-w-0 flex-col gap-4" data-quality-language={language}>
-        {(onAskAgent || entriesHref) && (
+        {(onAskAgent || entriesHref || measurementsHref) && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
             {onAskAgent && <SecondaryButton onClick={onAskAgent} data-quality-ask-agent="">{t('specs.quality.askAgent')}</SecondaryButton>}
             {entriesHref && <ShellLink href={entriesHref} className="underline underline-offset-2" data-quality-entries-link="">{t('specs.quality.entriesLink')}</ShellLink>}
+            {measurementsHref && <ShellLink href={measurementsHref} className="underline underline-offset-2" data-quality-measurements-link="">{t('specs.quality.measurementsLink')}</ShellLink>}
           </div>
         )}
         {failed === 'readOnly' && <Notice>{t('specs.quality.errors.readOnly')}</Notice>}

@@ -577,10 +577,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.rule_files
 
-- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10) misbehaves: it answers with wrong rules, uses up a Git host's
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10, DBR-9) misbehaves: it answers with wrong rules, uses up a Git host's
   rate limit, or a file makes it slow.
 - **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
-  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs.
+  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs, and an export of a platform it finds in the code
+  search in words.
   **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
   still checked and followed.
 - **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
@@ -823,6 +824,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.rule_decisions` (or `set specs.rule_decisions --deny-org <slug>` for one organisation),
   then `set specs.rule_decisions --enabled true`; every decision is as it was. Docs:
   [open-points.md](../specs/open-points.md#a-rule-that-looks-wrong).
+
+### specs.oddities
+
+- **When**: oddities that somebody relies on (IMP-7) misbehave: people who change the code are warned of the wrong files or
+  of what was decided otherwise, an agent proposes the same ones again and again, or a test is asked for more than once.
+- **What people see**: the page **Oddities** and its link are gone, **Keep it**, **Fix the code**, **Not known yet** and **Plan
+  a test that holds it** are gone for them, their routes answer `feature_disabled`, and the agent is told that it can propose none. The impact report
+  has no **Looks wrong, and somebody may rely on it** on top, and the brief and the page of a work item no longer say what is kept on purpose: **a coding agent is
+  not warned while this is off**. **Keeps working**: the points that are there are read, commented on and dismissed on
+  the page **Open points**, their bugs and test items go on, and decisions about rules (`specs.rule_decisions`).
+  `specs.open_points` turns this off too.
+- **Command and back on**: `kill specs.oddities` (or `set specs.oddities --deny-org <slug>` for one organisation), then
+  `set specs.oddities --enabled true`; every decision is as it was. A report of before shows the group again; one that
+  was worked out meanwhile gets it when the spec is looked at again. Docs: [oddities.md](../specs/oddities.md).
 
 ### specs.approval_steps
 
@@ -1449,6 +1464,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
 
+### specs.knowledge_source_permissions
+
+- **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
+  use up what it allows us, the answers of people wait for it, or it lets somebody in who may not open the file there.
+- **What people see**: no source is asked any more. **What was read before counts for 60 minutes. After that nobody can open the
+  files of a source with the rule "The same people as in SharePoint" (or Confluence)**: they are left out of every search, which says so,
+  their pages answer 503 `unavailable` (`readers_not_checked`), and after 24 hours they are closed. New copies stay closed.
+  **Keeps working**: copying, and the files of every source for which an Admin chose people or everyone, uploads and notes.
+- **For one organisation that needs its files meanwhile**, an Owner or Admin chooses the people of a source by hand (**Change** on its row).
+- **If somebody is let in who should not be**, this switch is the wrong one: it takes up to an hour. Remove the source's readers at
+  once with the rule "Only people you choose", or disconnect it.
+- **Command and back on**: `kill specs.knowledge_source_permissions` (or `set specs.knowledge_source_permissions --deny-org <slug>` for
+  one organisation), then `set specs.knowledge_source_permissions --enabled true`. Within half an hour every source is asked for all
+  its files, and an answer asks for its own at once.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#who-may-read-a-copied-file).
+
 ### specs.knowledge_connections
 
 - **When**: connections to SharePoint, Google Drive, Notion and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
@@ -1469,8 +1500,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
 its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
 or a folder of a connected Google Drive, or a page or a database of a connected Notion, see how many files would be copied, and start the copying; in SharePoint and Google
-Drive they can change later what is left out. The copies are
-for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+Drive they can change later what is left out. Who may open the original reads the copy, unless who connects it chooses
+otherwise (SRC-6); of Google Drive we do not read that yet, so nobody reads such a copy, and Notion does not tell it, so who connects it has to choose. Do not turn it on for customers before the steps for
+SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real SharePoint and a real Confluence.
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
   `set specs.knowledge_connected_sources --enabled true --percent 100`.
@@ -1988,6 +2020,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.scope`, then `set specs.scope --enabled true`. Look first which items were made
   meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
   next change. Guide: [../specs/scope.md](../specs/scope.md).
+
+### specs.measurements
+
+- **When**: what was measured of today's systems (IMP-8) misbehaves: imports load the database, a second file marks requirements
+  that show nothing new, or suggested targets have wrong numbers.
+- **What stops**: no file is imported or deleted and no target is suggested (403 `feature_disabled`). The MCP tools
+  `list_measurements` and `suggest_measured_targets` are not listed, and the agent is not told of measurements.
+- **What people see**: the page **Measurements** by its address with everything that was imported, and that it is turned off;
+  **Features** and **Choose quality targets** have no link to it. No requirement is shown as one to check because of new values.
+- **What stays**: the imports, and the measurements that requirements have as their source, with the values of then.
+- **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
+  shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
 
 ### specs.hosted_model
 

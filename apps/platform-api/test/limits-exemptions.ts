@@ -124,6 +124,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'releases.read.',
   },
   {
+    route: 'specs.comparisons.export',
+    bound: 'exports',
+    reason:
+      'RPO-16\'s Markdown file of one comparison of systems, not OPS-07\'s data export: what the person already sees on the ' +
+      'page, of at most nine features, built in one short transaction and audited (specs.feature_comparison.changed). 600 a minute ' +
+      'per person, as every read of a comparison; specs.project.view on every project in it.',
+  },
+  {
     route: 'specs.changeRequests.export',
     bound: 'exports',
     reason:

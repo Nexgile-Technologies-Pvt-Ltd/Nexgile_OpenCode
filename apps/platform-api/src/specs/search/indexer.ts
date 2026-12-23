@@ -263,11 +263,11 @@ export async function indexTestCase(tx: OrgTx, caseId: string): Promise<IndexWri
   return applyChunks(tx, row.projectId, stored, [{ objectType: 'test_case', objectId: caseId, documentId: null, specId: null, chunk }], null)
 }
 
-/** An open point's chunk: its key, title, note and decision (REG-1), and what an assumption says (REG-4). */
+/** An open point's chunk: its key, title, note and decision (REG-1), what an assumption says (REG-4), and who relies on what looks wrong (IMP-7). */
 export async function indexOpenPoint(tx: OrgTx, pointId: string): Promise<IndexWrite> {
   await lockObject(tx, pointId)
-  const [row] = await tx.named('specs.search.open_point')<{ projectId: string; number: number; title: string; note: string | null; decision: string | null; reason: string | null; assumed: string | null; howToCheck: string | null; ifWrong: string | null }>`
-    select project_id as "projectId", number, title, note, decision, reason, assumed, how_to_check as "howToCheck", if_wrong as "ifWrong" from open_points where org_id = ${tx.orgId} and id = ${pointId}`
+  const [row] = await tx.named('specs.search.open_point')<{ projectId: string; number: number; title: string; note: string | null; decision: string | null; reason: string | null; assumed: string | null; howToCheck: string | null; ifWrong: string | null; reliedOnBy: string | null }>`
+    select project_id as "projectId", number, title, note, decision, reason, assumed, how_to_check as "howToCheck", if_wrong as "ifWrong", relied_on_by as "reliedOnBy" from open_points where org_id = ${tx.orgId} and id = ${pointId}`
   if (!row) return forget(tx, 'specs.search.forget_open_point', 'open_point', pointId)
   const chunk = openPointChunk({ ...row, key: openPointKey(row.number) })
   const stored = await tx.named('specs.search.stored_open_point')<Stored>`

@@ -2,9 +2,11 @@
  * `read_code_file_as_rules` (CIX-8, docs/cloud/code-index.md "Processes and decision tables"): a file of a connected
  * repository that holds rules as such, in words: a process in BPMN, a decision table in DMN, the rules of Drools and its
  * decision tables in Excel. And one that computes a figure (CIX-10): a load of SSIS, a report of SSRS, a program of SAS and
- * a notebook, without the outputs that it kept. It is what the code index searches
+ * a notebook, without the outputs that it kept. And the export of a platform that people set up on screens (DBR-9):
+ * ServiceNow, Power Platform, SAP, without what it says about people. It is what the code index searches
  * (`@nexgile/shared/codebase-index/readers`), so an agent never has to read the XML, and every line says which lines of
- * the file it is from: those are the evidence of a rule (RUL-1), which takes the line in words as its quote.
+ * the file it is from (of an export, which line of its words it is): those are the evidence of a rule (RUL-1), which takes
+ * the line in words as its quote.
  *
  * Who may: as `get_push_changes`, everyone who sees the project (Viewers too) with `specs:read`; a repository that is not
  * connected is not found, and one the person may not read (BRN-4) is refused. The file is read from its host at a commit,
@@ -16,10 +18,11 @@
  */
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from '@nexgile/shared/codebase-index/git-pointers'
-import { readRules, type RulesEntry, type RulesLanguage, type RulesProblem, type RulesText } from '@nexgile/shared/codebase-index/readers'
+import { exportLanguageOf, isExportLanguage, readRules, type RulesEntry, type RulesLanguage, type RulesProblem, type RulesText } from '@nexgile/shared/codebase-index/readers'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
-import { CODE_FILE_MAX_BYTES, codeFileText, codeRepositories, type CodeRepository } from '../../specs/rule-evidence/check.ts'
+import { CODE_FILE_MAX_BYTES, codeRepositories, type CodeRepository } from '../../specs/rule-evidence/check.ts'
+import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan, fenceFor } from './code-span.ts'
@@ -48,8 +51,11 @@ const INSTEAD = 'Read it with your file tools as plain text, name the lines you 
 /** The advice for a notebook that is damaged: it is left out of the code search, because its outputs cannot be told from its code. */
 const DAMAGED_NOTEBOOK =
   'This notebook could not be read in words: it is damaged, or was left with the marks of a merge. The code search leaves it out too. With your file tools, read only the lines of its code and its texts (`source`), never those of its outputs, which can show data about people, and say in your text that this notebook could not be read as what it is.'
+/** The advice for an export that is damaged: the file itself names who made and changed everything in it. */
+const DAMAGED_EXPORT = (why: string): string =>
+  `This export of a platform could not be read in words: ${why}. The code search leaves it out too. Do not read it with your file tools: it names the people who made and changed everything in it. Say in your text that nothing of it was read, and that somebody has to export it again.`
 const NOT_RULES =
-  'This file is none of those that can be read in words. They are processes and decision tables (.bpmn, .dmn, and .xml files with such definitions), rules of Drools (.drl) and its decision tables (.xlsx, .csv with a RuleTable), load packages of SSIS (.dtsx), reports of SSRS (.rdl, .rdlc), programs of SAS (.sas) and notebooks (.ipynb). Read it with your file tools.'
+  'This file is none of those that can be read in words. They are processes and decision tables (.bpmn, .dmn, and .xml files with such definitions), rules of Drools (.drl) and its decision tables (.xlsx, .csv with a RuleTable), load packages of SSIS (.dtsx), reports of SSRS (.rdl, .rdlc), programs of SAS (.sas), notebooks (.ipynb), and exports of platforms: an update set of ServiceNow (.xml), a solution of Power Platform (.zip) and the contents of a table of SAP (.tabu.json). Read it with your file tools.'
 
 const counted = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`
 const KINDS: Readonly<Record<RulesEntry['kind'], readonly [string, string]>> = {
@@ -73,15 +79,29 @@ const WRITTEN: Readonly<Record<RulesLanguage, string>> = {
   SSRS: 'a report of SQL Server Reporting Services',
   SAS: 'a program of SAS',
   Jupyter: 'a notebook',
+  ServiceNow: 'an export of ServiceNow',
+  'Power Platform': 'a solution of Power Platform',
+  SAP: 'the contents of a table of SAP',
 }
 /** What the agent is told of a file in which no line is marked as a rule. */
-const NO_RULE: Readonly<Record<'rules' | 'figures', string>> = {
+const NO_RULE: Readonly<Record<'rules' | 'figures' | 'export', string>> = {
   rules: 'It says no rule: a table without rows, or a process without conditions.',
   figures: 'It says no rule: nothing in it is filtered, joined or computed.',
+  export: 'It says no rule: what is in it only changes looks or texts, is turned off, or is a table whose meaning a program knows. Its first lines say what it holds.',
 }
-const noRuleOf = (language: RulesLanguage): string => NO_RULE[language === 'BPMN' || language === 'DMN' || language === 'Drools' || language === 'Drools decision table' ? 'rules' : 'figures']
+const noRuleOf = (language: RulesLanguage): string => NO_RULE[isExportLanguage(language) ? 'export' : language === 'BPMN' || language === 'DMN' || language === 'Drools' || language === 'Drools decision table' ? 'rules' : 'figures']
 /** A notebook is code: only what filters, joins or computes a column in one line is marked. */
 const NOTEBOOK = 'A notebook is code, and only a line that filters, joins or computes a column is marked. Take its other rules, such as those in a function, from the code, with the lines given here as their evidence. What the notebook printed when it last ran is left out, because it can show data about people.'
+
+/** What an agent has to know of a platform's export before it writes a rule from it. */
+const exportNote = (day: string | null | undefined): string =>
+  [
+    'These lines are lines of the words, not of the file, and the evidence is compared with the words: name them as they stand here. Of a rule of several lines, quote the line "Then", or the one that says most.',
+    'In the brackets of each object stand first whether it is standard (delivered so), configured (delivered and changed) or custom (made by the company), then its table and id in the platform: name the object and its id in the rule, and in the design which of the three it is.',
+    `${day ? `The export is of ${day}: say so, because the platform can have changed since.` : 'The export does not say of which day it is: say the commit it came with, because the platform can have changed since.'}`,
+    'A program that stands below a rule can say more than the rule: read it, and take each of its conditions as a rule with its own lines.',
+    'Who made, changed or approves something is left out on purpose. Never take the name of a person from the file itself.',
+  ].join(' ')
 
 const place = (from: number, to: number) => (from === to ? `${from}` : `${from}-${to}`)
 
@@ -100,15 +120,17 @@ export function rulesPage(rules: RulesText, at: number, chars: number = SPECS_MC
 }
 
 /** The page of a file in words that starts at `cursor`; throws what the agent is told of a file that has none. `text`: null when it is not text. */
-export function readInWords(path: string, text: string | null, cursor?: string): Pick<Output, 'language' | 'entries' | 'entriesTotal' | 'rules' | 'lines' | 'next'> {
+export function readInWords(path: string, text: string | null, cursor?: string): Pick<Output, 'language' | 'exportedOn' | 'entries' | 'entriesTotal' | 'rules' | 'lines' | 'next'> {
   const read = text === null ? undefined : readRules(path, text)
   if (!read) throw new McpToolFailure('invalid_input', NOT_RULES, { reason: 'no_rules' })
   if ('problem' in read && /\.ipynb$/i.test(path)) throw new McpToolFailure('invalid_input', DAMAGED_NOTEBOOK, { reason: read.problem })
+  if ('problem' in read && exportLanguageOf(text!) !== undefined) throw new McpToolFailure('invalid_input', DAMAGED_EXPORT(PROBLEMS[read.problem]), { reason: read.problem })
   if ('problem' in read) throw new McpToolFailure('invalid_input', `This file could not be read in words: ${PROBLEMS[read.problem]}. ${INSTEAD}`, { reason: read.problem })
   const rules = masked(read.rules)
   return {
     language: rules.language,
-    entries: rules.entries.slice(0, SPECS_MCP_LIMITS.ruleFileEntries).map((e) => ({ kind: e.kind, name: e.name, id: e.id, lineFrom: e.from, lineTo: e.to, rules: e.rules })),
+    ...(rules.exportedOn === undefined ? {} : { exportedOn: rules.exportedOn }),
+    entries: rules.entries.slice(0, SPECS_MCP_LIMITS.ruleFileEntries).map((e) => ({ kind: e.kind, name: e.name, id: e.id, ...(e.origin ? { origin: e.origin } : {}), lineFrom: e.from, lineTo: e.to, rules: e.rules })),
     entriesTotal: rules.entries.length,
     rules: rules.lines.filter((l) => l.rule).length,
     ...rulesPage(rules, Math.min(Number(cursor ?? 0), rules.lines.length)),
@@ -135,7 +157,8 @@ export function ruleFileText(result: Output, first: boolean): string {
     first ? head : `${head} This page goes on where the last one ended.`,
     ...(first
       ? [
-          `Below is what it says in words. Each line begins with the lines of the file it is from. A line marked "rule" is one rule of the product: write each as a rule of its own, never several in one, with those lines as its evidence and the line as the quote. Evidence names at most 20 lines: of a longer one, name the first 20.`,
+          `Below is what it says in words. Each line begins with ${isExportLanguage(result.language) ? 'its number' : 'the lines of the file it is from'}. A line marked "rule" is one rule of the product: write each as a rule of its own, never several in one, with those lines as its evidence and the line as the quote. Evidence names at most 20 lines: of a longer one, name the first 20.`,
+          ...(isExportLanguage(result.language) ? [exportNote(result.exportedOn)] : []),
           ...(result.language === 'Jupyter' ? [NOTEBOOK] : result.rules === 0 ? [noRuleOf(result.language)] : []),
         ]
       : []),

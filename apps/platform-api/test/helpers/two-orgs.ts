@@ -9,6 +9,7 @@
  *
  * Later issues reuse `twoOrgs` for the isolation fixtures of their routes (test/isolation-fixtures.ts).
  */
+import type { Db } from '@nexgile/db'
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
@@ -185,7 +186,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
         // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
-        authorizer: dbAuthorizer(t.db, {
+        // SRC-6.3: through the app's own database, as in the service, which asks a source before an answer who may read its file
+        authorizer: dbAuthorizer(Object.create(t.db, { withOrg: { value: ((...args) => a.deps.db.withOrg(...args)) as Db['withOrg'] } }) as Db, {
           grants: workspaces.grants,
           guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
           onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),

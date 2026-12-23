@@ -27,6 +27,9 @@
  * held twice. `rulesWithoutTest` counts the rules that are known to have none; whether a rule has one is not known
  * (`tested` null) while the code was not looked at.
  *
+ * `oddities` (IMP-7) are the points of what looks wrong whose code is in a file that is touched, or whose rule the spec
+ * changes: what is kept on purpose, what is to be fixed, and what nobody decided yet.
+ *
  * 403 `feature_disabled` while the kill switch `specs.impact` is off, for `hold` also `specs.hold_behavior`.
  */
 import { z } from 'zod'
@@ -58,8 +61,8 @@ export const IMPACT_LIMITS = {
   requestsPerMinute: 10,
 } as const
 
-/** Code first, then what Nexgile has on it. */
-export const IMPACT_GROUPS = ['routes', 'jobs', 'code', 'tests', 'rules', 'features', 'designs', 'specs', 'work_items', 'test_cases', 'projects'] as const
+/** What looks wrong on purpose (IMP-7) on top, then code, then what Nexgile has on it. */
+export const IMPACT_GROUPS = ['oddities', 'routes', 'jobs', 'code', 'tests', 'rules', 'features', 'designs', 'specs', 'work_items', 'test_cases', 'projects'] as const
 export type ImpactGroupName = (typeof IMPACT_GROUPS)[number]
 /** The groups that come from the code graph. */
 export const IMPACT_CODE_GROUPS = ['routes', 'jobs', 'code', 'tests'] as const
@@ -151,7 +154,7 @@ export type ImpactMark = z.output<typeof ImpactMark>
 
 /** What an entry opens. */
 export const ImpactTarget = z.strictObject({
-  kind: z.enum(['document', 'spec', 'work_item', 'test_case', 'project']),
+  kind: z.enum(['document', 'spec', 'work_item', 'test_case', 'project', 'open_point']),
   id: Id,
   /** The project's key. */
   project: z.string().max(10),
@@ -178,12 +181,12 @@ export const ImpactEntry = z.strictObject({
   /** The same thing has the same key in every report of the spec. */
   key: z.string().regex(/^[0-9a-f]{32}$/),
   name: text,
-  /** Of code its kind (`procedure`, `route`), of a rule its id, of a document its kind, of a work item its status; else empty. */
+  /** Of code its kind (`procedure`, `route`), of a rule its id, of a document its kind, of a work item its status, of an oddity what was decided (`keep`, `fix`, `unknown`); else empty. */
   what: z.string().max(80),
   how: z.enum(IMPACT_WAYS),
   /** 0: the spec itself names it. 1: it uses, or rests on, what changes; 2: it uses such code; and so on. */
   steps: count,
-  /** Of code: what it uses on the way, and what it is in. Of a rule: its feature. */
+  /** Of code: what it uses on the way, and what it is in. Of a rule: its feature. Of an oddity (`in`): who relies on it. */
   through: text.nullable(),
   in: text.nullable(),
   repository: z.string().max(512).nullable(),

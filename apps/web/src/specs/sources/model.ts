@@ -123,6 +123,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   open_point: 'specs.sources.kind.openPoint',
   change: 'specs.sources.kind.change',
   conclusion: 'specs.sources.kind.conclusion',
+  measurement: 'specs.sources.kind.measurement',
 }
 /** The kinds a form asks for, a document of the project among them (REG-1). */
 export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const
@@ -160,25 +161,25 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell; IMP-8: of what was measured), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state, source.measurement?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
-export function changedAtOf({ code, change, frame, configRow, withdrawn, validity }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'withdrawn' | 'validity'>): string | null {
-  const changed = code ?? frame ?? configRow ?? change
+export function changedAtOf({ code, change, frame, configRow, measurement, withdrawn, validity }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'measurement' | 'withdrawn' | 'validity'>): string | null {
+  const changed = code ?? frame ?? configRow ?? measurement ?? change
   if (changed) return changed.now ? changed.changedAt : null
   // the same words, that end soon or ended (TRC-4), or in a file that does not count any more
   return (withdrawn?.toCheck ? withdrawn.at : null) ?? validity?.asks?.since ?? withdrawn?.at ?? null
 }
 
-/** What is asked of a source in a knowledge file, in the server's order: its words changed, its file was withdrawn, or what it says ends (TRC-4). */
-export type Asked = 'change' | 'withdrawn' | 'validity'
-export const askedOf = ({ change, withdrawn, validity }: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>): Asked =>
-  change ? 'change' : withdrawn?.toCheck ? 'withdrawn' : validity?.asks ? 'validity' : withdrawn ? 'withdrawn' : 'change'
+/** What is asked of a source: of one in a knowledge file, in the server's order, its words changed, its file was withdrawn, or what it says ends (TRC-4); of a measurement, it was measured again (IMP-8). */
+export type Asked = 'change' | 'withdrawn' | 'validity' | 'measured'
+export const askedOf = ({ change, withdrawn, validity, measurement }: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'> & Partial<Pick<RequirementSource, 'measurement'>>): Asked =>
+  measurement ? 'measured' : change ? 'change' : withdrawn?.toCheck ? 'withdrawn' : validity?.asks ? 'validity' : withdrawn ? 'withdrawn' : 'change'
 
 /** What stands for an entry in a file a person may not open. */
-export const HIDDEN_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.hidden', withdrawn: 'specs.sourcesToCheck.hiddenWithdrawn', validity: 'specs.sourcesToCheck.hiddenEnds' }
+export const HIDDEN_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.hidden', withdrawn: 'specs.sourcesToCheck.hiddenWithdrawn', validity: 'specs.sourcesToCheck.hiddenEnds', measured: 'specs.sourcesToCheck.hidden' }
 
 /** TRC-4: the day from which all of these sources hold, while one of them does not yet; else null. */
 export function startsOn(sources: ReadonlyArray<Pick<RequirementSource, 'validity'>>): string | null {
@@ -244,8 +245,9 @@ function different(a: readonly string[], b: readonly string[]): { before: boolea
 /** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host; Azure DevOps names the file in the query (RPO-3.2). */
 export const codeHost = (url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' => (/\/-\/blob\//.test(url) ? 'GitLab' : /^[^?#]*\/_git\/[^/?#]+\?path=/.test(url) ? 'Azure DevOps' : 'GitHub')
 
-/** `src/billing/refund.ts:41-43`. */
-export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>): string => `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
+/** `src/billing/refund.ts:41-43`. Of a platform's export (`exported`, DBR-9) the file alone: the lines are those of its words, and the file has others. */
+export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>, exported = false): string =>
+  exported ? code.path : `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
 
 export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   anchor_not_found: 'specs.sources.errors.anchorNotFound',
@@ -288,6 +290,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_passage: 'specs.sources.errors.noPassage',
   no_frame: 'specs.sources.errors.noFrame',
   no_row: 'specs.sources.errors.noRow',
+  no_measurement: 'specs.sources.errors.noMeasurement',
 }
 
 /** The words for a source that could not be added, read or taken away. */

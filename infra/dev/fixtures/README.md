@@ -64,6 +64,13 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   invented names of customers: no search may show any of them. For the code index and `read_code_file_as_rules` (CIX-10)
   and Reverse engineering (`brownfield-figures`).
 
+- `exports-demo/` is `acme-dev/exports-demo` (in no installation: a test's own install copies it): the purchasing of a
+  company that set it up on screens, as an administrator would export it: an update set of ServiceNow, a solution of Power
+  Platform (a package) and the contents of two tables of SAP, with the program that reads one of them. The exports name
+  invented people as those who made and changed everything in them: no search and no answer may show any of them. The
+  files are the ones that `packages/shared/src/codebase-index/__tests__/made-up-exports.ts` makes (a test compares them).
+  For the code index and `read_code_file_as_rules` (DBR-9) and Reverse engineering (`brownfield-exports`).
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

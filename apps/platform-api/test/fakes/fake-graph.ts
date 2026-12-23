@@ -318,6 +318,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return parts.join('/')
   }
 
+  const siteGrants = (site: string): ItemGrant[] => [{ siteGroup: `${site} Owners`, role: 'owner' }, { siteGroup: `${site} Members`, role: 'write' }, { siteGroup: `${site} Visitors`, role: 'read' }]
+
   function makeLibrary(site: SiteState, name: string, drafts: boolean): LibraryState {
     const id = `b!${b64(hex(`drive:${site.id}:${name}`, 48)).slice(0, 64)}`
     let made = 0
@@ -326,7 +328,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null,
     })
     const root = newItem(null, 'root', true, system)
-    root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
+    root.grants = siteGrants(site.name)
     const changed = (item: Item) => {
       item.seq = ++lib.seq
       lib.feed.push({ seq: item.seq, item, shared: false })
@@ -510,7 +512,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const at = hostOf(clean)
     const id = `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`
     const address = `https://${at}${clean === '/' ? '' : clean}`
-    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf })
+    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf, permissionsJson: (grants, of) => (grants ?? siteGrants(name)).map((grant, i) => permissionJson(site, b64(`${of}:${i}`), grant)) })
     const site: SiteState = {
       id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], people: [], createdAt: now(),
       grant(clientId, role) {
@@ -686,9 +688,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       ? { group: { id: x.id, displayName: x.name, email: `${x.name.toLowerCase().replace(/\W+/g, '-')}@${tenantName}` }, siteUser: { id: '8', displayName: x.name, loginName: `c:0o.c|federateddirectoryclaimprovider|${x.id}` } }
       : { user: { id: x.id, displayName: x.name, email: x.email }, siteUser: siteUser(x) }
 
-  function permissionJson(lib: LibraryState, holder: Item, grant: ItemGrant, index: number, inherited: boolean): Record<string, unknown> {
-    const id = b64(`${holder.id}:${index}`)
-    const from = inherited ? { inheritedFrom: { driveId: lib.id, id: holder.id, path: `/drives/${lib.id}/root:${pathOf(holder) ? `/${pathOf(holder)}` : ''}` } } : {}
+  function permissionJson(site: SiteState, id: string, grant: ItemGrant, from: Record<string, unknown> = {}): Record<string, unknown> {
     const old = (set: Record<string, unknown>) => Object.fromEntries(Object.entries(set).filter(([k]) => k === 'user' || k === 'group'))
     if ('link' in grant) {
       const type = grant.type ?? 'view'
@@ -699,14 +699,16 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       }
     }
     if ('unknown' in grant) return { id, roles: [grant.role ?? 'read'], ...grant.unknown, ...from }
-    const set = 'person' in grant ? who(grant.person) : 'group' in grant ? who(grant.group) : 'siteGroup' in grant ? { siteGroup: { id: String(lib.site.siteGroup(grant.siteGroup).id), displayName: grant.siteGroup, loginName: grant.siteGroup } } : { siteUser: everyone(), user: { displayName: everyone().displayName, id: everyone().id } }
+    const set = 'person' in grant ? who(grant.person) : 'group' in grant ? who(grant.group) : 'siteGroup' in grant ? { siteGroup: { id: String(site.siteGroup(grant.siteGroup).id), displayName: grant.siteGroup, loginName: grant.siteGroup } } : { siteUser: everyone(), user: { displayName: everyone().displayName, id: everyone().id } }
     return { id, roles: [grant.role ?? 'read'], grantedToV2: set, grantedTo: old(set), ...from }
   }
 
   function permissionsOf(lib: LibraryState, item: Item): Record<string, unknown>[] {
     let holder: Item | null = item
     while (holder && holder.grants === null) holder = holder.parent
-    return holder ? holder.grants!.map((g, i) => permissionJson(lib, holder!, g, i, holder !== item)) : []
+    if (!holder) return []
+    const from = holder === item ? {} : { inheritedFrom: { driveId: lib.id, id: holder.id, path: `/drives/${lib.id}/root:${pathOf(holder) ? `/${pathOf(holder)}` : ''}` } }
+    return holder.grants!.map((g, i) => permissionJson(lib.site as SiteState, b64(`${holder.id}:${i}`), g, from))
   }
 
   // ── markers of the change list ───────────────────────────────────────────
@@ -934,7 +936,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       const asked = /^fields\(\$select=([\w,]+)\)$/.exec(request.url.searchParams.get('$expand') ?? '')?.[1]?.split(',') ?? Object.keys(all)
       return { status: 200, body: { id: listed[1], fields: Object.fromEntries(asked.map((name) => [name, all[name] ?? null])) } }
     }
-    return site.content.answer(request, after) ?? notFound()
+    return site.content.answer(request, after, role === 'fullcontrol' || role === 'owner') ?? notFound()
   }
 
   const personJson = (p: FakePerson) => ({ '@odata.type': '#microsoft.graph.user', id: p.id, displayName: p.name, mail: p.email, userPrincipalName: p.signInName, userType: p.guest ? 'Guest' : 'Member' })
@@ -987,14 +989,19 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   /** SharePoint's own error body, with `odata=nometadata`. */
   const sharePointError = (status: number, code: string, value: string): SourceAnswer => ({ status, body: { 'odata.error': { code, message: { lang: 'en-US', value } } } })
 
-  /** Who is in a group of a site: `/_api/web/sitegroups(5)/users`, or `sitegroups/getbyid(5)` (dn531432 in `documented.ts`). */
-  function siteGroupUsers(request: SourceRequest, path: string, id: number): SourceAnswer {
+  /** SharePoint's own service at the site with this path, for an app that signed in for it. */
+  function ownService(request: SourceRequest, path: string, answer: (site: SiteState) => SourceAnswer): SourceAnswer {
     const app = signedIn(request, request.host, (claims) => (claims.appidacr === '2' ? null : { status: 401, headers: { 'www-authenticate': 'Bearer' }, body: { error_description: 'Unsupported app only token.' } }))
     if (isAnswer(app)) return app
     const site = [...sites.values()].find((x) => x.address.toLowerCase() === `https://${request.host}${path}`.toLowerCase())
     const role = site ? roleOn(app, site, app.sharePointPermissions ?? []) : null
     // Not documented: whether a lower role may read a group's people; here it may not
     if (!site || (role !== 'fullcontrol' && role !== 'owner')) return sharePointError(403, '-2147024891, System.UnauthorizedAccessException', 'Access denied. You do not have permission to perform this action or access this resource.')
+    return answer(site)
+  }
+
+  /** Who is in a group of a site: `/_api/web/sitegroups(5)/users`, or `sitegroups/getbyid(5)` (dn531432 in `documented.ts`). */
+  function siteGroupUsers(site: SiteState, id: number): SourceAnswer {
     const group = site.siteGroups.find((g) => g.id === id)
     if (!group) return sharePointError(404, '-2146232832, Microsoft.SharePoint.SPException', 'Group cannot be found.')
     const value = group.members.map((m) => {
@@ -1008,10 +1015,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return { status: 200, body: { value } }
   }
 
-  /** The site's own host: the bytes behind a download address (no sign-in), the end of an upload session, and its groups. */
+  /** The site's own host: the bytes behind a download address (no sign-in), the end of an upload session, its groups and the entries of its lists. */
   function siteHost(request: SourceRequest): SourceAnswer {
     const group = /^(.*)\/_api\/web\/sitegroups(?:\/getbyid)?\((\d+)\)\/users$/i.exec(request.url.pathname)
-    if (group) return siteGroupUsers(request, group[1]!, Number(group[2]))
+    if (group) return ownService(request, group[1]!, (site) => siteGroupUsers(site, Number(group[2])))
+    const list = /^(.*)\/_api\/web\/lists\(guid'([0-9a-f-]{36})'\)\/items$/i.exec(request.url.pathname)
+    if (list) return ownService(request, list[1]!, (site) => site.content.entries(request, list[2]!) ?? sharePointError(404, '-2130575322, System.ArgumentException', 'List does not exist.'))
     if (request.url.pathname.includes('/uploadSession')) return { status: request.method === 'DELETE' ? 204 : 202, body: request.method === 'DELETE' ? undefined : { nextExpectedRanges: ['0-'] } }
     const [payload, signature] = (request.url.searchParams.get('tempauth') ?? '').split('.')
     const auth = Buffer.from(payload ?? '', 'base64url').toString()
