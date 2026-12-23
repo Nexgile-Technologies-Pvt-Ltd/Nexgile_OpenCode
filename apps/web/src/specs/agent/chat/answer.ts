@@ -18,7 +18,7 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { parseCommentInline, type CommentInline } from '../../comments/markdown'
-import { knowledgePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
+import { knowledgeFilePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
@@ -196,7 +196,8 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   // AGT-8: a web page the answer's tools listed or read (the server kept only those); checked again here
   if (c.kind === 'web') return /^https?:\/\//i.test(c.url) && isSafeHref(c.url) ? c.url : null
   if (!place) return null
-  if (c.kind === 'kb') return knowledgePath(place.orgSlug, place.projectKey)
+  // TRC-6: the sentence it rests on, in the version that was read
+  if (c.kind === 'kb') return knowledgeFilePath(place.orgSlug, place.projectKey, c.fileId, c)
   // AGT-1: a work item of the chat's project
   if (c.kind === 'item') return workItemPath(place.orgSlug, place.projectKey, c.key)
   const hash = c.blockId ? `#${encodeURIComponent(c.blockId)}` : ''

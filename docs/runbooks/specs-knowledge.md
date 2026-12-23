@@ -342,6 +342,22 @@ what was asked.
   them (`includeWithdrawn`), and then each answer names the date.
 - **Turn it off**: `specs.knowledge_withdrawals` ([kill-switches.md](kill-switches.md#specsknowledge_withdrawals)).
 
+## The text of a file and its passages
+
+TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from
+`knowledge_version_texts`. `knowledge_chunks.page` is the page a passage starts on; null for a file read before that release, until it is
+read again (**Retry** on its row, or its next version). `knowledge_passages` holds what answers of the agent cite: the headings
+and the words, by which a passage is looked for again in every version.
+
+- **The wrong place is marked, or none**: `select version, heading_path, quote from knowledge_passages where id = '<passage of the address>'`, as
+  the organisation. No row: the id is of a source of a requirement (`requirement_sources`), or it is not kept any more. The words are looked for as
+  `findQuote` does it: spaces, hyphens at line ends and quotation marks do not count; where they stand twice, the headings decide.
+- **A PDF opens at its first page**: `select count(*), count(page) from knowledge_chunks where file_id = '<id>'` says whether it has pages.
+- **"It could not be marked on the page itself"**: the page is a scan, or the PDF stores its words in another order. Nothing is wrong.
+- **A value that was hidden is in a passage**: hiding values masks `knowledge_passages` in the same transaction. If one is still there, delete
+  its row: the chip then says that the passage is not kept.
+- **Turn it off**: `specs.knowledge_passages` ([kill-switches.md](kill-switches.md#specsknowledge_passages)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

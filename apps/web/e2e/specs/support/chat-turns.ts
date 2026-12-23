@@ -59,3 +59,30 @@ export async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel
     body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' },
   })
 }
+
+/**
+ * The chat's streaming answer ends as the server ends a turn whose agent wrote `text`: its markers of citations are looked
+ * up in the project with the rights of the chat's owner (`resolveCitations`). For a stack without a runner; the kill switches
+ * are on in it.
+ */
+export async function finishCiting(orgId: string, chatId: string, text: string): Promise<void> {
+  const out = await platformScript(['-e', [
+    "import { AGENT_CHAT_LIMITS, removeAgentChatMarkers, parseAgentChatCitations } from '@nexgile/shared/specs/agent-chat-prompt'",
+    "import { loadConfig } from './src/config.ts'",
+    "import { connectDatabase } from './src/database.ts'",
+    "import { resolveCitations } from './src/specs/agent-chat/citations.ts'",
+    'const db = await connectDatabase(loadConfig(process.env))',
+    `const { orgId, chatId, text } = ${JSON.stringify({ orgId, chatId, text })}`,
+    'const ended = await db.withOrg(orgId, async (tx) => {',
+    '  const [m] = await tx.named(\'e2e.answer\')`select m.id, c.user_id as "userId", c.project_id as "projectId" from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id where m.chat_id = ${chatId} and m.role = \'agent\' and m.status in (\'streaming\', \'failed\')`',
+    '  if (!m) return 0',
+    '  const { citations, dropped } = await resolveCitations(tx, { userId: m.userId, projectId: m.projectId, chatId, messageId: m.id }, parseAgentChatCitations(text))',
+    '  const [done] = await tx.named(\'e2e.finish\')`update spec_agent_chat_messages set status = \'done\', error_code = null, text = ${removeAgentChatMarkers(text, dropped)}, citations = ${JSON.stringify(citations)}::text::jsonb, seq = seq + 1, finished_at = now() where id = ${m.id} returning seq`',
+    "  await tx.named('e2e.notify')`select pg_notify('agent_chat', ${`${chatId}:${m.id}:${done.seq}`})`",
+    '  return citations.length',
+    '})',
+    'await db.close()',
+    'console.log(JSON.stringify({ ended }))',
+  ].join('\n')])
+  if (!out.includes('"ended"')) throw new Error('the answer was not ended')
+}

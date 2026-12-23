@@ -300,6 +300,9 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     fileId: Id,
     section: z.string().max(200).nullable(),
     title: z.string().max(300),
+    /** TRC-6: the version that was read and the passage in it (`specs.knowledge.text`). Absent when it was not found, and in answers from before. */
+    version: z.number().int().min(1).optional(),
+    passage: Id.optional(),
   }),
   z.strictObject({
     kind: z.literal('code'),

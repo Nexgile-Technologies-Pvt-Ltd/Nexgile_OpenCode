@@ -2505,7 +2505,7 @@ const SearchSpecsOutput = z.strictObject({
 const ReadingNotes = z.array(z.string().max(5000)).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional()
 
 const SearchKnowledgeOutput = z.strictObject({
-  hits: z.array(KnowledgeHit.omit({ readingReport: true }).extend({ organisation: z.string().max(40), readingNotes: ReadingNotes })).max(SPECS_MCP_LIMITS.knowledgeHitsMax),
+  hits: z.array(KnowledgeHit.omit({ readingReport: true, passage: true }).extend({ organisation: z.string().max(40), readingNotes: ReadingNotes })).max(SPECS_MCP_LIMITS.knowledgeHitsMax),
   /** REG-2: files that match and are left out, because a person said that another one counts instead. */
   replacedLeftOut: z.number().int().min(1).optional(),
   /** TRC-3: files that match and are left out, because they were withdrawn. */

@@ -55,8 +55,8 @@ import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
-import { knowledgeNotePath, orgKnowledgePath } from '../paths'
-import { navigateShell } from '../../shell/router'
+import { knowledgeFileHref, knowledgeNotePath, orgKnowledgePath, type KnowledgePlace } from '../paths'
+import { navigateShell, useShellPath } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -80,6 +80,7 @@ import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDial
 import { LegalDeletionDialog } from './LegalDeletionDialog'
 import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
+import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
@@ -140,6 +141,8 @@ export interface FileRowProps {
   highlighted?: boolean
   /** KB-3: the organisation's slug, for a note's page in the editor; without it a note has no Open. */
   orgSlug?: string
+  /** TRC-6: where its text is read; null while that is off. */
+  textHref?: string | null
   /** KB-3: opens a note that has no document yet (its document is made first). */
   onOpen?(): void
   /** KB-3: that open is on its way. */
@@ -332,6 +335,11 @@ export function FileRow(p: FileRowProps) {
             {t(p.file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.describe.add')}
           </SecondaryButton>
         )}
+        {p.textHref && p.file.kind === 'file' && p.file.status === 'ready' && (
+          <ShellLink href={p.textHref} className={OPEN_LINK} aria-label={t('specs.knowledge.file.readOf', { name: p.file.name })} data-knowledge-read="">
+            {t('specs.knowledge.file.read')}
+          </ShellLink>
+        )}
         {preview && (
           <SecondaryButton
             onClick={() => setPreviewing((v) => !v)}
@@ -472,8 +480,20 @@ export function FileRow(p: FileRowProps) {
   )
 }
 
-/** The search's answer: each hit's file, heading path and snippet. */
-export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; query: string }) {
+/** TRC-6: where the text of a file is read; null while its kill switch is off. */
+type TextHref = (fileId: string, place?: KnowledgePlace) => string | null
+
+function HitName({ hit, href }: { hit: KnowledgeHit; href: string | null }) {
+  if (!href) return <span className="break-all font-medium">{hit.name}</span>
+  return (
+    <ShellLink href={href} className="break-all font-medium underline underline-offset-2" data-knowledge-hit-open="">
+      {hit.name}
+    </ShellLink>
+  )
+}
+
+/** The search's answer: each hit's file, heading path and snippet. TRC-6: the name opens the file at the passage. */
+export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHit[]; query: string; hrefOf?: TextHref | null }) {
   const { t } = useTranslation()
   if (hits.length === 0) return <p className="text-label-sm text-foreground/70" data-knowledge-no-hits="">{t('specs.knowledge.search.none', { query })}</p>
   return (
@@ -481,7 +501,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
       {hits.map((h, i) => (
         <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
-            <span className="break-all font-medium">{h.name}</span>
+            <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
@@ -716,6 +736,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)
   // TRC-2: an earlier version beside the one of now
   const changesOn = useFlag('specs.source_changes', orgId)
+  const path = useShellPath()
+  const hrefOf: TextHref | null = useFlag(KNOWLEDGE_PASSAGES_FLAG, orgId) ? (fileId, place) => knowledgeFileHref(path, fileId, place) : null
   const [comparedVersion, setComparedVersion] = useState<{ file: KnowledgeFile; version: number } | null>(null)
   const filesKey = files.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const filesRead = useRef<string | null>(null)
@@ -1358,7 +1380,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             </PrimaryButton>
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
-          {search.status === 'done' && <SearchHits hits={search.hits} query={search.query} />}
+          {search.status === 'done' && <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
           {search.status === 'error' && <SpecsProblemNotice problem={search.problem} />}
         </section>
       )}
@@ -1551,6 +1573,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onShowFile={(ref) => void showFile(ref)}
                     orgId={orgId}
                     {...(orgSlug ? { orgSlug } : {})}
+                    textHref={hrefOf?.(file.id) ?? null}
                     onOpen={() => void open(file)}
                     opening={openingFile === file.id}
                     canManage={canManage}

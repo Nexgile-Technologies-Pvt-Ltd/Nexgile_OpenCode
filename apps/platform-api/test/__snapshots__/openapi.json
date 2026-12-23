@@ -17941,6 +17941,10 @@
                             "type": "string",
                             "maxLength": 20000
                           },
+                          "passage": {
+                            "type": "string",
+                            "pattern": "^\\d{1,18}$"
+                          },
                           "score": {
                             "type": "number",
                             "minimum": 0

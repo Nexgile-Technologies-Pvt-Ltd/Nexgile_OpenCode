@@ -6,7 +6,8 @@
  *
  * - `[doc:<documentId>#<heading>]`: a passage of a spec, product, steering or system design document; `<heading>` is
  *   the slug of the heading above it (`agentChatHeadingSlug`), or left out (`[doc:<documentId>]`);
- * - `[kb:<fileId>#<section>]`: a section of a knowledge file;
+ * - `[kb:<fileId>#<section> :: <words>]`: a sentence of a knowledge file by its first words (TRC-6), under the heading
+ *   `<section>`; the words may be left out, and the section too;
  * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out);
  * - `[file:<attachmentId>]` (AGT-4.2): a file the person attached to a question of the chat;
  * - `[web:<address>]` (AGT-8): a web page its `search_web` listed or its `read_web_page` read in the same answer.
@@ -163,7 +164,8 @@ export function agentChatHeadings(markdown: string): AgentChatHeading[] {
 
 export type ParsedAgentChatCitation =
   | { marker: string; kind: 'doc'; documentId: string; blockId: string | null }
-  | { marker: string; kind: 'kb'; fileId: string; section: string | null }
+  /** `words`: the first words of the sentence it rests on (TRC-6). */
+  | { marker: string; kind: 'kb'; fileId: string; section: string | null; words: string | null }
   | { marker: string; kind: 'code'; repository: string; path: string; line: number | null }
   | { marker: string; kind: 'item'; key: string }
   | { marker: string; kind: 'file'; attachmentId: string }
@@ -191,9 +193,9 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
   if (kind === 'kb') {
     const hash = body.indexOf('#');
     const id = (hash < 0 ? body : body.slice(0, hash)).trim();
-    const section = hash < 0 ? '' : body.slice(hash + 1).trim();
+    const [, section = '', words = ''] = /^(.*?)(?:(?:^|\s)::(?:\s(.*))?)?$/s.exec(hash < 0 ? '' : body.slice(hash + 1))!.map((part) => part?.trim());
     if (!UUID.test(id) || section.length > AGENT_CHAT_PARSE_LIMITS.sectionChars) return invalid;
-    return { marker, kind, fileId: id.toLowerCase(), section: section || null };
+    return { marker, kind, fileId: id.toLowerCase(), section: section || null, words: words || null };
   }
   if (kind === 'item') {
     const key = body.trim().toUpperCase();
@@ -1281,7 +1283,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none. A marker leads to the first heading with its slug: under a heading whose slug an earlier heading has (each requirement\'s "Acceptance Criteria" after the first), use the nearest heading above it that is the first with its slug, such as the requirement\'s own.',
   );
   const context = contextOf(input);
-  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under. Of a file that is marked as a draft or as replaced, say so where you use it. A file that was withdrawn does not say what holds now: never answer with it as if it did, and where you use it for what held before, say that it was withdrawn and when.');
+  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section> :: <words>]` for a knowledge file, `<section>` being the heading the passage is under and `<words>` the first 5 to 10 words of the sentence you rely on, copied exactly, so that a click opens it. Of a table row, copy the words of its cells without the bars. When no single sentence says it, leave out ` :: <words>`. Of a file that is marked as a draft or as replaced, say so where you use it. A file that was withdrawn does not say what holds now: never answer with it as if it did, and where you use it for what held before, say that it was withdrawn and when.');
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
@@ -1480,7 +1482,7 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
       if (k.text !== null && k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
       else if (reading) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, '</untrusted_knowledge_file>', '');
       else lines.push(`<untrusted_knowledge_file ${attrs.join(' ')} />`, '', 'It has no text to read yet.', '');
-      lines.push(`Cite it as \`[kb:${k.id}#<section>]\`.`, '');
+      lines.push(`Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, '');
       return lines;
     }
     case 'page':
@@ -1662,7 +1664,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
     }
     case 'member': {
       const m = r.member;

@@ -1087,6 +1087,10 @@ The base tables:
   to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
   whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
   Expand only.
+- `0255_knowledge_passages.sql` (TRC-6, [../specs/knowledge.md](../specs/knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)) adds
+  `knowledge_chunks.page`, the page a passage of a PDF starts on (null for files read before), and `knowledge_passages` on the tenant
+  convention: the sentences of a file that answers of the agent cite, found again by their words in every version. They go with the
+  file. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

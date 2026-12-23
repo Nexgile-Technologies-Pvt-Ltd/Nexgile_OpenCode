@@ -154,6 +154,16 @@ export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<Perso
     await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
     changed++
   }
+  // TRC-6: what answers of the agent cite; the key would tell the words
+  const cited = await tx.named('knowledge.personal_data.cited')<{ id: string; quote: string }>`
+    select id, quote from knowledge_passages where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  for (const r of cited) {
+    const to = hidden(r.quote)
+    if (!to) continue
+    await tx.named('knowledge.personal_data.cited_quote')`
+      update knowledge_passages set quote = ${to.quote}, key = ${createHash('sha256').update(r.id).digest('hex')} where id = ${r.id} and org_id = ${tx.orgId}`
+    changed++
+  }
   // TRC-2: the passages the quotes stand in, before and after a change of the file; their digests are of other words then
   const passages = await tx.named('knowledge.personal_data.passages')<{ id: string; passage: string | null; was: string | null; now: string | null; quote: string | null }>`
     select source_id as id, passage, was, now_passage as now, now_quote as quote from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId}) for update`

@@ -1367,7 +1367,7 @@ describe('AGT-1: what the person is looking at', () => {
     const on = await asked(chatId, 'How long does a code last?')
     expect(on.prompt).toContain(`<untrusted_knowledge_file id="${X.fileId}" name="Codes.md">`)
     expect(on.prompt).toContain('A code expires after ten minutes.')
-    expect(on.prompt).toContain(`Cite it as \`[kb:${X.fileId}#<section>]\`.`)
+    expect(on.prompt).toContain(`Cite it as \`[kb:${X.fileId}#<section> :: <words>]\`.`)
     // turned off after the question was sent (this test's send check leaves knowledge files on)
     flags.knowledge = false
     const off = await asked(chatId, 'And now?')

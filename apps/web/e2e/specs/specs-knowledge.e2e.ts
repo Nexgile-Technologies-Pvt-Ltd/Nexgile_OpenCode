@@ -559,7 +559,7 @@ test('SRC-1: documents a script pushed show their source and open their original
   const leave = row(page, 'leave.md')
   await expect(leave.locator('[data-knowledge-source-from]')).toHaveText(/^From Company handbook, changed there on Dec 1, 2026/)
   await expect(leave.locator('[data-knowledge-source-managed]')).toHaveText('Its name and content come from there. To rename or replace it, change the original.')
-  await expect(page.locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+  await expect(page.locator('[data-knowledge-withdrawn]')).toHaveCount(0)
 
   // Open the original, by the keyboard: a new tab, which learns nothing about where the person came from
   requestGuard.allow('https://docs.example.test')
@@ -574,17 +574,19 @@ test('SRC-1: documents a script pushed show their source and open their original
   expect([original.url(), referer, await original.evaluate(() => [document.referrer, window.opener])]).toEqual(['https://docs.example.test/handbook/leave', undefined, ['', null]])
   await original.close()
 
-  // the next full run does not name two of them
+  // the next full run does not name two of them (TRC-3: since when, and why)
+  const gone = /^Withdrawn on \w+ \d{1,2}, \d{4}$/
   await api('POST', `/knowledge-sources/${source.id}/seen`, { externalIds: ['travel'] })
   await reloadShown(page, team, leave)
-  await expect(leave.locator('[data-knowledge-source-withdrawn]')).toHaveText('No longer at the source')
-  await expect(row(page, 'travel.md').locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+  await expect(leave.locator('[data-knowledge-withdrawn]')).toHaveText(gone)
+  await expect(leave.locator('[data-knowledge-withdrawn-reason]')).toHaveText('Its source no longer has it.')
+  await expect(row(page, 'travel.md').locator('[data-knowledge-withdrawn]')).toHaveCount(0)
   await leave.locator('[data-knowledge-preview-toggle]').click()
   await expect(leave).toContainText('The quillwort rule of leave.')
   await search(page, 'quillwort leave')
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'leave.md' })
   await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('From Company handbook')
-  await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('No longer at the source')
+  await expect(hit.locator('[data-knowledge-hit-source] [data-knowledge-withdrawn]')).toHaveText(gone)
   await expect(hit.locator('[data-knowledge-original]')).toHaveAttribute('href', 'https://docs.example.test/handbook/leave')
 
   // the file is not replaced by hand, and the page says why
@@ -599,7 +601,7 @@ test('SRC-1: documents a script pushed show their source and open their original
 
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), row(viewer, 'leave.md'))
-  await expect(row(viewer, 'leave.md').locator('[data-knowledge-source]')).toContainText('No longer at the source')
+  await expect(row(viewer, 'leave.md').locator('[data-knowledge-withdrawn]')).toHaveText(gone)
   await expect(row(viewer, 'travel.md').locator('[data-knowledge-original]')).toBeVisible()
   await expect(viewer.locator('[data-knowledge-source-managed]')).toHaveCount(0)
 })

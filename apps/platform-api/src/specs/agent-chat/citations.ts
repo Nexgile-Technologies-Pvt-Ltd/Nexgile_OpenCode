@@ -1,12 +1,14 @@
 /**
  * Citations of an Ask the agent answer (SAG-09 step 6): the markers the answer holds (`[doc:<id>#<block>]`,
- * `[kb:<id>#<section>]`, `[code:<owner>/<repo>/<path>:<line>]`, parsed by `parseAgentChatCitations`) become links,
+ * `[kb:<id>#<section> :: <words>]`, `[code:<owner>/<repo>/<path>:<line>]`, parsed by `parseAgentChatCitations`) become links,
  * but only to what the person who asked can read now:
  *
  * - a document: `documentAccess` is `read` or `write` (their role on its project; a deleted document or spec, an
  *   archived project, or no role drops it). The block is a heading's slug of the document as stored
  *   (`agentChatHeadingSlugs`); a slug the document has no heading for keeps the citation, pointing at the document;
- * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted;
+ * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted. TRC-6: the sentence that begins
+ *   with the marker's words is kept as a passage, which the link opens; words that the file does not have lead to the
+ *   section, and without that to the file;
  * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
  *   file on its host at the commit the turn read, else the repository's default branch. BRN-4: never one the answer
  *   did not read for the person (`repositories_not_read`, when the organisation limits the agent to the repositories
@@ -22,6 +24,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AgentChatCitation, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { citedPassage } from '../../knowledge/passages/cite.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
 import { storedNotRead } from './store.ts'
@@ -150,7 +153,8 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         dropped.add(c.marker)
         continue
       }
-      citations.push({ kind: 'kb', marker: c.marker, fileId: c.fileId, section: c.section === null ? null : fitText(c.section, 200), title: fitText(name, 300) })
+      const passage = await citedPassage(tx, c.fileId, c)
+      citations.push({ kind: 'kb', marker: c.marker, fileId: c.fileId, section: c.section === null ? null : fitText(c.section, 200), title: fitText(name, 300), ...passage })
     } else if (c.kind === 'item') {
       viewsProject ??= await mayViewProject(tx, who)
       if (viewsProject && !items.has(c.key)) items.set(c.key, await projectItem(tx, who.projectId, c.key))

@@ -575,6 +575,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_passages',
+    description:
+      'The exact passage of a citation (TRC-6): while off, the text of a knowledge file cannot be opened (403 feature_disabled), what an answer of the agent cites is not kept with its words, and the citations, sources and search hits lead to the list of files as before. Passages that were kept stay, and lead to their place again once it is on',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.text'] },
+    enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
+  },
+  {
     key: 'specs.knowledge_withdrawals',
     description:
       "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",

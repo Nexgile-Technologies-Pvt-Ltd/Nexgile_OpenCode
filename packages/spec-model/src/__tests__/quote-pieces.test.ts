@@ -1,7 +1,7 @@
 /** TRC-1.3: the sentences of a file's text a person chooses a source from. */
 import { describe, expect, test } from 'bun:test';
 import { findQuote, SOURCE_QUOTE_MAX_CHARS, type QuotePassage } from '../quote-find.ts';
-import { quotePieces } from '../quote-pieces.ts';
+import { quotePieces, wholeSentences } from '../quote-pieces.ts';
 
 const at = (path: string[], text: string): QuotePassage => ({ headingPath: path, text });
 const POLICY: QuotePassage[] = [
@@ -73,6 +73,20 @@ describe('the pieces of a text', () => {
     expect(cut.join(' ')).toBe(long);
     for (const t of cut) expect(Array.from(t).length).toBeLessThanOrEqual(SOURCE_QUOTE_MAX_CHARS);
     expect(texts(undefined, 10, [at([], 'x'.repeat(2500))])).toEqual([]);
+  });
+
+  test('TRC-6: the whole sentences, items and rows that some words stand in', () => {
+    const text = 'The buyer writes to the office. The clerk checks\nthe form. Then it is signed.\n\n- An item. With two sentences.\n\n| Row | Country |\n| --- | --- |\n| 2 | France |';
+    const whole = (words: string) => {
+      const from = text.indexOf(words);
+      const { from: start, to } = wholeSentences(text, from, from + words.length);
+      return text.slice(start, to);
+    };
+    expect(whole('clerk checks')).toBe('The clerk checks\nthe form.');
+    expect(whole('the form. Then')).toBe('The clerk checks\nthe form. Then it is signed.');
+    expect(whole('buyer')).toBe('The buyer writes to the office.');
+    expect(whole('France')).toContain('| 2 | France |');
+    expect(whole('two sentences')).toContain('With two sentences.');
   });
 
   test('a file of 500 pages is searched in time', () => {

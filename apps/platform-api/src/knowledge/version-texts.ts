@@ -19,6 +19,7 @@ import { sourceChangesOn } from '../specs/source-changes/switch.ts'
 import { compareMarkdown } from '../specs/versions/compare.ts'
 import { unbreakTags } from './chunker.ts'
 import type { VersionRef } from './page-store.ts'
+import { forgetCited } from './passages/store.ts'
 import { chunksToMarkdown, chunksToPassages, knowledgeFileText } from './text.ts'
 
 /** Before the text of `next` takes its place, or that version turns out to have none: the text of an earlier version is kept. */
@@ -26,7 +27,7 @@ export async function keepText(tx: OrgTx, next: VersionRef): Promise<void> {
   if (!sourceChangesOn(tx.orgId)) return
   await tx.named('knowledge.version_texts.keep')`
     insert into knowledge_version_texts (org_id, file_id, version, passages)
-    select c.org_id, c.file_id, c.version, jsonb_agg(jsonb_build_object('h', to_jsonb(c.heading_path), 't', c.text) order by c.ordinal)
+    select c.org_id, c.file_id, c.version, jsonb_agg(jsonb_build_object('h', to_jsonb(c.heading_path), 't', c.text, 'p', c.page) order by c.ordinal)
     from knowledge_chunks c join knowledge_versions v on v.file_id = c.file_id and v.version = c.version and v.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.file_id = ${next.fileId} and c.version < ${next.version}
     group by c.org_id, c.file_id, c.version
@@ -42,6 +43,7 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
 
 /** The passages of the file that are kept with the sources of requirements. */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
+  await forgetCited(tx, fileId)
   await tx.named('knowledge.source_passages.forget')`delete from requirement_source_files where org_id = ${tx.orgId} and (file_id = ${fileId} or now_file_id = ${fileId})`
 }
 
