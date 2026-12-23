@@ -1,15 +1,15 @@
 /**
- * The spaces and pages of a connection, read in parts (SRC-4.2, #902). The answer of one question at a time: another
+ * The spaces and pages of a connection, or its sites, libraries and folders, read in parts (SRC-4.2, #902). The answer of one question at a time: another
  * connection, another space or other words start again, and what was on its way is given up. `until` places, or `parts`
  * answers, are read by themselves; `goOn` reads as many again, and tries once more where a call failed.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KnowledgePlace, PlatformClient } from '@nexgile/platform-client'
+import type { KnowledgePlace, KnowledgePlacesQuery, PlatformClient } from '@nexgile/platform-client'
 import { chooseProblem, type ChooseProblem } from './choose-model'
 
 export interface PlacesQuestion {
-  kind: KnowledgePlace['kind']
-  /** The key of the space whose pages are looked for. */
+  kind: KnowledgePlacesQuery['kind']
+  /** The key of the space whose pages are looked for; the site, library or folder that is opened. */
   in?: string
   q?: string
 }

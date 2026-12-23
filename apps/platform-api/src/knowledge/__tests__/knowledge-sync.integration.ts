@@ -601,24 +601,38 @@ describe('what cannot be copied', () => {
     expect(await lastRun(id)).toMatchObject({ error_code: 'listing_stuck' })
   })
 
-  test('the limits of a source: further files fail with the reason, files that are here still change, and uploads have their own', async () => {
-    const m = new MemoryConnector().put(...originals(5))
+  test('the limits of a source: a run that would pass one ends before it copies anything, files that are here still change, and uploads have their own', async () => {
+    const m = new MemoryConnector().put(...originals(3))
     const id = await connected()
     const deps = depsWith([m], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxFiles: 3, projectMaxFiles: 1 } })
-    expect((await sync(id, { deps })).run).toMatchObject({ added: 3, failed: 2 })
-    expect((await items(id)).map((i) => [i.state, i.error_code, i.again])).toEqual([['failed', 'source_max_files', false], ['failed', 'source_max_files', false]])
-    expect(m.reads.length).toBe(3)
-    const kept = (await files(id))[0]!.external_id
-    m.change(kept, { text: 'changed' })
-    expect((await sync(id, { deps })).run).toMatchObject({ changed: 1, failed: 0 })
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 3 })
+    m.put(...originals(5).slice(3)).forget()
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'failed', error_code: 'source_max_files', added: 0 })
+    expect(m.reads).toEqual([])
+    expect(await files(id)).toHaveLength(3)
+    // what was listed is no less than before: with room for them the next run copies both
+    expect((await sync(id, { deps: depsWith([m]) })).run).toMatchObject({ state: 'done', added: 2 })
+    // the limit is lower than what is here: a file that changes is no more than before
+    m.change((await files(id))[0]!.external_id, { text: 'changed' })
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', changed: 1, failed: 0 })
 
     const bytes = await connected()
     const b = new MemoryConnector().put(...originals(4, () => ({ text: 'x'.repeat(100) })))
-    expect((await sync(bytes, { deps: depsWith([b], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) })).run).toMatchObject({ added: 2, failed: 2 })
-    expect((await items(bytes)).map((i) => i.error_code)).toEqual(['source_max_bytes', 'source_max_bytes'])
+    const small = { deps: depsWith([b], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) }
+    expect((await sync(bytes, small)).run).toMatchObject({ state: 'failed', error_code: 'source_max_bytes', added: 0 })
+    expect(b.reads).toEqual([])
     // the files of connected sources take no room of the files people upload
     const usage = await w.t.db.withOrg(A, (tx) => usageOf(tx, project))
     expect(usage).toEqual({ files: 0, orgBytes: 0 })
+  })
+
+  test('a file whose size the listing did not say meets the limit of bytes when it is read', async () => {
+    const m = new MemoryConnector().put(...originals(12, () => ({ text: 'x'.repeat(100), size: null })))
+    const id = await connected()
+    const { run } = await sync(id, { deps: depsWith([m], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) })
+    expect(run).toMatchObject({ state: 'done', added: m.reads.length, failed: 12 - m.reads.length })
+    expect(m.reads.length).toBeLessThan(12)
+    expect(new Set((await items(id)).map((i) => i.error_code))).toEqual(new Set(['source_max_bytes']))
   })
 
   test('an organisation without storage left: the run ends with that reason', async () => {

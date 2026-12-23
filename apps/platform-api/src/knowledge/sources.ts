@@ -141,6 +141,10 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
   updatedAt: iso(r.updatedAt),
 })
 
+/** The originals (`i`) that have no copy here, or an old one. SRC-3: not those that a count listed and nobody confirmed. */
+const notCopied = (tx: OrgTx) => tx.fragment`i.state in ('failed', 'left_out')
+  and not exists (select 1 from knowledge_sync_runs c where c.org_id = i.org_id and c.id = i.run_id and c.preview and c.confirmed_at is null)`
+
 /** The sources of the place, or one source of the organisation, with how many files each has. */
 async function readSources(tx: OrgTx, where: { projectId: string | null } | { id: string }): Promise<SourceRow[]> {
   const id = 'id' in where ? where.id : null
@@ -150,7 +154,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
       s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
-      (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and i.state in ('failed', 'left_out')) as "notCopied", last.run
+      (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and ${notCopied(tx)}) as "notCopied", last.run
     from knowledge_sources s
       left join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id
       cross join lateral (
@@ -158,10 +162,15 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
         from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
       ) n
       left join lateral (
-        select jsonb_build_object('id', r.id, 'kind', r.kind, 'state', r.state, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'errorCode', r.error_code, 'bytes', r.bytes,
+        select jsonb_build_object('id', r.id, 'kind', r.kind, 'startedAt', r.started_at, 'finishedAt', r.finished_at, 'errorCode', r.error_code, 'bytes', r.bytes,
+          -- a count (SRC-3) lists as a run does, but copies nothing
+          'state', case when r.preview and r.confirmed_at is null and r.state = 'listing' and r.finished_at is null then 'counting' else r.state end,
           'counts', jsonb_build_object('listed', r.listed, 'added', r.added, 'changed', r.changed, 'updated', r.updated, 'unchanged', r.unchanged,
             'withdrawn', r.withdrawn, 'leftOut', r.left_out, 'failed', r.failed)) as run
-        from knowledge_sync_runs r where r.org_id = s.org_id and r.source_id = s.id order by r.started_at desc, r.id desc limit 1
+        from knowledge_sync_runs r where r.org_id = s.org_id and r.source_id = s.id
+          -- other filters that nobody confirmed in time were no sync: the last one is the one before
+          and r.error_code is distinct from 'count_over'
+        order by r.started_at desc, r.id desc limit 1
       ) last on true
     where s.org_id = ${tx.orgId}
       and case when ${id}::uuid is null then s.project_id is not distinct from ${projectId}::uuid else s.id = ${id}::uuid end
@@ -185,10 +194,10 @@ export async function listNotCopied(tx: OrgTx, sourceId: string, q: { limit: num
   const after = q.cursor === undefined ? null : NOT_COPIED_CURSOR.exec(q.cursor)
   if (q.cursor !== undefined && !after) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   const rows = await tx.named('knowledge.sources.not_copied')<{ externalId: string; item: { name?: string; folders?: string[]; url?: string | null }; state: string; reason: string; digest: string }>`
-    select external_id as "externalId", item, state, error_code as reason, md5(external_id) as digest from knowledge_sync_items
-    where org_id = ${tx.orgId} and source_id = ${sourceId} and state in ('failed', 'left_out')
-      and (${after?.[1] ?? null}::text is null or (error_code, md5(external_id)) > (${after?.[1] ?? ''}, ${after?.[2] ?? ''}))
-    order by error_code, md5(external_id) limit ${q.limit + 1}`
+    select i.external_id as "externalId", i.item, i.state, i.error_code as reason, md5(i.external_id) as digest from knowledge_sync_items i
+    where i.org_id = ${tx.orgId} and i.source_id = ${sourceId} and ${notCopied(tx)}
+      and (${after?.[1] ?? null}::text is null or (i.error_code, md5(i.external_id)) > (${after?.[1] ?? ''}, ${after?.[2] ?? ''}))
+    order by i.error_code, md5(i.external_id) limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)
   const last = page[page.length - 1]
   return {
@@ -210,6 +219,7 @@ export function requireApiSource(kind: string): void {
 
 type SourceVerb =
   | 'specs.knowledge.source_created'
+  | 'specs.knowledge.source_filters_changed'
   | 'specs.knowledge.source_renamed'
   | 'specs.knowledge.source_checked'
   | 'specs.knowledge.source_deleted'

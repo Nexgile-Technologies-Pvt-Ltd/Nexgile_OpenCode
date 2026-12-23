@@ -25,10 +25,7 @@ import { listOf, momentOf, openConnectionReader, openSourceConnection, recordOf,
 import {
   ConnectorError,
   type CallOptions,
-  type ChosenPlace,
   type ConnectorConnection,
-  type ConnectorPlace,
-  type ConnectorPlaces,
   type KnowledgeConnector,
   type SourceChange,
   type SourceFile,
@@ -114,10 +111,38 @@ export function linesOf(item: Json): SourceChange[] {
 
 // ── the places to choose from ────────────────────────────────────────────────
 
+/** Something a person can look into; a source is made of a library or a folder. */
+export interface SharePointPlace {
+  /** What `places` and `choose` take. It holds no secret; a person's browser sees it. */
+  id: string
+  kind: 'site' | 'library' | 'folder'
+  name: string
+  url: string | null
+  /** `none`: it is one of the connection's, but we may not read it (any more). */
+  access: 'read' | 'none'
+}
+
+export interface SharePointPlaces {
+  places: SharePointPlace[]
+  /** Where the list goes on; null at its end. */
+  next: string | null
+}
+
+/** What a source of a chosen place keeps (`knowledge_sources`). */
+export interface ChosenPlace {
+  /** What the connector needs to find it again. Only the connector reads it. */
+  settings: Record<string, unknown>
+  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
+  topFolder: string | null
+  /** From the top, as a person knows it: site, library, folders. */
+  names: string[]
+  url: string | null
+}
+
 /** `site/<site>`, `library/<site>/<library>` or `folder/<site>/<library>/<folder>`, each part encoded. */
 type PlaceId = { kind: 'site'; siteId: string } | { kind: 'library'; siteId: string; driveId: string } | { kind: 'folder'; siteId: string; driveId: string; folderId: string }
 
-const placeIdOf = (kind: ConnectorPlace['kind'], ...parts: string[]): string => [kind, ...parts.map(part)].join('/')
+const placeIdOf = (kind: SharePointPlace['kind'], ...parts: string[]): string => [kind, ...parts.map(part)].join('/')
 
 function readPlaceId(id: string): PlaceId | null {
   try {
@@ -129,6 +154,23 @@ function readPlaceId(id: string): PlaceId | null {
   } catch {
     return null
   }
+}
+
+/** One of the connection's own sites as `places` lists it. */
+export function siteOf(place: StoredPlace): SharePointPlace {
+  return { id: placeIdOf('site', place.id ?? place.ref), kind: 'site', name: place.name ?? place.ref, url: place.ref, access: place.access === 'read' && place.id !== null ? 'read' : 'none' }
+}
+
+/** The id that a listing gives the folder of a place, when it is one of the library that `settings` name. */
+export function listedFolderOf(placeId: string, settings: unknown): string | null {
+  const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
+  return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
+}
+
+/** The other way round. */
+export function folderPlaceOf(listedId: string, settings: unknown): string | null {
+  const chosen = placeOf(settings)
+  return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
 }
 
 /** The names of an item's folders and its own, from `parentReference.path` (`/drives/<id>/root:/HR/Pay`). */
@@ -268,36 +310,33 @@ export class SharePointConnector implements KnowledgeConnector {
     }
   }
 
-  async places(connection: ConnectorConnection, within: string | null, page: string | null, { signal }: CallOptions): Promise<ConnectorPlaces> {
+  /** What there is to choose through a connection: its own sites, or with `within` what is in one of them. */
+  async places(connection: ConnectorConnection, within: string | null, page: string | null, { signal }: CallOptions): Promise<SharePointPlaces> {
     const library = await Library.open(this.deps, connection)
-    if (within === null) {
-      return {
-        places: library.places.map((p) => ({ id: placeIdOf('site', p.id ?? p.ref), kind: 'site', name: p.name ?? p.ref, url: p.ref, access: p.access === 'read' && p.id ? 'read' : 'none', canChoose: false, canOpen: p.access === 'read' && p.id !== null })),
-        next: null,
-      }
-    }
+    if (within === null) return { places: library.places.map(siteOf), next: null }
     const at = await this.placeAt(library, within, signal)
     const { siteId } = at
     if (at.kind === 'site') {
       const { items, next } = await this.pageOf(library, siteId, `/sites/${part(siteId)}/drives`, '$select=id,name,webUrl', page, signal)
-      return { places: items.flatMap((d) => (textOf(d.id) ? [{ id: placeIdOf('library', siteId, d.id as string), kind: 'library' as const, name: textOf(d.name) ?? '-', url: textOf(d.webUrl), access: 'read' as const, canChoose: true, canOpen: true }] : [])), next }
+      return { places: items.flatMap((d) => (textOf(d.id) ? [{ id: placeIdOf('library', siteId, d.id as string), kind: 'library' as const, name: textOf(d.name) ?? '-', url: textOf(d.webUrl), access: 'read' as const }] : [])), next }
     }
     const { driveId } = at
     const folder = at.kind === 'folder' ? `/items/${part(at.folderId)}` : '/root'
-    const places: ConnectorPlace[] = []
+    const places: SharePointPlace[] = []
     let next = page
     // a page of files alone has nothing to choose: some more are read before the person is asked to
     for (let i = 0; i < CHILD_PAGES && (i === 0 || (places.length === 0 && next !== null)); i++) {
       const got = await this.pageOf(library, siteId, `/drives/${part(driveId)}${folder}/children`, `$select=id,name,webUrl,folder,package&$top=${PAGE_SIZE}`, next, signal)
       for (const item of got.items) {
         const id = textOf(item.id)
-        if (id && item.folder !== undefined && item.package === undefined) places.push({ id: placeIdOf('folder', siteId, driveId, id), kind: 'folder', name: textOf(item.name) ?? '-', url: textOf(item.webUrl), access: 'read', canChoose: true, canOpen: true })
+        if (id && item.folder !== undefined && item.package === undefined) places.push({ id: placeIdOf('folder', siteId, driveId, id), kind: 'folder', name: textOf(item.name) ?? '-', url: textOf(item.webUrl), access: 'read' })
       }
       next = got.next
     }
     return { places, next }
   }
 
+  /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   async choose(connection: ConnectorConnection, id: string, { signal }: CallOptions): Promise<ChosenPlace> {
     const library = await Library.open(this.deps, connection)
     const at = await this.placeAt(library, id, signal)

@@ -939,6 +939,17 @@ The base tables:
   answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
   `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
   `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
+- `0217_knowledge_source_preview.sql` (SRC-3, [../specs/knowledge.md](../specs/knowledge.md#choose-what-is-copied-from-sharepoint))
+  lets a run of a source stop before its first copy, for a person to confirm its numbers. `knowledge_sync_runs` gets `preview`,
+  `filters`, `found` (files and bytes by type and by reason, no name), `counted_at`, `confirmed_at` and `confirmed_by` (set to
+  null once the person is deleted); `knowledge_sources.place` keeps the chosen place as a person knows it. Expand only.
+- `0218_knowledge_search_many.sql` (SRC-3) replaces both functions `knowledge_search_languages` (0160, 0209), with the same
+  parameters and columns, so that a search over a million passages answers in 0.3 s. While the files a person may read have at
+  most 10,000 passages, all that match are ranked, as before; above that 10,000 are, chosen by the rarest words and by how near
+  they are to the start of their files. `knowledge_search_passages` does it for one language and `search_rows_expected` asks
+  the planner how common a word is; neither is granted to anyone. The words of the passages written from now on are kept
+  in the row (`knowledge_chunks.tsv`, storage `main`); no row is rewritten. Measure it with `bun
+  apps/platform-api/scripts/knowledge-bench.ts --files 50000 --chunks 1000000`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

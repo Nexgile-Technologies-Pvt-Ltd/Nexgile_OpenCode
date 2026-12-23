@@ -3446,7 +3446,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.source_counted': {
     targetType: 'knowledge_source',
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, of: Code }),
-    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, or a `label`. Nothing is copied before the source is made (`source_created`). No name, title or key is recorded.',
+    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library` or a `folder`; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', of: 'space' },
   },
   'specs.knowledge.source_renamed': {
@@ -3535,6 +3535,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable() }),
     description: 'SRC-5: a person started a sync of a connected source (Sync now).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_filters_changed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count, bytes: Bytes, left_out: Count, gone: Count, filters: z.array(Code).max(10) }),
+    description:
+      'SRC-3: an Owner or Admin changed what a source of a connection leaves out, after they saw the numbers: `files` files with `bytes` bytes are copied, `left_out` are not, and `gone` were here and are marked as gone. `filters`: which ones are set, never their values.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', files: 3880, bytes: 1503238553, left_out: 120, gone: 0, filters: ['max_bytes'] },
   },
   'specs.knowledge.source_sync_set': {
     targetType: 'knowledge_source',

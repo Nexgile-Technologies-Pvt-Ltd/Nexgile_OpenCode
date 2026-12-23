@@ -9,6 +9,8 @@
  *   `app.org_id`, the org_isolation policy's own condition, so the GIN index can serve `@@` (under row-level security
  *   it cannot: `@@` is not leakproof).
  * - PostgreSQL full-text search, ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first.
+ * - SRC-3.2: where a person may read more than 10,000 passages, at most 10,000 of the matches are ranked: those with the
+ *   rarest words and those nearest to the start of their files (migration 0218_knowledge_search_many says which).
  *   A person's query needs every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's
  *   name, titles and text) needs one of its words, since a passage rarely holds them all, and the rank puts the closest
  *   first.
@@ -70,6 +72,8 @@ export interface KnowledgeRetriever {
   searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<{ hits: KnowledgeHit[]; leftOut: number }>
 }
 
+/** `c_ranked` of migration 0218_knowledge_search_many: how many passages a search by words ranks for each language. */
+export const SEARCH_RANKED_PASSAGES = 10_000
 export const DEFAULT_SEARCH_LIMIT = 8
 export const MAX_SEARCH_LIMIT = 20
 export const DEFAULT_SEARCH_MAX_CHARS = 6000
@@ -129,7 +133,7 @@ interface AskInput {
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
 async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, replaced }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0209, after LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0218_knowledge_search_many, after REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score

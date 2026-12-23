@@ -12,8 +12,12 @@
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause            specs.knowledgeConnections.pause
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume           specs.knowledgeConnections.resume
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places           specs.knowledgeConnections.places
+ * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places           specs.knowledgeConnections.findPlace
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources          specs.knowledgeConnections.createSource (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice                   specs.knowledgeConnections.choice
  * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.preview
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.recount
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.discard
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start                    specs.knowledgeConnections.start
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
@@ -25,11 +29,14 @@
  * SRC-4.2 (#902): choosing what a source of a connection reads. `places` finds it, `createSource` counts what is there
  * without copying anything (the source is a `preview` until then, and gone after a day), `preview` tells the numbers, and
  * `start` begins the copying. The rollout flag `specs.knowledge_connected_sources` gates finding, counting and starting.
+ * SRC-3.2 (#899): in SharePoint a person browses from the sites of the connection down to a library or a folder, and
+ * `findPlace` adds a site by its address. They can leave files out (`filters`). `recount` counts a source that is copied
+ * already with other filters; the ones it has stay in force until `start`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeContentTypeSchema, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -225,17 +232,21 @@ export type KnowledgeConnectionDeleteQuery = z.infer<typeof KnowledgeConnectionD
 // ── SRC-4.2: choosing what a source reads ────────────────────────────────────
 
 /** The kinds of connection whose places can be chosen: a connection of another kind answers 409 `kind_not_supported`. */
-export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['confluence_cloud', 'confluence_datacenter']
+export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['sharepoint', 'confluence_cloud', 'confluence_datacenter']
 
 export const KNOWLEDGE_PLACE_LIMITS = {
   /** What a person looks for: a name, a key, a title or an address. */
   queryChars: 2000,
-  cursorChars: 4000,
+  cursorChars: 8000,
+  /** An id in SharePoint has the ids of its site and its library in it. */
+  idChars: 1500,
   /** One answer; a longer list goes on with `nextCursor`. */
   perAnswer: 1500,
   /** A label's name in Confluence. */
   labelChars: 255,
-  /** A source that was counted and not started is deleted after this long. */
+  /** Folders left out of one source. */
+  leaveOut: 100,
+  /** A source that was counted and not started is deleted after this long; later its numbers may not be true any more. */
   previewHours: 24,
 } as const
 
@@ -249,25 +260,30 @@ export type KnowledgePlaceReason = (typeof KNOWLEDGE_PLACE_REASONS)[number]
 /**
  * `space`: every space the account reads, without the personal ones; with `q`, the one space whose key or address it is,
  * also when it cannot be chosen. `page`: pages of the space `in`: the ones at its top, or with `q` the page with this
- * address or number and the ones with `q` in their title.
+ * address or number and the ones with `q` in their title. `place`, in SharePoint: what is in the site, library or folder
+ * `in`; without it, the sites of the connection.
  */
+const PlaceName = z.string().max(1000)
+const PlaceUrl = z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable()
+const PlaceId = z.string().min(1).max(KNOWLEDGE_PLACE_LIMITS.idChars)
 export const KnowledgePlacesQuery = z
   .strictObject({
-    kind: z.enum(['space', 'page']),
-    in: z.string().min(1).max(255).optional(),
+    kind: z.enum(['space', 'page', 'place']),
+    in: PlaceId.optional(),
     q: z.string().trim().max(KNOWLEDGE_PLACE_LIMITS.queryChars).optional(),
     cursor: z.string().min(1).max(KNOWLEDGE_PLACE_LIMITS.cursorChars).optional(),
   })
-  .refine((q) => q.kind === 'space' || q.in !== undefined, { message: 'names the space', path: ['in'] })
+  .refine((q) => q.kind !== 'page' || q.in !== undefined, { message: 'names the space', path: ['in'] })
 export type KnowledgePlacesQuery = z.infer<typeof KnowledgePlacesQuery>
 
 export const KnowledgePlace = z.strictObject({
-  kind: z.enum(['space', 'page']),
-  /** What `in` and a choice take: a space's key, a page's number. */
-  id: z.string().max(255),
-  name: z.string().max(1000),
-  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
-  /** Null: it can be chosen. */
+  /** A `site` is only opened; a `library` or a `folder` can be chosen or opened. */
+  kind: z.enum(['space', 'page', 'site', 'library', 'folder']),
+  /** What `in` and a choice take: a space's key, a page's number, an id in SharePoint. */
+  id: PlaceId,
+  name: PlaceName,
+  url: PlaceUrl,
+  /** Null: nothing is in its way. */
   reason: z.enum(KNOWLEDGE_PLACE_REASONS).nullable(),
 })
 export type KnowledgePlace = z.infer<typeof KnowledgePlace>
@@ -275,6 +291,16 @@ export type KnowledgePlace = z.infer<typeof KnowledgePlace>
 /** `nextCursor` also when nothing was found so far: the list is read in parts, and a large one is not at its end. */
 export const KnowledgePlaces = z.strictObject({ places: z.array(KnowledgePlace).max(KNOWLEDGE_PLACE_LIMITS.perAnswer), nextCursor: z.string().max(KNOWLEDGE_PLACE_LIMITS.cursorChars).nullable() })
 export type KnowledgePlaces = z.infer<typeof KnowledgePlaces>
+
+/** The address of a SharePoint site that is not in the list. One that can be read joins the connection's sites. */
+export const KnowledgePlaceFindBody = z.strictObject({ address: PlaceInput })
+export type KnowledgePlaceFindBody = z.infer<typeof KnowledgePlaceFindBody>
+export const KnowledgePlaceFound = z.strictObject({
+  place: KnowledgePlace,
+  /** Of `KNOWLEDGE_CONNECTION_RIGHTS`: what the app lacks for every site. Empty with `no_access`: it lacks the role on this one. */
+  missingRights: z.array(z.string().max(100)).max(50),
+})
+export type KnowledgePlaceFound = z.infer<typeof KnowledgePlaceFound>
 
 /** A space, and of it all, one page with everything below it, or the pages with a label. */
 export const ConfluenceChoice = z
@@ -286,26 +312,73 @@ export const ConfluenceChoice = z
   .refine((c) => c.page === undefined || c.label === undefined, { message: 'a page or a label', path: ['label'] })
 export type ConfluenceChoice = z.infer<typeof ConfluenceChoice>
 
+/** A library, or a folder with everything below it. */
+export const SharePointChoice = z.strictObject({ place: PlaceId })
+export type SharePointChoice = z.infer<typeof SharePointChoice>
+
+const MaxBytes = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
+/** What is left out, in SharePoint only. Nothing in it: every file that can be read is copied. */
+export const KnowledgeSourceFilters = z.strictObject({
+  /** Only these types; absent: all. */
+  types: z.array(KnowledgeContentTypeSchema).min(1).max(KNOWLEDGE_CONTENT_TYPES.length).optional(),
+  maxBytes: MaxBytes.optional(),
+  /** Only what changed then or later. */
+  changedSince: Timestamp.optional(),
+  /** Folders left out with everything in them, by the ids of their places. */
+  leaveOut: z.array(PlaceId).min(1).max(KNOWLEDGE_PLACE_LIMITS.leaveOut).optional(),
+})
+export type KnowledgeSourceFilters = z.infer<typeof KnowledgeSourceFilters>
+
+/** The same as they are stored: `leaveOut` with the names, null for a folder that is not there (any more). */
+export const KnowledgeStoredFilters = z.strictObject({
+  types: z.array(KnowledgeContentTypeSchema).max(KNOWLEDGE_CONTENT_TYPES.length).nullable(),
+  maxBytes: MaxBytes.nullable(),
+  changedSince: Timestamp.nullable(),
+  leaveOut: z.array(z.strictObject({ id: PlaceId, name: PlaceName.nullable() })).max(KNOWLEDGE_PLACE_LIMITS.leaveOut),
+})
+export type KnowledgeStoredFilters = z.infer<typeof KnowledgeStoredFilters>
+
 /** `projectId`: the project whose files the copies become; null for the organisation's own. */
-export const KnowledgeSourceChoiceBody = z.strictObject({ projectId: Id.nullable(), choice: ConfluenceChoice })
+export const KnowledgeSourceChoiceBody = z.strictObject({ projectId: Id.nullable(), choice: z.union([ConfluenceChoice, SharePointChoice]), filters: KnowledgeSourceFilters.optional() })
 export type KnowledgeSourceChoiceBody = z.infer<typeof KnowledgeSourceChoiceBody>
 
 const PreviewCount = z.number().int().min(0)
+const Chosen = z.union([
+  z.strictObject({
+    space: z.strictObject({ key: z.string().max(255), name: PlaceName }),
+    page: z.strictObject({ id: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS), name: PlaceName }).nullable(),
+    label: z.string().max(KNOWLEDGE_PLACE_LIMITS.labelChars).nullable(),
+  }),
+  /** `names`: from the site down. */
+  z.strictObject({ place: z.strictObject({ id: PlaceId, names: z.array(PlaceName).min(1).max(50), url: PlaceUrl }) }),
+])
+export type KnowledgeChosen = z.infer<typeof Chosen>
+
+/** What a source that is copied reads now. */
+export const KnowledgeSourceChoice = z.strictObject({ sourceId: Id, connectionId: Id, name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS), choice: Chosen, filters: KnowledgeStoredFilters })
+export type KnowledgeSourceChoice = z.infer<typeof KnowledgeSourceChoice>
+export const KnowledgeSourceChoiceResult = z.strictObject({ choice: KnowledgeSourceChoice })
+export type KnowledgeSourceChoiceResult = z.infer<typeof KnowledgeSourceChoiceResult>
+/** Every filter it shall have; `{}`: none. */
+export const KnowledgeSourceRecountBody = z.strictObject({ filters: KnowledgeSourceFilters })
+export type KnowledgeSourceRecountBody = z.infer<typeof KnowledgeSourceRecountBody>
+
 /**
- * What the first sync of the source would copy. Everything that was found is in `files` or in `leftOut`. Drafts, archived
+ * What the next sync of the source would copy. Everything that was found is in `files` or in `leftOut`. Drafts, archived
  * pages and what the account may not read are not found at all.
  */
 export const KnowledgeSourcePreview = z.strictObject({
+  /** What `start` names: these numbers, and no later ones. */
+  countId: Id,
+  /** Nothing of the source is copied yet. False: a source that is copied, counted with other filters. */
+  first: z.boolean(),
   sourceId: Id,
   projectId: Id.nullable(),
   connectionId: Id,
   /** The name the source gets; `start` can change it. */
   name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
-  choice: z.strictObject({
-    space: z.strictObject({ key: z.string().max(255), name: z.string().max(1000) }),
-    page: z.strictObject({ id: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS), name: z.string().max(1000) }).nullable(),
-    label: z.string().max(KNOWLEDGE_PLACE_LIMITS.labelChars).nullable(),
-  }),
+  choice: Chosen,
+  filters: KnowledgeStoredFilters,
   state: z.enum(['counting', 'counted', 'failed']),
   /** Why the counting failed, as a run's `errorCode`; null otherwise. */
   errorCode: Word.nullable(),
@@ -315,27 +388,47 @@ export const KnowledgeSourcePreview = z.strictObject({
   waitUntil: Timestamp.nullable(),
   /** To be copied, by type; `attached`: files attached to a page. Empty until it is counted. `bytes`: of the ones whose size is known; a page has none. */
   files: z.array(z.strictObject({ attached: z.boolean(), contentType: z.string().max(255), files: PreviewCount, bytes: PreviewCount })).max(500),
-  leftOut: z.array(z.strictObject({ reason: Word, files: PreviewCount })).max(100),
+  leftOut: z
+    .array(
+      z.strictObject({
+        reason: Word,
+        /** Of `unsupported_type`: what they are, `picture`, `video`, `sound` or `other`; null for another reason. */
+        kind: Word.nullable(),
+        /** Of `too_large` and `filter_size`: the most bytes a file can have; null for another reason. */
+        maxBytes: PreviewCount.nullable(),
+        files: PreviewCount,
+        bytes: PreviewCount,
+      }),
+    )
+    .max(100),
+  /** Files to copy whose size the document system did not say: their bytes are in no number. */
+  sizeUnknown: PreviewCount,
+  /** Files that were copied before and that this choice has no more: they are marked as gone. */
+  gone: PreviewCount,
+  /** What the source has once it copied them, with what it has already. */
+  wouldHold: z.strictObject({ files: PreviewCount, bytes: PreviewCount }),
   limits: z.strictObject({
     files: PreviewCount,
     bytes: PreviewCount,
     /** The limit this choice is over; it cannot start. `storage`: what the organisation's plan stores. */
     over: z.enum(['files', 'bytes', 'storage']).nullable(),
   }),
-  /** When it is deleted if it is not started. */
+  /** When it is dropped if it is not started. */
   expiresAt: Timestamp,
 })
 export type KnowledgeSourcePreview = z.infer<typeof KnowledgeSourcePreview>
 export const KnowledgeSourcePreviewResult = z.strictObject({ preview: KnowledgeSourcePreview })
 export type KnowledgeSourcePreviewResult = z.infer<typeof KnowledgeSourcePreviewResult>
 
-export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional() })
+/** `name`: of a new source. `countId`: the numbers the person read; 409 `count_changed` when others came meanwhile. */
+export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional(), countId: Id.optional() })
 export type KnowledgeSourceStartBody = z.infer<typeof KnowledgeSourceStartBody>
 
 const OrgParams = z.strictObject({ orgId: Id })
 const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
 const ConnectionParams = z.strictObject({ orgId: Id, connectionId: Id })
 const BASE = '/api/v1/orgs/:orgId/knowledge-connections'
+const PREVIEW = '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview'
 const session = { auth: 'session', scope: 'org' } as const
 
 export const KNOWLEDGE_CONNECTION_ROUTES = {
@@ -413,6 +506,15 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     response: KnowledgePlaces,
     ...session,
   }),
+  'specs.knowledgeConnections.findPlace': defineRoute({
+    id: 'specs.knowledgeConnections.findPlace',
+    method: 'POST',
+    path: `${BASE}/:connectionId/places`,
+    params: ConnectionParams,
+    body: KnowledgePlaceFindBody,
+    response: KnowledgePlaceFound,
+    ...session,
+  }),
   'specs.knowledgeConnections.createSource': defineRoute({
     id: 'specs.knowledgeConnections.createSource',
     method: 'POST',
@@ -424,10 +526,28 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     idempotency: 'supported',
     ...session,
   }),
+  'specs.knowledgeConnections.choice': defineRoute({
+    id: 'specs.knowledgeConnections.choice',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice',
+    params: SourceParams,
+    response: KnowledgeSourceChoiceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.recount': defineRoute({
+    id: 'specs.knowledgeConnections.recount',
+    method: 'POST',
+    path: PREVIEW,
+    params: SourceParams,
+    body: KnowledgeSourceRecountBody,
+    response: KnowledgeSourcePreviewResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.discard': defineRoute({ id: 'specs.knowledgeConnections.discard', method: 'DELETE', path: PREVIEW, params: SourceParams, response: z.undefined(), status: 204, ...session }),
   'specs.knowledgeConnections.preview': defineRoute({
     id: 'specs.knowledgeConnections.preview',
     method: 'GET',
-    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview',
+    path: PREVIEW,
     params: SourceParams,
     response: KnowledgeSourcePreviewResult,
     ...session,

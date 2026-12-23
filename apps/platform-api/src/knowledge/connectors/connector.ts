@@ -115,47 +115,12 @@ export interface SourceReader {
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }
 
-/** Something a person can choose a source from, or look into: a site, a library, a folder. */
-export interface ConnectorPlace {
-  /** The connector's own name for it, which `places` and `choose` take. It holds no secret; a person's browser sees it. */
-  id: string
-  kind: 'site' | 'library' | 'folder'
-  name: string
-  url: string | null
-  /** `none`: it is one of the connection's, but we may not read it (any more). */
-  access: 'read' | 'none'
-  /** Whether a source can be made of it, and whether there may be places in it. */
-  canChoose: boolean
-  canOpen: boolean
-}
-
-export interface ConnectorPlaces {
-  places: ConnectorPlace[]
-  /** Where the list goes on; null at its end. */
-  next: string | null
-}
-
-/** What a source of a chosen place keeps (`knowledge_sources`). */
-export interface ChosenPlace {
-  /** What the connector needs to find it again. Only the connector reads it. */
-  settings: Record<string, unknown>
-  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
-  topFolder: string | null
-  /** From the top, as a person knows it: site, library, folders. */
-  names: string[]
-  url: string | null
-}
-
 export interface KnowledgeConnector {
   /** `knowledge_sources.kind` of the sources it reads. */
   readonly kind: string
   /** Its readers have `versions`: people are offered to take them over as a document's history. */
   readonly listsVersions?: boolean
   open(source: SyncedSource, ctx: CallOptions & { db: Db }): Promise<SourceReader>
-  /** What there is to choose through a connection: its own places, or with `within` what is in one of them. */
-  places?(connection: ConnectorConnection, within: string | null, page: string | null, opts: CallOptions): Promise<ConnectorPlaces>
-  /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
-  choose?(connection: ConnectorConnection, id: string, opts: CallOptions): Promise<ChosenPlace>
 }
 
 export interface ConnectorConnection {

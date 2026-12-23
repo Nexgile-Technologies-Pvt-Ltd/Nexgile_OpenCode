@@ -8,6 +8,8 @@
  * that the source names again leaves it. Each change gives the question a new id, and an answer names the id it was given
  * for, so nobody confirms more than they saw.
  *
+ * SRC-3: a run whose numbers an Owner or Admin confirmed does not ask: they read how many files go with the other filters.
+ *
  * A file that was kept is `current` and marked `kept`: a later full listing without it does not ask again. When the source
  * says once more that it is gone (a deletion in its list of changes), it counts as any other.
  */
@@ -28,7 +30,7 @@ export interface WithdrawalOutcome {
  * Withdraws what the run found gone, or asks. The caller holds the knowledge lock, and has checked that the run is still
  * its own.
  */
-export async function withdrawGone(tx: OrgTx, run: { runId: string; full: boolean; sourceId: string }, now: Date): Promise<WithdrawalOutcome> {
+export async function withdrawGone(tx: OrgTx, run: { runId: string; full: boolean; sourceId: string; confirmed?: boolean }, now: Date): Promise<WithdrawalOutcome> {
   const { runId, full, sourceId } = run
   const [source] = await tx.named('knowledge.sync.question')<{ open: boolean }>`
     select withdrawal_id is not null as open from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
@@ -47,7 +49,7 @@ export async function withdrawGone(tx: OrgTx, run: { runId: string; full: boolea
       from knowledge_files f where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.status <> 'deleted' and f.source_state = 'current'
     ) here`
   const { files, gone, fresh } = { files: Number(found!.files), gone: Number(found!.gone), fresh: Number(found!.fresh) }
-  const asks = fresh > 0 && (open || asksBeforeWithdrawal(gone, files))
+  const asks = fresh > 0 && (open || (!run.confirmed && asksBeforeWithdrawal(gone, files)))
   let withdrawn = 0
   if (asks || (fresh > 0 && !open)) {
     const changed = await tx.named('knowledge.sync.withdraw')`

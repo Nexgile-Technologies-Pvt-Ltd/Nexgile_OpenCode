@@ -513,7 +513,7 @@ export const KnowledgeSourceName = z
   .refine((v) => !BIDI_CONTROLS.test(v), { message: BIDI_CONTROLS_MESSAGE })
 
 /** A source's kind (`api`: pushed by a script) and state. Open lists: a client shows one it does not know by the source's name. */
-const SourceWord = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).max(40)
+export const SourceWord = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).max(40)
 
 /** SRC-1: where a file comes from. */
 export const KnowledgeFileSource = z.strictObject({
@@ -609,7 +609,7 @@ export const KnowledgeSyncRun = z.strictObject({
   id: Id,
   /** `full`: everything that is there; `changes`: what changed since the run before. */
   kind: SourceWord,
-  /** `listing` and `copying` while it runs, then `done`, `failed` or `stopped`. */
+  /** `listing` and `copying` while it runs, then `done`, `failed` or `stopped`. SRC-3: `counting` before a person confirms what is copied, and `counted` while it waits for that. */
   state: SourceWord,
   startedAt: Timestamp,
   finishedAt: Timestamp.nullable(),

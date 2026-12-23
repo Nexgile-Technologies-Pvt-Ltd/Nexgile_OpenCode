@@ -113,8 +113,8 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). Confluence can be connected, where Nexgile has turned it
-on for your organisation ([Connect a place](#connect-a-place)). For these files:
+the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work and Confluence can be connected, where Nexgile has
+turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -178,8 +178,9 @@ Who may open a document at its origin is not taken over: everybody who sees the 
 ### Connect a place
 
 A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
-**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2). This is there for Confluence, and only where
-Nexgile has turned it on for your organisation.
+**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint and
+Confluence, and only where Nexgile has turned it on for your organisation. For a connection to SharePoint, steps 1 and 2 are
+[described below](#choose-what-is-copied-from-sharepoint).
 
 1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
    paste its address. The list has every space the connection's account can read. An archived space and a person's own
@@ -189,16 +190,19 @@ Nexgile has turned it on for your organisation.
    - **One page and everything below it.** Find it by words of its title, or paste its address, also a short one from
      **Share**. In a space with very many pages, **Search on** looks further.
    - **The pages with a label**, also those that get it later.
-3. **Count the files** counts first and copies nothing. You see how many pages and attached files would be copied and how
-   large the attached files are, and what is left out with the reason: too large, empty, or of a type that Nexgile cannot
-   read. You also see who will be able to read the copies. Large spaces take a few minutes; you can close the window, and the
-   count stands under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to
-   start it: after a day it is deleted.
+3. **Count the files** counts first and copies nothing. You see how many files would be copied and how large they are (the
+   pages of Confluence have no size), and every reason why some are left out: "4,000 files, 3.1 GB, 120 left out (90 pictures
+   of an unknown type, 30 over 50 MB)". The files that are copied and the ones left out add up to the first number. You also
+   see who will be able to read the copies. Large places take a few minutes; you can close the window, and the count stands
+   under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to start it: after a day it
+   is deleted.
 4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
    like every other one.
 
-A source that is over a limit, for the number of files, their bytes or the storage of the organisation, cannot be started.
-Choose one page or a label instead. The same choice can be made once in a place.
+A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
+the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint a smaller folder, or
+leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
+anything, and the source says so. The same choice can be made once in a place.
 
 **Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
 all their versions. The connection and its other sources go on. For a source whose connection is gone it takes the entry
@@ -206,6 +210,26 @@ out of the list.
 
 What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
 because Confluence does not show them to the account.
+
+#### Choose what is copied from SharePoint
+
+1. Open a site, then press **Choose** at a library, or open the library and go on into its folders. **Choose this library**
+   and **Choose this folder** take the one that is open, with everything below it. OneDrive for work is a site too. A site that
+   is missing in the list is found by its address, under **A site that is not in the list**.
+2. Leave out what you do not need: **Types of files**, files over a size (**Largest file**), files that nobody changed since a
+   day (**Changed since**), and up to 100 folders with everything in them (**Folders to leave out**).
+
+Then the files are counted, as in step 3 above.
+
+- **A site you cannot choose** says **No access to site (name)** and what your SharePoint administrator has to do, with the
+  [guide for them](connect-sharepoint.md). After they did it, press **Check again**.
+- **Change what is copied** at a source changes what is left out. The files are counted again with the new choice. Until you
+  press **Use this from now on**, the files stay as they are and the source is not synced; **Leave it as it is** drops the
+  count, and after a day it is dropped by itself. Files that are no longer among the ones to copy are marked **No longer at the
+  source**; their copies stay until someone deletes them. To copy another library or folder, connect it as a source of its own.
+- **What cannot be read** is left out and counted: notebooks of OneNote, shortcuts to other libraries, videos, sound recordings,
+  and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
+- Editors and Viewers see the source and how it is going, and cannot choose or start anything.
 
 ## Folders
 
@@ -706,6 +730,11 @@ are looked at, by words and by meaning.
 | `"a phrase"` in quotes | By words only, exactly as written |
 | `refund -deposit` | By words only, without passages that have the excluded word |
 | Only codes or numbers, such as `ERR-4711` | By words only |
+
+**Very many files.** Up to 10,000 passages (some 500 long files), every passage with your words is compared. Where you may
+read more, the search looks at the 10,000 most promising ones: those with the rarest words of your question, and those near
+the start of their files. A rare word, a number or a phrase in quotes finds its passage wherever it stands. For a question
+made only of words that are in most files, name one that is not.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
