@@ -75,6 +75,9 @@ export type SpecsLimitName =
   | 'quality_entries_per_org'
   // SCP-12: the organisation's own topics (`TOPIC_LIMITS.ownPerOrg`)
   | 'own_topics_per_org'
+  // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
+  | 'requirements_per_scope'
+  | 'needs_per_requirement'
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'

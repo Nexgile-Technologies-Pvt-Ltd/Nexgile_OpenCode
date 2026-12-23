@@ -54,6 +54,17 @@ describe('activityWords', () => {
     expect(words('specs.topics.checked', { source: 'agent' })).toBe('An agent checked the documents for missing topics')
   })
 
+  test('SCP-11: the Scope board, without the requirement', () => {
+    const words = (verb: string) => say(entry({ verb: `specs.scope.${verb}`, objectType: 'spec_project', data: { project_id: 'p' } }))
+    expect(['changed', 'plan_set', 'cut_taken', 'cut_undone', 'settings_changed'].map(words)).toEqual([
+      'Alice changed what a requirement is worth or takes',
+      'Alice changed the days or the date on the Scope board',
+      'Alice took the cut that the Scope board proposed',
+      'Alice took a cut of the Scope board back',
+      'Alice changed the settings of the Scope board',
+    ])
+  })
+
   test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
     const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
     expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([

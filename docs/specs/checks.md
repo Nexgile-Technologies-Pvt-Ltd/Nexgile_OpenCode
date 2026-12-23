@@ -178,8 +178,9 @@ task covers ("12 of 14 criteria covered"): a criterion is covered when a task of
 `_Requirements:_` line (`2.3`, or `auth:2.3` with the spec's name). The criteria no task names are listed with
 `SPEC104`, the same finding the grammar gives them; in `requirements.md` choosing one selects it. The covered ones are
 listed under **Covered**, each with its tasks and their state (not started, in progress, done). A bugfix spec's
-current behaviour (`C1`, …) is not something to cover; its expected and unchanged behaviour (`E1`, `U1`, …) are. While
-`tasks.md` has no tasks, nothing is reported as uncovered. It comes from the same run as the findings
+current behaviour (`C1`, …) is not something to cover; its expected and unchanged behaviour (`E1`, `U1`, …) are. A requirement
+that is [not now](scope.md) needs no task either: its criteria are listed apart. While `tasks.md` has no tasks, nothing is
+reported as uncovered. It comes from the same run as the findings
 (`traceSpec` in [`packages/spec-model/src/traceability.ts`](../../packages/spec-model/src/traceability.ts)), so it
 follows typing in either document. SPC-10's work items join each task once they exist.
 

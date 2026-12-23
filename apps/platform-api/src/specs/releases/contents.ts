@@ -11,6 +11,7 @@ import type { ReleaseApproval, ReleaseContents, ReleaseDocument, ReleaseDocument
 import { ApiError } from '../../http/errors.ts'
 import { recordedListJson, recordedLists } from '../controls/frozen.ts'
 import { CONTRACTS_FOLDER, projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
+import { decisionJson, sortDecisions, type StoredDecision } from '../scope/decisions.ts'
 import { readRelease, type ReleaseRow } from './store.ts'
 
 export type FrozenRow = ReleaseRow & { frozenAt: Date }
@@ -129,16 +130,23 @@ export const markOf = (a: Pick<HeldApproval, 'guestDomain' | 'asDeputy' | 'forUs
 
 const approvalJson = (a: HeldApproval): ReleaseApproval => ({ specId: a.specId, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString() })
 
+/** What was decided about the requirements when the release was frozen (SCP-11), by document and requirement. */
+export const heldDecisions = async (tx: OrgTx, releaseId: string, documents: readonly Pick<HeldDocument, 'documentId'>[]): Promise<StoredDecision[]> =>
+  sortDecisions(await recordedAll<StoredDecision>(tx, releaseId, 'requirementScope'), documents.map((d) => d.documentId))
+
 /** What the release holds, without texts and without the lists `specs.releases.states` pages. */
 export async function releaseContents(tx: OrgTx, release: FrozenRow): Promise<Omit<ReleaseContents, 'release' | 'allowed'>> {
   const roots = await rootsOfRelease(tx, release.id)
   const documents = await heldDocuments(tx, release.id)
+  const decided = await heldDecisions(tx, release.id, documents)
   return {
     documents: documents.map((d) => heldJson(roots, d)),
     specs: await recordedAll<ReleaseSpec>(tx, release.id, 'specs'),
     approvals: (await heldApprovals(tx, release.id)).map(approvalJson),
     featureLinks: await recordedAll<{ specId: string; documentId: string }>(tx, release.id, 'featureLinks'),
     controlLists: (await recordedLists(tx, release.id)).map(recordedListJson),
+    // absent without any, as in a release from before SCP-11
+    ...(decided.length > 0 ? { requirementScope: decided.map(decisionJson) } : {}),
   }
 }
 

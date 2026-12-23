@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
+import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
@@ -357,8 +357,19 @@ describe('the model', () => {
 
   test('new task lines: no key, a malformed key, an unknown key and a second use of a key count', () => {
     const known = new Set(['NEX-1', 'NEX-2'])
-    expect(newTaskLineCount([{ id: '1', itemKey: 'NEX-1' }, { id: '2', itemKey: 'NEX-2' }], known)).toBe(0)
-    expect(newTaskLineCount([{ id: '1', itemKey: 'NEX-1' }, { id: '2', itemKey: 'NEX-1' }, { id: '3', itemKey: null }, { id: '4', itemKey: 'nope' }, { id: '5', itemKey: 'NEX-9' }], known)).toBe(4)
+    const lines = (...keys: Array<string | null>) => keys.map((itemKey, i) => ({ id: String(i + 1), itemKey, parentId: null, requirements: [] as string[] }))
+    expect(newTaskLines(lines('NEX-1', 'NEX-2'), known)).toEqual({ count: 0, notNow: 0 })
+    expect(newTaskLines(lines('NEX-1', 'NEX-1', null, 'nope', 'NEX-9'), known)).toEqual({ count: 4, notNow: 0 })
+  })
+
+  test('new task lines: those only for requirements that are "not now" are counted apart (SCP-11)', () => {
+    const line = (id: string, requirements: string[], itemKey: string | null = null, parentId: string | null = null) => ({ id, itemKey, parentId, requirements })
+    const notNow = { ids: new Set(['2']), slug: 'cart' }
+    expect(newTaskLines([line('1', ['1.1']), line('2', ['2.1', 'cart:2.2']), line('3', ['1.1', '2.1']), line('4', ['other:2.1'])], new Set(), notNow)).toEqual({ count: 3, notNow: 1 })
+    // one that has an item keeps it, and one without a requirement is for everything
+    expect(newTaskLines([line('1', ['2.1'], 'NEX-1'), line('2', [])], new Set(['NEX-1']), notNow)).toEqual({ count: 1, notNow: 0 })
+    // a task that has only such tasks under it goes with them
+    expect(newTaskLines([line('1', []), line('1.1', ['2.1'], null, '1')], new Set(), notNow)).toEqual({ count: 0, notNow: 2 })
   })
 
   test('the change sent again after a conflict carries the current version and only the fields the person changed', () => {

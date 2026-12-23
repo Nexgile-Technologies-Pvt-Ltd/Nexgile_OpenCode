@@ -1439,6 +1439,17 @@ export const FLAGS = [
     enforcedIn: 'specs/topics/routes.ts (`topicsOn`, which the agent tools read)',
   },
   {
+    key: 'specs.scope',
+    description:
+      'The Scope board (SCP-11): while off, the board and the marks beside the requirements are not offered and nothing on them can be changed (403 feature_disabled; reading answers enabled: false), and "not now" keeps no requirement out of the work items, the checks and what the agent is told. What was decided stays, and a release still records it when it is frozen.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.scope.set', 'specs.scope.setPlan', 'specs.scope.cut', 'specs.scope.setSettings'] },
+    enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
+  },
+  {
     key: 'specs.past_versions',
     description:
       "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",

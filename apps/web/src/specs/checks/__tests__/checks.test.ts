@@ -21,6 +21,8 @@ import { comparable, lineContent, placeFindings } from '../placement'
 import { startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
 import { forgetStandards } from '../id-style'
+import { documentScopeFor, resetDocumentScope } from '../../scope/document-scope'
+import { requirement } from '../../scope/__tests__/fixtures'
 import { resetSourcesStores, sourcesStoreFor } from '../../sources/store'
 import { forgetProjectTerms } from '../../terms/project-terms'
 import { specTerm } from '../../terms/__tests__/fixtures'
@@ -552,6 +554,36 @@ describe('the checks of the open document', () => {
       await new Promise((done) => setTimeout(done, 20))
       expect(found()).toEqual([])
     })
+  })
+
+  test('SCP-11: a requirement that becomes "not now" has to be covered by nothing, without a reload; and again when it comes back', async () => {
+    const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', ...['Pay', 'Points'].flatMap((title, i) => [`### Requirement ${i + 1}: ${title}`, '', '#### Acceptance Criteria', '', `1. WHEN a buyer pays THE SYSTEM SHALL do ${title}.`, ''])].join('\n')
+    const TASKS = '# Implementation Plan\n\n- [ ] 1. Receipts\n  - _Requirements: 1.1_\n'
+    let importance: 'must' | 'not_now' = 'must'
+    const SPEC_ID = '00000000-0000-4000-8000-00000000d0c2'
+    const TASKS_ID = '00000000-0000-4000-8000-00000000d0c3'
+    const api = {
+      call: async (route: string) => {
+        if (route === 'specs.scope.document') return { enabled: true, specSlug: 'cart', settings: { days: { S: 1, M: 3, L: 8 }, mustShare: 60 }, items: [requirement(['2', importance, null, null])] }
+        if (route === 'specs.specs.get') return { slug: 'cart', type: 'feature', documents: [{ id: TASKS_ID, kind: 'tasks', revision: 1 }] }
+        if (route === 'specs.document.get') return { revision: 1, markdown: TASKS }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const uncovered = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.code === 'SPEC104').map((f) => f.line)
+    const isReady = () => checksStore.get(DOCUMENT_ID).status === 'ready'
+    stop = startSpecChecks(standIn(REQUIREMENTS) as never, { orgId: 'o', projectId: 'p', specId: SPEC_ID, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => undefined, debounceMs: 1 })
+    const store = documentScopeFor(api, 'o', DOCUMENT_ID)
+    await until(() => isReady() && uncovered().length === 1)
+    importance = 'not_now'
+    // another follower's read, as after an event of the project
+    await store.refresh()
+    await until(() => uncovered().length === 0)
+    expect(checksStore.get(DOCUMENT_ID).traceability!.criteria.map((c) => c.notNow ?? false)).toEqual([false, true])
+    importance = 'must'
+    await store.refresh()
+    await until(() => uncovered().length === 1)
+    resetDocumentScope()
   })
 
   describe('DSI-4: the project’s terms', () => {

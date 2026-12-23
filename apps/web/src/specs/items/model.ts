@@ -8,6 +8,7 @@
  */
 import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
+import { tasksLeftOut } from '@nexgile/spec-model/scope'
 
 type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
 
@@ -230,23 +231,27 @@ export interface TaskLineKey {
   itemKey: string | null
 }
 
+/** With what says whether it is for something that is "not now" (SCP-11). */
+export interface TaskLine extends TaskLineKey {
+  parentId: string | null
+  requirements: readonly string[]
+}
+
 /**
  * How many task lines get a new item on **Create work items**: lines without a key, with a malformed key, with a key
- * of no item of this spec (`known`), or with a key an earlier line already used (a pasted copy). Mirrors the server's
- * `planGeneration`, which decides.
+ * of no item of this spec (`known`), or with a key an earlier line already used (a pasted copy). Those that are only for
+ * requirements that are "not now" get none, and are counted apart (`notNow`). Mirrors the server's `planGeneration`,
+ * which decides.
  */
-export function newTaskLineCount(lines: readonly TaskLineKey[], known: ReadonlySet<string>): number {
+export function newTaskLines(lines: readonly TaskLine[], known: ReadonlySet<string>, notNow: { ids: ReadonlySet<string>; slug: string } = { ids: new Set(), slug: '' }): { count: number; notNow: number } {
   const used = new Set<string>()
-  let count = 0
-  for (const line of lines) {
-    const key = line.itemKey
-    if (!key || !WORK_ITEM_KEY_PATTERN.test(key) || !known.has(key) || used.has(key)) {
-      count += 1
-      continue
-    }
+  const isLinked = lines.map(({ itemKey: key }) => {
+    if (!key || !WORK_ITEM_KEY_PATTERN.test(key) || !known.has(key) || used.has(key)) return false
     used.add(key)
-  }
-  return count
+    return true
+  })
+  const left = tasksLeftOut(lines.map((l, i) => ({ id: l.id, parentId: l.parentId, requirements: l.requirements, hasItem: isLinked[i]! })), notNow.ids, notNow.slug).size
+  return { count: isLinked.filter((linked) => !linked).length - left, notNow: left }
 }
 
 /** What a task line's chip shows of its item. */

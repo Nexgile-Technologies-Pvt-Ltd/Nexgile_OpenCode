@@ -579,6 +579,12 @@
   "repository_trees": {
     "optional": true
   },
+  "requirement_needs": {
+    "optional": true
+  },
+  "requirement_scope": {
+    "optional": true
+  },
   "requirement_source_code": {
     "optional": true
   },
@@ -629,6 +635,9 @@
   },
   "schema_migrations": {
     "optional": false
+  },
+  "scope_plans": {
+    "optional": true
   },
   "secrets": {
     "optional": true

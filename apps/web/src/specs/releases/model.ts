@@ -284,6 +284,6 @@ export function requirementGroups(compare: Pick<ReleaseCompare, 'documents' | 'r
 
 /** Nothing differs between the two sides. */
 export function sameEverywhere(c: ReleaseCompare): boolean {
-  const { documents: d, approvals: a } = c.counts
-  return d.added + d.removed + d.changed + a.gained + a.lost === 0
+  const { documents: d, approvals: a, scope = 0 } = c.counts
+  return d.added + d.removed + d.changed + a.gained + a.lost + scope === 0
 }

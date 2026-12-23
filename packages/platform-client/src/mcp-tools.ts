@@ -2720,6 +2720,14 @@ const TableValuesNote = z.strictObject({
 })
 export type TableValuesNote = z.infer<typeof TableValuesNote>
 
+/** SCP-11: the requirements that the team left out for now ("not now" on the Scope board). */
+const NotNowNote = z.strictObject({
+  requirements: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars)).max(SPECS_MCP_LIMITS.withoutSource),
+  /** All of them; `requirements` holds the first. */
+  total: z.number().int().min(1),
+})
+export type NotNowNote = z.infer<typeof NotNowNote>
+
 /** DSI-5: how many places of a document rest on frames in Figma, and how many of them on one that changed since or is gone. */
 const FramesNote = z.strictObject({ places: z.number().int().min(1), frames: z.number().int().min(1), changed: z.number().int().min(0) })
 export type FramesNote = z.infer<typeof FramesNote>
@@ -2744,6 +2752,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   withoutSource: WithoutSourceNote.optional(),
   /** DBR-2: on the first page, that places rest on values of configuration tables, and which of those changed; absent when none does. */
   tableValues: TableValuesNote.optional(),
+  /** SCP-11: on the first page of a requirements document, what the team left out for now; absent when that is nothing. */
+  notNow: NotNowNote.optional(),
   /** DSI-5: on the first page, that places rest on frames, which `read_frames` reads; absent when none does. */
   frames: FramesNote.optional(),
   /** SCP-4: the release the text is from and its moment, when the call named one. */

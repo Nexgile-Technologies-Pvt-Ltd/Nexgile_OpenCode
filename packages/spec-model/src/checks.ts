@@ -128,6 +128,8 @@ export interface SpecChecksOptions {
    * an empty list says that none has. Without it (the project does not ask, or nobody knows yet) nothing is said.
    */
   sourced?: readonly string[];
+  /** SCP-11: the requirements that are "not now", by ID: no task has to cover their criteria. */
+  notNow?: readonly string[];
 }
 
 export interface SpecFrontMatterCheck {
@@ -319,8 +321,10 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
     const type = options.type ?? (specFiles.bugfix !== undefined ? 'bugfix' : 'feature');
     // parseSpec reads `workflow` only when it is set
     const doc = parseSpec(options.name ?? 'spec', specFiles, { type, workflow: options.workflow } as Parameters<typeof parseSpec>[2], { language: options.language });
-    diagnostics = lintSpec(doc, options.workflow ? { workflow: options.workflow } : undefined);
-    traceability = traceSpec(doc);
+    const notNow = new Set(options.notNow);
+    traceability = traceSpec(doc, notNow);
+    const left = new Set(traceability?.criteria.filter((c) => c.notNow).map((c) => `${c.file} ${c.line}`));
+    diagnostics = lintSpec(doc, options.workflow ? { workflow: options.workflow } : undefined).filter((d) => d.code !== 'SPEC104' || !left.has(`${d.file} ${d.line}`));
     for (const file of ['requirements', 'bugfix'] as const) {
       if (!doc[file]) continue;
       const language = doc[file].language ?? DEFAULT_SPEC_LANGUAGE;

@@ -1207,7 +1207,15 @@ The base tables:
   that differ, and what the agent found. `rule_checks` gets the agent's suggestion for a rule that a person confirmed
   (`proposal_id`, `proposal_text`, `proposal_why`); `0283_rule_checks_proposal_index.sql` builds the index that finds a check
   by it, concurrently. Everything goes with the project, a feature's part with the feature. Expand only.
-- `0284_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+- `0284_requirement_scope.sql` (SCP-11, [../specs/scope.md](../specs/scope.md)) adds three tables on the tenant convention.
+  `requirement_scope`: what somebody said about a requirement (importance, value, effort, who said so), beside the text: its ID
+  and title follow the requirement when the text is renumbered, as `requirement_sources` do. `requirement_needs`: which
+  requirement needs which other. `scope_plans`: the person days there are for a spec or a planned release, and a spec's date.
+  They go with their project, document, spec or release; people are set to null. `spec_projects.scope_settings` holds the days
+  a size stands for and the share of "must" that the board warns at. A frozen release may record a section
+  `requirementScope`: the check of `spec_release_records` is replaced by one that allows it (added `not valid`, then
+  validated). Expand only.
+- `0285_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
   convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
   columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
   and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.

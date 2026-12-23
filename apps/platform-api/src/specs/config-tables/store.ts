@@ -1,6 +1,6 @@
 /**
  * DBR-2 (#1009): configuration tables, their imports and rows, and the cells that sources rest on (`config_tables`,
- * `config_table_versions`, `config_table_rows`, `requirement_source_config_rows`; migration 0284).
+ * `config_table_versions`, `config_table_rows`, `requirement_source_config_rows`; migration 0285).
  *
  * - **Each source is compared with the value it rests on**, not with that of the import before: a cell that was changed
  *   back is the same again, and a row that is back is no longer gone.

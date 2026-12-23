@@ -230,6 +230,10 @@ each with the `place`, the `table` and its `system`, the `row`, the `column`, th
 gone) and the day of that export (`takenOn`); `total` counts them all. Absent when no place rests on one, and while
 `specs.config_tables` or `specs.requirement_sources` is off.
 
+`notNow` (SCP-11, [scope.md](scope.md)) says on the first page of a requirements document which requirements the team left out for
+now: `requirements`, at most the first 200 by their IDs, and `total` of them. They stay in the text as they are; no design, task
+or test is planned for them. Absent when there is none, and while `specs.scope` is off.
+
 `frames` (DSI-5, [figma-frames.md](figma-frames.md)) says on the first page that places of the document rest on frames in
 Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
 is gone. `read_frames` says what they show. Absent when there is none, and while `specs.figma_frames` or
@@ -2067,6 +2071,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DBR-2):** `read_config_tables`, a read tool of every client (`specs:read`): the configuration tables of a project,
   the rows of one, or the tables of the code that look like settings, each with a `select` for a person. `sources` of
   `suggest_spec_change` and `propose_document` may name a value of one (`cell`), and `read_spec_document` says which values changed (`tableValues`).
+- **2026-12 (SCP-11):** `read_spec_document` answers `notNow`: the requirements that the team left out for now, and plans nothing for.
 - **2026-12 (RPO-3.2):** `get_push_changes` reads repositories on Azure DevOps too, and takes a full name with spaces and letters
   of any language after the organisation (`contoso/Rückgaben & Zahlung/Order service`).
 - **2026-12 (TRC-4):** a hit of `search_knowledge` and the answer of `read_knowledge_file` have `validity` (`from`, `to`, `holds`) when the file holds

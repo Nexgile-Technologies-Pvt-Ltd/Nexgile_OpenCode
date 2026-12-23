@@ -8,6 +8,8 @@
  *   (`compareRequirements`, packages/spec-model). Those of a document only one side has are all added or removed.
  * - Approvals are what each side has open: gained and lost by spec, phase, step and person. One given again after the
  *   phase was reopened is neither.
+ * - What was decided about a requirement (SCP-11) is compared for those both sides have, and for new ones; a requirement
+ *   that is gone is named among the requirements.
  * - "Now" is the release's scope read again (scope.ts) and every document it holds that is still there: a spec that no
  *   longer changes a feature in the scope is not removed from the project. Its texts are the documents' stored copies,
  *   as `specs.versions.compare` takes them for `current`.
@@ -15,12 +17,13 @@
  * The counts are always whole; the lists end at `RELEASE_LIMITS` (`complete` says so).
  */
 import type { OrgTx } from '@nexgile/db'
-import { RELEASE_LIMITS, type ReleaseApprovalChange, type ReleaseCompare, type ReleaseCompareSide, type ReleaseDocumentChange, type ReleaseRequirementChange, type ReleaseScope, type VersionCompare } from '@nexgile/platform-client'
+import { RELEASE_LIMITS, type ReleaseApprovalChange, type ReleaseCompare, type ReleaseCompareSide, type ReleaseDocumentChange, type ReleaseRequirementChange, type ReleaseScope, type ReleaseScopeChange, type VersionCompare } from '@nexgile/platform-client'
 import { compareRequirements, requirementItemsOf, type RequirementChange } from '@nexgile/spec-model/requirement-changes'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecDocumentKind } from '../repo-sync/layout.ts'
 import { compareMarkdown } from '../versions/compare.ts'
-import { heldApprovals, heldDocuments, markOf, readFrozen, type FrozenRow, type HeldApproval } from './contents.ts'
+import { decisionOf, decisionsNow, type StoredDecision } from '../scope/decisions.ts'
+import { heldApprovals, heldDecisions, heldDocuments, markOf, readFrozen, type FrozenRow, type HeldApproval } from './contents.ts'
 import { scopeTables } from './scope.ts'
 
 /** A document on one side, without its text. */
@@ -81,6 +84,28 @@ export function compareApprovals(from: readonly SideApproval[], to: readonly Sid
     return list.filter((a) => !keys.has(a.approvalId) && !(a.userId && keys.has(`${a.specId}:${a.phase}:${a.step ?? ''}:${a.userId}`)))
   }
   return { gained: only(to, from), lost: only(from, to) }
+}
+
+/**
+ * Requirements whose importance, value or effort is another one, in `to`'s order, then those nobody decides any more.
+ * `idNow`: the ID that a requirement of `from` has in `to`, null when it is gone from the text (which is said among the
+ * requirements). Pure.
+ */
+export function compareDecisions(from: readonly StoredDecision[], to: readonly StoredDecision[], specs: ReadonlyMap<string, string>, idNow: (documentId: string, id: string) => string | null): ReleaseScopeChange[] {
+  const key = (documentId: string, anchor: string) => `${documentId} ${anchor}`
+  const before = new Map(from.flatMap((d) => {
+    const id = idNow(d.documentId, d.anchor)
+    return id === null ? [] : [[key(d.documentId, id), d] as const]
+  }))
+  const after = new Set(to.map((d) => key(d.documentId, d.anchor)))
+  const change = (at: StoredDecision, id: string, a: StoredDecision | undefined, b: StoredDecision | undefined): ReleaseScopeChange[] => {
+    const [old, now] = [a ? decisionOf(a) : null, b ? decisionOf(b) : null]
+    return JSON.stringify(old) === JSON.stringify(now) ? [] : [{ documentId: at.documentId, spec: { id: at.specId, title: specs.get(at.specId) ?? '' }, id, title: at.title ?? '', from: old, to: now }]
+  }
+  return [
+    ...to.flatMap((d) => change(d, d.anchor, before.get(key(d.documentId, d.anchor)), d)),
+    ...[...before].flatMap(([at, d]) => (after.has(at) ? [] : change(d, at.slice(d.documentId.length + 1), d, undefined))),
+  ]
 }
 
 const scopeKey = (scope: ReleaseScope) => (scope.type === 'project' ? 'project' : `${scope.type}:${[...(scope.type === 'features' ? scope.featureIds : scope.specIds)].sort().join(',')}`)
@@ -153,6 +178,8 @@ export async function compareReleases(tx: OrgTx, now: number, from: FrozenRow, t
   const { changes, unchanged } = compareDocuments(before, after)
   const count = { added: 0, removed: 0, changed: 0, renumbered: 0 }
   const requirements: ReleaseRequirementChange[] = []
+  /** The ID that a requirement has in `to` now, where that is another one; null when it is gone. */
+  const ids = new Map<string, string | null>()
   let room = COMPARED_TEXT_CHARS
   let complete = changes.length <= RELEASE_LIMITS.comparedDocuments
   const wanted = changes.filter((c) => REQUIREMENT_KINDS.has(c.kind) && (c.change !== 'changed' || c.text))
@@ -163,6 +190,7 @@ export async function compareReleases(tx: OrgTx, now: number, from: FrozenRow, t
     for (const d of some) {
       for (const c of compareRequirements(requirementItemsOf(old.get(d.documentId) ?? '', d.kind), requirementItemsOf(current.get(d.documentId) ?? '', d.kind))) {
         count[c.change]++
+        if (c.fromId !== null) ids.set(`${d.documentId} ${c.fromId}`, c.change === 'removed' ? null : c.id)
         const json = room > 0 && requirements.length < RELEASE_LIMITS.comparedRequirements ? requirementJson(d, c) : null
         if (!json) {
           complete = false
@@ -178,6 +206,10 @@ export async function compareReleases(tx: OrgTx, now: number, from: FrozenRow, t
   const approvalJson = (change: 'gained' | 'lost') => (a: SideApproval): ReleaseApprovalChange => ({ change, spec: { id: a.specId, title: specs.get(a.specId) ?? '' }, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString() })
   const changedApprovals = [...approvals.gained.map(approvalJson('gained')), ...approvals.lost.map(approvalJson('lost'))]
   if (changedApprovals.length > RELEASE_LIMITS.comparedDocuments) complete = false
+  const documentIds = after.map((d) => d.documentId)
+  const gone = new Set(changes.flatMap((d) => (d.change === 'removed' ? [d.documentId] : [])))
+  const decided = compareDecisions((await heldDecisions(tx, from.id, before)).filter((d) => !gone.has(d.documentId)), other ? await heldDecisions(tx, other.id, after) : await decisionsNow(tx, documentIds), specs, (documentId, id) => ids.get(`${documentId} ${id}`) ?? (ids.has(`${documentId} ${id}`) ? null : id))
+  if (decided.length > RELEASE_LIMITS.comparedRequirements) complete = false
   const documents = (change: ReleaseDocumentChange['change']) => changes.filter((c) => c.change === change).length
   return {
     projectId: from.projectId,
@@ -188,10 +220,12 @@ export async function compareReleases(tx: OrgTx, now: number, from: FrozenRow, t
       documents: { added: documents('added'), removed: documents('removed'), changed: documents('changed'), unchanged },
       requirements: count,
       approvals: { gained: approvals.gained.length, lost: approvals.lost.length },
+      ...(decided.length > 0 ? { scope: decided.length } : {}),
     },
     documents: changes.slice(0, RELEASE_LIMITS.comparedDocuments),
     requirements,
     approvals: changedApprovals.slice(0, RELEASE_LIMITS.comparedDocuments),
+    ...(decided.length > 0 ? { scope: decided.slice(0, RELEASE_LIMITS.comparedRequirements) } : {}),
     complete,
   }
 }
