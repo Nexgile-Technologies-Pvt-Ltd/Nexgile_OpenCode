@@ -1,6 +1,7 @@
 /**
- * The request that Bitbucket Cloud makes for a webhook with a secret (RPO-4, #973), with a body of the made-up Bitbucket's
- * `repository.event(…)`: https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/, read on 2026-12-23.
+ * The requests that Bitbucket makes for a webhook with a secret (RPO-4, #973), with a body of the made-up Bitbucket's
+ * `repository.event(…)`: https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/ and, for a server,
+ * https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read on 2026-12-23.
  */
 import { createHmac, randomUUID } from 'node:crypto'
 
@@ -19,4 +20,11 @@ export function bitbucketDelivery(secret: string | null, event: string, body: ob
     },
     body: text,
   }
+}
+
+/** The same of a Data Center server, whose headers have other names. */
+export function bitbucketServerDelivery(secret: string | null, event: string, body: object | string, o: { id?: string } = {}): BitbucketDelivery {
+  const made = bitbucketDelivery(secret, event, body)
+  const signature = made.headers['x-hub-signature']
+  return { headers: { 'content-type': 'application/json; charset=utf-8', 'user-agent': 'Atlassian HttpClient 4.4.0 / Bitbucket-9.4.2 / Default', 'x-event-key': event, 'x-request-id': o.id ?? randomUUID(), ...(signature ? { 'x-hub-signature': signature } : {}) }, body: made.body }
 }

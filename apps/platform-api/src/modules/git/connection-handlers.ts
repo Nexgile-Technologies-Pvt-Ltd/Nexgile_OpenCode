@@ -34,6 +34,7 @@ import { getInstallation, repositoriesByIds } from './github/store.ts'
 import { enqueueRepositoriesRemoved } from './github/sync.ts'
 import { installationJson, repositoryContext, repositoryJson } from './handlers.ts'
 import { receiveHostWebhook, type HostReceiveResult, type WebhookHost } from './host-webhooks.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
 import { credentialOf, setWebhookSecret, WEBHOOK_KEY_LABEL } from './token-store.ts'
 
 type Routes = typeof ROUTES
@@ -84,6 +85,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
     deps.db.withOrg(
       orgId,
       async (tx) => {
+        if (result.unfinished) await enqueueTokenSync(deps.git.queue, tx, result.installationId, `connected:${deps.now()}`)
         const installation = await getInstallation(tx, result.installationId)
         const credential = await credentialOf(tx, result.installationId)
         if (!installation || !credential) throw new ApiError('not_found')

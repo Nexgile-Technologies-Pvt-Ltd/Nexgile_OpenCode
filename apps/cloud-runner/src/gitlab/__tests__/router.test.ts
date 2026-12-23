@@ -22,7 +22,7 @@ const AZURE = entry({ provider: 'azure_devops', host: 'dev.azure.com', pathPrefi
 const AZURE_TWO = entry({ ...AZURE, pathPrefix: 'fabrikam', webBase: 'https://dev.azure.com/fabrikam', apiBase: 'https://dev.azure.com/fabrikam', repositories: ['fabrikam/Shop/api'] })
 const CLOUD_API = 'https://api.bitbucket.org/2.0'
 const BITBUCKET = entry({ provider: 'bitbucket', host: 'bitbucket.org', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', apiBase: CLOUD_API, authScheme: 'bearer', repositories: ['contoso/Shop', 'contoso/api'] })
-const BITBUCKET_SERVER = entry({ provider: 'bitbucket', host: 'code.example.com:8443', pathPrefix: 'bitbucket', webBase: 'https://code.example.com:8443/bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest', authScheme: 'bearer', repositories: ['PAY/shop', '~ada/notes'] })
+const BITBUCKET_SERVER = entry({ provider: 'bitbucket', host: 'code.example.com:8443', pathPrefix: 'bitbucket', webBase: 'https://code.example.com:8443/bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest', authScheme: 'bearer', repositories: ['PAY/shop', '~ada/notes'] })
 const ENTRIES = [entry(), SUB, GENERIC, AZURE, AZURE_TWO, BITBUCKET, BITBUCKET_SERVER]
 
 describe('hostAndPath', () => {
@@ -129,7 +129,7 @@ describe('azureRepositoryOf', () => {
 
 describe('bitbucketRepositoryOf', () => {
   const cloud = { product: 'cloud', apiBase: CLOUD_API, webBase: 'https://bitbucket.org/contoso', fullName: 'contoso/Shop' } as const
-  const server = { product: 'data_center', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest', webBase: 'https://code.example.com:8443/bitbucket', fullName: 'PAY/shop' } as const
+  const server = { product: 'data_center', apiBase: 'https://code.example.com:8443/bitbucket/rest', webBase: 'https://code.example.com:8443/bitbucket', fullName: 'PAY/shop' } as const
 
   test.each([
     'https://bitbucket.org/contoso/Shop.git',

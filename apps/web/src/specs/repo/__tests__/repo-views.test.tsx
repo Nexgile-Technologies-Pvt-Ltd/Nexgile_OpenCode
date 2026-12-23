@@ -194,7 +194,7 @@ describe('refusals', () => {
 
   test("RPO-4, Bitbucket's reasons: the scope by its name, the token refused, a refusal, busy (retryable), turned off, a repository gone from the connection", () => {
     const missing = repoProblem(err('conflict', { reason: 'bitbucket_scope_missing', scope: 'pullrequest:write' }))
-    expect(en(missing.key, missing.values)).toBe("The connection's token may not do this. It needs the scope pullrequest:write in Bitbucket.")
+    expect(en(missing.key, missing.values)).toBe("The connection's token may not do this. It needs the permission pullrequest:write in Bitbucket.")
     expect(repoProblem(err('conflict', { reason: 'bitbucket_access_unavailable', cause: 'credential_expired' })).key).toBe('specs.repo.errors.bitbucketAccessUnavailable')
     expect(repoProblem(err('conflict', { reason: 'bitbucket_access_unavailable', cause: 'turned_off' })).key).toBe('specs.repo.errors.disabled')
     expect(repoProblem(err('conflict', { reason: 'bitbucket_refused', hostStatus: 403, endpoint: 'src.create' })).key).toBe('specs.repo.errors.bitbucketRefused')

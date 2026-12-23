@@ -167,11 +167,11 @@ export async function replaceToken(tx: OrgTx, installationId: string, v: Validat
 export async function recordValidation(
   tx: OrgTx,
   installationId: string,
-  v: { state: CredentialState; validatedAt: Date; lastError: string | null; scopes?: readonly string[]; canPush?: boolean; tokenExpiresAt?: Date | null },
+  v: { state: CredentialState; validatedAt: Date; lastError: string | null; scopes?: readonly string[]; canPush?: boolean; tokenExpiresAt?: Date | null; username?: string },
 ): Promise<void> {
   await tx.named('git_tokens.validated')`
     update git_token_credentials set state = ${v.state}, validated_at = ${v.validatedAt}, last_error = ${v.lastError ? v.lastError.slice(0, 2000) : null},
-      scopes = coalesce(${v.scopes ? scopeArray(v.scopes) : null}::text[], scopes), can_push = coalesce(${v.canPush ?? null}::boolean, can_push),
+      scopes = coalesce(${v.scopes ? scopeArray(v.scopes) : null}::text[], scopes), can_push = coalesce(${v.canPush ?? null}::boolean, can_push), username = coalesce(${v.username ?? null}::text, username),
       token_expires_at = case when ${v.tokenExpiresAt !== undefined} then ${v.tokenExpiresAt ?? null}::timestamptz else token_expires_at end
     where installation_id = ${installationId}`
 }

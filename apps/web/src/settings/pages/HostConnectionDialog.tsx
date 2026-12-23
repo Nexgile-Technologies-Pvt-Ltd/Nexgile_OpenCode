@@ -29,8 +29,8 @@ export interface HostConnected {
 export interface HostDialogProps {
   /** The connection that gets a new credential; none: a new connection. */
   replacing?: GitInstallation
-  /** What of this host is connected already, by name. */
-  connected?: readonly string[]
+  /** What of this host is connected already. */
+  connected?: ReadonlyArray<Pick<GitInstallation, 'accountLogin' | 'connection'>>
   onSaved(result: HostConnected): void
   onClose(): void
 }
@@ -43,7 +43,8 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
   /** The title of the dialog that connects. */
   title: string
   help: { connect: string; replace: string }
-  guide: GuideId
+  /** The guide that the dialog links; of a host with two, the one for what is typed. */
+  guide: GuideId | ((form: F) => GuideId)
   form: Omit<CheckedFormOptions<F, K, HostRefusal<K>>, 'send'>
   body: { create(form: F): CreateConnectionBody; rotate(form: F): RotateTokenBody }
   children(state: FormState<F, K>): ReactNode
@@ -81,7 +82,7 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
         <>
           <p>{replacing ? help.replace : help.connect}</p>
           <p>
-            <a href={guidePath(guide)} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-host-guide="">
+            <a href={guidePath(typeof guide === 'function' ? guide(state.form) : guide)} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-host-guide="">
               {t('web.settings.connections.guideOpen')}
               <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
             </a>

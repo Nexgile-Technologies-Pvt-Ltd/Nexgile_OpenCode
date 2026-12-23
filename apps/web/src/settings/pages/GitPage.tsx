@@ -49,7 +49,7 @@ import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
 import { gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import type { HostConnected } from './HostConnectionDialog'
-import { HostHooksDialog, hooksWords } from './HostHooksDialog'
+import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
 
 /** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
@@ -84,7 +84,7 @@ export default function GitPage() {
   const offered = DIALOG_HOSTS.filter(host => on[host])
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
-  const [hooksOf, setHooksOf] = useState<{ host: DialogHost; installation: GitInstallation } | null>(null)
+  const [hooksOf, setHooksOf] = useState<{ host: HooksHost; installation: GitInstallation } | null>(null)
 
   // Said once: a reload of the page does not repeat the banner or the error
   useEffect(() => {
@@ -184,6 +184,7 @@ export default function GitPage() {
       )}
       {installations?.map((inst) => {
         const host = hostOf(inst, on)
+        const hooks = host && hooksHostOf(inst)
         return (
           <InstallationSection
             key={`${inst.id}:${inst.connection?.validatedAt ?? ''}`}
@@ -191,7 +192,7 @@ export default function GitPage() {
             canManage={canManage}
             onRemove={() => setRemoving(inst)}
             onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
-            onHooks={host ? () => setHooksOf({ host, installation: inst }) : undefined}
+            onHooks={hooks ? () => setHooksOf({ host: hooks, installation: inst }) : undefined}
           />
         )
       })}
@@ -205,7 +206,7 @@ export default function GitPage() {
       {connecting && (
         <Connect
           replacing={connecting.replacing}
-          connected={installations?.filter(i => i.provider === connecting.host).map(i => i.accountLogin)}
+          connected={installations?.filter(i => i.provider === connecting.host)}
           onClose={() => setConnecting(null)}
           onSaved={(result) => {
             const { installation } = result
@@ -303,6 +304,8 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
     }
   }
 
+  const hooksHost = hooksHostOf(inst)
+  const hooks = hooksHost && hooksWords(hooksHost)
   const fixUrl = inst.suspended ? suspendedFixUrl(inst, repositories.items[0]?.htmlUrl) : null
   const selection = selectionKey(inst.repositorySelection)
   const created = formatDate(inst.createdAt, locale)
@@ -377,10 +380,10 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
                 {t('web.settings.connections.replaceCredential')}
               </SecondaryButton>
             )}
-            {onHooks && isDialogHost(inst.provider) && (
-              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t(hooksWords(inst.provider).title, { name: inst.accountLogin })} data-hooks="">
+            {onHooks && hooks && (
+              <SecondaryButton className="gap-2" onClick={onHooks} aria-label={t(hooks.title, { name: inst.accountLogin })} data-hooks="">
                 <Webhook aria-hidden="true" className="size-4" />
-                {t(hooksWords(inst.provider).open)}
+                {t(hooks.open)}
               </SecondaryButton>
             )}
             <SecondaryButton className="gap-2 !text-destructive hover:!bg-destructive-tint" onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>

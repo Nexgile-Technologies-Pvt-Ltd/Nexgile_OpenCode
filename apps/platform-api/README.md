@@ -3558,19 +3558,21 @@ real Git repository behind it (`fake-azure-git.ts`), for a suite with a database
 
 `src/modules/git/bitbucket/` (RPO-4, #973; migration `0313_bitbucket.sql`;
 [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket), for a customer's administrator
-[docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md)): a workspace, a project or a repository of Bitbucket Cloud as a
-connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
+[docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md) and [bitbucket-server.md](../../docs/cloud/bitbucket-server.md)): a workspace,
+a project or a repository of Bitbucket Cloud, or a Bitbucket Data Center server, a project or a repository of it, as a connection
+beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
 
-- **The place** (`place.ts`): what an address names, for Bitbucket Cloud and for a server of the customer's own (Data Center, which
-  cannot be connected yet). It is kept in `base_url`, `account_login` and `account_type`.
+- **The place** (`place.ts`): what an address names, for Bitbucket Cloud and for a server of the customer's own. It is kept in `base_url`, `account_login` and `account_type`.
 - **Calls** (`api.ts`, `BitbucketApi`): the REST API through `safeFetch`, with the token as a bearer. The waits that Bitbucket asks
   for are kept per token for the whole process (`host-pace.ts`, which Azure DevOps uses too). `scopesOf` reads what a token may
-  do from an answer, by the names of access tokens.
-- **The check** (`cloud.ts`, `inspectCloud`): the list of the repositories. What is missing is a 400 whose details name the form's
+  do from an answer, by the names of access tokens. A server's address is a customer's: private ones are refused as GitLab's are.
+- **The check** (`cloud.ts`, `inspectCloud`; `server.ts`, `inspectServer`): the list of the repositories; of a server its version,
+  the default branches one by one, and the user name that Git needs with a person's token. What is missing is a 400 whose details name the form's
   field and one of `BITBUCKET_PROBLEMS`.
 - **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
   (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
-  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
+  commits and pull requests over the REST API. `bitbucket-server-client.ts` does so for a server, and pushes its commits with Git
+  (`git-push.ts`), because a server's REST API takes one file a commit. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
   writes the drift check's build status and comment.
 - **Events** (`webhooks.ts`, `events.ts`): `POST /api/v1/webhooks/bitbucket/:installationId` takes pushes and pull requests, signed
   with the connection's secret; the job `bitbucket.webhook` publishes them on the Git event bus. What it shares with Azure DevOps is in
@@ -3580,10 +3582,11 @@ connection beside GitLab's, through the same routes, table, jobs and audit actio
 
 Kill switch `cloud.bitbucket` ([kill switches](../../docs/runbooks/kill-switches.md#cloudbitbucket)): off, connecting, exports, imports and the path
 search are 403 `feature_disabled`, link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs
-skip these connections. The fake is `test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`),
+skip these connections. The fakes are `test/fakes/fake-bitbucket-cloud.ts` and `fake-bitbucket-server.ts` with real Git repositories behind them (`git-repository.ts`),
 for a suite with a database `test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`).
-Tests: `place.test.ts`, `cloud.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`,
-`host-contract.test.ts`, `test/bitbucket.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
+Tests: `place.test.ts`, `cloud.test.ts`, `server.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`,
+`bitbucket-host-client.test.ts`, `bitbucket-server-client.test.ts`, `host-contract.test.ts`, `test/bitbucket.integration.ts`,
+`test/bitbucket-server.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
 `test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
 `drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 

@@ -51,9 +51,10 @@ import { watchedPrOf } from '../gitlab/map.ts'
 import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
 import { AzureDevOpsClient } from '../azure-devops/client.ts'
 import { AzurePullRequests } from '../azure-devops/pull-requests.ts'
-import { BitbucketRest } from '../bitbucket/client.ts'
+import { BITBUCKET_GIT_USERNAME, BitbucketRest } from '../bitbucket/client.ts'
 import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
 import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
+import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
 
 /** How often the connected list is read again while the runner runs. */
@@ -188,7 +189,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     const entry = await hostTokens.forApi('azure_devops', webBase, fullName)
     return entry && { token: entry.token, authScheme: entry.authScheme }
   }, { onRefused: () => hostTokens.invalidate() })
-  const bitbucketCloud = new BitbucketCloudClient(new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() }))
+  const bitbucket = new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() })
   /** Who a connection signs in as (GitLab's bot, Azure DevOps' app), by API base and token, so a replaced token is asked again. */
   const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
   const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
@@ -197,14 +198,15 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     if (!found.ok) return null
     const entry = found.entry
     const hostname = sshHostOf(entry)
-    // the account of an access token of Bitbucket has no name that the token may read
-    if (entry.provider === 'generic' || entry.provider === 'bitbucket' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
+    const nobody = { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
+    // the account of an access token of Bitbucket has no name that the token may read; only a person's token on their own server has one
+    if (entry.provider === 'generic' || !entry.apiBase || (entry.provider === 'bitbucket' && entry.username === BITBUCKET_GIT_USERNAME)) return nobody
     const key = `${entry.apiBase}\n${entry.token}`
     let bot = bots.get(key)
     if (!bot) {
       // An Entra token is a new one every hour
       if (bots.size >= 100) bots.clear()
-      bot = entry.provider === 'azure_devops' ? azureDevOps.currentUser(entry.webBase).then(u => ({ name: u.name, email: u.email ?? `${u.id}@noreply.${hostname}` }), () => null) : gitLab.currentUser(entry.apiBase).then(
+      bot = entry.provider === 'bitbucket' ? serverPerson(bitbucket, { product: 'data_center', apiBase: entry.apiBase, webBase: entry.webBase, fullName: repo.fullName }, entry.username).then(u => u ?? nobody, () => null) : entry.provider === 'azure_devops' ? azureDevOps.currentUser(entry.webBase).then(u => ({ name: u.name, email: u.email ?? `${u.id}@noreply.${hostname}` }), () => null) : gitLab.currentUser(entry.apiBase).then(
         // GitLab's bots have no public address; this is the one GitLab gives them (`<username>@noreply.<host>`)
         u => ({ name: u.name, email: u.email ?? `${u.username}@noreply.${hostname}` }),
         () => null,
@@ -395,7 +397,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       const git = { run: next.runCommand, branchOnRemote: (cwd: string, branch: string) => github.branchOnRemote(cwd, branch) }
       const gitlab = new ThreadGitLab({ ...git, client: gitLab, projectOf: url => gitLabProjectOf(url, hostTokens.current()) })
       const azurePulls = new AzurePullRequests(azureDevOps)
-      const bitbucketPulls = new BitbucketPullRequests({ cloud: bitbucketCloud })
+      const bitbucketPulls = new BitbucketPullRequests({ cloud: new BitbucketCloudClient(bitbucket), data_center: new BitbucketServerClient(bitbucket) })
       next.setThreadGitHost(new RunnerThreadGitHost({
         github,
         gitlab,

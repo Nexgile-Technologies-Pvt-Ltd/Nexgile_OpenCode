@@ -34,6 +34,7 @@ import {
   COMMIT_TIMEOUT_MS,
   enc,
   LONG_TIMEOUT_MS,
+  NEXGILE_MARK,
   obj,
   shortened,
   statusJson,
@@ -60,7 +61,7 @@ const DAY = (v: unknown): Date | null => {
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0)
 
 export class BitbucketCloudHostClient extends BitbucketHostClient {
-  protected addressOf({ address }: BitbucketAccess, path: string): string {
+  addressOf({ address }: BitbucketAccess, path: string): string {
     return path.startsWith('//') ? path.slice(1) : `/repositories/${address.split('/').map(enc).join('/')}${path}`
   }
 
@@ -70,7 +71,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return this.ok('repositories.get', res)
   }
 
-  protected async assertReadable(): Promise<void> {
+  async assertReadable(): Promise<void> {
     await this.repository()
   }
 
@@ -87,11 +88,11 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
 
   // ── comparisons ──────────────────────────────────────────────────────────
 
-  protected async commonCommit(a: string, b: string): Promise<string | null> {
+  async commonCommit(a: string, b: string): Promise<string | null> {
     return wholeSha((await this.find('merge_base.get', `/merge-base/${a}..${b}?fields=hash`, { scope: CLOUD_SCOPES.read, timeoutMs: LONG_TIMEOUT_MS }))?.hash)
   }
 
-  protected async filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
+  async filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
     return this.comparison(`/diffstat/${head}..${base}?topic=true&`, `/diff/${head}..${base}?topic=true&`, max, diffs)
   }
 
@@ -321,7 +322,6 @@ const quoted = (value: string) => value.replace(/["\\]/g, '\\$&')
 const MENTION = /@\{[^{}\s]{1,128}\}/g
 const withoutIds = (v: unknown) => changeText(v).replace(MENTION, '@somebody')
 /** What an access token or an app wrote, or this platform with a person's token. */
-export const NEXGILE_MARK = '[//]: # (nexgile-'
 const byProgram = (comment: Record<string, unknown>) => obj(comment.user).type !== 'user' || String(obj(comment.content).raw).includes(NEXGILE_MARK)
 const namesOf = (person: unknown) => [obj(person).display_name, obj(person).nickname].flatMap((name) => text(name) ?? [])
 

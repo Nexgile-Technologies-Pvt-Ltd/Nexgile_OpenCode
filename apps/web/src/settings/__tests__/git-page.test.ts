@@ -120,7 +120,7 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
   })
 
   test('the list says each in words, with a mark that is not the only sign', () => {
-    const html = render(createElement(ConnectionFunctions, { provider: 'gitlab', connection: { scopes: ['read_api', 'read_repository'], canPush: false, webhook: false, credentialState: 'valid' } }))
+    const html = render(createElement(ConnectionFunctions, { provider: 'gitlab', connection: { host: 'gitlab.com', scopes: ['read_api', 'read_repository'], canPush: false, webhook: false, credentialState: 'valid' } }))
     expect(html).toContain('What works with this token')
     expect(html).toContain('Needs a token with the scope api')
     expect(html).toContain('Needs the webhook and a token with the scope api')

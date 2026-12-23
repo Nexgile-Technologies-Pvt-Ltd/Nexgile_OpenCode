@@ -183,6 +183,9 @@ export interface BuildStatus {
 }
 export const statusJson = (s: BuildStatus) => ({ key: BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url })
 
+/** The beginning of the first line of a comment that this platform wrote; nobody sees it on the page. */
+export const NEXGILE_MARK = '[//]: # (nexgile-'
+
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
@@ -222,10 +225,10 @@ export abstract class BitbucketHostClient implements GitHostClient {
   // ── calls ────────────────────────────────────────────────────────────────
 
   /** Below the repository, or below the API when `path` starts with `//`. */
-  protected abstract addressOf(access: BitbucketAccess, path: string): string
+  abstract addressOf(access: BitbucketAccess, path: string): string
 
   /** What Bitbucket says about the repository, for a refusal of Git that does not say why. */
-  protected abstract assertReadable(): Promise<void>
+  abstract assertReadable(): Promise<void>
 
   private failure(op: string, err: unknown): Error {
     if (err instanceof BitbucketRefusedError) return new BitbucketHostAccessError('token_refused')
@@ -294,8 +297,8 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return { items, more: false }
   }
 
-  /** One request of Git. `missing` is what is answered when the repository has no such object. */
-  private async git<T>(op: string, run: (remote: GitRemote) => Promise<T>, missing?: () => T): Promise<T> {
+  /** One request of Git. `missing` is what is answered when the repository has no such object; `writes`: the permission that a push needs. */
+  protected async git<T>(op: string, run: (remote: GitRemote) => Promise<T>, { missing, writes, tries = GIT_TRIES }: { missing?: () => T; writes?: string; tries?: number } = {}): Promise<T> {
     const { api, cloneUrl } = await this.connection()
     const remote: GitRemote = { cloneUrl, authorization: api.authorization, rules: api.rules }
     for (let attempt = 1; ; attempt++) {
@@ -307,14 +310,14 @@ export abstract class BitbucketHostClient implements GitHostClient {
         if (err.reason === 'no_object' && missing) return missing()
         if (err.reason === 'busy') {
           const until = api.note(err.status!, err.headers!, true)!
-          if (attempt < GIT_TRIES) continue
+          if (attempt < tries) continue
           throw new HostRateLimitError('bitbucket', op, 429, until)
         }
         if (err.reason === 'too_large') throw new BitbucketTooLargeError(op)
         if (err.reason === 'refused' || err.reason === 'not_found') {
           await this.assertReadable()
-          // the API shows the repository, and Git does not
-          throw new BitbucketHostScopeError(op, 'repository', false)
+          // the API shows the repository, and Git does not, or takes no push
+          throw new BitbucketHostScopeError(op, writes ?? 'repository', writes !== undefined)
         }
         throw new BitbucketHostRequestError(op, err.status, err.message, err.reason === 'unavailable')
       }
@@ -340,7 +343,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   private async commit(commitSha: string): Promise<{ treeSha: string; parents: string[] } | null> {
     let known = this.commits.get(commitSha)
     if (!known) {
-      const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), () => new Map<string, GitObjectRead>())
+      const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), { missing: () => new Map<string, GitObjectRead>() })
       const commit = objects.get(commitSha)
       // an id of something else, such as a file
       if (commit?.type !== 'commit') return null
@@ -362,7 +365,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** The last commit that both have; null when they have none, or when either is not there. */
-  protected abstract commonCommit(a: string, b: string): Promise<string | null>
+  abstract commonCommit(a: string, b: string): Promise<string | null>
 
   async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
     if (!isSha(a) || !isSha(b)) throw new TypeError('mergeBaseOf takes two commit ids')
@@ -489,7 +492,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** The files from the merge base of the two to `head`, with the diffs of the first `diffs`; null when a commit is not there. */
-  protected abstract filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null>
+  abstract filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null>
 
   async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
     if (!isSha(base) || !isSha(head)) throw new TypeError('A comparison takes two commit ids')

@@ -123,8 +123,9 @@ beforeEach(() => {
   w.clock.now += 3_601_000
 })
 
+const PRODUCTS = ['Bitbucket Cloud', 'Bitbucket Data Center']
 let n = 0
-async function aProject(...repositories: ConnectedBitbucketRepository[]): Promise<{ projectId: string; at: string[] }> {
+async function aProject(...repositories: Array<Pick<ConnectedBitbucketRepository, 'gitRepositoryId'>>): Promise<{ projectId: string; at: string[] }> {
   const actor = { userId: P.owner.userId, source: 'person' as const }
   const projectId = await w.t.db.withOrg(
     A,
@@ -173,9 +174,10 @@ async function coverage(projectId: string, via: WorldApp = app): Promise<CodeCov
 }
 const search = (projectId: string, repositoryId: string, q: string, via: WorldApp = app, who: Person | null = P.viewer) => via.call(who, 'GET', `${org()}/spec-projects/${projectId}/repositories/${repositoryId}/paths?q=${encodeURIComponent(q)}`)
 
-test('links into another repository are checked, with names in other scripts, and one that is missing here is found there', async () => {
-  const [web, mobile] = [await bb.connect(app, P.owner, A, { files: { 'src/orders.ts': 'export {}\n' } }), await bb.connect(app, P.owner, A, { files: { 'src/pay ment/Größe #1.ts': 'one\ntwo\n', 'mobile/pay.ts': 'export {}\n' } })]
-  expect(mobile.fullName).toBe(`${mobile.workspace.slug}/web-shop`)
+test.each(PRODUCTS)('%s: links into another repository are checked, with names in other scripts, and one that is missing here is found there', async (product) => {
+  const connect = product === 'Bitbucket Cloud' ? bb.connect : bb.connectServer
+  const [web, mobile] = [await connect(app, P.owner, A, { files: { 'src/orders.ts': 'export {}\n' } }), await connect(app, P.owner, A, { files: { 'src/pay ment/Größe #1.ts': 'one\ntwo\n', 'mobile/pay.ts': 'export {}\n' } })]
+  expect(mobile.fullName).toMatch(/^(?:contoso-|P)\d+\/web-shop$/)
   const m = await aProject(web, mobile)
   const doc = await aDesign(m.projectId, `# Both\n\n#[[file:src/orders.ts]] #[[file:${mobile.fullName}//src/pay ment/Größe #1.ts]] #[[folder:${mobile.fullName}//src/none]] #[[file:mobile/pay.ts]]\n`)
   expect(await run(LINK_CHECK_JOB)).toEqual([null])
@@ -187,9 +189,9 @@ test('links into another repository are checked, with names in other scripts, an
 })
 
 describe('a push', () => {
-  test('the lines of a changed file are counted again; a moved file is suggested, and so is one that was changed as it moved', async () => {
+  test.each(PRODUCTS)('%s: the lines of a changed file are counted again; a moved file is suggested, and so is one that was changed as it moved', async (product) => {
     const lines = Array.from({ length: 40 }, (_, i) => `export const n${i} = ${i}`)
-    const r = await bb.connect(app, P.owner, A, { files: { 'src/a.ts': 'one\n'.repeat(5), 'src/old/name.ts': `${lines.join('\n')}\n`, 'src/old/other.ts': `${lines.join('\n// \n')}\n` } })
+    const r = await (product === 'Bitbucket Cloud' ? bb.connect : bb.connectServer)(app, P.owner, A, { files: { 'src/a.ts': 'one\n'.repeat(5), 'src/old/name.ts': `${lines.join('\n')}\n`, 'src/old/other.ts': `${lines.join('\n// \n')}\n` } })
     const m = await aProject(r)
     const doc = await aDesign(m.projectId, '# Moves\n\n[lines](../../src/a.ts#L5), #[[file:src/old/name.ts]] and #[[file:src/old/other.ts]].\n')
     expect(await run(LINK_CHECK_JOB)).toEqual([null])

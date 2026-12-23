@@ -1,9 +1,9 @@
 # GitLab and other Git hosts
 
 Besides the [GitHub App](github-app.md), an organisation can connect repositories on GitLab (gitlab.com or a
-self-managed GitLab) and on any Git server that speaks Git smart HTTP (Gitea, Forgejo, Bitbucket Server, a plain
+self-managed GitLab) and on any Git server that speaks Git smart HTTP (Gitea, Forgejo, a plain
 `git http-backend`), each with an access token, an [Azure DevOps organisation](#azure-devops-services) with an application of
-the customer's Microsoft Entra ID, and [Bitbucket](#bitbucket) with an access token of a workspace, a project or a repository. A connection appears in the same lists as a GitHub installation
+the customer's Microsoft Entra ID, and [Bitbucket](#bitbucket), Cloud and Data Center, with an access token. A connection appears in the same lists as a GitHub installation
 (`git.installations.list`, `repositories.list` with `provider`, `host`, `canPush` and `credentialState`), and its
 repositories can be picked for workspaces like GitHub's.
 
@@ -147,9 +147,12 @@ it on every host (`specs/repo-sync/__tests__/host-contract.test.ts`). For Azure 
 
 ## Bitbucket
 
-Bitbucket Cloud is connected with an access token of a workspace, a project or a repository (RPO-4). What the customer's
-administrator does is in [bitbucket.md](bitbucket.md), which the app also shows at `/guides/connect-bitbucket`. Here is what the
-platform does:
+Bitbucket Cloud is connected with an access token of a workspace, a project or a repository, and a Bitbucket Data Center server
+with one of a project, a repository or a person (RPO-4). Both are the provider `bitbucket`: which of them it is, the host of the
+address says (`bitbucket.org`, or any other). What the customer's administrator does is in [bitbucket.md](bitbucket.md) and
+[bitbucket-server.md](bitbucket-server.md), which the app also shows at `/guides/connect-bitbucket` and
+`/guides/connect-bitbucket-server`. Here is what the platform does; what is said of Cloud's API is different on a server as
+[the next part](#bitbucket-data-center) says:
 
 - **The switch.** `cloud.bitbucket` is a [kill switch](../runbooks/kill-switches.md#cloudbitbucket), on by default. Off:
   connecting, a new token, branches, exports, imports and the path search answer 403 `feature_disabled`, link checks, drift checks
@@ -186,10 +189,35 @@ platform does:
   again when Bitbucket takes calls again).
 - **Metrics:** `specs_link_check_bitbucket_calls_total{result}`, and the label `provider="bitbucket"` of the exports' metrics.
 
-The code is `apps/platform-api/src/modules/git/bitbucket/`: `place.ts` (addresses), `api.ts` (calls and waits), `cloud.ts` (the
-check, repositories), `connection.ts` (what `connections.ts` and the jobs use), `webhooks.ts` and `events.ts` (the webhook); and in
-`apps/platform-api/src/specs/repo-sync/` `bitbucket-host-client.ts` with `bitbucket-cloud-client.ts` for the inside of a
-repository. The local stack has a made-up workspace ([local stack](local-stack.md#fake-bitbucket)).
+The code is `apps/platform-api/src/modules/git/bitbucket/`: `place.ts` (addresses), `api.ts` (calls and waits), `cloud.ts` and
+`server.ts` (the check, repositories), `connection.ts` (what `connections.ts` and the jobs use), `webhooks.ts` and `events.ts` (the webhook); and in
+`apps/platform-api/src/specs/repo-sync/` `bitbucket-host-client.ts` with `bitbucket-cloud-client.ts` and
+`bitbucket-server-client.ts` for the inside of a repository. The local stack has a made-up workspace and a made-up server
+([local stack](local-stack.md#fake-bitbucket)).
+
+### Bitbucket Data Center
+
+A server from 8.19 on, whose REST API is at `<address>/rest/api/latest` and Git at `<address>/scm`. It is reached as every other host of
+a customer ([private hosts](#private-hosts-and-the-network-rules)), also below a path of its host.
+
+- **The request** has the address of the server, of a project (`/projects/SHOP`, `/users/ada`) or of a repository
+  (`/projects/SHOP/repos/web`, or its clone address). `base_url` is the server's address with its path; `account_type` is `server`,
+  `project` or `repository`. Without a repository to list, on an older server, or where no Bitbucket answers, the connection is refused with
+  the `reason` `no_repository`, `version_old` or `not_bitbucket`.
+- **The user name of Git.** A server takes a person's token only with the name of that person, and the token of a project or a
+  repository with `x-token-auth`. The answers name the account (`X-AUSERNAME`): the check asks whether it is a person's and keeps
+  the name with the token, and the daily check changes it when the person got another one. The platform itself signs in with the
+  token alone.
+- **Default branches** are one call for each repository: 30 are asked for while a person waits, 400 by the job, unknown ones first and
+  the known ones in turns of six hours.
+- **Rate limiting** is the server's setting, by account: a 429 has the seconds to wait. The waits are kept as Cloud's are.
+- **An export** makes its commit itself and pushes it with Git (`git-push.ts`), because the REST API takes one file a commit. The push
+  names the commit that the branch has to be at. The author is the person of the token, with the address that the server
+  has of them, for a server can be set to take only the commits of who pushes them; else `Nexgile <specs@nexgile.invalid>`.
+- **What a server does not tell**: the permissions of a token. Whether it may push is asked with the list of the repositories that it may
+  write to; what is missing for a call shows as `bitbucket_scope_missing` with **Repository read** or **Repository write**.
+- **Drift checks**: a check that compared nothing has the state `CANCELLED`, the server's word for `STOPPED`.
+- **Merging** with a token is refused by the server, so a person merges in Bitbucket.
 
 ## Routes
 
@@ -336,6 +364,8 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
 - A Bitbucket connection's entry (RPO-4) has `provider: "bitbucket"`, `host: "bitbucket.org"`,
   `baseUrl: "https://bitbucket.org/<workspace>"`, `username: "x-token-auth"` and `authScheme: "bearer"`. The token is the connection's own:
   Bitbucket gives none that is narrower or ends sooner. The runner may also reach `api.bitbucket.org`, the host of the REST API.
+  For a Data Center server, `host` and `baseUrl` are the server's, the only host the runner may reach for it, and `username` is the
+  person's whose token it is, or `x-token-auth`.
 - `register` and `GET workspace` list those repositories with `provider: 'gitlab'`, `'generic'`, `'azure_devops'` or `'bitbucket'`. Their `mountPath` is
   `/data/workspace/<project path>` (`group/subgroup/project`), or `/data/workspace/<host>/<project path>` when that path
   is a GitHub repository's or one inside it.
@@ -501,19 +531,21 @@ public HTTPS addresses.
 
 RPO-4. **Settings → Git → Webhook** at the connection makes a secret (the same route, with `{}`), which is shown once with the address
 `<PLATFORM_PUBLIC_URL>/api/v1/webhooks/bitbucket/<installationId>`. An administrator adds a webhook with them to each repository, or
-one to the whole workspace over Bitbucket's API ([the steps](bitbucket.md#let-bitbucket-tell-nexgile-what-happens)). Nexgile's token is not
-asked to do it: it would need a further permission.
+one to the whole workspace over Bitbucket's API ([the steps](bitbucket.md#let-bitbucket-tell-nexgile-what-happens)). On a Data Center
+server a project has webhooks too ([the steps](bitbucket-server.md#let-bitbucket-tell-nexgile-what-happens)). Nexgile's token is not
+asked to do it: it would need a further permission. Both products send to the same address; what differs is read by `events.ts`.
 
 - **The proof** is `X-Hub-Signature: sha256=<hex>`, the HMAC-SHA256 of the body with the secret, compared in constant time. The secret
   is stored encrypted, because the platform has to compute the same. The body is read first, at most 1 MiB (413). A wrong or missing
   signature, and a connection that does not exist, answer 401, log `bitbucket_webhook_rejected` and write `git.webhook.rejected`, at
   most once per connection a minute. Nothing is stored.
-- **What is stored**: only the fields that Nexgile reads, in `webhook_deliveries` with the delivery id `<connection>:<X-Request-UUID>`, so
+- **What is stored**: only the fields that Nexgile reads, in `webhook_deliveries` with the delivery id `<connection>:<X-Request-UUID>` (a server:
+  `X-Request-Id`), so
   the same event again answers 200 and changes nothing. The other events answer 202 and are not stored. Past 20 events a second per
   connection an event is answered 202 and dropped (`bitbucket_webhook_dropped`).
 - **The job** `bitbucket.webhook` publishes one event for each branch and tag of a push (at most 50, the default branch first) and
-  one for a pull request, with `provider: 'bitbucket'`, to the same subscribers as GitLab's. Bitbucket names the commits of a pull request
-  by the beginning of their ids: the job asks for the whole one, with one call. It does not say which files a push changed: where that
+  one for a pull request, with `provider: 'bitbucket'`, to the same subscribers as GitLab's. Bitbucket Cloud names the commits of a pull request
+  by the beginning of their ids: the job asks for the whole one, with one call. Neither product says which files a push changed: where that
   counts, Nexgile compares the two commits. What people say about a pull request only wakes a workspace that waits for it. A repository that
   is not the connection's ends `ignored`.
 

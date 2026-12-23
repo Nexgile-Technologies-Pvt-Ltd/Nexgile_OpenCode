@@ -379,7 +379,7 @@ export interface GitHostsConfig {
    * (`infra/dev/fake-azure-devops.ts`). Absent: the real one is called. Refused outside development and test.
    */
   azureDevOpsFakeUrl?: string
-  /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`). */
+  /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud and one Data Center server (`infra/dev/fake-bitbucket.ts`). */
   bitbucketFakeUrl?: string
 }
 

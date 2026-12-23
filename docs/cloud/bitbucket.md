@@ -6,8 +6,8 @@ Nexgile. It takes about 5 minutes. No person's password is needed.
 The token belongs to you. You choose its repositories and what it may do there, and you can take it back at any time without
 Nexgile.
 
-It works with **Bitbucket Cloud**, whose address starts with `https://bitbucket.org/`. A Bitbucket server that you run yourself
-(Bitbucket Data Center) cannot be connected yet.
+This page is for **Bitbucket Cloud**, whose address starts with `https://bitbucket.org/`. For a server that you run yourself, see
+[Connect a Bitbucket Data Center server to Nexgile](/guides/connect-bitbucket-server).
 
 ## What you need
 
@@ -185,7 +185,7 @@ thing that is missing:
 
 | What Nexgile says | What to do |
 | --- | --- |
-| This is not an address at bitbucket.org | Copy the address of the workspace, the project or the repository from your browser |
+| This is not an address of Bitbucket | Copy the address of the workspace, the project or the repository from your browser |
 | Bitbucket refused the token | Compare it, or make a new one: it may have ended or been revoked |
 | The token may not read repositories | Make one with the permission Repositories: **Read** |
 | The token may not list all repositories here | It was made for one repository: enter the address of this repository |
@@ -218,8 +218,8 @@ the token no longer works. To replace it, make a new token in Bitbucket and choo
 - **The list of the repositories**: their names, the default branch, whether a repository is private, and when it was last
   changed.
 - **The secret of the webhook**, encrypted like the token.
-- **What a webhook sends** (who pushed what, the pull request with its title and description), until it is processed, at most 7
-  days.
+- **Of what a webhook sends**, only the branches, the ids of commits, and the number and state of a pull request, until it is
+  processed, at most 7 days.
 - **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
 - Backups hold what was deleted for 35 days more.
 

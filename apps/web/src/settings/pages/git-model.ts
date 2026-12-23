@@ -60,6 +60,7 @@ export function gitControls(role: OrgRole): GitControls {
 const BITBUCKET_TYPE_KEYS: Readonly<Record<string, string | undefined>> = {
   project: 'web.settings.git.type.bitbucketProject',
   repository: 'web.settings.git.type.bitbucketRepository',
+  server: 'web.settings.git.type.bitbucketServer',
 }
 
 /** The words for an installation's account type and host. */
@@ -185,6 +186,8 @@ export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webh
  * RPO-4: the same of a Bitbucket connection, by the permissions of its token. `requests`: writing needs two permissions, because
  * Nexgile pushes a branch and opens a pull request; a drift check only reads pull requests, for which Bitbucket lets it write
  * its status and its comment too. `scopes` is empty when Bitbucket does not tell them: the token is taken to have what it needs.
+ * A token of a Data Center server has one permission for its repositories and their pull requests, and writes about them only
+ * with the one to write.
  */
 const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'read' | 'write'; webhook?: 'needed' | 'faster' }> = [
   { key: 'web.settings.git.functions.clone' },
@@ -195,13 +198,15 @@ const BITBUCKET_FUNCTIONS: ReadonlyArray<{ key: string; requests?: 'read' | 'wri
   { key: 'web.settings.git.azure.functions.drift', requests: 'read', webhook: 'needed' },
 ]
 
-export function bitbucketFunctions(connection: Pick<GitConnection, 'canPush' | 'scopes' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
+export function bitbucketFunctions(connection: Pick<GitConnection, 'host' | 'canPush' | 'scopes' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
+  const server = connection.host !== 'bitbucket.org'
   const may = (scope: string) => connection.scopes.length === 0 || connection.scopes.includes(scope)
-  const has = { read: may('pullrequest'), write: connection.canPush && may('pullrequest:write') }
+  const has = server ? { read: connection.canPush, write: connection.canPush } : { read: may('pullrequest'), write: connection.canPush && may('pullrequest:write') }
   return BITBUCKET_FUNCTIONS.map(({ key, requests, webhook }) => {
     if (connection.credentialState !== 'valid') return { key, state: 'token' }
     const hook = webhook === 'needed' && !connection.webhook
     if (requests && !has[requests]) {
+      if (server) return hook ? { key, state: 'both', needs: 'web.settings.git.bitbucket.functions.needsServerWriteAndWebhook' } : { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsServerWrite' }
       if (requests === 'write') return { key, state: 'scope' }
       return hook ? { key, state: 'both', needs: 'web.settings.git.bitbucket.functions.needsRequestsAndWebhook' } : { key, state: 'scope', needs: 'web.settings.git.bitbucket.functions.needsRequests' }
     }

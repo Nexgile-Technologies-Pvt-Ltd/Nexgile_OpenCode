@@ -145,7 +145,7 @@ beforeAll(async () => {
   az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
   bb = await bitbucketWorld(w, { auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: log.logger })
   // one set of connections for all hosts
-  for (const host of [API_HOST, WEB_HOST]) az.net.route(host, { addresses: ['104.192.142.25'], port: bb.server.port })
+  for (const host of [API_HOST, WEB_HOST, new URL(bb.dataCenter.baseUrl).host]) az.net.route(host, { addresses: ['104.192.142.25'], port: bb.server.port })
   const { gitTokens } = az
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.urgent_fixes', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
@@ -703,18 +703,19 @@ describe('a pull request on Azure DevOps', () => {
 })
 
 describe('a pull request on Bitbucket', () => {
-  test('which has no labels: recorded by its address, its build status says until when, and the merge that the webhook tells of brings the draft', async () => {
-    const repo = await bb.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
+  test.each(['Bitbucket Cloud', 'Bitbucket Data Center'])('%s: it has no labels: recorded by its address, its build status says until when, and the merge that the webhook tells of brings the draft', async (product) => {
+    const cloud = product === 'Bitbucket Cloud'
+    const repo = await (cloud ? bb.connect : bb.connectServer)(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
     const send = await bb.hook(app, P.owner, A, repo.installationId)
     const project = await aProject({ repositories: [repo.gitRepositoryId] })
     const featureId = await aFeature(project.id)
     const head = repo.repository.write('night/limit', { 'src/limit.ts': 'export const LIMIT_EUR = 500\n', 'src/pay/limit.test.ts': 'test\n' }, { from: 'main' })
     const pr = repo.repository.pullRequest({ source: 'night/limit', title: 'Take payments up to 500 euros', description: 'urgent-fix' })
     const heard = async (what: string) => {
-      expect(await send(`pullrequest:${what}`, repo.repository.event({ pullRequest: pr.id }))).toBe(202)
+      expect(await send(what, repo.repository.event({ pullRequest: pr.id, key: what }))).toBe(202)
       await settle()
     }
-    await heard('created')
+    await heard(cloud ? 'pullrequest:created' : 'pr:opened')
     expect((await list(project.id)).items).toEqual([])
 
     // as a person copies it, from the tab of the changed files
@@ -727,11 +728,11 @@ describe('a pull request on Bitbucket', () => {
     await settle()
     expect((await get(made.body.id)).pullRequest).toMatchObject({ state: 'open' })
     // Bitbucket has no neutral build status either
-    expect(repo.repository.statuses(head)).toMatchObject([{ name: CHECK_NAME, state: 'STOPPED', description: `Urgent, spec owed by ${plainDate(made.body.dueOn)}` }])
+    expect('statuses' in repo.repository ? repo.repository.statuses(head) : repo.repository.builds(head)).toMatchObject([{ name: CHECK_NAME, state: cloud ? 'STOPPED' : 'CANCELLED', description: `Urgent, spec owed by ${plainDate(made.body.dueOn)}` }])
 
     script = () => answer(NEW_LIMIT)
     expect(repo.repository.merge(pr.id)).toBe(true)
-    await heard('fulfilled')
+    await heard(cloud ? 'pullrequest:fulfilled' : 'pr:merged')
     expect(await get(made.body.id)).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
     expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)

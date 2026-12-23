@@ -816,8 +816,9 @@ Tests: `src/azure-devops/__tests__/`, and `test/azure-devops.integration.test.ts
 
 ### Bitbucket (RPO-4)
 
-A repository of a Bitbucket Cloud connection ([git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket); a customer's
-administrator reads [bitbucket.md](../../docs/cloud/bitbucket.md)) works as one of GitLab does, through the same parts. What differs:
+A repository of a Bitbucket connection ([git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket); a customer's administrator reads
+[bitbucket.md](../../docs/cloud/bitbucket.md) or, for a server, [bitbucket-server.md](../../docs/cloud/bitbucket-server.md)) works as one of
+GitLab does, through the same parts. What differs, for Bitbucket Cloud first:
 
 - **Its name** is `workspace/repository`. The checkout is in `/data/workspace/<workspace>/<repository>`.
 - **The token** is the access token of a repository, a project or a workspace, or the API token of an account: Git sends it as the
@@ -844,6 +845,17 @@ administrator reads [bitbucket.md](../../docs/cloud/bitbucket.md)) works as one 
   next read.
 - **What an agent command can do** is what the token may do, as for GitLab. The token of one repository is the narrowest.
 
+What is different with **Bitbucket Data Center**, a server at any other host than `bitbucket.org`:
+
+- **Its name** is `PROJECT/repository`, below `<address>/scm/<project>/`. A submodule's address for SSH (`ssh://git@<host>:7999/...`)
+  is read over HTTPS.
+- **The token** is that of a project, a repository or a person. Git needs a person's token with that person's user name, which the platform
+  hands out with it (`username`); the commits then have their name and address, as the server shows them (`serverPerson`).
+- **The client** is `server-client.ts` (`<address>/rest/api/latest`), and the server is the only host. A 429 has the seconds to wait.
+- **Pull requests** have a version: a merge names the one that was read, so nothing is merged that was pushed after it. A server refuses to
+  merge with the token of a project or a repository, and Atlassian says that no token can: the card then says to merge in Bitbucket.
+- **Comments** come from the newest 500 activities of the pull request.
+
 | Call | Documentation (read on 2026-12-23) |
 |---|---|
 | `GET`, `POST .../pullrequests`, `GET`, `PUT .../pullrequests/{id}`, `GET .../comments`, `POST .../merge`, `GET .../merge/task-status/{id}`, `GET .../mergeability/checks` | [Pull requests](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/) |
@@ -852,7 +864,12 @@ administrator reads [bitbucket.md](../../docs/cloud/bitbucket.md)) works as one 
 | `GET /repositories/{workspace}/{repository}` | [Repositories](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) |
 | `GET /user` | [Users](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-users/) |
 
-Tests: `src/bitbucket/__tests__/`, against `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`.
+The calls of a server are in Atlassian's [REST API of Bitbucket Data Center](https://developer.atlassian.com/server/bitbucket/rest/)
+(8.19, 9.4 and 10.0): `projects/{key}/repos/{slug}` with `/pull-requests` (`/{id}`, `/activities`, `/merge`), `/commits/{id}/builds`,
+`/settings/pull-requests` and `/default-branch`, and `users?filter=`.
+
+Tests: `src/bitbucket/__tests__/`, against `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts` and `fake-bitbucket-server.ts`, and
+`test/bitbucket.integration.test.ts` with a whole runner against the made-up server.
 
 ## Code index (SAG-07)
 

@@ -188,7 +188,7 @@ describe('RPO-3.3: what works with a connection', () => {
 
   test('in the words of Azure DevOps: a permission and service hooks, no scope, token or merge request', () => {
     const shown = (canPush: boolean, webhook: boolean, credentialState: 'valid' | 'expired' = 'valid') =>
-      render(createElement(ConnectionFunctions, { provider: 'azure_devops', connection: { scopes: [], canPush, webhook, credentialState } }))
+      render(createElement(ConnectionFunctions, { provider: 'azure_devops', connection: { host: 'dev.azure.com', scopes: [], canPush, webhook, credentialState } }))
     const least = shown(false, false)
     for (const key of ['title', 'push', 'export', 'drift', 'worksLater', 'needsPush', 'needsBoth']) expect(least).toContain(en(`web.settings.git.azure.functions.${key}`))
     expect(shown(true, false)).toContain(en('web.settings.git.azure.functions.needsHooks'))

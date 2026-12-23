@@ -17,7 +17,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SpecRepoStatusList } from '@nexgile/platform-client'
-import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository } from '../../../../test/helpers/bitbucket.ts'
+import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository, type ConnectedServerRepository } from '../../../../test/helpers/bitbucket.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -74,7 +74,7 @@ Members sign in.
 const DESIGN = '# Design Document\n\n## Overview\n\nA sign-in page.\n'
 const TASKS = '# Implementation Plan\n\n- [ ] 1. Add the sign-in page\n  - _Requirements: 1.1_\n'
 
-interface Made extends ConnectedBitbucketRepository {
+interface OfProject {
   projectId: string
   key: string
   slug: string
@@ -82,10 +82,14 @@ interface Made extends ConnectedBitbucketRepository {
   docs: Record<string, string>
   repositoryId: string
 }
+type Made = ConnectedBitbucketRepository & OfProject
+type MadeOnServer = ConnectedServerRepository & OfProject
 
 let n = 0
-async function newProject(options: Parameters<BitbucketWorld['connect']>[3] = {}): Promise<Made> {
-  const connected = await bb.connect(app, P.owner, A, options)
+const newProject = async (options: Parameters<BitbucketWorld['connect']>[3] = {}): Promise<Made> => projectWith(await bb.connect(app, P.owner, A, options))
+const newProjectOnServer = async (options: Parameters<BitbucketWorld['connectServer']>[3] = {}): Promise<MadeOnServer> => projectWith(await bb.connectServer(app, P.owner, A, options))
+
+async function projectWith<T extends ConnectedBitbucketRepository | ConnectedServerRepository>(connected: T): Promise<T & OfProject> {
   const key = `BB${++n}`
   const actor = { userId: P.owner.userId, source: 'person' as const }
   const made = await w.t.db.withOrg(
@@ -103,14 +107,14 @@ async function newProject(options: Parameters<BitbucketWorld['connect']>[3] = {}
   return { ...connected, ...made }
 }
 
-const start = (m: Made, body: Record<string, unknown> = {}) => startExport(env(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, ...body } })
-const refused = (m: Made, body: Record<string, unknown> = {}) => start(m, body).then(
+const start = (m: Made | MadeOnServer, body: Record<string, unknown> = {}) => startExport(env(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, ...body } })
+const refused = (m: Made | MadeOnServer, body: Record<string, unknown> = {}) => start(m, body).then(
   () => {
     throw new Error('not refused')
   },
   (e: { code: string; message: string; details: Record<string, unknown> }) => e,
 )
-async function exported(m: Made, body: Record<string, unknown> = {}) {
+async function exported(m: Made | MadeOnServer, body: Record<string, unknown> = {}) {
   const { exportId } = await start(m, body)
   await runExport(env(), A, exportId)
   return { id: exportId, ...(await exportRow(exportId)) }
@@ -119,12 +123,12 @@ async function exportRow(id: string) {
   const [row] = await w.t.admin`select status, step, branch, pr_number as "prNumber", pr_url as "prUrl", commit_sha as "commitSha", error, error_details as "errorDetails" from spec_exports where id = ${id}`
   return row as { status: string; step: string; branch: string; prNumber: number; prUrl: string; commitSha: string; error: string | null; errorDetails: Record<string, unknown> | null }
 }
-const exportsOf = async (m: Made) => (await w.t.admin`select status, error, error_details as "details" from spec_exports where project_id = ${m.projectId} order by created_at`) as Array<Record<string, unknown>>
+const exportsOf = async (m: Made | MadeOnServer) => (await w.t.admin`select status, error, error_details as "details" from spec_exports where project_id = ${m.projectId} order by created_at`) as Array<Record<string, unknown>>
 const markdownOf = async (documentId: string): Promise<string> => ((await w.t.admin`select markdown from spec_documents where id = ${documentId}`)[0] as { markdown: string }).markdown
-const syncStates = async (m: Made) =>
+const syncStates = async (m: Made | MadeOnServer) =>
   (await w.t.admin`select path, base_blob_sha as "blobSha", base_commit_sha as "commitSha" from spec_sync_states where repository_id = ${m.repositoryId} order by path`) as Array<{ path: string; blobSha: string; commitSha: string }>
-const show = (m: Made, ref: string, path: string) => new TextDecoder().decode(m.repository.git.blob(m.repository.git.entry(m.repository.git.commitOf(ref)!, path)!.sha))
-const filesAt = (m: Made, ref: string) => m.repository.git.tree(m.repository.git.commitOf(ref)!, true)!.filter((e) => e.type === 'blob').map((e) => e.path)
+const show = (m: Made | MadeOnServer, ref: string, path: string) => new TextDecoder().decode(m.repository.git.blob(m.repository.git.entry(m.repository.git.commitOf(ref)!, path)!.sha))
+const filesAt = (m: Made | MadeOnServer, ref: string) => m.repository.git.tree(m.repository.git.commitOf(ref)!, true)!.filter((e) => e.type === 'blob').map((e) => e.path)
 const follow = () => followOpenHostExports(env(), w.t.db, () => true, log.logger)
 
 async function edit(documentId: string, text: string): Promise<void> {
@@ -344,7 +348,7 @@ describe('refusals', () => {
 describe('an import from a repository on Bitbucket Cloud', () => {
   type File = { path: string; status: string; reason: string | null }
   const planOf = (files: File[]) => Object.fromEntries(files.map((f) => [f.path, f.reason ? `${f.status}:${f.reason}` : f.status]))
-  const preview = (m: Made, body: Record<string, unknown> = {}, who: Person = P.owner, on: WorldApp = app) => call(on, who, 'POST', `/spec-projects/${m.projectId}/imports`, { repositoryId: m.repositoryId, ...body })
+  const preview = (m: Made | MadeOnServer, body: Record<string, unknown> = {}, who: Person = P.owner, on: WorldApp = app) => call(on, who, 'POST', `/spec-projects/${m.projectId}/imports`, { repositoryId: m.repositoryId, ...body })
 
   test('exported specs come back unchanged; then a file changed there, a new spec and a conflict', async () => {
     const m = await newProject()
@@ -434,5 +438,85 @@ describe('an import from a repository on Bitbucket Cloud', () => {
     expect((await call(app, P.outsider, 'POST', exports, { repositoryId: m.repositoryId })).status).toBe(404)
     // this world has no GitHub App: an export to Bitbucket does not need one
     expect((await call(app, P.editor, 'POST', exports, { repositoryId: m.repositoryId })).status).toBe(202)
+  })
+})
+
+describe('on a Bitbucket Data Center server', () => {
+  test("an export with a person's token: one commit pushed over Git in their name, one pull request; a second one adds to it and keeps the reviewers; merged, the sync states are set", async () => {
+    const m = await newProjectOnServer({ person: 'Ada Example' })
+    const base = m.repository.git.head('main')!
+    const one = await exported(m)
+    expect(one).toMatchObject({ status: 'opened', error: null, prUrl: `https://bitbucket.contoso.test/git/projects/${m.fullName.replace('/', '/repos/')}/pull-requests/${one.prNumber}` })
+    const dir = `.nexgile/specs/${m.slug}`
+    expect([m.repository.git.head(one.branch), m.repository.git.count('main', one.branch), m.repository.git.head('main')]).toEqual([one.commitSha, 1, base])
+    expect(filesAt(m, one.branch)).toEqual([`${dir}/design.md`, `${dir}/requirements.md`, `${dir}/tasks.md`, `${dir}/workflow.json`, 'README.md'])
+    for (const kind of ['requirements', 'design', 'tasks']) expect(show(m, one.branch, `${dir}/${kind}.md`)).toBe(await markdownOf(m.docs[kind]!))
+    expect(m.repository.git.commit(one.commitSha)).toMatchObject({ parents: [base], author: { name: 'Ada Example', email: 'ada.example@contoso.test' }, message: expect.stringContaining(`Specs: update ${m.slug} from Nexgile Specs`) })
+    const pr = m.repository.pullRequests[0]!
+    expect(pr).toMatchObject({ id: one.prNumber, source: one.branch, target: 'main', state: 'OPEN', title: `Specs: ${m.slug}`, description: expect.stringContaining(one.id) })
+
+    const reviewer = { user: bb.dataCenter.user('rita', 'Rita Example'), status: 'APPROVED' as const }
+    pr.reviewers.push(reviewer)
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nA sign-in page with a remember-me box.\n')
+    const two = await exported(m)
+    expect(two).toMatchObject({ status: 'updated', prNumber: one.prNumber, branch: one.branch })
+    expect([m.repository.git.count(one.commitSha, two.commitSha), m.repository.pullRequests.length]).toEqual([1, 1])
+    expect(pr).toMatchObject({ description: expect.stringContaining(two.id), reviewers: [reviewer] })
+
+    expect(m.repository.merge(one.prNumber)).toBe(true)
+    expect(await follow()).toMatchObject({ merged: 1, unread: 0 })
+    const merge = m.repository.git.head('main')!
+    expect((await syncStates(m)).map((s) => [s.path, s.commitSha])).toEqual(['design', 'requirements', 'tasks'].map((k) => [`${dir}/${k}.md`, merge]))
+    const status = await call(app, P.editor, 'GET', `/specs/${m.specId}/repo-status`)
+    expect(SpecRepoStatusList.parse(status.body).repositories[0]).toMatchObject({ repository: m.fullName, provider: 'bitbucket', lastExport: { status: 'merged', pullRequest: { number: one.prNumber } } })
+
+    // and back: what was changed there
+    m.repository.write('main', { [`${dir}/tasks.md`]: TASKS.replace('- [ ] 1.', '- [x] 1.') })
+    const plan = await call(app, P.owner, 'POST', `/spec-projects/${m.projectId}/imports`, { repositoryId: m.repositoryId })
+    expect([plan.status, plan.body.files.filter((f: { status: string }) => f.status !== 'unchanged').map((f: { path: string; status: string }) => [f.path, f.status])]).toEqual([201, [[`${dir}/tasks.md`, 'tasks_status_only']]])
+    expect((await call(app, P.owner, 'POST', `/spec-imports/${plan.body.id}/apply`, {})).body.status).toBe('applied')
+    expect(await markdownOf(m.docs.tasks!)).toContain('- [x] 1. Add the sign-in page')
+  })
+
+  test("the token of a project: the commit is Nexgile's; one that only reads is refused before anything is written, with the permission that it needs", async () => {
+    const m = await newProjectOnServer()
+    const one = await exported(m)
+    expect(one).toMatchObject({ status: 'opened', error: null })
+    expect(m.repository.git.commit(one.commitSha)).toMatchObject({ author: { name: 'Nexgile', email: 'specs@nexgile.invalid' } })
+    const reads = await newProjectOnServer({ permission: 'read' })
+    const before = reads.repository.git.branches()
+    expect(await exported(reads).then((x) => [x.status, x.error, x.errorDetails], (e: { code: string; details: unknown }) => ['refused', e.code, e.details])).toEqual(expect.arrayContaining([expect.objectContaining({ reason: 'bitbucket_scope_missing', scope: 'Repository write' })]))
+    expect([reads.repository.git.branches(), reads.repository.pullRequests]).toEqual([before, []])
+  })
+
+  test('a branch that takes changes through pull requests only: refused, and not told as a server that does not answer', async () => {
+    const m = await newProjectOnServer()
+    m.repository.guarded.add('nexgile/*')
+    const { exportId } = await start(m)
+    await runExport(env(), A, exportId).catch(() => {})
+    const row = await exportRow(exportId)
+    expect([row.status, m.repository.git.branches(), m.repository.pullRequests]).toEqual(['failed', { main: m.repository.git.head('main')! }, []])
+    expect([row.error, row.errorDetails]).toMatchObject(['conflict', { reason: 'bitbucket_refused', endpoint: 'git.push' }])
+  })
+
+  test('a server that is down or asks to wait while the export runs: the job tries again, and one pull request comes out of it', async () => {
+    const m = await newProjectOnServer()
+    const { exportId } = await start(m)
+    const jobEnv = env()
+    const attempt = (k: number) => runExport(jobEnv, A, exportId, { attempt: k, maxAttempts: 5 } as never)
+    bb.server.fail({ method: 'POST', path: '/git-receive-pack' }, { kind: 'status', status: 503 })
+    expect(await attempt(1).catch((e: unknown) => e as Error)).toBeInstanceOf(Error)
+    expect([(await exportRow(exportId)).status, Object.keys(m.repository.git.branches())]).toEqual(['running', ['main']])
+    // the push was done and its answer got lost, and then the same with the pull request
+    w.clock.now += 60_000
+    bb.server.fail({ method: 'POST', path: '/git-receive-pack' }, { kind: 'cut', afterBytes: 0 })
+    await attempt(2).catch(() => {})
+    bb.server.fail({ method: 'POST', path: /\/pull-requests$/ }, { kind: 'cut', afterBytes: 0 })
+    await attempt(3).catch(() => {})
+    await attempt(4)
+    bb.server.clearFaults()
+    expect(await exportRow(exportId)).toMatchObject({ status: 'opened', error: null })
+    expect(m.repository.pullRequests).toHaveLength(1)
+    expect(m.repository.git.count('main', (await exportRow(exportId)).branch)).toBe(1)
   })
 })

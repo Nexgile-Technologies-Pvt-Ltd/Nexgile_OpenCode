@@ -1,6 +1,6 @@
 /**
  * The events that a Git host sends for a connection, for owners and admins: Azure DevOps' service hooks (RPO-3.3, #972) and
- * Bitbucket's webhooks (RPO-4, #973). Nexgile makes a password or a secret, and the dialog shows it once with the address and
+ * Bitbucket's webhooks (RPO-4, #973), which Bitbucket Cloud and a Data Center server have on pages of their own. Nexgile makes a password or a secret, and the dialog shows it once with the address and
  * what to do at the host: Nexgile has no right there to make the hooks itself. A new one takes the place of the old one at
  * once, which the dialog says before it makes one. It lives only in this dialog's state.
  */
@@ -27,7 +27,24 @@ export interface HooksAnswer {
   secretToken?: string
 }
 
-export type HooksHost = 'azure_devops' | 'bitbucket'
+export type HooksHost = 'azure_devops' | 'bitbucket' | 'bitbucket_server'
+
+/** The host whose words the hooks of a connection have; null for one that has none here. */
+export function hooksHostOf({ provider, connection }: Pick<GitInstallation, 'provider' | 'connection'>): HooksHost | null {
+  if (provider === 'bitbucket') return connection && connection.host !== 'bitbucket.org' ? 'bitbucket_server' : 'bitbucket'
+  return provider === 'azure_devops' ? provider : null
+}
+
+const BITBUCKET = {
+  title: 'web.settings.git.bitbucket.hooks.title',
+  open: 'web.settings.git.bitbucket.hooks.open',
+  help: 'web.settings.git.bitbucket.hooks.help',
+  again: 'web.settings.git.bitbucket.hooks.again',
+  make: 'web.settings.git.bitbucket.hooks.make',
+  makeAgain: 'web.settings.git.bitbucket.hooks.makeAgain',
+  once: 'web.settings.git.bitbucket.hooks.once',
+  secret: 'web.settings.git.bitbucket.hooks.secret',
+} as const
 
 /** The words, by the names that each host has for its hooks, their fields and their events. */
 const HOSTS = {
@@ -45,17 +62,16 @@ const HOSTS = {
     guide: 'connect-azure-devops',
   },
   bitbucket: {
-    title: 'web.settings.git.bitbucket.hooks.title',
-    open: 'web.settings.git.bitbucket.hooks.open',
-    help: 'web.settings.git.bitbucket.hooks.help',
+    ...BITBUCKET,
     who: 'web.settings.git.bitbucket.hooks.who',
-    again: 'web.settings.git.bitbucket.hooks.again',
-    make: 'web.settings.git.bitbucket.hooks.make',
-    makeAgain: 'web.settings.git.bitbucket.hooks.makeAgain',
-    once: 'web.settings.git.bitbucket.hooks.once',
-    secret: 'web.settings.git.bitbucket.hooks.secret',
     steps: ['web.settings.git.bitbucket.hooks.stepOpen', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEvents', 'web.settings.git.bitbucket.hooks.stepRepositories'],
     guide: 'connect-bitbucket',
+  },
+  bitbucket_server: {
+    ...BITBUCKET,
+    who: 'web.settings.git.bitbucket.hooks.whoServer',
+    steps: ['web.settings.git.bitbucket.hooks.stepOpenServer', 'web.settings.git.bitbucket.hooks.stepFields', 'web.settings.git.bitbucket.hooks.stepEventsServer', 'web.settings.git.bitbucket.hooks.stepSaveServer'],
+    guide: 'connect-bitbucket-server',
   },
 } as const satisfies Record<HooksHost, { steps: readonly string[]; guide: GuideId } & Record<'title' | 'open' | 'help' | 'who' | 'again' | 'make' | 'makeAgain' | 'once' | 'secret', string>>
 

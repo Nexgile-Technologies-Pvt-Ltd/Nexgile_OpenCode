@@ -174,9 +174,10 @@ describe('connecting', () => {
   test('each thing that is missing is named with its field and reason, nothing is stored, and the refusal is audited', async () => {
     const s = await setup()
     const cases: Array<[Record<string, unknown>, string]> = [
-      [{ baseUrl: 'https://github.com/contoso' }, '400 address_invalid at baseUrl'],
       [{ baseUrl: 'http://bitbucket.org/contoso' }, '400 address_invalid at baseUrl'],
-      [{ baseUrl: 'https://bitbucket.example.com/projects/SHOP' }, '400 address_invalid at baseUrl'],
+      [{ baseUrl: 'contoso/web' }, '400 address_invalid at baseUrl'],
+      // it may be a server of their own, which does not answer
+      [{ baseUrl: 'https://bitbucket.example.com/projects/SHOP' }, '400 unreachable at baseUrl'],
       [{ baseUrl: 'https://bitbucket.org/nobody-has-it' }, '400 workspace_unknown at baseUrl'],
       [{ baseUrl: `${WORKSPACE}/nothing` }, '400 repository_unknown at baseUrl'],
       [{ baseUrl: `${WORKSPACE}/workspace/projects/NONE` }, '400 no_repository at baseUrl'],

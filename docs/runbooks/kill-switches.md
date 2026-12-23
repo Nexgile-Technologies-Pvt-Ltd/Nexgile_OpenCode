@@ -195,7 +195,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### cloud.bitbucket
 
-- **When**: Bitbucket connections (RPO-4) go wrong: Bitbucket slows us down or blocks us
+- **When**: connections to Bitbucket Cloud or to a Bitbucket Data Center server (RPO-4) go wrong: Bitbucket slows us down or blocks us
   (`specs_link_check_bitbucket_calls_total{result}`, the runners' `bitbucket.request` lines), its events start work that nobody
   expects (`git_webhooks_total{provider="bitbucket"}`), or an access token may have leaked. The other hosts are not concerned.
 - **Command**: `bun run admin flags kill cloud.bitbucket …`, or `--deny-org <slug>` for one organisation.

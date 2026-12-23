@@ -153,7 +153,7 @@ describe('link statuses in the editor', () => {
     expect(said('missing_scope', 'azure_devops')).toContain('the permission Read in Azure DevOps')
     // RPO-4: and for Bitbucket
     expect(said('host_unavailable', 'bitbucket')).toBe('The last check could not reach Bitbucket and will be tried again. Links keep their last status.')
-    expect(said('missing_scope', 'bitbucket')).toContain('the scope repository on Bitbucket')
+    expect(said('missing_scope', 'bitbucket')).toContain('the permission to read repositories in Bitbucket')
   })
 
   test("RPO-2.1: what the path search says when a GitLab repository cannot be searched", () => {

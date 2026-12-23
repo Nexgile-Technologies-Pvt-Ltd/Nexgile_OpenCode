@@ -73,6 +73,7 @@ export const BITBUCKET_PROBLEMS = [
   // the address
   'address_invalid',
   'workspace_unknown',
+  'project_unknown',
   'repository_unknown',
   'no_repository',
   // the token
@@ -80,7 +81,9 @@ export const BITBUCKET_PROBLEMS = [
   'scope_missing',
   'token_for_repository',
   'credential_expired',
-  // its list of repositories is too long to read
+  // the server: it is no Bitbucket Data Center, it is too old, or its list of repositories is too long to read
+  'not_bitbucket',
+  'version_old',
   'too_large',
   // the network
   'address_blocked',

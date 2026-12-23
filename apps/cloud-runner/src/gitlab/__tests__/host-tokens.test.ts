@@ -142,7 +142,7 @@ describe('pathSegments and hostTokenOf', () => {
 
   test("RPO-4: Bitbucket Cloud's API has a host of its own, and a server's is below its address", () => {
     expect(hostTokenOf(bitbucket(), false)).toMatchObject({ webBase: 'https://bitbucket.org/contoso', pathPrefix: 'contoso', apiBase: 'https://api.bitbucket.org/2.0', authScheme: 'bearer' })
-    expect(hostTokenOf(bitbucketServer(), false)).toMatchObject({ webBase: 'https://code.example.com:8443/bitbucket', pathPrefix: 'bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest' })
+    expect(hostTokenOf(bitbucketServer(), false)).toMatchObject({ webBase: 'https://code.example.com:8443/bitbucket', pathPrefix: 'bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest' })
   })
 })
 

@@ -51,6 +51,10 @@ export interface BitbucketPlaceInfo {
   scopes: string[]
   /** It may push, or Bitbucket does not say. */
   canPush: boolean
+  /** Data Center: the repositories whose default branch was not asked for yet. */
+  branchesLeft?: number
+  /** Data Center: the user name of the person whose token it is; null for the token of a project or a repository. */
+  account?: string | null
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})

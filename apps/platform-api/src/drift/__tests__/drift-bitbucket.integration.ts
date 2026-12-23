@@ -11,7 +11,8 @@
  * draft, a fork, a declined or merged pull request, a missing permission and the kill switch make nothing; a public repository
  * gets the counts only; a revoked token makes the row stale at once, a Bitbucket that is down after four attempts, and Retry
  * writes it again; Bitbucket's limit is waited for; tests of today's behaviour are found in the changes the host lists (IMP-2);
- * a token that may only read pull requests is enough; no secret in a log line, an answer, an audit row or a job.
+ * a token that may only read pull requests is enough; the same on a Bitbucket Data Center server, with its own events, build
+ * states and comments; no secret in a log line, an answer, an audit row or a job.
  *
  * Run by `bun run test:platform drift-bitbucket` with TEST_DATABASE_URL.
  */
@@ -19,8 +20,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import type { FakeBitbucketPullRequest } from '../../../test/fakes/fake-bitbucket-cloud.ts'
+import type { FakeServerPullRequest } from '../../../test/fakes/fake-bitbucket-server.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
-import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository } from '../../../test/helpers/bitbucket.ts'
+import { bitbucketWorld, type BitbucketWorld, type ConnectedBitbucketRepository, type ConnectedServerRepository } from '../../../test/helpers/bitbucket.ts'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -104,7 +106,7 @@ const allRun = async (kind: string) => expect((await run(kind)).filter(Boolean).
 
 let events = 0
 /** The host's event of a pull request, as its subscriber passes it on. */
-async function event(r: Repo, pr: { id: number }, headSha: string, trigger: DriftTrigger = 'webhook'): Promise<void> {
+async function event(r: Pick<Repo, 'gitRepositoryId' | 'public'>, pr: { id: number }, headSha: string, trigger: DriftTrigger = 'webhook'): Promise<void> {
   await enqueuePullRequestJob({ db: w.t.db, queue }, A, { repositoryId: r.gitRepositoryId, prNumber: pr.id, headSha, deliveryId: `event-${++events}`, trigger, repositoryPrivate: !r.public })
 }
 /** The pull request jobs, then the writes. */
@@ -124,17 +126,23 @@ function answer(verdicts: Record<string, string>): void {
   script = () => ({ reply: `I read the changed files.\n\n\`\`\`json\n${JSON.stringify({ items, specUpdates: [], unexpected: [] }, null, 2)}\n\`\`\`\n` })
 }
 
-interface Repo extends ConnectedBitbucketRepository {
+interface OfProject {
   projectId: string
   key: string
   public: boolean
 }
+type Repo = ConnectedBitbucketRepository & OfProject
+type ServerRepo = ConnectedServerRepository & OfProject
 
 let n = 0
-const made: Repo[] = []
+const made: Array<Repo | ServerRepo> = []
 /** A repository with its connection, and a spec project connected to it with one work item. */
-async function world(o: { public?: boolean; scopes?: string[] } = {}): Promise<Repo> {
-  const connected = await bb.connect(app, P.owner, A, { visibility: o.public ? 'public' : 'private', ...(o.scopes ? { scopes: o.scopes } : {}), files: { 'README.md': '# Drift\n', 'src/lock.ts': 'export const ATTEMPTS = 5\n' } })
+const FILES = { 'README.md': '# Drift\n', 'src/lock.ts': 'export const ATTEMPTS = 5\n' }
+const world = async (o: { public?: boolean; scopes?: string[] } = {}): Promise<Repo> =>
+  projectWith(await bb.connect(app, P.owner, A, { visibility: o.public ? 'public' : 'private', ...(o.scopes ? { scopes: o.scopes } : {}), files: FILES }), o.public === true)
+const serverWorld = async (o: { public?: boolean; permission?: 'read' | 'write' } = {}): Promise<ServerRepo> => projectWith(await bb.connectServer(app, P.owner, A, { ...o, files: FILES }), o.public === true)
+
+async function projectWith<T extends ConnectedBitbucketRepository | ConnectedServerRepository>(connected: T, open: boolean): Promise<T & OfProject> {
   const key = `BBD${++n}`
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const projectId = await w.t.db.withOrg(
@@ -149,7 +157,7 @@ async function world(o: { public?: boolean; scopes?: string[] } = {}): Promise<R
   )
   const item = await app.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/work-items`, { title: 'Lock the account after five failed sign-ins' })
   expect([item.status, item.body.key]).toEqual([201, `${key}-1`])
-  const r = { ...connected, projectId, key, public: o.public === true }
+  const r = { ...connected, projectId, key, public: open }
   made.push(r)
   return r
 }
@@ -174,7 +182,7 @@ interface Row {
   jobId: string | null
   counts: Record<string, number> | null
 }
-const rowsOf = (r: Repo, pr: { id: number }) =>
+const rowsOf = (r: Pick<Repo, 'gitRepositoryId'>, pr: { id: number }) =>
   w.t.admin`
     select id, status, stale_from as "staleFrom", github_error as "githubError", conclusion, reason, head_sha as "headSha", repository_private as "repositoryPrivate", job_id as "jobId", counts
     from drift_checks where repository_id = ${r.gitRepositoryId} and pr_number = ${pr.id} order by created_at, id` as unknown as Promise<Row[]>
@@ -334,7 +342,7 @@ describe('a Bitbucket pull request naming a work item', () => {
 
   test("a comment that begins as Nexgile's but is a person's is left alone: the result gets a comment of its own", async () => {
     // the first test's project: each has a workspace, and an organisation's are limited
-    const r = made[0]!
+    const r = made[0] as Repo
     const { pr, head } = open(r, `${r.key}-1 Somebody copied it`)
     const copied = r.repository.comment(pr.id, `${MARK}\n\nI copied this.`)
     await event(r, pr, head)
@@ -405,7 +413,7 @@ describe('a Bitbucket pull request naming a work item', () => {
 describe("tests of today's behaviour (IMP-2)", () => {
   test("a pull request of such an item: the tests that name a rule are found in Bitbucket's changes, and a product file that moved is warned of at both places", async () => {
     // the first test's project: each has a workspace, and an organisation's are limited
-    const r = made[0]!
+    const r = made[0] as Repo
     const key = `${r.key}-1`
     const spec = await app.call(P.editor, 'POST', `${org()}/spec-projects/${r.projectId}/specs`, { name: 'lock-sooner', type: 'feature', features: [], flow: 'quick' })
     expect(spec.status).toBe(201)
@@ -485,6 +493,123 @@ describe("the events of Bitbucket's webhook", () => {
     await heard('fulfilled', done.pr)
     expect([await jobs(), await rowsOf(r, left.pr), await rowsOf(r, done.pr)]).toEqual([before, [], []])
     await w.t.admin`delete from jobs where kind = ${DISPATCH_JOB}`
+  })
+})
+
+describe('on a Bitbucket Data Center server', () => {
+  // the runners of the repositories above are done with: an organisation has three at once
+  beforeAll(async () => {
+    await w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${A}`
+  })
+
+  const branch = (r: ServerRepo, title: string, more: { draft?: boolean; fork?: string } = {}) => {
+    const source = `feature/lock-${++branches}`
+    const head = r.repository.write(source, { 'src/lock.ts': 'export const ATTEMPTS = 3\n', 'src/other.ts': 'export {}\n' }, { from: 'main', message: title })
+    return { pr: r.repository.pullRequest({ source, title, ...more }), head }
+  }
+  const buildOf = (r: ServerRepo, head: string) => {
+    const all = r.repository.builds(head)
+    expect(all.length).toBeLessThan(2)
+    return all[0] ? [all[0].state, all[0].description] : null
+  }
+  const ours = (pr: FakeServerPullRequest) => pr.comments.filter((x) => x.text.startsWith(MARK))
+
+  test('an event starts the check: the build is in progress, then successful with the verdict, with one comment that a push updates; the token of a project that only reads is enough', async () => {
+    const r = await serverWorld({ permission: 'read' })
+    const send = await bb.hook(app, P.owner, A, r.installationId)
+    const heard = async (key: string, pr: FakeServerPullRequest) => {
+      expect(await send(key, r.repository.event({ pullRequest: pr.id, key }))).toBeLessThan(300)
+      await allRun(BITBUCKET_WEBHOOK_JOB)
+      await deliver()
+    }
+    const { pr, head } = branch(r, `${r.key}-1 Lock the account after three attempts`)
+    await heard('pr:opened', pr)
+    const [row] = await rowsOf(r, pr)
+    expect(row).toMatchObject({ status: 'queued', headSha: head, repositoryPrivate: true })
+    expect(r.repository.builds(head)).toEqual([{ key: 'nexgile-drift-check', state: 'INPROGRESS', name: CHECK_NAME, description: 'The drift check is queued.', ref: `refs/heads/${pr.source}`, url: `${BASE}/o/${c.orgA.slug}/specs/${r.key}/settings/drift-checks?check=${row!.id}`, updates: 1 }])
+    answer({ [`${r.key}-1`]: 'matches' })
+    const before = requests.length
+    await agentRuns()
+    expect(requests[before]!.checkout).toEqual({ repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${r.fullName}`, ref: `refs/heads/${pr.source}`, diffBase: 'main', maxFiles: 300 })
+    expect(buildOf(r, head)).toEqual(['SUCCESSFUL', '1 of 1 work item matches the spec'])
+    const [comment, ...others] = ours(pr)
+    expect(others).toEqual([])
+    expect(comment!.text).toStartWith(`${MARK}\n\n### Nexgile drift check: 1 of 1 work item matches the spec`)
+    expect(comment!.text).toContain('- `src/other.ts`')
+    const listed = await app.call(P.viewer, 'GET', `${org()}/spec-projects/${r.projectId}/drift/checks?limit=10`)
+    answers.push(listed.text)
+    expect(listed.body.items[0]).toMatchObject({ pullRequest: { number: pr.id, url: `${r.url}/pull-requests/${pr.id}` }, conclusion: 'success' })
+
+    // an approval and a new title start nothing; new commits do, and the comment is written over
+    for (const key of ['pr:modified', 'pr:reviewer:approved', 'pr:comment:added']) await heard(key, pr)
+    expect(await rowsOf(r, pr)).toHaveLength(1)
+    const head2 = r.repository.write(pr.source, { 'src/lock.ts': 'export const ATTEMPTS = 4\n' })
+    await heard('pr:from_ref_updated', pr)
+    answer({ [`${r.key}-1`]: 'differs' })
+    await agentRuns()
+    expect((await rowsOf(r, pr)).map((x) => [x.headSha, x.status, x.conclusion])).toEqual([[head, 'completed', 'success'], [head2, 'completed', 'neutral']])
+    expect(buildOf(r, head2)).toEqual(['SUCCESSFUL', '0 of 1 work item matches the spec (information only)'])
+    expect(ours(pr)).toMatchObject([{ id: comment!.id, version: 1, text: expect.stringContaining('0 of 1 work item matches the spec') }])
+  })
+
+  test('an older commit ends CANCELLED; a draft waits until it is ready; a fork, a declined, a merged and a deleted pull request start nothing', async () => {
+    const r = await serverWorld()
+    const { pr, head } = branch(r, `${r.key}-1 Lock the account sooner`)
+    await event(r, pr, head)
+    await deliver()
+    const head2 = r.repository.write(pr.source, { 'src/lock.ts': 'export const ATTEMPTS = 2\n' })
+    await event(r, pr, head2)
+    await deliver()
+    expect((await rowsOf(r, pr)).map((x) => [x.headSha, x.status])).toEqual([[head, 'canceled'], [head2, 'queued']])
+    expect([buildOf(r, head)![0], buildOf(r, head2)![0]]).toEqual(['CANCELLED', 'INPROGRESS'])
+
+    const draft = branch(r, `${r.key}-1 Not yet`, { draft: true })
+    await event(r, draft.pr, draft.head)
+    await deliver()
+    expect([await rowsOf(r, draft.pr), buildOf(r, draft.head)]).toEqual([[], null])
+    draft.pr.draft = false
+    await event(r, draft.pr, draft.head)
+    await deliver()
+    expect((await rowsOf(r, draft.pr)).map((x) => x.status)).toEqual(['queued'])
+
+    const fork = branch(r, `${r.key}-1 Of a fork`, { fork: '~ADA/web-shop' })
+    const declined = branch(r, `${r.key}-1 Declined`)
+    r.repository.decline(declined.pr.id)
+    for (const one of [fork, declined]) {
+      await event(r, one.pr, one.head)
+      await deliver()
+      expect([await rowsOf(r, one.pr), buildOf(r, one.head)]).toEqual([[], null])
+    }
+    const send = await bb.hook(app, P.owner, A, r.installationId)
+    const gone = branch(r, `${r.key}-1 Deleted`)
+    expect(await send('pr:deleted', r.repository.event({ pullRequest: gone.pr.id, key: 'pr:deleted' }))).toBeLessThan(300)
+    await allRun(BITBUCKET_WEBHOOK_JOB)
+    await deliver()
+    expect(await rowsOf(r, gone.pr)).toEqual([])
+    await w.t.admin`delete from jobs where kind = ${DISPATCH_JOB}`
+  })
+
+  test('a comment that somebody else changed at the same time is tried again; the server asks to wait: it is waited for, and the status is written once it answers', async () => {
+    const r = await serverWorld()
+    const { pr, head } = branch(r, `${r.key}-1 Lock the account sooner`)
+    await event(r, pr, head)
+    bb.server.fail({ method: 'POST', path: `/commits/${head}/builds` }, { kind: 'status', status: 429, retryAfter: 30 })
+    await allRun(PULL_REQUEST_JOB)
+    expect((await run(GITHUB_WRITE_JOB)).map((e) => e instanceof RetryJobAt)).toEqual([true])
+    expect(buildOf(r, head)).toBeNull()
+    w.clock.now += 31_000
+    await allRun(GITHUB_WRITE_JOB)
+    expect(buildOf(r, head)![0]).toBe('INPROGRESS')
+    answer({ [`${r.key}-1`]: 'matches' })
+    await agentRuns()
+    expect(ours(pr)).toHaveLength(1)
+    bb.server.fail({ method: 'PUT', path: '/comments/' }, { kind: 'status', status: 409, body: { errors: [{ message: 'out of date', exceptionName: 'com.atlassian.bitbucket.comment.CommentOutOfDateException' }] } })
+    const head2 = r.repository.write(pr.source, { 'src/lock.ts': 'export const ATTEMPTS = 9\n' })
+    await event(r, pr, head2)
+    await deliver()
+    answer({ [`${r.key}-1`]: 'differs' })
+    await agentRuns()
+    expect(ours(pr)).toMatchObject([{ version: 1, text: expect.stringContaining('0 of 1 work item matches the spec') }])
   })
 })
 

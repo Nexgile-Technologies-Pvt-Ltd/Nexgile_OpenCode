@@ -2,7 +2,8 @@
  * The jobs of GitLab, generic, Azure DevOps and Bitbucket connections (PLT-06 step 6):
  *
  * - `git.tokens.sync` (payload `{ installation_id }`): lists a connection's repositories again (GitLab, Azure DevOps,
- *   Bitbucket) or re-reads each one (generic); queued by `repositories.sync` (at most once per 5 minutes per connection) and by
+ *   Bitbucket) or re-reads each one (generic); queued by `repositories.sync` (at most once per 5 minutes per connection), after
+ *   a connection to a Bitbucket server with many repositories, whose default branches take several, and by
  * - `git.tokens.sync_all`, every 6 hours: one `git.tokens.sync` per attached connection.
  *
  * Repositories that are no longer listed are marked removed and PLT-05's "repositories removed" hook runs for them.
@@ -37,6 +38,8 @@ export function registerTokenJobs(registry: JobRegistry, deps: () => GitTokenDep
           },
         })
         if (!r) return
+        // a server of Bitbucket has the default branches one by one: the next sync goes on, as long as this one came further
+        if (r.unfinished) await enqueueTokenSync(ctx.queue, null, installationId, `branches:${r.unfinished}:${Math.floor(ctx.now().getTime() / 3_600_000)}`, ctx.orgId)
         ctx.log.info('Git connection synced', { event: 'git_connection_synced', installation_id: installationId, repositories: r.total, removed: r.removed.length })
       },
     })

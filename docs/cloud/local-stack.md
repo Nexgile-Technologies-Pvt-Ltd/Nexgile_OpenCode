@@ -278,7 +278,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
-| `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
+| `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
 | `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, `KNOWLEDGE_OCR_MAX_PAGES` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page, `300` pages of a file | DRD-5 |
@@ -312,7 +312,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
 | `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, two made-up Confluences and two made-up Jiras ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
-| `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
+| `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -847,12 +847,14 @@ What is in it is gone when the server stops. An end-to-end test makes an organis
 ## Fake Bitbucket
 
 `infra/dev/fake-bitbucket.ts` (port 4142) answers as Bitbucket Cloud, for `api.bitbucket.org` and for Git at `bitbucket.org`, with
-the workspace `https://bitbucket.org/fabrikam`, for the connections of [bitbucket.md](bitbucket.md). As with the others it listens
-on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The fake itself is
-`apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`, with a real Git repository behind it.
+the workspace `https://bitbucket.org/fabrikam`, for the connections of [bitbucket.md](bitbucket.md), and as a Bitbucket Data Center
+server at `https://bitbucket.contoso.test/git`, with the project `SHOP`, for those of [bitbucket-server.md](bitbucket-server.md). As with
+the others it listens on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The fakes
+themselves are `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts` and `fake-bitbucket-server.ts`, with real Git repositories
+behind them.
 
-`http://127.0.0.1:4142/_dev` lists what to enter to connect it (a token of the workspace, of a project, of a repository, and one
-that may only read) and the commands:
+`http://127.0.0.1:4142/_dev` lists what to enter to connect them (a token of the workspace, of a project, of a repository, of a
+person on the server, and one that may only read) and the commands:
 
 ```sh
 curl http://127.0.0.1:4142/_dev                                    # what is there, and every command
@@ -872,10 +874,14 @@ curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.
 curl -d '{"workspace":"fabrikam","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/webhook
 # few calls are left of the hour's 1,000
 curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
+# the same on the Data Center server: `server_repository`, `server_token`, `server_commit`, `server_pull_request`, and the
+# webhook of a project
+curl -d '{"project":"SHOP","name":"web","files":{"src/a.ts":"one\n"}}' http://127.0.0.1:4142/_dev/server_commit
+curl -d '{"project":"SHOP","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/server_webhook
 curl http://127.0.0.1:4142/_dev/requests                           # what was asked, without the tokens
 ```
 
-What is in it is gone when the server stops. An end-to-end test makes a workspace and tokens of its own.
+What is in it is gone when the server stops. An end-to-end test makes a workspace, or a project of the server, and tokens of its own.
 
 ## Test GitHub App (`--github=app`)
 
