@@ -72,7 +72,8 @@ groups:
 - **Work items** of those specs, each with its status (the project's own status name when it has one);
 - **Code links** in the feature's text, with the status of their last check (**Found on the default branch**,
   **Not found on the default branch**, **Outside the repository** or **Not checked yet**);
-- **Test cases** that cover a criterion of those specs;
+- **Test cases** that cover a criterion of those specs, or that a person linked to a rule of the feature
+  ([tests.md](tests.md#cases-and-rules));
 - **Feedback themes** set to the feature (a theme's **Feature** field, FB-2: "set to this feature"), the feature
   mentions, or that are linked to one of its specs or their work items ([Feedback](feedback.md#a-themes-details-fb-2)).
 

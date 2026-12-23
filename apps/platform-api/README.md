@@ -5372,6 +5372,27 @@ files answer 404 and the attachments sweep removes them. `specs.testCases.criter
 text (`criteria`, document order, at most 2,000) besides the counts, for the case page's picker; the web app's Tests
 tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
 
+**Cases from another tool** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-from-another-tool)): `imports/`, migration
+`0308_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
+
+- `table.ts` (bytes to cells), `columns.ts` (the presets of qTest, ALM and Zephyr; which columns to propose), `cell-text.ts` (HTML of
+  the tools to Markdown, the steps of one cell) and `cases.ts` (rows to cases; the rows that cannot be read) are pure. The file is read before a
+  transaction opens.
+- `service.ts` compares each case with what the last import wrote, by a digest of each part (`test_case_origins.imported`), and writes
+  many at a time with `store.ts`. `check=true` answers the same without writing. One row in the activity and the audit log for a file.
+- **Kill switch** `specs.test_case_import`. **Tests**: `imports/__tests__/imports.test.ts`, `__tests__/test-imports.integration.ts` (1,000 cases
+  twice, limits, both sides changed, roles), and in the browser `apps/web/e2e/specs/specs-test-imports.e2e.ts`.
+
+**Rules of cases** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-and-rules)): `rules.ts` and `rule-routes.ts`
+(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0309_test_case_rules.sql`.
+
+- A link names a row of `feature_rules`, so it follows the rule when its words change. `proposed` waits, `accepted` counts, `declined` is
+  kept and never proposed again. The agent proposes with `propose_test_links` (`src/mcp/tools/propose-test-links.ts`).
+- `rule-rows.ts` says in SQL when a link counts. Read by `specs/impact/nexgile.ts`, `specs/feature-connected.ts` and `specs/controls/chain.ts`.
+- `area_limit` checks both ends, the case and the rule. The routes are not for somebody with a part of the project.
+- **Kill switch** `specs.test_case_rules`; accepted links count on. **Tests**: `__tests__/test-rules.integration.ts`,
+  `test/mcp-test-links.integration.ts`.
+
 **Test runs** (TST-3, [docs/specs/tests.md](../../docs/specs/tests.md#test-runs)): `runs.ts` the rules and changes
 (each writes `test_execution_events` and its activity and audit row in the same transaction), `run-store.ts` the
 queries and answers, `run-csv.ts` the export. The resolvers `test_run` and `test_execution` give the project's

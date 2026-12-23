@@ -42,8 +42,6 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Frame, Page } from '@playwright/test'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
@@ -53,6 +51,7 @@ import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
 import { DESIGN_SYSTEM_SCENARIO, designSystemColourMisses, WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { designSystemCss, designSystemLowContrast, designSystemOf, designSystemProblems } from '@nexgile/spec-model/skills/design-system'
 
@@ -149,54 +148,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
     body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' },
   })
 }
-
-/** A chat of `email` with one question asked, and its streaming answer's id. */
-async function askedChat(team: SpecsTeam, email: string, projectId: string, text: string): Promise<{ chatId: string; messageId: string }> {
-  const client = clientOf(team, team.people[email]!)
-  const { chat } = await client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId }, body: {} }, { idempotencyKey: crypto.randomUUID() })
-  await client.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: chat.id }, body: { text } }, { idempotencyKey: crypto.randomUUID() })
-  let messageId = ''
-  await expect
-    .poll(async () => {
-      const detail = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat.id } })
-      const answer = detail.messages.find((m) => m.role === 'agent' && m.status === 'streaming')
-      messageId = answer?.id ?? ''
-      return messageId !== ''
-    }, { timeout: 15_000 })
-    .toBe(true)
-  return { chatId: chat.id, messageId }
-}
-
-/** The token platform-api hands the runner for the turn, made with the stack's own settings (never printed). */
-async function turnToken(input: { userId: string; orgId: string; projectId: string; chatId: string; messageId: string }): Promise<string> {
-  const code = [
-    "import { loadConfig } from './src/config.ts'",
-    "import { connectDatabase } from './src/database.ts'",
-    "import { issueInternalAgentToken } from './src/modules/oauth/internal-agent.ts'",
-    'const db = await connectDatabase(loadConfig(process.env))',
-    `const input = ${JSON.stringify(input)}`,
-    "const t = await issueInternalAgentToken(db, { userId: input.userId, orgId: input.orgId, projectId: input.projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(), turn: { chatId: input.chatId, messageId: input.messageId } })",
-    'await db.close()',
-    'console.log(JSON.stringify({ token: t.accessToken }))',
-  ].join('\n')
-  const out = await platformScript(['-e', code])
-  return (JSON.parse(out.trim().split('\n').at(-1)!) as { token: string }).token
-}
-
-interface ToolAnswer {
-  isError?: boolean
-  // biome-ignore lint/suspicious/noExplicitAny: each call reads its own tool's fields
-  structuredContent?: any
-}
-
-/** The turn's MCP client, as the runner connects it. */
-async function turnClient(token: string): Promise<Client> {
-  const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
-  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
-  return client
-}
-
-const callTool = async (client: Client, name: string, args: Record<string, unknown>): Promise<ToolAnswer> => (await client.callTool({ name, arguments: args })) as ToolAnswer
 
 /** The prototype's frame (on the frames origin), once its page has loaded with `button`. */
 async function wireframeFrame(page: Page, button: string): Promise<Frame> {

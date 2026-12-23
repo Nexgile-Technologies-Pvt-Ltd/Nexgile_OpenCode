@@ -1544,7 +1544,7 @@ declines on the project's **Tests** page, one by one or in groups; until then it
 `exists` (linked or proposed before), `waiting` (all that wait in the project), the page's `url`, and `refused`: the number of the
 `link` and `why` (`case_not_found`, `not_a_feature`, `rule_not_found`, `rule_repeated`, `declined` when a person said before that the case does not
 check this rule, `full`). The person must be able to write test cases, and one with a part of a project only cannot
-([roles.md](roles.md#a-part-of-a-project)). Errors: `forbidden`, `invalid_input`, `feature_disabled` (`specs.test_case_rules` or `specs.tests` is off; the
+([areas.md](areas.md)). Errors: `forbidden`, `invalid_input`, `feature_disabled` (`specs.test_case_rules` or `specs.tests` is off; the
 tool is not listed then).
 
 ### `propose_work_item_changes`

@@ -122,6 +122,7 @@ import {
   TEST_AGENT_LIMITS,
   TEST_BUG_LIMITS,
   TEST_IMPORT_LIMITS,
+  TEST_RULE_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
@@ -500,6 +501,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.import', 'DBR-7'],
   ['specs.testCases.importTools', 'DBR-7'],
+  ['specs.testCaseRules.*', 'DBR-7'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
   ['specs.testRuns.agentRunGet', 'TST-4'],
@@ -1623,6 +1625,8 @@ function testCaseRows(): Limit[] {
   return [
     { what: 'Rows of one file of test cases, and its size', key: 'file', limit: `${num(TEST_IMPORT_LIMITS.rows)} and ${num(TEST_IMPORT_LIMITS.fileBytes / 1024 / 1024)} MiB`, window: '—', over: '400 `validation_failed`, `too_many_rows`; 413 `payload_too_large`', owner: 'DBR-7' },
     { what: 'Tools whose columns are kept', key: 'spec project', limit: num(TEST_IMPORT_LIMITS.toolsPerProject), window: '—', over: 'the one used longest ago is forgotten', owner: 'DBR-7' },
+    { what: 'Rules a case is linked to, with those that are proposed for it', key: 'test case', limit: num(TEST_RULE_LIMITS.rulesPerCase), window: '—', over: `${reached('rules_per_case')}; a proposal of the agent is refused`, owner: 'DBR-7' },
+    { what: 'Proposed rules that one call decides, and that one answer lists', key: 'request', limit: `${num(TEST_RULE_LIMITS.decide)} and ${num(TEST_RULE_LIMITS.listed)}`, window: '—', over: '400 `validation_failed`; a list counts all', owner: 'DBR-7' },
     { what: 'Test cases (not deleted)', key: 'spec project', limit: num(t.casesPerProject), window: '—', over: reached('cases_per_project'), owner: 'TST-1' },
     {
       what: "A test case's title, description and preconditions",

@@ -413,6 +413,11 @@ address):
   `…/s/:slug/contract/:documentId`. The file is edited in the spec editor as source text; its checks and the reading view
   run in a worker (`contract-worker.ts`, `worker-client.ts`), which is loaded with the first contract that is opened.
   Tests: `contracts/__tests__/`, `e2e/specs/specs-api-contract.e2e.ts`.
+- **Test cases from another tool, and rules of cases** (DBR-7): `src/specs/tests/`. `ImportCasesDialog.tsx` sends the file each time something is
+  chosen and shows what the import would do (`import-model.ts`). `TestLinksPage.tsx` at `/:KEY/tests/links` lists the rules that the agent proposed,
+  by feature (`?feature=<document id>`), to accept or decline many at once; `CaseRules.tsx` is the section on a case's page
+  (`rules-model.ts`). Both are hidden while their switch is off and for somebody with a part of the project.
+  Tests: `tests/__tests__/import.test.tsx`, `rules.test.tsx`, `e2e/specs/specs-test-imports.e2e.ts`.
 - **Imported databases** (DBR-1.2): `src/specs/database/`. `DatabaseImports.tsx` is the section on the **Repositories** tab of
   the settings, `DatabasePanel` the lists on the Design page, and `DatabaseImportPage.tsx` a page of its own at
   `/:KEY/database/:importId`: a version with what came in, was hidden and could not be read, a file

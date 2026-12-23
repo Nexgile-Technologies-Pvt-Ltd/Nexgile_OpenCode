@@ -1973,6 +1973,29 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
   published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
 
+### specs.test_case_import
+
+- **When**: the import of test cases (DBR-7) misbehaves: files load a machine, cases come out wrong, or an import stores what it must not.
+- **What stops**: no file is read or imported, and the tools a project imported from are not listed (`specs.testCases.import` and
+  `specs.testCases.importTools` answer 403 `feature_disabled`).
+- **What people see**: **Import** is gone from the list of test cases. An import dialog that is open says that it is turned off.
+- **What stays**: the imported cases with their old keys, folders and links, and the list's search by the old key. An import that went wrong is not
+  taken back by the switch: its cases are drafts, and an Admin deletes them on the list.
+- **Command and back on**: `kill specs.test_case_import`, then `set specs.test_case_import --enabled true`. The same file again updates
+  what is there. Guide: [../specs/tests.md](../specs/tests.md#cases-from-another-tool).
+
+### specs.test_case_rules
+
+- **When**: the links between test cases and rules (DBR-7) misbehave: the agent proposes nonsense in great numbers, or the page or the
+  search for rules loads the database.
+- **What stops**: no link is proposed, decided, made, taken away or listed (every `specs.testCaseRules` route answers 403
+  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules.
+- **What people see**: the tab **Rules** and the section on a case's page are gone. An open page says that it is turned off.
+- **What stays**: the links. Accepted ones still count in what a change touches, in features and in controls, so that no
+  control loses its proof. Proposals wait.
+- **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
+  [../specs/tests.md](../specs/tests.md#cases-and-rules).
+
 ### specs.config_tables
 
 - **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read
