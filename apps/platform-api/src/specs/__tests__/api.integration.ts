@@ -1434,6 +1434,8 @@ describe('the permission matrix over HTTP', () => {
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
             id !== 'specs.knowledge.state.set' &&
+            // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
+            id !== 'specs.knowledge.withdrawal.set' &&
             // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)
             id !== 'specs.knowledge.versions.compare' &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)

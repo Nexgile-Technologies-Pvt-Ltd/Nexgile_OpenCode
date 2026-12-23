@@ -1,10 +1,10 @@
 /**
  * A document system in memory, for the sync's tests (SRC-5.1): originals that are added, changed, renamed and removed, a
  * change feed in pages, and a counter of every call. A test makes a call slow, fail or never answer with `onRead` and
- * `onPage`. With `putFolder` it lists its folders by their ids too, as SharePoint does (SRC-3): a change of a folder then
+ * `onPage`; `why` is what it answers of an original that is gone (TRC-3). With `putFolder` it lists its folders by their ids too, as SharePoint does (SRC-3): a change of a folder then
  * says nothing about the files in it.
  */
-import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader } from '../connectors/connector.ts'
+import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader, WentAway } from '../connectors/connector.ts'
 
 export interface Original {
   id: string
@@ -41,6 +41,8 @@ export class MemoryConnector implements KnowledgeConnector {
   opened = 0
   onPage: ((marker: string | null, signal: AbortSignal) => Promise<void> | void) | null = null
   onRead: ((item: SourceItem, signal: AbortSignal) => Promise<Partial<SourceFile> | void> | Partial<SourceFile> | void) | null = null
+  /** Null: it cannot say why an original is gone. */
+  why: ((id: string, signal: AbortSignal) => Promise<WentAway | null> | WentAway | null) | null = null
   /** Reads going on now, and the most there ever were. */
   reading = 0
   mostReading = 0
@@ -116,6 +118,14 @@ export class MemoryConnector implements KnowledgeConnector {
         await this.onPage?.(marker, signal)
         return this.page(marker)
       },
+      ...(this.why
+        ? {
+            whyGone: async ({ externalId }, { signal }) => {
+              this.calls.push(`why ${externalId}`)
+              return this.why!(externalId, signal)
+            },
+          }
+        : {}),
       read: async (item, { signal }) => {
         this.calls.push(`read ${item.externalId}`)
         this.reading++

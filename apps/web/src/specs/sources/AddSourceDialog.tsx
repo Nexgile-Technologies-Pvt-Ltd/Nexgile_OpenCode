@@ -1,6 +1,7 @@
 /**
  * **Add source** (TRC-1.3): the place in the text (the caret's when the dialog opens), what it rests on, and the words.
- * What it rests on is asked for by `SourceTarget`. What is missing is said under its field, which gets the focus.
+ * What it rests on is asked for by `SourceTarget`. **Choose another source** (TRC-3) is the same for the place of a source
+ * that goes with it. What is missing is said under its field, which gets the focus.
  */
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -64,6 +65,18 @@ function PlaceField({ values, places, faults, change }: Pick<AddSourceFieldsProp
   )
 }
 
+/** The place of the source that goes: it is not to be chosen. */
+function PlaceLine({ place }: { place: SourceAnchor | undefined }) {
+  const { t } = useTranslation()
+  if (!place) return null
+  return (
+    <p className="min-w-0 text-label-sm wrap-anywhere" dir="auto" data-add-place={place.id}>
+      <span className="font-medium">{place.kind === 'heading' ? placeName({ ...place, text: shortened(place.text, 80) }, t) : placeName(place, t)}</span>
+      {place.kind !== 'heading' && <>: {shortened(place.text, 200)}</>}
+    </p>
+  )
+}
+
 export interface AddSourceDialogProps {
   client: SourcesClient
   orgId: string
@@ -75,11 +88,13 @@ export interface AddSourceDialogProps {
   places: readonly SourceAnchor[]
   place: string | null
   comments: readonly SpecCommentThread[]
+  /** Another source is chosen for the place of this one, called `name`. */
+  instead?: { id: string; name: string }
   onAdded(source: RequirementSource): void
   onClose(): void
 }
 
-export function AddSourceDialog({ client, orgId, projectId, documentId, kinds, places, place, comments, onAdded, onClose }: AddSourceDialogProps) {
+export function AddSourceDialog({ client, orgId, projectId, documentId, kinds, places, place, comments, instead, onAdded, onClose }: AddSourceDialogProps) {
   const { t } = useTranslation()
   const first = places.find((p) => p.id === place)
   const [values, setValues] = useState<AddValues>(() => emptyValues(first ? exactAnchorId(first) : null, kinds[0]!))
@@ -106,7 +121,7 @@ export function AddSourceDialog({ client, orgId, projectId, documentId, kinds, p
     }
     setBusy(true)
     setProblem(null)
-    const outcome = await submitter.submit(bodyOf(values))
+    const outcome = await submitter.submit({ ...bodyOf(values), ...(instead ? { replaces: instead.id } : {}) })
     if (outcome.kind === 'busy') return
     setBusy(false)
     if (outcome.kind === 'done') onAdded(outcome.value)
@@ -116,8 +131,8 @@ export function AddSourceDialog({ client, orgId, projectId, documentId, kinds, p
   return (
     <SettingsDialog
       name="add-source"
-      title={t('specs.sources.add.heading')}
-      description={t('specs.sources.add.description')}
+      title={t(instead ? 'specs.sources.replace.heading' : 'specs.sources.add.heading')}
+      description={instead ? t('specs.sources.replace.description', { name: instead.name }) : t('specs.sources.add.description')}
       wide
       scrollBody
       busy={busy}
@@ -129,13 +144,13 @@ export function AddSourceDialog({ client, orgId, projectId, documentId, kinds, p
             {t('specs.project.cancel')}
           </SecondaryButton>
           <PrimaryButton type="submit" aria-disabled={busy || undefined} data-add-submit="">
-            {busy ? t('specs.sources.add.adding') : t('specs.sources.add.submit')}
+            {t(instead ? (busy ? 'specs.sources.replace.saving' : 'specs.sources.replace.submit') : busy ? 'specs.sources.add.adding' : 'specs.sources.add.submit')}
           </PrimaryButton>
         </>
       }
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <PlaceField values={values} places={places} faults={faults} change={change} />
+        {instead ? <PlaceLine place={first} /> : <PlaceField values={values} places={places} faults={faults} change={change} />}
         <SourceTarget client={client} orgId={orgId} projectId={projectId} comments={comments} values={values} kinds={kinds} faults={faults} focusField={focusField} change={change} />
         <SpecsProblemNotice problem={problem} />
       </div>

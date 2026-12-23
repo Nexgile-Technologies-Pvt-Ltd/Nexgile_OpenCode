@@ -9,7 +9,8 @@
  * text, so a file linked to the target document that has none comes as a snippet of its notes alone: the job must not
  * draft as if the file were not there.
  *
- * REG-2: a file that another one replaces gives no snippet.
+ * REG-2, TRC-3: a file that another one replaces gives no snippet, nor one that was withdrawn, unless it is linked to the
+ * document and has no text: then the snippet says so.
  *
  * While the kill switch `specs.knowledge` is off the search finds nothing; when it fails, the job goes on without
  * snippets (dispatcher.ts).

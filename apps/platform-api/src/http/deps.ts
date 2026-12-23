@@ -44,6 +44,7 @@ import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -235,6 +236,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useShownSourcesSwitch((orgId) => ({ sources: flags.isEnabled('specs.requirement_sources', { orgId }), code: flags.isEnabled('specs.rule_evidence', { orgId }) }))
   const authorizer =

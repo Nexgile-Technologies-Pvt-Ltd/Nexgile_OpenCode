@@ -16,7 +16,7 @@ const none = () => undefined
 const knowledgeFile = (over: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   id: 'f1', projectId: 'p1', name: 'runbook.md', kind: 'file', status: 'ready', currentVersion: 1, contentType: 'text/markdown', sizeBytes: 1024, description: null,
   refused: null, failedReason: null, createdBy: 'u1', createdAt: '2026-12-23T10:00:00.000Z', updatedAt: '2026-12-23T10:00:00.000Z', documentId: null, folderId: null, source: null,
-  readingReport: [], reading: null, replacedBy: null, documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, pictures: 0, languages: [], language: null, personalData: null, attachedTo: null, attachedFiles: 0,
+  readingReport: [], reading: null, replacedBy: null, documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, pictures: 0, languages: [], language: null, personalData: null, attachedTo: null, attachedFiles: 0,
   ...over,
 })
 

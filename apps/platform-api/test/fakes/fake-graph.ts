@@ -109,6 +109,8 @@ interface Item {
   /** The same for a change of who may read it. */
   sharedSeq: number
   deleted: boolean
+  /** Its permissions were cut off from the site's, and the apps have none of their own on it. */
+  closed: boolean
   /** Neither a file nor a folder: a notebook, whose sections are in it, or a shortcut. */
   other: 'notebook' | 'shortcut' | null
 }
@@ -160,6 +162,11 @@ export interface FakeLibrary {
    * say it does (https://learn.microsoft.com/en-us/answers/questions/2281448); its page does not say.
    */
   remove(path: string, options?: { tellsChildren?: boolean }): void
+  /**
+   * Takes the apps' right on it and on what is in it, or gives it back. Not documented: what the list of changes says of
+   * such an item. Here it is told as deleted, the hardest case for a reader; asked for alone it answers 403.
+   */
+  close(path: string, closed?: boolean): void
   /** A notebook with one section in it. */
   addNotebook(path: string): string
   addShortcut(path: string): string
@@ -284,6 +291,11 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     createdAt: number
   }
 
+  function isClosed(item: Item): boolean {
+    for (let i: Item | null = item; i; i = i.parent) if (i.closed) return true
+    return false
+  }
+
   function pathOf(item: Item): string {
     const parts: string[] = []
     for (let i: Item | null = item; i?.parent; i = i.parent) parts.unshift(i.name)
@@ -295,7 +307,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, approval: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, other: null,
+      versions: [], checkedOutBy: null, approval: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
@@ -423,6 +435,15 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         const item = find(path)
         item.parent!.children!.delete(item.name.toLowerCase())
         gone(item, true)
+      },
+      close(path, closed = true) {
+        const told = (item: Item) => {
+          changed(item)
+          for (const child of item.children?.values() ?? []) told(child)
+        }
+        const item = find(path)
+        item.closed = closed
+        told(item)
       },
       addNotebook(path) {
         const notebook = lib.items.get(folderAt(path).id)!
@@ -636,7 +657,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       full.file = { mimeType: item.mimeType, hashes: { quickXorHash: createHash('sha256').update(`${item.id}:${last!.id}`).digest().subarray(0, 20).toString('base64') } }
     }
     if (!item.parent) full.root = {}
-    if (item.deleted) {
+    if (item.deleted || isClosed(item)) {
       // "Properties omitted by delta query: Delete: ctag, name" (OneDrive for Business)
       return { id: item.id, parentReference: full.parentReference, ...(item.children ? { folder: {} } : { file: {} }), size: 0, deleted: { state: 'deleted' } }
     }
@@ -743,7 +764,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       after = entry.seq
       const item = entry.item
       if (entry.shared ? !withSharing || entry.seq !== item.sharedSeq || item.deleted : entry.seq !== item.seq) continue
-      if (item.deleted && entry.seq <= marker.start) continue
+      if ((item.deleted || isClosed(item)) && entry.seq <= marker.start) continue
       if (!inFolder(item)) continue
       value.push(withColumns(item, columns, inDelta(itemJson(lib, item, select, entry.shared))))
     }
@@ -800,6 +821,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       return { status: item ? 200 : 201, body: itemJson(lib, byPath(lib, wanted)!, null) }
     }
     if (!item || item.deleted) return notFound()
+    if (isClosed(item)) return denied()
     if (method === 'PATCH' && rest === '') {
       if (!mayWrite(role)) return denied()
       const name = (JSON.parse(Buffer.from(request.body).toString() || '{}') as { name?: string }).name

@@ -73,6 +73,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
+  one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)

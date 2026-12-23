@@ -37,7 +37,7 @@ taken over: push only what every reader of the project may read.
 4. **Complete each upload**: `POST /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete`. The bytes are
    checked, the text is read, and search finds it within about a minute.
 5. **After a full run, say which documents are still there**: `POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen`
-   with every id. Files that are not named are marked **No longer at the source**. They are not deleted.
+   with every id. Files that are not named are marked as **withdrawn**. They are not deleted.
 
 For the organisation's own files, leave `/spec-projects/:projectId` out of the paths.
 
@@ -431,7 +431,8 @@ them** first.
 
 ## When documents go away, and changes by hand
 
-- **A document is gone at the source**: `seen` marks its file, which people and agents can still read. To remove the
+- **A document is gone at the source**: `seen` marks its file as withdrawn. It does not count any more, but can still be found and read
+  ([knowledge.md](knowledge.md#withdrawn-files)); a document that is named again counts again. To remove the
   copy, `DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files?externalId=<id>`. A document that comes back is
   current again with the next `seen` or push. What quotes such a file keeps the words; the way to take them out too is
   [Delete for legal reasons](removed-files.md).

@@ -42,6 +42,7 @@ import {
   KNOWLEDGE_COMPARE_MAX_CHARS,
   KNOWLEDGE_COPY_FILES_MAX,
   KNOWLEDGE_COPY_GROUPS_MAX,
+  KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS,
   KNOWLEDGE_PASSWORD_MAX_CHARS,
   KNOWLEDGE_PASSWORD_TRIES,
   KNOWLEDGE_PASSWORD_WINDOW_SECONDS,
@@ -159,6 +160,7 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
+import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
@@ -1317,6 +1319,8 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Originals of all connected sources read at a time', key: 'platform-api instance', limit: num(SYNC_COPIES_PER_INSTANCE), window: 'at once', over: 'the next waits', owner: 'SRC-5' },
     { what: 'Copied files that wait for their conversion', key: 'source', limit: num(SYNC_CONVERTING_MAX), window: 'at once', over: 'copying waits until there is room', owner: 'SRC-5' },
     { what: 'Tries to read one original', key: 'original and sync', limit: num(SYNC_ITEM_TRIES), window: '1 sync', over: 'it is told as failed, and the next sync tries again', owner: 'SRC-5' },
+    { what: 'Originals that are gone, asked for why (the others have no reason)', key: 'sync', limit: `${num(ASKED_FILES)}, ${num(ASKED_AT_ONCE)} at a time, for ${duration(ASKED_MS / 1000)}`, window: '1 sync', over: 'they are withdrawn all the same, without a reason', owner: 'TRC-3' },
+    { what: 'What a person writes about a file they mark as withdrawn', key: 'file', limit: `${num(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'TRC-3' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
     { what: 'Sites, spaces or Jira projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },

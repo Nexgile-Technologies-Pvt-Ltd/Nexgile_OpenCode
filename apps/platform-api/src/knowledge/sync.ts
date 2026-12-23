@@ -58,7 +58,7 @@
  * counts and codes, never a name, an address, an original's id or a marker; an error of a connector is kept as its code.
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
@@ -83,7 +83,8 @@ import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-healt
 import { countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
 import { askAgainIn, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
 import { hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
-import { withdrawGone } from './sync-withdrawal.ts'
+import { goneOriginals, withdrawGone } from './sync-withdrawal.ts'
+import { ASKED_FILES, whyGone } from './withdrawals/ask-source.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
 export const SYNC_COPIES_PER_SOURCE = 4
@@ -840,7 +841,9 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     countItems(d, { failed })
     ctx.log.info('Knowledge sync copied files', { event: 'knowledge.sync_copied', source_id: step.source.id, run_id: step.runId, step: step.step, copied: turn.copied, failures: turn.failures.size, wait_ms: turn.waitMs })
     if (next === 'more') return 'went_on'
-    const { state: as, code, counts } = await finish(step, orgId, d, ctx)
+    const run = { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id }
+    const gone = await ctx.db.withOrg(orgId, (tx) => goneOriginals(tx, run, ASKED_FILES), { name: 'knowledge.sync.gone_originals' })
+    const { state: as, code, counts } = await finish(step, orgId, d, ctx, gone.length > 0 ? await whyGone(reader, gone, ctx.signal) : new Map())
     countItems(d, { withdrawn: counts.withdrawn })
     d.metrics?.runs.inc({ state: as })
     ctx.log.info('Knowledge sync ended', { event: 'knowledge.sync_ended', source_id: step.source.id, run_id: step.runId, run: step.kind, state: as, code, ...counts })
@@ -1254,7 +1257,7 @@ interface Ended {
  * The end of a run that copied everything it could: withdrawals, or the question that comes before many of them; the
  * marker of the next run; and one entry in the activity.
  */
-async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext): Promise<Ended> {
+async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext, why: ReadonlyMap<string, KnowledgeWithdrawalReason>): Promise<Ended> {
   return ctx.db.withOrg(
     orgId,
     async (tx) => {
@@ -1266,7 +1269,7 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
         where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.run_id = ${step.runId} and i.action = 'copy' and i.item ? 'attachedTo'
           and f.org_id = i.org_id and f.source_id = i.source_id and f.external_id = i.external_id and f.status <> 'deleted' and f.attached_to is distinct from p.id`
       const now = ctx.now()
-      const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, now)
+      const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, why, now)
       await hold(tx, step, { withdrawn })
       await tx.named('knowledge.sync.marker')`
         update knowledge_sources s set change_marker = r.page_marker, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end

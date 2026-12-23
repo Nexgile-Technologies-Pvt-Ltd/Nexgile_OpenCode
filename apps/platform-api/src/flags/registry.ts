@@ -575,6 +575,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_withdrawals',
+    description:
+      "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.withdrawal.set'] },
+    enforcedIn: 'the route gate, and knowledge/withdrawals/switch.ts (withdrawalsOn: the lists, the search, the agents\' tools, the sources to check and the job knowledge.source_changed ask it), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",

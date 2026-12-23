@@ -15,6 +15,8 @@
  * - **Errors**: 429 and 503 with `Retry-After` wait as long as Microsoft asks; 410 starts the listing again. A refused
  *   sign-in is written on the connection. A 403 makes the connection look at its sites once more, so that its page names the
  *   closed one; when the site is still open, the 403 is about one file, which is then `blocked`.
+ * - **A file that is gone** (`whyGone`, TRC-3): a folder that is closed to us leaves the list like a deleted one. So the file
+ *   is asked for: 404 is deleted, 403 is closed, and one that answers is in a folder that was not chosen.
  *
  * Everything an answer says is a value from outside: checked for its type here, cleaned by the sync. Nothing here logs.
  */
@@ -351,6 +353,18 @@ export class SharePointConnector implements KnowledgeConnector {
         // A library that keeps few versions may have let the published one go
         if (!last) throw new ConnectorError('not_published')
         return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published) }
+      },
+
+      async whyGone({ externalId }, { signal }) {
+        try {
+          await library.get(`${itemAt(externalId)}?$select=id`, { siteId, one: true }, signal)
+          return 'out_of_scope'
+        } catch (err) {
+          if (!(err instanceof ConnectorError)) throw err
+          if (err.code === 'not_found') return 'deleted'
+          if (err.code === 'blocked') return 'no_access'
+          throw err
+        }
       },
 
       versions: (item, { signal }) => sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId),

@@ -185,6 +185,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
   // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
   'specs.source.changed': 'specs.project.activity.sourceChanged',
+  // TRC-3: files that were withdrawn under them, or count again
+  'specs.source.withdrawn': 'specs.project.activity.sourceWithdrawn',
+  'specs.source.returned': 'specs.project.activity.sourceReturned',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',

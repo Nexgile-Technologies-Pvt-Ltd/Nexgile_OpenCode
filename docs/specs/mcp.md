@@ -264,11 +264,15 @@ Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for 
 `score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
 one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
 have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.md](knowledge-sources.md)) has `sourceName`,
-`sourceState` (`current`, or `withdrawn`: the original is gone at the source) and, when the source gave an address without
+`sourceState` (`current`, or `withdrawn`: the original is gone) and, when the source gave an address without
 a secret in it, `sourceUrl`; other hits have none of them. REG-2: a file that a person said another one replaces is left out, and
 `replacedLeftOut` says how many of them match; with `includeReplaced: true` they come after all other hits, each with `replacedBy`
 (`id` and `name` of the file that counts). REG-3: a hit in a file that is a draft, valid or replaced has `documentState`: its `state`, and
-`likely: true` when only the file's own words say so and nobody has confirmed it. The person's own permissions decide which files are searched, before the search
+`likely: true` when only the file's own words say so and nobody has confirmed it. TRC-3: a file that was withdrawn (its original was archived
+or deleted, or a person said that it no longer applies) is left out too, and `withdrawnLeftOut` says how many of them match; with
+`includeWithdrawn: true` they come after the hits that count and before the replaced ones, each with `withdrawn`: `at` (since when) and
+`reason` (`archived`, `deleted`, `out_of_scope`, `no_access`, `no_longer_applies`, or null when the source did not say). The text of the
+answer says it too, so that an agent asked for an old rule says that it was withdrawn. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
 
@@ -287,7 +291,8 @@ reading left something out, as in `search_knowledge`, and the first page's text 
 guess what is missing. SRC-1: `sourceName`, `sourceUrl` and `sourceState` as in `search_knowledge`, and a line about the
 original at the start of the first page's text. REG-2: `replacedBy` (`id`, `name`) when another file counts instead of this one, and a
 line about it at the start of the first page's text. REG-3: `documentState` as in `search_knowledge`, and a line about a draft or a
-replaced file at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+replaced file at the start of the first page's text. TRC-3: `withdrawn` as in `search_knowledge`, and a line that the file does not say what holds
+now at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -1744,6 +1749,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (TRC-3):** `search_knowledge` leaves out files that were withdrawn (their original was archived or deleted, or a person
+  said that they no longer apply), answers how many in `withdrawnLeftOut`, and takes `includeWithdrawn`; a hit in one has `withdrawn` (`at`,
+  `reason`). `read_knowledge_file` answers `withdrawn` too, and a source in `read_spec_document`'s `changedSources` may have it.
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with

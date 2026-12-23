@@ -675,6 +675,11 @@
  * words still stand, the rule of a source and three dates) add 3,055 bytes minified and 703 gzip (698,991 and 162,856 on
  * Linux before them, with IMP-1; 702,046 and 163,559 with them), past 683 KB by 2,654 bytes. The budget is now 686 KB
  * minified; 160 KB gzip holds.
+ *
+ * TRC-3 (2026-12-23): withdrawn knowledge files (`specs.knowledge.withdrawal.set`, the reasons, the mark of a file, of a hit and
+ * of a source with from when on it is asked about, another source in the place of one, the two fields of `search_knowledge`), which
+ * the Knowledge page, the Sources tab, Sources to check and the agents' tools read, adds 1,296 bytes minified and 346 gzip (703,338
+ * and 163,932 on Linux with it). The budget is now 688 KB minified and 161 KB gzip (686 and 160 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -690,7 +695,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 686 * 1024, gzipBytes: 160 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 688 * 1024, gzipBytes: 161 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

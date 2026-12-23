@@ -875,6 +875,13 @@ describe('AGT-1: what the person is looking at', () => {
     expect(agentChatReferenceLines([{ kind: 'knowledgeFile', file: { id: FILE, name: 'Leave.md', text: '25 days.' } }], { toolsAvailable: true, knowledgeAvailable: true }).join('\n')).not.toContain('A copy from');
   });
 
+  it('TRC-3: a withdrawn knowledge file says since when and why inside its tag, and the rule says what to do with one', () => {
+    const file = { id: FILE, name: 'Leave.md', text: '25 days.', origin: { name: null, url: null, withdrawn: { at: '2026-11-03T09:30:00.000Z', reason: 'no_longer_applies' as const } } };
+    const all = buildAgentChatInstructions(input({ kind: 'knowledgeFile', file }));
+    expect(section(all, '## The knowledge file the person is looking at')).toContain('[Withdrawn on 2026-11-03: a person said that it no longer applies. It says what held before, not what holds now.]\n25 days.');
+    expect(all).toContain('A file that was withdrawn does not say what holds now: never answer with it as if it did');
+  });
+
   it('a document with the heading the person is at and the passage they selected', () => {
     const p = buildAgentChatInstructions(
       input({

@@ -3796,6 +3796,15 @@ anyone else gets 404, signed out 401.
   and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
   gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
   (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
+- **Withdrawn files** (`withdrawals/`, TRC-3, migrations `0249_withdrawn_files.sql` and `0250_withdrawn_files_indexes.sql`). `store.ts` is the
+  one place that marks files as withdrawn and as back, for a sync, a script's full run and a person (`by-hand.ts`,
+  `PUT …/knowledge/:fileId/withdrawal`, `knowledge.manage`; 409 `file_has_source`), and says which files stand aside. At the end of a
+  sync `ask-source.ts` asks the connector why an original is gone (`whyGone`), at most 200 files and 20 seconds; the withdrawal does not wait
+  for the answer. `KnowledgeRetriever.search` puts withdrawn files after those that count, `searchCounting` leaves them out and counts them unless
+  they are asked for (`include`). `../specs/source-changes/withdrawn.ts`, part of the job `knowledge.source_changed`, tells of files that were
+  withdrawn or came back, all files of an organisation in one notification; which sources wait for a person is derived in
+  `rows.ts` and stored nowhere. `specs.sources.create` with `replaces` puts another source in the place of one. Kill switch:
+  `specs.knowledge_withdrawals`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and

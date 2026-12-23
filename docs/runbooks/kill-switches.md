@@ -1101,6 +1101,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
   once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
 
+### specs.knowledge_withdrawals
+
+- **When**: withdrawn knowledge files (TRC-3) misbehave: files are said to be withdrawn whose original is still there, the search leaves
+  out what it should find, or people are told of withdrawals by mistake.
+- **What people see**: a file whose original is gone is shown and searched like before this release, "No longer at the source" without a
+  date or a reason, for people and agents; **Mark as withdrawn** is gone (403 `feature_disabled`); nobody is asked or told whether what
+  rests on such a file still holds, and none of it blocks an approval. **Keeps working**: the syncs, which go on marking and unmarking
+  files, and the comparison of files that changed (`specs.source_changes`).
+- **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
+  meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
+
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a

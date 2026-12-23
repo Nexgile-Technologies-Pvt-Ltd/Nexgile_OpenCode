@@ -301,15 +301,15 @@ describe('the Approve dialog', () => {
     const linked = render(<WorkflowBar approvals={value} hrefOf={() => '/x'} sourcesHref={(documentId) => `/o/acme-dev/specs/NEX/sources-to-check?document=${documentId}`} formatDate={date} onAction={() => undefined} onManagePolicy={() => undefined} />)
     expect(linked).toContain('data-step-changed-sources="3"')
     expect(linked).toContain(`href="/o/acme-dev/specs/NEX/sources-to-check?document=${id(300)}"`)
-    expect(textOf(bar(value))).toContain('3 sources changed')
+    expect(textOf(bar(value))).toContain('3 sources to check')
     expect(bar(approvals())).not.toContain('data-step-changed-sources')
     const dialog = (blocks: boolean | null, changed = 3) =>
       textOf(render(<ApproveSummary step={{ ...step, changedSources: changed }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnChangedSources: blocks }) }} revision={7} />))
-    expect(dialog(true)).toContain('3 sources changed, and nobody has looked at them since. Decide these before approving.')
+    expect(dialog(true)).toContain('3 sources changed or were withdrawn, and nobody has looked at them since. Decide these before approving.')
     expect(dialog(true)).not.toContain('Your approval completes this phase')
     // off, or a spec from before the setting: said, and nothing blocks
     for (const off of [false, null]) {
-      expect(dialog(off, 1)).toContain('1 source changed, and nobody has looked at it since.')
+      expect(dialog(off, 1)).toContain('1 source changed or was withdrawn, and nobody has looked at it since.')
       expect(dialog(off, 1)).not.toContain('Decide these before approving.')
       expect(dialog(off, 1)).toContain('Your approval completes this phase')
     }

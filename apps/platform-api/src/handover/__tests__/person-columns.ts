@@ -62,6 +62,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'invitations.invited_by',
     'knowledge_files.created_by',
     'knowledge_files.state_set_by',
+    'knowledge_files.withdrawn_by',
     'knowledge_folders.created_by',
     'knowledge_links.created_by',
     'knowledge_pages.corrected_by',

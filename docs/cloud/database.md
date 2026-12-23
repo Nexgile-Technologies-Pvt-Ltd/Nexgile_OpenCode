@@ -1066,6 +1066,12 @@ The base tables:
   is gone at its source, kept by a trigger. `passage_removed_at` of `requirement_sources` and `open_point_sides`, and
   `spec_past_versions.proof_removed_at`, say since when the quoted words are gone from the row. `0248_knowledge_removals_indexes.sql`
   builds two indexes concurrently. Expand only.
+- `0249_withdrawn_files.sql` (TRC-3, [../specs/knowledge.md](../specs/knowledge.md#withdrawn-files)) adds to `knowledge_files` since when
+  and why a file is withdrawn, who marked it and their note, and when people were told. Files that were withdrawn before get the date of
+  their last change and count as told. `knowledge_search_languages` and `knowledge_search_meaning` get two parameters in functions beside the old
+  ones, which answer as before: what sets a file aside, and which files are found. Expand only.
+- `0250_withdrawn_files_indexes.sql` adds three indexes, `concurrently`: the withdrawn files of an organisation, those whose people
+  were not told yet, and who marked one.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

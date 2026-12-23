@@ -125,6 +125,7 @@ import {
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
+  KNOWLEDGE_REASONS_BY_HAND,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -1895,6 +1896,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
     description: 'A knowledge file has other words where a document quotes it (TRC-2): once for the document and the new text, with how many of its sources are to be looked at; the target is the first of them.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2 },
+  },
+
+  'specs.source.withdrawn': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'Knowledge files were withdrawn that a document quotes (TRC-3): with how many of its sources are to be looked at; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
+  },
+  'specs.source.returned': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'Withdrawn knowledge files that a document quotes count again (TRC-3): with how many of its sources nobody had looked at, and need not any more; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
   },
 
   // REG-1: the open points of a project (ids, the point's key, codes and counts; never its title, a decision or a quote).
@@ -3704,6 +3718,13 @@ export const AUDIT_ACTIONS = {
     description:
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
+  },
+  'specs.knowledge.withdrawal_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: z.boolean(), reason: z.enum(KNOWLEDGE_REASONS_BY_HAND).nullable(), version: Count }),
+    description:
+      'A person said that a knowledge file without a source does not count any more and why, or that it counts again (TRC-3). What they wrote about it is not recorded. What a source withdraws is in `specs.knowledge.source_synced` and `specs.knowledge.source_checked`, as counts.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', withdrawn: true, reason: 'no_longer_applies', version: 2 },
   },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',
