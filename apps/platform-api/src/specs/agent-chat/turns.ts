@@ -95,6 +95,7 @@ import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasPlaces } from '../places/store.ts'
 import { isProgramme } from '../programmes/store.ts'
 import { hasOpenClosing } from '../parity/closing/store.ts'
+import { hasComparedUpgrade } from '../platform-upgrades/store.ts'
 import { hasOpenMerge } from '../product-merges/store.ts'
 import { hasCasesToLink } from '../../testing/rules.ts'
 import { hasOpenDifferences } from '../parity/runs/store.ts'
@@ -134,7 +135,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -568,6 +569,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.cutover', { orgId: turn.orgId, userId: turn.userId }) && (await readCutoverPlans(tx, project.id)).length > 0 ? { cutoverAvailable: true } : {}),
         // RPL-9: the same with a list for closing the old system
         ...(tools && deps.toolFlag('specs.closing', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenClosing(tx, project.id)) ? { closingAvailable: true } : {}),
+        // IMP-9: the same with an upgrade of SAP or Salesforce that was compared
+        ...(tools && deps.toolFlag('specs.platform_upgrades', { orgId: turn.orgId, userId: turn.userId }) && (await hasComparedUpgrade(tx, project.id)) ? { platformUpgradeAvailable: true } : {}),
         // RPL-8: the same with products that become one, while rows have no choice
         ...(tools && deps.toolFlag('specs.product_merge', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenMerge(tx, project.id)) ? { mergeAvailable: true } : {}),
         // DBR-7: the same with test cases that no rule is linked to

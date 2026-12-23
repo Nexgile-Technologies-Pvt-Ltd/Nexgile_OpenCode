@@ -7,6 +7,7 @@ import {
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE,
   AGENT_CHAT_CLOSING_TOOL_LINE,
+  AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE,
   AGENT_CHAT_MERGE_TOOL_LINE,
   AGENT_CHAT_QUESTION_SETS_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
@@ -655,6 +656,11 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ writesAvailable: true, closingAvailable: true }))).toContain(AGENT_CHAT_CLOSING_TOOL_LINE);
     for (const without of [input({ writesAvailable: true }), input({ closingAvailable: true }), input({ writesAvailable: true, closingAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_closing');
+    }
+    // IMP-9: and with an upgrade of the vendor that was compared
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, platformUpgradeAvailable: true }))).toContain(AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ platformUpgradeAvailable: true }), input({ writesAvailable: true, platformUpgradeAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('check_platform_upgrade');
     }
     // RPL-8: and where products become one
     expect(buildAgentChatInstructions(input({ writesAvailable: true, mergeAvailable: true }))).toContain(AGENT_CHAT_MERGE_TOOL_LINE);

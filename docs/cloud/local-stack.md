@@ -30,7 +30,7 @@ bun run local:dev stop
 |---|---|---|
 | Needs | Bun | Bun, Docker, and WSL 2 on Windows |
 | Database | Staging's own, on Fly.io, over TLS (`infra/dev/staging-db.env`). With `--local-db`: a PostgreSQL 16 or later of the machine | PostgreSQL in Docker, with scratch data |
-| Mail | Files in `infra/.data/local-mail/` by default. Both database modes support SMTP for sign-in codes | Mailpit |
+| Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
 | The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
@@ -44,17 +44,13 @@ warns when the checkout has one that staging does not have. Work on a migration 
 the same people. What the public address of staging's database exposes, and how to end it, is in
 [fly.md](fly.md#the-databases-public-address).
 
-To deliver localhost sign-in codes to an inbox, choose the setting for the database you use.
+To deliver localhost sign-in codes to an inbox while using the shared staging database:
 
 1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
    The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
    `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
-2. Set the absolute path of that file in `infra/.env.local` or your shell.
-   - For `--local-db`, use `NEXGILE_DEV_LOCAL_SIGNIN_SMTP_URL_FILE`. Only sign-in codes use SMTP.
-     Background jobs still write email to `infra/.data/local-mail/`.
-   - For the shared staging database, use `NEXGILE_DEV_SMTP_URL_FILE`.
-3. Run `bun run local:dev stop`, restart with the same database option, and request a fresh code
-   in the browser where you want to sign in. To restore file delivery, unset the path and restart.
+2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
+3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
 
 Where port 5432 is closed, as in a Claude Code web session, whose container sends HTTPS out through a
 proxy and nothing else, `local:dev` reaches the same database through its relay on port 443
@@ -729,7 +725,7 @@ connections of the stories SRC-2, SRC-12, JSY-1 and DSI-5, and for publishing ap
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
-`www.googleapis.com`), and a workspace of Notion (`api.notion.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+`www.googleapis.com`, `admin.googleapis.com`), and a workspace of Notion (`api.notion.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
 The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts` and `fake-notion.ts` in `apps/platform-api/test/fakes/`,
@@ -775,6 +771,12 @@ curl -d '{"drive":"Archive","role":"reader","files":3000}' http://127.0.0.1:4140
 curl -d '{"drive":"Archive","path":"Plan","google":"document"}' http://127.0.0.1:4140/_dev/drivefile
 curl -d '{"drive":"Archive","path":"Folder 1","limit":true}' http://127.0.0.1:4140/_dev/drivefile
 curl -d '{"drive":"Archive","role":null}' http://127.0.0.1:4140/_dev/drive
+# who may open files there: the account as Contributor is told, and reads who is in a group; a group, a member of the drive, and
+# a file for one more person ("Team notes" has all of this from the start)
+curl -d '{"account":"nexgile-reader","groups":true}' http://127.0.0.1:4140/_dev/google
+curl -d '{"group":"Keepers","members":["member@acme.test"]}' http://127.0.0.1:4140/_dev/google
+curl -d '{"drive":"Archive","role":"writer","members":[{"group":"Keepers"}]}' http://127.0.0.1:4140/_dev/drive
+curl -d '{"drive":"Archive","path":"Plan","share":["viewer@acme.test"]}' http://127.0.0.1:4140/_dev/drivefile
 # Notion: a connection that can only read, with its token (/_dev has the one that is there from the start); a page that is shared
 # with it, a page in that one, and a database of 200 pages with one more
 curl -d '{"connection":"Archive reader"}' http://127.0.0.1:4140/_dev/notion
@@ -848,9 +850,6 @@ the workspace `https://bitbucket.org/fabrikam`, for the connections of [bitbucke
 on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The fake itself is
 `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`, with a real Git repository behind it.
 
-The flag `cloud.bitbucket` is off by default. Turn it on for an organisation first, from `apps/platform-api`:
-`bun run admin flags set cloud.bitbucket --allow-org acme-dev --operator dev@acme.test --reason test`.
-
 `http://127.0.0.1:4142/_dev` lists what to enter to connect it (a token of the workspace, of a project, of a repository, and one
 that may only read) and the commands:
 
@@ -867,6 +866,9 @@ curl -d '{"workspace":"fabrikam","name":"web","files":{"src/a.ts":"one\n"}}' htt
 curl -d '{"workspace":"fabrikam","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4142/_dev/commit
 curl -d '{"workspace":"fabrikam","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4142/_dev/pull_request
 curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.1:4142/_dev/pull_request
+# the webhook of every repository of the workspace, with the address and the secret of the connection's webhook setup: from
+# then on `commit` and `pull_request` send it signed events
+curl -d '{"workspace":"fabrikam","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/webhook
 # few calls are left of the hour's 1,000
 curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
 curl http://127.0.0.1:4142/_dev/requests                           # what was asked, without the tokens

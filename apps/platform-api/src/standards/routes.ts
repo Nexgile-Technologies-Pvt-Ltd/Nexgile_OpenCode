@@ -27,6 +27,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { isShared } from '../knowledge/shared/rule.ts'
 import { agentJobsEnvOf } from '../specs/agent-jobs/env.ts'
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../specs/agent-jobs/service.ts'
 import { allowedSpecsActions, findLiveProject, viewableProjectCondition } from '../specs/authz.ts'
@@ -130,7 +131,7 @@ async function addFile(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, fi
   await lockStandards(tx)
   await requireMember(tx, ownerId)
   const [file] = await tx.named('standards.add_file')<{ marked: boolean; restricted: boolean }>`
-    select exists (select 1 from design_standards s where s.org_id = f.org_id and s.file_id = f.id) as marked, f.access_state <> 'open' as restricted
+    select exists (select 1 from design_standards s where s.org_id = f.org_id and s.file_id = f.id) as marked, f.access_state <> 'open' or ${isShared(tx)} as restricted
     from knowledge_files f where f.org_id = ${tx.orgId} and f.id = ${fileId} and f.project_id is null and f.status <> 'deleted'`
   if (!file) throw invalid('body.fileId', "is not a knowledge file of the organisation")
   // SRC-6: every project reads the rules

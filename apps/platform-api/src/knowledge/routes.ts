@@ -62,10 +62,10 @@ import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, 
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
-import { conversionPlaces, readAll } from './ingest.ts'
+import { conversionPlaces } from './ingest.ts'
 import { longFilesOf, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
-import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
+import { createLink, deleteLink, documentProject, linksNotShared, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { beginUnlock, createUnlocker } from './passwords.ts'
@@ -78,9 +78,13 @@ import { validityHandlers } from './validity/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
 import { knowledgeText } from './passages/read.ts'
 import { pageHandlers } from './page-routes.ts'
+import { OriginalAway, readOriginal } from './originals.ts'
+import { ANSWER_MS } from './pictures/bytes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { hasRestrictedReaders } from './readers/store.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
+import { closedSources } from './shared/rule.ts'
+import { askOf, sourcesSharedWith } from './shared/store.ts'
 import { SOURCE_PREVIEW } from './sync-preview.ts'
 import { setDeleteAfter } from './removal/gone.ts'
 import { askSync, setSyncEvery } from './sync.ts'
@@ -179,8 +183,15 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   const shownSources = async (ctx: RequestContext, orgId: string, projectId: string | null) => {
     const place = projectId === null ? orgFiles({ params: { orgId } }) : projectFiles({ params: { orgId, projectId } })
     const may = await sourceRights(ctx, orgId, place)
-    const sources = await listSources(orgScope(ctx).tx, projectId, may)
-    return may.connects ? sources : sources.filter((s) => s.state !== SOURCE_PREVIEW)
+    const { tx } = orgScope(ctx)
+    const sources = await listSources(tx, projectId, may)
+    // SRC-8: a source that is shared with other projects alone is not there for this person
+    const closed = projectId === null && !may.connects ? await closedSources(tx) : new Set<string>()
+    return {
+      sources: may.connects ? sources : sources.filter((s) => s.state !== SOURCE_PREVIEW && !closed.has(s.id)),
+      shared: projectId === null ? [] : await sourcesSharedWith(tx, projectId),
+      ask: projectId === null ? null : await askOf(tx, projectId),
+    }
   }
 
   // KB-2: filing a file in a folder stops with the folders' kill switch (the folder routes have the route gate)
@@ -357,9 +368,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             if (!file || !found || found.state === 'refused') return null
             if (file.documentId) return { markdown: await noteMarkdown(tx, file.documentId) }
             const rows = await tx.named('knowledge.personal_data.examples_object')<{ objectId: string | null }>`
-              select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId}`
-            const objectId = rows[0]?.objectId
-            return objectId ? { objectId, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
+              select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId} and (object_id is not null or original_ref is not null)`
+            const [bytes] = rows
+            return bytes ? { objectId: bytes.objectId, version: file.currentVersion, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
           },
           { name: 'knowledge.personal_data.examples', files: fileReaderOf(ctx.principal) },
         )
@@ -371,12 +382,13 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
         const release = await places.take()
         try {
-          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), storedLimit({ config: deps.config.knowledge, long }))
+          const at = { orgId: params.orgId, fileId: params.fileId, version: source.version, objectId: source.objectId }
+          const bytes = await readOriginal(deps, deps.db, at, { maxBytes: storedLimit({ config: deps.config.knowledge, long }), timeoutMs: ANSWER_MS })
           const own = await extractor().examples(bytes, source.contentType)
           return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {
           // the dialog works without them: a file whose text cannot be read, or a converter that does not answer
-          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: exampleList(recognised) }
+          if (err instanceof ExtractError || err instanceof ExtractUnavailable || err instanceof OriginalAway) return { examples: exampleList(recognised) }
           throw err
         } finally {
           release()
@@ -639,7 +651,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { sources: await shownSources(ctx, params.orgId, null) }
+        return shownSources(ctx, params.orgId, null)
       },
     },
 
@@ -649,7 +661,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
-        return { sources: await shownSources(ctx, params.orgId, params.projectId) }
+        return shownSources(ctx, params.orgId, params.projectId)
       },
     },
 
@@ -784,7 +796,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const tx = orgScope(ctx).tx
         const item = await requireItem(tx, params.key)
         traceProject(ctx, item.projectId)
-        return { links: await listLinks(tx, knowledgeActor(ctx).userId, { type: 'work_item', id: item.id, projectId: item.projectId }) }
+        const target = { type: 'work_item', id: item.id, projectId: item.projectId } as const
+        return { links: await listLinks(tx, knowledgeActor(ctx).userId, target), notShared: await linksNotShared(tx, target) }
       },
     },
 
@@ -810,7 +823,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const projectId = await documentProject(tx, params.documentId)
         if (!projectId) throw new ApiError('not_found')
         traceProject(ctx, projectId)
-        return { links: await listLinks(tx, knowledgeActor(ctx).userId, { type: 'document', id: params.documentId, projectId }) }
+        const target = { type: 'document', id: params.documentId, projectId } as const
+        return { links: await listLinks(tx, knowledgeActor(ctx).userId, target), notShared: await linksNotShared(tx, target) }
       },
     },
 

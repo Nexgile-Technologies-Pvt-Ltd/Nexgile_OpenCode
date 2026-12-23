@@ -19,6 +19,8 @@ export const ATLASSIAN_API_HOST = 'api.atlassian.com'
 export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
 export const GOOGLE_LOGIN_HOST = 'oauth2.googleapis.com'
 export const GOOGLE_API_HOST = 'www.googleapis.com'
+/** The Directory API of Google Workspace: who is in a group, and who the company's users are (SRC-12). */
+export const GOOGLE_ADMIN_HOST = 'admin.googleapis.com'
 export const FIGMA_API_HOST = 'api.figma.com'
 export const NOTION_API_HOST = 'api.notion.com'
 /** Notion's answers for this version have every property of a row; the one after it gives only the title unless each is asked for. */
@@ -293,7 +295,7 @@ export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]
 /** Whether a call of the connection may go to `host` (lower case, no port, an IPv6 address without its brackets). */
 export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionConfig, 'address' | 'places'>, host: string): boolean {
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
-  if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST
+  if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST || host === GOOGLE_ADMIN_HOST
   if (kind === 'notion') return host === NOTION_API_HOST
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)

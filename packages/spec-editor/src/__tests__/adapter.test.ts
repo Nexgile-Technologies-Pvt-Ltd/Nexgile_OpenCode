@@ -452,6 +452,16 @@ describe('anchors', () => {
     expect(A.resolveAnchor(doc, 'requirements', all)).toEqual({ from: 0, to: size })
   })
 
+  it('a quote holds no half of an emoji, wherever its context is cut, and still finds its words', () => {
+    for (let n = 60; n < 68; n++) {
+      const doc = A.fromMarkdown(`# Requirements\n\n🛒${'a'.repeat(n)}WORD${'b'.repeat(n)}🛒 end\n`, 'requirements')
+      const { from, to } = rangeOf(doc, 'requirements', 'WORD')
+      const { quote } = A.anchorAt(doc, 'requirements', from, to)
+      expect([n, quote.prefix.isWellFormed(), quote.suffix.isWellFormed(), quote.exact]).toEqual([n, true, true, 'WORD'])
+      expect(A.resolveAnchor(doc, 'requirements', { quote })).toEqual({ from, to })
+    }
+  })
+
   it('anchorAt refuses a range that is not in the document, and one longer than the quote limit', () => {
     const doc = A.fromMarkdown(markdown, 'requirements')
     const size = pmOf(doc, 'requirements').content.size

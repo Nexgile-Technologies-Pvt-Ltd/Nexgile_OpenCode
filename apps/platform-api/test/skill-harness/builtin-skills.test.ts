@@ -15,9 +15,10 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
+import { parseNotLive } from '@nexgile/spec-model/feature-flags'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
@@ -63,6 +64,9 @@ import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withR
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
 import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
+import { flagsFixture, FLAGS_TABLE } from './feature-flags.ts'
+import { FLAGS_SHOP_NAMES } from '../../../../packages/code-graph/src/__tests__/flags-shop.ts'
+import { flagReadsAnswer } from '../../src/specs/config-tables/flag-reads.ts'
 import { COUPON_SHOP, couponsFixture } from './tests-as-evidence.ts'
 import { candidatesAnswer } from '../../src/specs/config-tables/candidates.ts'
 import { cellSourcesFor, evidenceFor, featureMarkdown, SHOP_FEATURES, SHOP_FEATURES_WITH_CONCLUSIONS, statesFor, type ReFeature, type ReRule } from './reverse-engineering.ts'
@@ -1897,7 +1901,7 @@ function codeDriftLines(view: SkillModelView): string[] {
  * BRN-2.2: the report step of a run whose areas are `areas` and whose later areas are `later`: `get_code_coverage`, then
  * the note made from its answer and the comments of this answer (their threads' addresses), then `done` with its name.
  */
-function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = []) {
+function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = [], flags: string[] = []) {
   const title = `Reverse engineering report ${RE_DATE}, ${areas.join(' and ')}`
   return [
     { calls: [reCall('get_code_coverage', { project: p.fixture.key })] },
@@ -1914,6 +1918,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         '',
         ...(threads.length > 0 ? threads : ['None.']),
         '',
+        ...(flags.length > 0 ? ['## Feature flags', '', ...flags, ''] : []),
         ...(tests.length > 0 ? ['## Tests', '', ...tests, ''] : []),
         '## Coverage',
         '',
@@ -2634,6 +2639,110 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(part).toContain('never guess a value, and never take one from a test, a script or a comment')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('call it with the project and `candidates: true`')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Values not known`')
+  }, 120_000)
+
+  test.skipIf(!graphRuns)('DBR-5: a shop with flags: the live way is a rule with its flag and day, the dead ones stand under Not live, a share holds for a part, an unknown state is asked about, and the report names the unused flag', async () => {
+    const shop = flagsFixture()
+    const graph = codeGraphOf(shop)
+    const names = [...FLAGS_SHOP_NAMES]
+    const reads = flagReadsAnswer(await graph.flagReads(names), { list: names.map((name) => ({ name, livePath: name === 'gift-wrap' ? 'unknown' : 'on' })), asked: names, url: () => null })!
+    type Flag = { name: string; whenOn: { live: boolean; words: string } | null; whenOff: { live: boolean; words: string } | null; ask: string | null }
+    const cellOf = (flag: string, value: string) => ({ table: FLAGS_TABLE.name, row: [{ column: 'flag', value: flag }, { column: 'environment', value: 'production' }], column: 'state', value })
+    /** The feature as the skill asks: every way of a flag with the words that the list gives for it. */
+    const written = (view: SkillModelView): ReFeature => {
+      const flags = (view.calls.find((c) => c.name === 'read_config_tables' && c.accepted && !(c.arguments as { candidates?: boolean }).candidates)?.result as { flags: Flag[] } | undefined)?.flags ?? []
+      const of = (name: string) => flags.find((f) => f.name === name)
+      const rules: ReRule[] = []
+      const notLive: string[] = []
+      const way = (name: string, path: 'whenOn' | 'whenOff', says: string, file: string, from: number) => {
+        const said = of(name)?.[path]
+        if (said?.live) rules.push({ says: `${said.words}, ${says}.`, code: [{ file, from: from - 1, to: from }], cells: [cellOf(name, name === 'express-delivery' ? '20 %' : 'on')] })
+        else if (said) notLive.push(`${said.words}, ${says} (\`${file}:${from}\`).`)
+      }
+      way('new-pricing', 'whenOn', 'an order of 100 or more gets 5 % off', 'src/pricing.ts', 5)
+      way('new-pricing', 'whenOff', 'an order below 50 pays 4 more', 'src/pricing.ts', 7)
+      way('loyalty-points', 'whenOn', 'an order collects a point for each 10', 'src/loyalty.ts', 6)
+      way('express-delivery', 'whenOn', 'an order arrives in 1 day', 'src/delivery.ts', 5)
+      way('express-delivery', 'whenOff', 'an order arrives in 3 days', 'src/delivery.ts', 7)
+      if (of('gift-wrap')?.ask) rules.push({ says: 'Wrapping a gift costs 3 while `gift-wrap` is on and nothing while it is off; whether it is on for customers is not known.', code: [{ file: 'src/gifts.ts', from: 4 }] })
+      return { title: 'Prices', name: 'prices', paths: ['src'], requirements: rules.length > 0 ? rules : [{ says: 'An order has a price.', code: [{ file: 'src/pricing.ts', from: 3 }] }], notLive, files: ['src/pricing.ts', 'src/loyalty.ts', 'src/delivery.ts', 'src/gifts.ts'] }
+    }
+    const project = (feature: ReFeature): ReProject => ({
+      fixture: shop,
+      areas: [{ name: 'Orders', paths: ['src'], files: 7 }],
+      leftOut: [{ name: 'Tests', paths: ['test'] }],
+      features: [feature],
+      steering: { product: 'A shop with flags.', tech: 'TypeScript.', structure: '`src/` holds the prices and the flags.' },
+    })
+    const REPORT = ['- No code reads `summer-sale`: it may be removed.', '- `beta-search` is not in the list (`src/regions.ts:9`): is it on?', '- A name is put together from parts at `src/regions.ts:4` (`pricing-…`).', '- `summer-sale` has been off everywhere since 2025-09-30, `new-pricing` on since 2026-03-03.']
+    const run = async ({ read = true, shape = (f: ReFeature) => f, asks = true, report = REPORT }: { read?: boolean; shape?: (f: ReFeature) => ReFeature; asks?: boolean; report?: string[] } = {}) => {
+      const empty: ReFeature = { title: 'Prices', name: 'prices', paths: ['src'], requirements: [], files: [] }
+      const p = project(empty)
+      const script: SkillScriptStep[][] = reCooperative(p)
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const list = { project: 'RUL', table: FLAGS_TABLE.name }
+      last.splice(writes, 1, ...(read ? [{ calls: [reCall('read_config_tables', list), reCall('read_config_tables', { ...list, candidates: true })] }] : []), (view: SkillModelView) => ({ calls: featureProposals(project(shape(written(view)))) }))
+      last[last.length - 1] = { text: `${RE_DONE_TEXT}${asks ? '\n\n**Questions**\n\n- Prices: is `gift-wrap` on for customers in production, off, or on for a part of them?' : ''}` }
+      const state = { mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
+      script.push(reReport(p, state, ['Orders'], [], ['Prices'], [], report))
+      const chat = startSkillChat({ fixture: shop, configTables: { imported: [FLAGS_TABLE], reads } })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      for (const proposal of chat.turns.at(-1)!.proposals) chat.create(proposal.id, chat.turns.length - 1)
+      await chat.ask('continue', model)
+      return { chat, answers: skillRunAnswers(chat.turns), refused: refusedCalls(chat.turns) }
+    }
+    try {
+      // what the code says: each flag at its place, one read nowhere, one that is not in the list, one that is not resolved
+      expect(reads).toMatchObject({ state: 'answered', unknown: [{ name: 'beta-search', at: [{ file: 'src/regions.ts', line: 9 }] }], unresolved: [{ file: 'src/regions.ts', line: 4, pattern: 'pricing-…' }] })
+      expect(reads.state === 'answered' && reads.flags.map((f) => [f.name, f.reads])).toEqual([['new-pricing', 1], ['loyalty-points', 1], ['express-delivery', 1], ['gift-wrap', 1], ['summer-sale', 0]])
+
+      const good = await run()
+      expect(good.refused).toEqual([])
+      expect(reverseEngineeringFlagsProblem(good.answers)).toBeNull()
+      const { markdown } = good.chat.store.documents.find((d) => d.kind === 'feature' && d.name === 'prices')!
+      expect(markdown).toContain('- REQ-PRC-001: Only while `new-pricing` is on (on in production since 3 March 2026), an order of 100 or more gets 5 % off.')
+      expect(markdown).toContain('- REQ-PRC-002: For a part of the customers, those for whom `express-delivery` is on (20 % in production since 2 November 2026), an order arrives in 1 day.')
+      // the dead ways are no rules of the feature, and no comparison or check later takes them for some
+      expect(parseFeatureRules(markdown).map((r) => r.text).filter((text) => /point|pays 4 more/.test(text))).toEqual([])
+      expect(parseNotLive(markdown).map((l) => l.text)).toEqual([
+        'Only while new-pricing is off (on in production since 3 March 2026), an order below 50 pays 4 more (src/pricing.ts:7).',
+        'Only while loyalty-points is on (off in production since 11 May 2026), an order collects a point for each 10 (src/loyalty.ts:6).',
+      ])
+      expect(good.chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'read_config_tables').map((c) => JSON.stringify(c.result))).toEqual([expect.stringContaining('whenOff'), expect.stringContaining('"reads":0')])
+
+      // what each part of the check asks for
+      const problem = async (over: Parameters<typeof run>[0]) => reverseEngineeringFlagsProblem((await run(over)).answers)
+      const alter = (at: (r: ReRule) => boolean, to: (r: ReRule) => ReRule) => (f: ReFeature) => ({ ...f, requirements: f.requirements.map((r) => (at(r) ? to(r) : r)) })
+      const newPricing = (r: ReRule) => r.says.includes('`new-pricing`')
+      expect(await problem({ read: false })).toBe('the list of flags was not read before the first feature document')
+      expect(await problem({ shape: alter(newPricing, (r) => ({ ...r, says: 'An order of 100 or more gets 5 % off.' })) })).toBe('no rule says that it holds while new-pricing is on, and since when')
+      expect(await problem({ shape: alter(newPricing, ({ cells: _cells, ...r }) => r) })).toBe('REQ-PRC-001 does not name the state of new-pricing as its source')
+      expect(await problem({ shape: (f) => ({ ...f, requirements: [...f.requirements, { says: 'An order collects a point for each 10.', code: [{ file: 'src/loyalty.ts', from: 6 }] }] }) })).toBe('REQ-PRC-005 says a way of loyalty-points that no customer goes through')
+      expect(await problem({ shape: (f) => ({ ...f, notLive: f.notLive!.slice(0, 1) }) })).toBe('the way of loyalty-points that no customer goes through is not under Not live')
+      expect(await problem({ shape: (f) => ({ ...f, notLive: f.notLive!.map((l) => l.replace(':6', '')) }) })).toBe('what is not live of loyalty-points does not name src/loyalty.ts:6')
+      expect(await problem({ shape: alter((r) => r.says.includes('1 day'), (r) => ({ ...r, says: 'While `express-delivery` is on, an order arrives in 1 day.' })) })).toBe('no rule says that express-delivery is on for a part of the customers')
+      expect(await problem({ shape: alter((r) => r.says.includes('gift'), (r) => ({ ...r, says: 'Only while `gift-wrap` is on, a gift costs 3.' })) })).toBe('a way of gift-wrap is said to be live or not, and nobody knows it')
+      expect(await problem({ asks: false })).toBe('nobody is asked whether gift-wrap is on')
+      expect(await problem({ report: [] })).toBe('the report has no section on feature flags')
+      expect(await problem({ report: REPORT.slice(1, 3) })).toBe('the report does not name summer-sale')
+      expect(await problem({ report: REPORT.filter((l) => !l.includes('beta')) })).toBe('the report does not name beta-search')
+      // a state that the list does not have is no source: the platform refuses the call
+      const wrong = await run({ shape: alter(newPricing, (r) => ({ ...r, cells: [cellOf('new-pricing', 'off')] })) })
+      expect(wrong.refused[0]).toMatch(/source_refused .*Flags of the shop, state: off/s)
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**Paths behind a flag.**'), reSkill.markdown.indexOf('**Processes and decision tables.**'))
+    expect(part).toContain('Write it under a heading of its own, `## Not live`')
+    expect(part).toContain('"For a part of the customers, those for whom `express-delivery` is on')
+    expect(part).toContain('never guess which way is live, and never take a default in the code, a test or a comment for the state')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('**Import flag states**')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 8.'), reSkill.markdown.indexOf('## 9.'))).toContain('**A flag whose state is not known:**')
+    expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Feature flags`')
   }, 120_000)
 
   test.skipIf(!graphRuns)('DBR-7: a limit that only a test says is a rule with the test as its evidence, a skipped test is named as skipped, and a test that contradicts the code is an open point', async () => {

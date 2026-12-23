@@ -35,9 +35,9 @@ const InlinePdfPreview = lazy(() => import('@nexgile/ui/pdf/inline-preview'))
 /** The Markdown and HTML a preview shows at most: the rest is the download's. */
 export const PREVIEW_TEXT_MAX_CHARS = 200_000
 
-/** Whether the row offers Preview: a Ready file of a type that has one. */
-export function previewOffered(file: Pick<KnowledgeFile, 'status' | 'contentType'>): boolean {
-  return file.status === 'ready' && knowledgePreviewKind(file.contentType) !== null
+/** Whether the row offers Preview: a Ready file of a type that has one, whose bytes are here (SRC-11). */
+export function previewOffered(file: Pick<KnowledgeFile, 'status' | 'contentType' | 'atSource'>): boolean {
+  return file.status === 'ready' && !file.atSource && knowledgePreviewKind(file.contentType) !== null
 }
 
 const SCAN_NOTES: ReadonlySet<KnowledgeReadingNoteCode> = new Set(['waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages'])

@@ -780,6 +780,8 @@ export interface AgentChatPromptInput {
   cutoverAvailable?: boolean;
   /** RPL-9: a parity plan has a list for closing its old system (and `specs.closing` is on), which `propose_closing` fills. */
   closingAvailable?: boolean;
+  /** IMP-9: the project has an upgrade of SAP or Salesforce that was compared (and `specs.platform_upgrades` is on), of which `check_platform_upgrade` finds more. */
+  platformUpgradeAvailable?: boolean;
   /** RPL-8: products become one in the project and rows have no choice (and `specs.product_merge` is on), of which `propose_merge` says something. */
   mergeAvailable?: boolean;
   /**
@@ -972,6 +974,9 @@ export const AGENT_CHAT_PARITY_TOOL_LINE =
 /** RPL-9: the line of the instructions on closing the old system, where its list was started. */
 export const AGENT_CHAT_CLOSING_TOOL_LINE =
   '- propose_closing: what has to be done to close the old system, when the person asks for it. Read the list first (no points), then the documents of both projects: search them for data, how long it is kept, jobs, interfaces with who is on their other side, accounts, certificates, licences and test systems. Propose one point for each thing a document names, with its words, and say in unknown what nobody wrote down; never guess how long data is kept or who may read it. The points wait on the parity page until a person accepts them; people alone give the proofs and close the system.';
+/** IMP-9: the line of the instructions on an upgrade of the vendor, where one was compared. */
+export const AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE =
+  "- check_platform_upgrade: what an upgrade of SAP or Salesforce does to the project's components, when the person asks what it touches. A comparison by name is done already; you find what the notes say in other words. List the components (no findings) and read each file of the notes with read_knowledge_file, to its end. For each thing that changes, goes away or gets another default, search the components by the names it can have in code. Send as findings only components that use it, with the words of the notes: touched when it stops working or works otherwise, maybe when you cannot tell. Never say that a component is safe or not affected: one that nothing was found of is not named, and you say how many there are.";
 /** RPL-8: the line of the instructions on products that become one, where rows wait for a choice. */
 export const AGENT_CHAT_MERGE_TOOL_LINE =
   '- propose_merge: products that become one in this project, when the person asks you to compare them. Read the next rows with their rules (no rows), and propose for each row that several products have how they differ, in at most three sentences: the limits, conditions, roles and results that are not the same, with a rule of each product. For a row that one product has, propose the row of another that is the same feature by what its rules ask for, not by its name alone; otherwise leave it. Go on with next until nothing is left or the person asked for less. A person answers on the page; which product a feature is taken from is their choice, so give no points and recommend none unless they ask.';
@@ -1386,6 +1391,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
       ...(input.closingAvailable === true ? [AGENT_CHAT_CLOSING_TOOL_LINE] : []),
+      ...(input.platformUpgradeAvailable === true ? [AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE] : []),
       ...(input.mergeAvailable === true ? [AGENT_CHAT_MERGE_TOOL_LINE] : []),
       ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),

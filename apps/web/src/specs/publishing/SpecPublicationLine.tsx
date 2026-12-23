@@ -63,6 +63,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
           {failure && <p className={serious ? 'text-destructive' : ''} data-publication-problem={p.problem ?? ''}>{t(failure.key, failure.values)}</p>}
           {p.nextTryAt && <p className="text-foreground/70" data-publication-next="">{t('specs.publishing.spec.nextTry', { when: whenWords(p.nextTryAt, now, locale) })}</p>}
           {p.state === 'asks' && <p data-publication-limited={p.limitedSources}>{t('specs.publishing.spec.limited', { count: p.limitedSources, number: formatNumber(p.limitedSources, { locale }), place: p.target.place.name })}</p>}
+          {p.edits && <p data-publication-edits={p.edits.open}>{t('specs.publishing.spec.edits', { count: p.edits.open, number: formatNumber(p.edits.open, { locale }), date: formatDate(p.edits.until, { locale }) })}</p>}
           {!p.enabled && <p className="text-foreground/70" data-publication-off="">{t('specs.publishing.off')}</p>}
         </div>
       </div>

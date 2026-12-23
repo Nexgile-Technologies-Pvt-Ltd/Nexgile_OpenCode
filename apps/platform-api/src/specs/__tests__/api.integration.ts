@@ -809,6 +809,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.configTables.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables`, { file: EXPORT, name: `T_${crypto.randomUUID()}`, key: ['CODE'], takenOn: '2026-01-02' }) },
   'specs.configTables.candidates': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/candidates?repository=${crypto.randomUUID()}`) },
   'specs.configTables.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  // DBR-5 the flags of a list and where the code reads them (the rest: config-flags.integration.ts and flag-reads.integration.ts beside it)
+  'specs.configTables.flags': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/flags`) },
+  'specs.configTables.flagReads': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/reads?repository=${crypto.randomUUID()}`) },
   'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
   'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
   // DBR-10 programs without source: none of these ids is there (the rest: src/specs/lost-programs/__tests__/lost-programs.integration.ts)
@@ -1519,7 +1522,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
+    const { KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1627,11 +1630,14 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RECHECK_ROUTES) &&
             // SRC-19's are for the organisation's Owners and Admins (src/knowledge/removal/__tests__/removal.integration.ts)
             !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
+            !(id in KNOWLEDGE_SHARED_ROUTES) &&
             // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
             !(id in SPECS_PARITY_RUN_ROUTES) &&
             !(id in SPECS_MEASUREMENT_ROUTES) &&
             // SGN-6's have their own role test, over two projects (shared-requirements.integration.ts)
             !(id in SPECS_SHARED_REQUIREMENT_ROUTES) &&
+            // IMP-9's have their own role test (platform-upgrades.integration.ts)
+            !(id in SPECS_PLATFORM_ROUTES) &&
             // RPL-9's have their own role test, with who keeps the dates of a closed project (parity-closing.integration.ts)
             !(id in SPECS_CLOSING_ROUTES) &&
             // RPL-8's have their own role test, over the target and its old products (product-merges.integration.ts)

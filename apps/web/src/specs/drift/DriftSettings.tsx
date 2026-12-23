@@ -160,6 +160,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
       <ProjectSettingsHeading title={t('specs.drift.settings.title')} description={t('specs.drift.settings.description')}>
         <p className="text-label-sm text-foreground/70" data-drift-gitlab="">{t('specs.drift.settings.gitlab')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-azure-devops="">{t('specs.drift.settings.azureDevOps')}</p>
+        <p className="text-label-sm text-foreground/70" data-drift-bitbucket="">{t('specs.drift.settings.bitbucket')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
       </ProjectSettingsHeading>
       <SpecsProblemNotice problem={problem} />

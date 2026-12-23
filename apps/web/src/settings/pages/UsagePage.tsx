@@ -5,7 +5,8 @@
  *   when the monthly limits reset.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
- *     marked at 80% and 100% (PLT-11's warning levels);
+ *     marked at 80% and 100% (PLT-11's warning levels); below them, once there are any, the knowledge files that stay at
+ *     their source, with their bytes there and those of their text here (SRC-11, `storage.usage`);
  *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping, as a bar chart of the
  *     day's totals and a table;
  *   - "Export CSV" (`usage.export` through `client.download`) for the range: `day,meter,dimension,quantity`. A failed
@@ -21,12 +22,14 @@ import { roleAllows, type UsageSummary, type Workspace } from '@nexgile/platform
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { sizeWords } from '../../specs/knowledge/model'
 import { platform } from '../../shell/platform'
 import { allMembers } from '../all-members'
 import { saveBlobAs } from '../audit-export'
 import { LoadFailed } from '../components/LoadFailed'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
+import { formatNumber } from '../../format'
 import { formatShortDateTime } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
@@ -127,7 +130,25 @@ function MetersSection() {
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
       {state.status === 'ready' && <MetersTable summary={state.data} />}
+      <FilesAtSource />
     </SettingsCard>
+  )
+}
+
+/** SRC-11: the bytes of knowledge files of which only the text is kept are not stored, so no meter has them. */
+function FilesAtSource() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const { state } = useLoaded(`storage:${org.orgId}`, () => platform.call('storage.usage', { params: { orgId: org.orgId } }))
+  // the meters stand without this line: a failed read says nothing
+  const away = state.status === 'ready' ? state.data.atSource : null
+  if (!away || away.files === 0) return null
+  const words = (bytes: number) => sizeWords(bytes, locale)
+  return (
+    <p className="break-words text-label-sm text-secondary" data-usage-at-source={away.files} data-usage-at-source-bytes={away.bytes} data-usage-at-source-text={away.textBytes}>
+      {t('web.settings.usage.atSource', { count: away.files, number: formatNumber(away.files, { locale }), originals: words(away.bytes), text: words(away.textBytes) })}
+    </p>
   )
 }
 

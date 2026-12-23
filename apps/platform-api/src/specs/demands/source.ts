@@ -23,6 +23,7 @@ export const DEMAND_PROBLEM_TEXT: Readonly<Record<DemandSourceProblem, string>> 
   number_not_found: 'The section has these words, but not this number.',
   not_excel: 'Only an Excel file (.xlsx) without a password can be filled in.',
   too_large: 'This Excel file is too large to be filled in.',
+  source_away: 'The file could not be read at its source.',
   file_shared: 'A file of this list is not yours to keep from others: only people who may manage it can keep it to named people.',
   file_limited: 'Another list for named people is read from the same file: ask its people to open that one.',
   organisations_list: "A list of the organisation is made from a file of this list, and every member reads that one: it cannot be kept to named people.",
@@ -60,11 +61,10 @@ export async function sectionsOfFile(tx: OrgTx, fileId: string): Promise<SourceS
  */
 export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: string, fileIds: readonly string[]): Promise<SourceSection[]> {
   const ids = [...new Set(fileIds)]
-  const readable = await readableKnowledgeFiles(tx, userId, ids, 'refuse')
+  const readable = await readableKnowledgeFiles(tx, userId, ids, { inProject: projectId, whenUnchecked: 'refuse' })
   const sections: SourceSection[] = []
   for (const id of ids) {
-    const file = readable.get(id)
-    if (!file || (file.projectId !== null && file.projectId !== projectId)) throw new DemandsRefused('not_found', { fileId: id })
+    if (!readable.has(id)) throw new DemandsRefused('not_found', { fileId: id })
     const own = await sectionsOfFile(tx, id)
     if (!own || own.length === 0) throw new DemandsRefused('no_text', { fileId: id })
     sections.push(...own)
@@ -77,16 +77,16 @@ export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: stri
 }
 
 /**
- * Reads stored sections from their files again, each file once. Refused when the person may not open the file, or when its
- * text is another one now.
+ * Reads stored sections from their files again, each file once. Refused when the person may not open the file, when it is
+ * not shared with the project any more, or when its text is another one now.
  */
-export function sectionReader(tx: OrgTx, userId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
+export function sectionReader(tx: OrgTx, userId: string, projectId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
   const files = new Map<string, Map<string, SourceSection>>()
   return async ({ fileId, hash }) => {
     if (fileId === null) throw new DemandsRefused('not_found')
     let sections = files.get(fileId)
     if (!sections) {
-      if (!(await readableKnowledgeFiles(tx, userId, [fileId], 'refuse')).has(fileId)) throw new DemandsRefused('not_found')
+      if (!(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId, whenUnchecked: 'refuse' })).has(fileId)) throw new DemandsRefused('not_found')
       sections = new Map((await sectionsOfFile(tx, fileId))?.map((s) => [s.hash, s]))
       files.set(fileId, sections)
     }

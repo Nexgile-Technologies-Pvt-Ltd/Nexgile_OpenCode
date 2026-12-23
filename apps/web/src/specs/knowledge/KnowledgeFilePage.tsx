@@ -35,6 +35,7 @@ import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { KnowledgePreview, type KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeTextView } from './KnowledgeText'
 import { knowledgeDownloadPath } from './model'
+import { OpenAtSource } from './OpenAtSource'
 import { pdfMark } from './pdf-mark'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import { useKnowledgeText } from './use-knowledge-text'
@@ -141,6 +142,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
           </a>
         )}
         {file.trust && <TrustBadge level={file.trust.level} />}
+        <OpenAtSource file={file} className={`inline-flex items-center gap-1 ${LINK}`} />
         {file.validity && <ValidityBadge mark={file.validity} />}
         {file.withdrawn && (
           <>
@@ -149,7 +151,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
           </>
         )}
       </div>
-      <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn != null} canManage={false} locale={locale} />
+      <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn != null} canManage={false} locale={locale} openedElsewhere={file.atSource !== undefined} />
       {!text.kept && asked !== null && (
         <div data-knowledge-file-not-kept={asked}>
           <Notice tone="info">{t(text.total > 0 ? 'specs.knowledge.file.versionNotKept' : 'specs.knowledge.file.versionNoText', { asked: number(asked), version: number(text.version) })}</Notice>

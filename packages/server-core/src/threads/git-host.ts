@@ -1,11 +1,11 @@
 /**
  * RUN-19 step 4: the Git host a thread's pull request lives on. The desktop keeps `ThreadGitHub` (the person's `gh`);
- * the cloud runner installs its own with `setThreadGitHost` (GitHub through `gh`, GitLab's merge requests and Azure
- * DevOps' pull requests through their APIs), read at each call so it may come after the threads service was made.
+ * the cloud runner installs its own with `setThreadGitHost` (GitHub through `gh`, GitLab's merge requests and the pull
+ * requests of Azure DevOps and Bitbucket through their APIs), read at each call so it may come after the threads service
+ * was made.
  *
- * A host whose requests the agent cannot open itself (no CLI for them: a GitLab project on the runner) answers
- * `requestsBy` with `'host'` (merge requests) or, RPO-3.3, `'host_pr'` (pull requests, Azure DevOps): the thread then only
- * pushes its branch, and the runner opens the request when the thread's turn ends (as the project's landing says) and
+ * A host whose requests the agent cannot open itself (no CLI for them on the runner) answers `requestsBy` with its name
+ * (`gitlab`, RPO-3.3: `azure_devops`, RPO-4: `bitbucket`): the thread then only pushes its branch, and the runner opens the request when the thread's turn ends (as the project's landing says) and
  * merges it on **Merge it**.
  */
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'

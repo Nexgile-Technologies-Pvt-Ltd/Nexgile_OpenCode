@@ -1331,7 +1331,7 @@ Works in the cloud:
 
 ### codeGraph
 
-3 channels: 3 work.
+4 channels: 4 work.
 
 Works in the cloud:
 
@@ -1340,6 +1340,7 @@ Works in the cloud:
 | `codeGraph:uses` | Served by runner | platform services only | DBR-4: what uses a table, a routine or a program, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:reach` | Served by runner | platform services only | IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:settingTables` | Served by runner | platform services only | DBR-2: the tables that look like settings, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:flagReads` | Served by runner | platform services only | DBR-5: where the code reads feature flags, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 
 ### codeReading
 
@@ -1428,13 +1429,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab or Azure DevOps connection shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3). |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a connection to GitLab, Azure DevOps or Bitbucket shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab or Azure DevOps: its details are on the thread's card (RUN-19, RPO-3.3). |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab or Azure DevOps is refused: it is watched from its branch only (RUN-19, RPO-3.3). |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab, Azure DevOps or Bitbucket: its details are on the thread's card (RUN-19, RPO-3.3, RPO-4). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab, Azure DevOps or Bitbucket is refused: it is watched from its branch only (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab or Azure DevOps: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3). |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab, Azure DevOps or Bitbucket: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3, RPO-4). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 

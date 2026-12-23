@@ -23,7 +23,7 @@ branches**, and choose at least one of the two:
 The repository's default branch is never counted as a release branch, and its pushes start the automation as before.
 While the setting is off, a push to a release branch starts nothing.
 
-GitHub tells of every push. A GitLab or Azure DevOps repository needs its
+GitHub tells of every push. A GitLab, Azure DevOps or Bitbucket repository needs its
 [webhook](../cloud/git-hosts.md#webhooks) for this: without it, only the default branch is looked at every 15 minutes, and
 the form says so.
 

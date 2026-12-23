@@ -158,6 +158,23 @@ describe('~/.gitconfig', () => {
     expect(lines.some(l => l.includes('"extraHosts":["https://git.example.com/gitlab"'))).toBe(true)
   })
 
+  test('RPO-4: an SSH address names what follows the host: without the workspace of Bitbucket Cloud before it, and on a server below `scm/`, also with its port', () => {
+    const file = join(dir, 'bitbucket.gitconfig')
+    const render = (extraHosts: Parameters<typeof renderGitConfig>[0]['extraHosts']) => renderGitConfig({ homeDir: '/x', host: dotCom, helpersDir: '/opt/nexgile/bin', allowHttp: false, extraHosts })
+    writeFileSync(file, render([
+      { webBase: 'https://bitbucket.org/contoso', sshHost: 'bitbucket.org', sshBase: 'https://bitbucket.org' },
+      { webBase: 'https://bitbucket.org/fabrikam', sshHost: 'bitbucket.org', sshBase: 'https://bitbucket.org' },
+      { webBase: 'https://code.example.com/bitbucket', sshHost: 'code.example.com', sshBase: 'https://code.example.com/bitbucket/scm', sshPort: 7999 },
+    ]))
+    const address = (url: string) => execFileSync('git', ['ls-remote', '--get-url', url], { encoding: 'utf8', cwd: dir, env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
+    expect(['git@bitbucket.org:contoso/shop.git', 'ssh://git@bitbucket.org/fabrikam/x.git', 'ssh://git@code.example.com:7999/team/shop.git', 'git@code.example.com:team/shop.git'].map(address)).toEqual([
+      'https://bitbucket.org/contoso/shop.git', 'https://bitbucket.org/fabrikam/x.git', 'https://code.example.com/bitbucket/scm/team/shop.git', 'https://code.example.com/bitbucket/scm/team/shop.git',
+    ])
+    for (const web of ['https://bitbucket.org/contoso', 'https://code.example.com/bitbucket']) expect(get(file, '--get', `credential.${web}.useHttpPath`)).toBe('true')
+    // an address that would break out of its line is left out
+    expect(render([{ webBase: 'https://ok.example', sshHost: 'ok.example', sshBase: 'https://ok.example/"]\n[core]\n\tsshCommand = x' }])).not.toContain('sshCommand')
+  })
+
   test('outside development and test there is no plain HTTP; github.com gets its own rewrite', () => {
     const text = renderGitConfig({ homeDir: '/x', host: dotCom, helpersDir: '/opt/nexgile/bin', allowHttp: false })
     expect(text).not.toContain('protocol "http"')

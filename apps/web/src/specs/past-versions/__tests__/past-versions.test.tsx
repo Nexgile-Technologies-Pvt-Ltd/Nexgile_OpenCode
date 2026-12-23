@@ -177,6 +177,9 @@ describe('what is said', () => {
     expect(problem('past_version_refused', { problem: 'something new' })).toBe('specs.pastVersions.errors.refused')
     expect(problem('limit_reached', { limit: 'past_versions_per_document' })).toBe('specs.pastVersions.errors.tooMany')
     expect(problem('unavailable', undefined, 503)).toBe('specs.project.errors.unavailable')
+    // SRC-11: a table that stays in its document system
+    expect(problem('unavailable', { reason: 'source_unavailable' }, 503)).toBe('specs.pastVersions.errors.originalAway')
+    expect(problem('conflict', { reason: 'source_changed' }, 409)).toBe('specs.pastVersions.errors.originalChanged')
   })
 })
 

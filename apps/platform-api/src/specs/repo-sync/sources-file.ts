@@ -37,6 +37,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
 import { NOBODY, readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { ofProject } from '../../knowledge/shared/rule.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, sharedSource, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
@@ -268,7 +269,7 @@ function put(all: Map<string, ExportSource[]>, key: string, source: ExportSource
 
 async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx['fragment']>): Promise<Array<ExportSource & { specId: string | null; name: string | null; counts: boolean }>> {
   // a file that was deleted belonged to the project or the organisation: its name was kept with the source. A file with
-  // readers of its own (SRC-6) is `restricted` for whoever exports: the repository is read by others, and each export is the same
+  // readers of its own (SRC-6), or of a source for some projects (SRC-8), is `restricted` for whoever exports: the repository is read by others, and each export is the same
   return tx.readFilesAs('nobody', () => tx.named('specs.repo_sync.sources')<ExportSource & { specId: string | null; name: string | null; counts: boolean }>`
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
@@ -334,7 +335,7 @@ async function filesHere(tx: OrgTx, reader: SourceReader, projectId: string, ent
   const shas = [...new Set(files.flatMap((f) => (f.sha256 ? [f.sha256] : [])))]
   const rows = await tx.named('specs.repo_sync.sources.files')<{ fileId: string; version: number; sha256: string }>`
     select v.file_id as "fileId", v.version, v.sha256 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
-    where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.project_id is null or f.project_id = ${projectId})
+    where v.org_id = ${tx.orgId} and f.status <> 'deleted' and ${ofProject(tx, projectId)}
       and (v.file_id = any(${uuidArray(ids)}::uuid[]) or v.sha256 = any(${uuidArray(shas)}::text[]))
     order by v.file_id, v.version desc`
   const readable = await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))

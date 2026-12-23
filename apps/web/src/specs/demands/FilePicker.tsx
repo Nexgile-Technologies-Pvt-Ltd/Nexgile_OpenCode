@@ -1,4 +1,4 @@
-/** The knowledge files a list is made from (SCP-1), in the order they are read: a search, what it finds, and the chosen ones. */
+/** The knowledge files a list is made from (SCP-1), or the notes of an upgrade (IMP-9), in the order they are read: a search, what it finds, and the chosen ones. */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_LIMITS } from '@nexgile/platform-client'
@@ -13,12 +13,22 @@ export interface ChosenFile {
 }
 
 /** `projectId` null: only the organisation's own files (SCP-7). */
-export function FilePicker({ client, orgId, projectId, files, busy, fault, onFiles }: { client: DemandsClient; orgId: string; projectId: string | null; files: readonly ChosenFile[]; busy: boolean; fault: string | null; onFiles(files: ChosenFile[]): void }) {
+export function FilePicker({ client, orgId, projectId, files, limit, busy, fault, onFiles }: {
+  client: Pick<DemandsClient, 'call'>
+  orgId: string
+  projectId: string | null
+  files: readonly ChosenFile[]
+  /** Other than for a list: how many files there can be, and what is said then. */
+  limit?: { max: number; full: string }
+  busy: boolean
+  fault: string | null
+  onFiles(files: ChosenFile[]): void
+}) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const load = useMemo(() => (q: string) => fileChoices(client, { orgId, projectId }, q, t), [client, orgId, projectId, t])
   const { state, retry } = useChoices(load, query)
-  const isFull = files.length >= DEMAND_LIMITS.filesPerList
+  const isFull = files.length >= (limit?.max ?? DEMAND_LIMITS.filesPerList)
   const taken = new Set(files.map((f) => f.id))
   const left = { ...state, items: state.items.filter((f) => !taken.has(f.id)) }
   return (
@@ -34,7 +44,7 @@ export function FilePicker({ client, orgId, projectId, files, busy, fault, onFil
         </ol>
       )}
       {isFull ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.demands.files.full', { max: DEMAND_LIMITS.filesPerList })}</p>
+        <p className="text-label-sm text-foreground/70">{limit?.full ?? t('specs.demands.files.full', { max: DEMAND_LIMITS.filesPerList })}</p>
       ) : (
         <ChoiceList
           name="file"

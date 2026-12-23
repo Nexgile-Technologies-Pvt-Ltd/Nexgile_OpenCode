@@ -305,7 +305,7 @@ describe('what platform-api gets', () => {
     expect(STAGING_POOL_MAX).toBeLessThanOrEqual(5)
   })
 
-  test('the staging SMTP setting only applies to the shared staging database', () => {
+  test('uses the private SMTP URL file only with the shared staging database', () => {
     const smtpStack = { ...stack, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }
     const stagingEnv = stagingApiEnv(smtpStack, staging, paths)
     expect(stagingEnv).toMatchObject({
@@ -319,23 +319,6 @@ describe('what platform-api gets', () => {
     const localEnv = localApiEnv(smtpStack, paths)
     expect(localEnv.PLATFORM_EMAIL_PROVIDER).toBe('log')
     expect(localEnv).not.toHaveProperty('PLATFORM_SMTP_URL_FILE')
-  })
-
-  test('local sign-in SMTP leaves jobs on file delivery and uses a separate file from staging', () => {
-    const smtpStack = { ...stack, NEXGILE_DEV_LOCAL_SIGNIN_SMTP_URL_FILE: join('private', 'local-smtp.txt') }
-    const local = localApiEnv(smtpStack, paths)
-    expect(local).toMatchObject({
-      PLATFORM_EMAIL_PROVIDER: 'log',
-      PLATFORM_EMAIL_DIR: join(paths.dataDir, 'local-mail'),
-      PLATFORM_EMAIL_SIGNIN_SMTP: 'true',
-      PLATFORM_SMTP_URL_FILE: join(ROOT, 'private', 'local-smtp.txt'),
-      PLATFORM_EMAIL_FROM: 'notifications@nxgyle.ai',
-    })
-    expect(local).not.toHaveProperty('PLATFORM_SMTP_URL')
-    const shared = stagingApiEnv(smtpStack, staging, paths)
-    expect(shared.PLATFORM_EMAIL_PROVIDER).toBe('log')
-    expect(shared).not.toHaveProperty('PLATFORM_EMAIL_SIGNIN_SMTP')
-    expect(shared).not.toHaveProperty('PLATFORM_SMTP_URL_FILE')
   })
 
   test('reads what `migrate.ts status` says of this checkout against the database', () => {

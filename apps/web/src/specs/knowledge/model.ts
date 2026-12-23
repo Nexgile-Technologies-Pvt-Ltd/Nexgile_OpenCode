@@ -103,6 +103,9 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
       return { key: 'specs.knowledge.errors.failedTimeout' }
     case 'too_large':
       return { key: 'specs.knowledge.errors.failedTooLarge' }
+    // SRC-11: its text is read at the source, which did not give it for hours; the next sync tries again
+    case 'source_unavailable':
+      return { key: 'specs.knowledge.originals.file.failed' }
     case 'upload_rejected':
       return { key: 'specs.knowledge.errors.failedUpload' }
     // DRD-13: a locked file; the password of an old Office or OpenDocument file cannot be entered

@@ -2,7 +2,7 @@
  * RPO-3.3 (#972): the runner's Azure DevOps client against answers written here: how the token is sent, the addresses of
  * names with spaces, no redirect followed; a refused sign-in in each of its three shapes; `Retry-After`, also with status
  * 200, per organisation; errors with their number; what is read of a pull request, its statuses, policies and comments; and
- * a completed pull request read until Azure DevOps is done. `thread-azure-devops.test.ts` has the same calls against the
+ * a completed pull request read until Azure DevOps is done. `pull-requests.test.ts` has the same calls against the
  * made-up Azure DevOps.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'

@@ -66,6 +66,8 @@ import {
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_CONNECTION_LIMITS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
+  KNOWLEDGE_SOURCE_ASK_MAX_CHARS,
+  KNOWLEDGE_SOURCE_PROJECTS_MAX,
   KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SOURCES_PER_PLACE,
   KNOWLEDGE_SYNC_ASK_MINUTES,
@@ -114,6 +116,7 @@ import {
   LOST_PROGRAM_LIMITS,
   MEASUREMENT_LIMITS,
   SHARED_REQUIREMENT_LIMITS,
+  PLATFORM_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -225,6 +228,8 @@ import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/clas
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/invitation-quota.ts'
+import { PAGE_EDIT_LIMITS } from '../../apps/platform-api/src/doc-files/page-edits.ts'
+import { PAGE_EDITS_TOLD } from '../../apps/platform-api/src/specs/publishing/edits.ts'
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
@@ -480,6 +485,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.controlLists.*', 'SCP-7'],
   ['specs.scope.*', 'SCP-11'],
   ['specs.measurements.*', 'IMP-8'],
+  ['specs.platform.*', 'IMP-9'],
   ['specs.questionSets.*', 'SCP-6'],
   ['specs.questionAnswers.*', 'SCP-6'],
   ['guest.questionSets.*', 'SCP-6'],
@@ -1134,6 +1140,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Characters of a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.textChars), window: '—', over: '422 `requirement_not_shareable` (`details.problem`: `too_long`)', owner: 'SGN-6' },
       { what: 'Versions of a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.versions), window: '—', over: reached('shared_requirement_versions'), owner: 'SGN-6' },
       { what: 'Places that use a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.places), window: '—', over: reached('shared_requirement_places'), owner: 'SGN-6' },
+      { what: 'Components of an inventory of SAP or Salesforce', key: 'project', limit: num(PLATFORM_LIMITS.objects), window: '—', over: 'the rest is left out, and the page says so', owner: 'IMP-9' },
+      { what: 'Files whose text an inventory reads', key: 'repository', limit: num(PLATFORM_LIMITS.files), window: '—', over: 'the others count by their name, and the page says so', owner: 'IMP-9' },
+      { what: 'Vendor upgrades', key: 'project', limit: num(PLATFORM_LIMITS.upgrades), window: '—', over: reached('platform_upgrades'), owner: 'IMP-9' },
+      { what: "Files with the vendor's notes", key: 'upgrade', limit: num(PLATFORM_LIMITS.notes), window: '—', over: '400 `validation_failed`', owner: 'IMP-9' },
+      { what: 'Cases, rules, features and components that a test plan lists', key: 'upgrade', limit: `${num(PLATFORM_LIMITS.planned)} each`, window: '—', over: 'the rest is counted', owner: 'IMP-9' },
       { what: 'Requirements a Scope board shows', key: 'spec or planned release', limit: num(SCOPE_LIMITS.requirements), window: '—', over: reached('requirements_per_scope'), owner: 'SCP-11' },
       { what: 'Requirements that one requirement needs', key: 'requirement', limit: num(SCOPE_LIMITS.needs), window: '—', over: reached('needs_per_requirement'), owner: 'SCP-11' },
       { what: 'Question sets', key: 'project', limit: num(QUESTION_SET_LIMITS.perProject), window: '—', over: reached('question_sets'), owner: 'SCP-6' },
@@ -1532,6 +1543,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour)', key: 'answer', limit: num(CHECKED_FILES_MAX), window: duration(CHECK_MS / 1000), over: 'the others are left out and named by their source; they are asked about in the background', owner: 'SRC-6' },
     { what: 'Rows and folders of a SharePoint list with permissions of their own, in one file', key: 'file', limit: num(OWN_MAX), window: '—', over: 'nobody reads the file until an Admin chooses who does', owner: 'SRC-6' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
+    { what: 'Projects that one source of the organisation is shared with', key: 'source', limit: num(KNOWLEDGE_SOURCE_PROJECTS_MAX), window: '—', over: reachedAt('knowledge_source_projects'), owner: 'SRC-8' },
+    { what: "What a project's Admin asks the organisation for", key: 'question', limit: `${num(KNOWLEDGE_SOURCE_ASK_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-8' },
+    { what: 'Notifications about what a project asks for', key: 'project', limit: '1', window: '1 day', over: 'the question changes, and nobody is told again', owner: 'SRC-8' },
     { what: 'Sites, spaces or projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
     { what: 'Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address)', key: 'organisation', limit: num(CONNECTION_CHECKS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
@@ -1575,6 +1589,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there', key: 'place to publish to', limit: num(PUBLISHING_LIMITS.spacesLookedAt), window: '—', over: 'the credential is refused (`too_many_places`)', owner: 'SRC-17' },
     { what: 'A page that is published in Confluence', key: 'document', limit: bytes(PUBLISHING_LIMITS.pageBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
     { what: 'A PDF that is published in SharePoint', key: 'document', limit: bytes(PUBLISHING_LIMITS.fileBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
+    { what: 'Days in which somebody decides what was changed in a published page of Confluence', key: 'published page', limit: num(PUBLISHING_LIMITS.editDays), window: '—', over: 'the page is written with the approved text; the suggestions and comments stay', owner: 'SRC-18' },
+    { what: 'Changes of a published page that become suggestions, and comments at their paragraph', key: 'published page', limit: `${num(PAGE_EDITS_TOLD.suggestions)} and ${num(PAGE_EDITS_TOLD.comments)}`, window: 'per look', over: `one comment quotes ${num(PAGE_EDITS_TOLD.quotes)} of the others and counts the rest`, owner: 'SRC-18' },
+    { what: 'Changes that are found in a published page', key: 'published page', limit: `${num(PAGE_EDIT_LIMITS.edits)}, each with ${num(PAGE_EDIT_LIMITS.textChars)} characters of new text`, window: 'per look', over: 'the rest is only counted', owner: 'SRC-18' },
+    { what: 'Comparing a published page with what it says now', key: 'published page', limit: `${duration(MAKER_LIMITS.edits.timeoutMs / 1000)} and ${num(MAKER_LIMITS.edits.maxRssMb)} MB of memory, in a process of its own`, window: '—', over: 'one comment says that something was changed', owner: 'SRC-18' },
     { what: 'Configuration tables of a project', key: 'project', limit: num(CONFIG_TABLE_LIMITS.perProject), window: '—', over: reachedAt('config_tables_per_project'), owner: 'DBR-2' },
     { what: 'Rows, columns and size of the file of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.rows)} rows, ${num(CONFIG_TABLE_LIMITS.columns)} columns and ${bytes(CONFIG_TABLE_LIMITS.fileBytes)}`, window: '—', over: '422 `config_table_refused` with the reason and the counts (a larger body is 413)', owner: 'DBR-2' },
     { what: 'Characters of one cell, and of all cells of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.cellChars)} and ${num(CONFIG_TABLE_LIMITS.tableChars)}`, window: '—', over: '422 `config_table_refused` with the reason', owner: 'DBR-2' },

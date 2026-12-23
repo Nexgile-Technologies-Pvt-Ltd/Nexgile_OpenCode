@@ -25,6 +25,8 @@ export interface ReFeature {
   /** What the code does, for its feature document's Requirements and its Behaviour and rules. */
   requirements: ReRule[]
   behaviour?: ReRule[]
+  /** DBR-5: what no customer goes through, for its section **Not live**. */
+  notLive?: string[]
   /** The design's code links: files and folders from the repository's root. */
   files: string[]
   folders?: string[]
@@ -216,6 +218,7 @@ export const featureMarkdown = (f: ReFeature) =>
     '',
     ...ruleIdsFor(f).slice(f.requirements.length).map(({ rule, id }) => `- ${id}: ${rule.says}`),
     '',
+    ...(f.notLive?.length ? ['## Not live', '', ...f.notLive.map((says) => `- ${says}`), ''] : []),
     '## Out of scope',
     '',
     'Anything the code above does not do.',

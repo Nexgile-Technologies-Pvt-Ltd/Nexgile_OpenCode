@@ -23,6 +23,8 @@ export interface PageThere {
   id: string
   title: string
   version: number
+  /** What was written about this version. */
+  message: string
   url: string | null
 }
 
@@ -50,11 +52,12 @@ export class ConfluencePages {
   private pageOf(res: SafeResponse): PageThere {
     const page = objectOf(res)
     const id = typeof page?.id === 'number' ? String(page.id) : text(page?.id, 100)
-    const version = Number((page?.version as { number?: unknown } | undefined)?.number)
+    const { number, message } = (page?.version ?? {}) as { number?: unknown; message?: unknown }
+    const version = Number(number)
     if (!page || !id || !/^\d+$/.test(id) || !Number.isSafeInteger(version)) throw new PublishProblem('unreachable')
     const base = this.session.config.address!
     const url = this.cloud ? addressOf(base, (page._links as { webui?: unknown } | undefined)?.webui) : `${base}/pages/viewpage.action?pageId=${id}`
-    return { id, title: text(page.title, 1000) ?? '', version, url: url && url.length <= 2000 ? url : null }
+    return { id, title: text(page.title, 1000) ?? '', version, message: text(message, 1000) ?? '', url: url && url.length <= 2000 ? url : null }
   }
 
   /** Null when the page was deleted there, or put away. */
@@ -65,6 +68,21 @@ export class ConfluencePages {
     if (res.status !== 200) throw new PublishProblem('refused')
     const status = objectOf(res)?.status
     return status === 'trashed' || status === 'deleted' || status === 'archived' ? null : this.pageOf(res)
+  }
+
+  /**
+   * The page with its text in storage format (SRC-18): as it is now, or an earlier version of it. Null when it is not there, or
+   * not any more: an administrator can have old versions removed.
+   */
+  async text(id: string, version: number | null): Promise<(PageThere & { storage: string }) | null> {
+    const page = encodeURIComponent(id)
+    const earlier = version === null ? '' : `${this.cloud ? '' : '&status=historical'}&version=${version}`
+    const res = await this.session.request(this.cloud ? `/api/v2/pages/${page}?body-format=storage${earlier}` : `/rest/api/content/${page}?expand=version,body.storage${earlier}`, WRITE)
+    if (res.status === 404) return null
+    if (res.status === 403) throw new PublishProblem('place_closed')
+    const storage = res.status === 200 ? (objectOf(res)?.body as { storage?: { value?: unknown } } | undefined)?.storage?.value : null
+    if (typeof storage !== 'string') throw new PublishProblem('refused')
+    return { ...this.pageOf(res), storage }
   }
 
   /** `taken`: the space has a page of this title. */
@@ -84,8 +102,11 @@ export class ConfluencePages {
     throw refusal(res)
   }
 
-  /** The page as it is after the change; `gone`, or `taken`: another page has the title. */
-  async update(there: PageThere, title: string, storage: string, message: string): Promise<PageThere | 'gone' | 'taken'> {
+  /**
+   * The page as it is after the change; `gone`; `taken`: another page has the title; or `edited`: somebody changed the page since
+   * it was read. With `over`, what they changed is written over.
+   */
+  async update(there: PageThere, title: string, storage: string, message: string, over: boolean): Promise<PageThere | 'gone' | 'taken' | 'edited'> {
     const change = (version: number) => {
       const body = this.cloud
         ? { id: there.id, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: version, message } }
@@ -97,7 +118,10 @@ export class ConfluencePages {
       // somebody changed the page since it was read
       const now = await this.read(there.id)
       if (!now) return 'gone'
-      if (now.version !== there.version) res = await change(now.version + 1)
+      if (now.version !== there.version) {
+        if (!over) return 'edited'
+        res = await change(now.version + 1)
+      }
     }
     if (res.status === 200) return this.pageOf(res)
     if (res.status === 404) return 'gone'

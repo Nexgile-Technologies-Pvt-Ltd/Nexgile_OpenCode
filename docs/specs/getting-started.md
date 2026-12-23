@@ -283,6 +283,9 @@ is lost, **Programs without source** keeps its screens, limits and messages, and
 Does another project have a requirement that holds here too, such as one of the security team? **Insert a shared requirement**
 puts its text into the requirements, and you hear of it when it changes ([shared-requirements.md](shared-requirements.md)).
 
+Is it built on SAP or Salesforce? **SAP and Salesforce** under **Features** lists what your team made there, and says which of it
+the vendor's notes about an upgrade speak of ([platform-upgrades.md](platform-upgrades.md)).
+
 The project's page **Topics** goes through what a product of this kind needs an answer to, such as undo, export or support,
 and says which questions no document answers yet ([missing-topics.md](missing-topics.md)).
 

@@ -169,14 +169,13 @@ export const FLAGS = [
   {
     key: 'cloud.bitbucket',
     description:
-      'Bitbucket as a Git connection (RPO-4): while on for an organisation, its Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them. Off by default until its events, drift checks and workspaces are there too. Off again: nothing is asked of Bitbucket (403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Bitbucket as a Git connection (RPO-4): Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Bitbucket: 403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its webhooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
     enforcedIn:
-      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/bitbucket/webhooks.ts (the bitbucket.webhook job), modules/git/push-look.ts, modules/git/token-credentials.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -597,6 +596,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/removal/switch.ts (removalsOn: the jobs knowledge.remove_gone and knowledge.removals_due and the setting of the rule ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_shared_sources',
+    description:
+      "One source for several projects (SRC-8): while off, an Owner or Admin can share no source with projects, take none from one and open none to everyone again, and the Admin of a project cannot ask for a source (403 feature_disabled). What is shared stays shared with the same projects and nobody else reads it: that is a rule of the database, which no switch turns off.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeShared.projects.change', 'specs.knowledgeShared.ask'] },
+    enforcedIn: 'the route gate, and knowledge/connections/routes.ts for a source that is started with projects',
+  },
+  {
     key: 'specs.knowledge_states',
     description:
       'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
@@ -816,6 +826,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting what a person chose, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.knowledge_text_only',
+    description:
+      'Keeping only the text and the address of the files of a connected source (SRC-11): while off, the choice is not offered when a place is connected, and starting a source that way or changing one to it answers 403 feature_disabled. A source that is like that goes on: its text is found, its new files are read for their text and not stored, and an Admin can have its files copied again. To stop the reading at the source too, use specs.knowledge_sync.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'knowledge/connections/choose.ts (the choice and the start) and knowledge/source-originals.ts (the change to it), each per organisation',
+  },
+  {
     key: 'specs.knowledge_connections',
     description:
       "Connections to SharePoint, Confluence, Jira and Azure DevOps Boards (SRC-2, JSY-1, JSY-4): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
@@ -893,7 +914,7 @@ export const FLAGS = [
   {
     key: 'specs.config_tables',
     description:
-      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
+      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. The states of feature flags (DBR-5) are such a table. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -952,6 +973,16 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.publishTargets.create', 'specs.publishTargets.check', 'specs.publishTargets.setCredential', 'specs.publication.publish'] },
     enforcedIn: 'the four route gates above, specs/publishing/routes.ts (these, and the choice of a project) and specs/publishing/job.ts (the publishing, per organisation)',
+  },
+  {
+    key: 'specs.published_edits',
+    description:
+      'What somebody changes in a published page of Confluence comes back as suggestions and comments in its document, and the next publication waits until they are decided, for 14 days at most (SRC-18). While off, nobody looks for changes there, and the next publication writes over them, as before. The suggestions and comments that are there stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/publishing/job.ts (the look before each publication and once a day, per organisation)',
   },
   {
     key: 'specs.done_work_items',
@@ -1569,6 +1600,19 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.shared.publish', 'specs.shared.withdraw', 'specs.shared.insert', 'specs.shared.answer'] },
     enforcedIn: 'the route gates above, specs/shared-requirements/routes.ts (the answers say that nothing may be changed), specs/shared-requirements/job.ts and specs/source-changes/switch.ts (the marks)',
+  },
+  {
+    key: 'specs.platform_upgrades',
+    description:
+      'What a project has on SAP or Salesforce, and its upgrades (IMP-9): while off, everything there is can be read, no repository is read for it, no upgrade is compared, and nothing is changed (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.platform.read', 'specs.platform.risk', 'specs.platform.upgrades.create', 'specs.platform.upgrades.update', 'specs.platform.upgrades.delete', 'specs.platform.upgrades.compare', 'specs.platform.upgrades.say'],
+    },
+    enforcedIn: 'the route gates above, specs/platform-upgrades/routes.ts (the answers say that nothing may be changed), specs/platform-upgrades/read.ts (the job) and mcp/tools/index.ts',
   },
   {
     key: 'specs.closing',

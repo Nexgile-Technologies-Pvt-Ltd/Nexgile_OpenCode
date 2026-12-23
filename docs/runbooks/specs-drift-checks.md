@@ -95,6 +95,10 @@ refused, the application was taken out of the organisation or lost **Contribute 
 writes are the ops `azure_devops_status`, `azure_devops_comment_create` and `azure_devops_comment_update`. A status is not set for
 an older commit when a newer one was pushed.
 
+A Bitbucket pull request's check (RPO-4) uses them for Bitbucket: `github_access_lost` there means that the connection's token was
+revoked, has ended or may not read pull requests, or that the pull request is gone; a new token on the connection, then Retry. Its
+writes are the ops `bitbucket_status`, `bitbucket_comment_create` and `bitbucket_comment_update`.
+
 ### The agent part fails
 
 Drift checks share the agent jobs' runners and limits; mitigate as [specs-agent-jobs.md](specs-agent-jobs.md) says.

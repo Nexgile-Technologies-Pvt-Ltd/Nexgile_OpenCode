@@ -388,6 +388,7 @@ export const FIGMA_ANSWERS = {
 const DRIVE_V3 = 'https://developers.google.com/workspace/drive/api/reference/rest/v3'
 const DRIVE_ERRORS = 'https://developers.google.com/workspace/drive/api/guides/handle-errors'
 const SERVICE_ACCOUNT = 'https://developers.google.com/identity/protocols/oauth2/service-account'
+const DIRECTORY_V1 = 'https://developers.google.com/workspace/admin/directory/reference/rest/v1'
 const sharedDrive = { kind: 'drive#drive', id: '0ABcdEfGhIjKlUk9PVA', name: 'Handbook', capabilities: { canListChildren: true, canDownload: true, canComment: false, canEdit: false, canAddChildren: false, canDeleteChildren: false, canManageMembers: false } }
 const driveFile = {
   kind: 'drive#file', id: '1RulesRulesRulesRules', name: 'Refunds.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', driveId: '0ABcdEfGhIjKlUk9PVA', parents: ['1FolderFolderFolder'], trashed: false,
@@ -413,6 +414,23 @@ export const GOOGLE_ANSWERS = {
   changesEnd: {
     name: 'the last part of what changed in a drive', source: `${DRIVE_V3}/changes/list`,
     example: { kind: 'drive#changeList', newStartPageToken: '103', changes: [{ kind: 'drive#change', changeType: 'file', time: '2026-12-01T09:30:00.000Z', removed: true, fileId: '1RulesRulesRulesRules', driveId: '0ABcdEfGhIjKlUk9PVA' }] },
+  },
+  permissions: {
+    name: 'who may open a file', source: `${DRIVE_V3}/permissions/list`,
+    also: { 'permissions.domain': `${DRIVE_V3}/permissions`, 'permissions.expirationTime': `${DRIVE_V3}/permissions`, 'permissions.view': `${DRIVE_V3}/permissions` },
+    example: { nextPageToken: 'x', kind: 'drive#permissionList', permissions: [{ kind: 'drive#permission', id: '01234567890123456789', type: 'user', role: 'reader', emailAddress: 'mia@fabrikam.test', displayName: 'Mia Member', deleted: false }] },
+  },
+  permissionsRefused: {
+    name: 'who may open a file, asked by somebody who may not know', source: DRIVE_ERRORS,
+    example: { error: { errors: [{ domain: 'global', reason: 'insufficientFilePermissions', message: 'The user does not have sufficient permissions for file {fileId}.' }], code: 403, message: 'The user does not have sufficient permissions for file {fileId}.' } },
+  },
+  members: {
+    name: 'who is in a group', source: `${DIRECTORY_V1}/members/list`,
+    example: { kind: 'admin#directory#members', etag: '"x"', nextPageToken: 'x', members: [{ kind: 'admin#directory#member', etag: '"x"', id: '100', email: 'mia@fabrikam.test', role: 'MEMBER', type: 'USER', status: 'ACTIVE' }] },
+  },
+  users: {
+    name: 'the users of the company', source: `${DIRECTORY_V1}/users/list`,
+    example: { kind: 'admin#directory#users', etag: '"x"', nextPageToken: 'x', users: [{ kind: 'admin#directory#user', id: '100', etag: '"x"', primaryEmail: 'mia@fabrikam.test', suspended: false, archived: false, isGuestUser: false }] },
   },
   error: {
     name: 'an error of a request', source: DRIVE_ERRORS,

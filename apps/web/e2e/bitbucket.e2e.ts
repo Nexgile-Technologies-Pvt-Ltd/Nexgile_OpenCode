@@ -9,13 +9,15 @@
  * - By keyboard alone at 320 px: connect one repository with a token that may only read, see it renamed after Refresh list,
  *   and remove it; the page of its tokens is linked.
  * - Replace sign-in: a wrong token changes nothing; the new one may write, and ends soon.
- * - Editors and Viewers see the repositories and no controls; with the switch off nobody is offered it; another
- *   organisation's member does not find it.
+ * - Webhook makes a secret, shown once with the address, by mouse and by keyboard at 320 px: an event that is signed with it is
+ *   taken, one with another signature, without one or for another connection is not, and a new secret stops the old one.
+ * - Editors and Viewers see the repositories and no controls; another organisation's member does not find it; with the switch
+ *   off the connection stays and can only be removed.
  * axe on the page, the dialogs and the guide.
  *
  * Each test makes its own workspace and tokens on the shared fake.
  */
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -29,7 +31,7 @@ const words = (key: string, values?: Record<string, string | number>) => en(`web
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const installation = (page: Page, name: string) => page.locator(`[data-installation="${name}"]`)
 const connectButton = (page: Page) => page.locator('[data-host-connect="bitbucket"]')
-const dialog = (page: Page, name: 'bitbucket-connect' | 'bitbucket-credential' | 'remove-installation') => page.locator(`dialog[data-settings-dialog="${name}"]`)
+const dialog = (page: Page, name: 'bitbucket-connect' | 'bitbucket-credential' | 'host-hooks' | 'remove-installation') => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: 'address' | 'token' | 'ends') => page.locator(`[data-connection-field="${name}"]`)
 const save = (page: Page) => page.locator('[data-host-save]')
 const saved = (page: Page) => page.locator('[data-host-saved]')
@@ -62,8 +64,6 @@ async function ownWorkspace() {
 }
 type Own = Awaited<ReturnType<typeof ownWorkspace>>
 
-/** The switch is off until the last part of the story (docs/runbooks): each test turns it on for its organisation. */
-const turnOn = (org: TestOrg) => setFlag(FLAG, '--allow-org', org.slug)
 const connectByApi = (page: Page, org: TestOrg, own: Own, token: string, expiresAt: string | null = null) =>
   platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'bitbucket', baseUrl: own.address, label: own.workspace, token, expiresAt } }, { idempotencyKey: randomUUID() })
 
@@ -71,18 +71,9 @@ async function openPage(page: Page, org: TestOrg): Promise<void> {
   await page.goto(gitPage(org))
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.git.title') })).toBeVisible()
 }
-/** Opens the page until the switch has reached the service. */
-async function openOffered(page: Page, org: TestOrg): Promise<void> {
-  await expect(async () => {
-    await openPage(page, org)
-    await expect(connectButton(page)).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 30_000 })
-}
-
 test('an Admin connects a workspace; each thing that is wrong is named under its field, and the token is nowhere afterwards', async ({ page, org, addMember, signInAs, consoleGuard, browser }) => {
   // the first tries are refused on purpose
   consoleGuard.allow(/status of 400/)
-  await turnOn(org)
   await addMember(org, 'admin@acme.test', 'admin')
   await signInAs(page, 'admin@acme.test', `/o/${org.slug}/settings/general`)
   const own = await ownWorkspace()
@@ -93,7 +84,7 @@ test('an Admin connects a workspace; each thing that is wrong is named under its
     if (response.url().startsWith(stack.web)) traffic.push({ what: `answer ${response.status()}`, text: await response.text().catch(() => '') })
   })
 
-  await openOffered(page, org)
+  await openPage(page, org)
   await connectButton(page).click()
   const form = dialog(page, 'bitbucket-connect')
 
@@ -159,7 +150,7 @@ test('an Admin connects a workspace; each thing that is wrong is named under its
   await expect(mine).toContainText(en('web.settings.git.type.bitbucketWorkspace'))
   await expect(mine.locator('[data-connection-credential]')).toHaveAttribute('data-connection-credential', 'ok')
   await expect(mine).toContainText(en('web.settings.git.credential.canPush'))
-  expect(await states(page, own.workspace)).toEqual(['code works', 'export works'])
+  expect(await states(page, own.workspace)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'export works', 'drift webhook'])
   await expect(mine).not.toContainText(/GitHub|GitLab|Azure|merge request/i)
   await expect(connectButton(page)).toBeFocused()
   await expectNoSeriousViolations(page)
@@ -190,7 +181,6 @@ test.describe('at 320 px', () => {
   test.use({ viewport: { width: 320, height: 720 } })
 
   test('by keyboard alone: connect one repository with a token that only reads, see it renamed, and remove it; nothing is cut off', async ({ page, org }) => {
-    await turnOn(org)
     const own = await ownWorkspace()
     const token = await own.token({ kind: 'repository', target: `${own.workspace}/web`, scopes: ['repository', 'pullrequest'] })
     const name = `${own.workspace}/web`
@@ -207,7 +197,7 @@ test.describe('at 320 px', () => {
     }
     const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
-    await openOffered(page, org)
+    await openPage(page, org)
     await fits()
     await tabTo(connectButton(page))
     await press('Enter')
@@ -226,7 +216,7 @@ test.describe('at 320 px', () => {
     await expect(saved(page)).toContainText(words('cannotPush'))
     const mine = installation(page, name)
     await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
-    expect(await states(page, name)).toEqual(['code works', 'export scope'])
+    expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'export scope', 'drift webhook'])
     await expect(mine).toContainText(words('functions.needsWrite'))
     await expect(repositoriesOf(page, name)).toHaveText([name])
     await fits()
@@ -255,10 +245,9 @@ test.describe('at 320 px', () => {
 
 test('Replace sign-in: a wrong token changes nothing, and a new one takes its place', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 400/)
-  await turnOn(org)
   const own = await ownWorkspace()
   const reads = await own.token({ scopes: ['repository'] })
-  await expect(async () => void (await connectByApi(page, org, own, reads))).toPass({ timeout: 30_000 })
+  await connectByApi(page, org, own, reads)
   await openPage(page, org)
   const mine = installation(page, own.workspace)
   await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
@@ -298,17 +287,95 @@ test('Replace sign-in: a wrong token changes nothing, and a new one takes its pl
   await page.screenshot({ path: test.info().outputPath('bitbucket-ends-soon.png'), fullPage: true })
 })
 
+test('Webhook: what works says that it is missing; a secret is made and shown once; its events are taken, others are not; a new one replaces it', async ({ page, org, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  const own = await ownWorkspace()
+  await connectByApi(page, org, own, await own.token())
+  await openPage(page, org)
+  const mine = installation(page, own.workspace)
+  const works = ['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works']
+  expect(await states(page, own.workspace)).toEqual(works.map(f => f.replace('pushes works', 'pushes later').replace('drift works', 'drift webhook')))
+  await expect(mine).toContainText(en('web.settings.git.functions.needsWebhook'))
+  await expect(mine).not.toContainText(/GitLab|Azure|merge request/i)
+
+  const hooks = dialog(page, 'host-hooks')
+  const open = mine.getByRole('button', { name: words('hooks.title', { name: own.workspace }) })
+  const told = (name: string) => hooks.locator(`[data-told="${name}"] dd`).first().innerText()
+  const make = async () => {
+    await hooks.locator('[data-hooks-make]').click()
+    await expect(hooks.locator('[data-hooks-made]')).toBeFocused()
+    return { url: await told('url'), secret: await told('secret') }
+  }
+  /** A push to a repository that the connection does not have, signed as Bitbucket signs it. */
+  const send = async (at: { url: string; secret: string } | null, url = at!.url) => {
+    const body = JSON.stringify({ repository: { uuid: `{${randomUUID()}}`, full_name: 'fabrikam/other' }, push: { changes: [{ old: null, new: { type: 'branch', name: 'main', target: { hash: '1'.repeat(40) } } }] } })
+    const headers = { 'content-type': 'application/json', 'x-event-key': 'repo:push', 'x-request-uuid': randomUUID(), ...(at ? { 'x-hub-signature': `sha256=${createHmac('sha256', at.secret).update(body).digest('hex')}` } : {}) }
+    return (await fetch(`${stack.api}${new URL(url).pathname}`, { method: 'POST', headers, body })).status
+  }
+
+  // closing it before a secret is made changes nothing
+  await open.click()
+  await expect(hooks).toContainText(words('hooks.help'))
+  await expect(hooks.locator('[data-hooks-again]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(hooks).toHaveCount(0)
+  await expect(open).toBeFocused()
+
+  await open.click()
+  const first = await make()
+  expect(first.url).toMatch(/\/api\/v1\/webhooks\/bitbucket\/[0-9a-f-]{36}$/)
+  expect(first.secret.length).toBeGreaterThanOrEqual(32)
+  await expect(hooks.locator('[data-told="username"]')).toHaveCount(0)
+  await expect(hooks.getByRole('listitem')).toHaveCount(4)
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-webhook.png') })
+  await hooks.getByRole('button', { name: en('web.common.copyValueOf', { name: words('hooks.secret') }) }).click()
+  if (browserName === 'chromium') {
+    await expect(hooks.locator('[data-told="secret"]')).toContainText(en('web.common.valueCopied'))
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.secret)
+  }
+  expect(await send(first)).toBe(202)
+  expect(await send({ ...first, secret: `${first.secret}x` })).toBe(401)
+  expect(await send(null, first.url)).toBe(401)
+  expect(await send(first, `${stack.api}/api/v1/webhooks/bitbucket/${randomUUID()}`)).toBe(401)
+  await hooks.locator('[data-hooks-done]').click()
+  await expect(hooks).toHaveCount(0)
+  await expect(open).toBeFocused()
+  expect(await states(page, own.workspace)).toEqual(works)
+
+  // never shown again: not in the page, nor in the browser's storage
+  await openPage(page, org)
+  await expect(mine.locator('[data-connection-function="drift"]')).toHaveAttribute('data-state', 'works')
+  expect(await page.content()).not.toContain(first.secret)
+  expect(await browserStorageText(page)).not.toContain(first.secret)
+
+  // by keyboard at 320 px: the warning, and a new one that takes the place of the old one
+  await page.setViewportSize({ width: 320, height: 720 })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(hooks.locator('[data-hooks-again]')).toHaveText(words('hooks.again'))
+  await expectNoSeriousViolations(page)
+  await hooks.locator('[data-hooks-make]').focus()
+  await page.keyboard.press('Enter')
+  await expect(hooks.locator('[data-hooks-made]')).toBeFocused()
+  const second = { url: await told('url'), secret: await told('secret') }
+  expect(second.url).toBe(first.url)
+  expect(second.secret).not.toBe(first.secret)
+  expect(await hooks.evaluate(el => [...el.querySelectorAll('dd, li, button')].every(e => e.getBoundingClientRect().right <= el.getBoundingClientRect().right))).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-webhook-320.png') })
+  expect(await send(second)).toBe(202)
+  expect(await send(first)).toBe(401)
+  await page.keyboard.press('Escape')
+  await expect(hooks).toHaveCount(0)
+})
+
 test('Editors and Viewers see the repositories and no controls; with the switch off nobody is offered it; another organisation’s member does not find it', async ({ page, org, addMember, signInAs }) => {
   const own = await ownWorkspace()
-  // off, as it is for everybody now: the page is as before, and the service refuses
-  await openPage(page, org)
-  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
-  await expect(connectButton(page)).toHaveCount(0)
   const token = await own.token()
-  await expect(connectByApi(page, org, own, token)).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
-
-  await turnOn(org)
-  await expect(async () => void (await connectByApi(page, org, own, token))).toPass({ timeout: 30_000 })
+  await connectByApi(page, org, own, token)
   for (const [email, role] of [['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
     await addMember(org, email, role)
     await signInAs(page, email, gitPage(org))
@@ -320,4 +387,22 @@ test('Editors and Viewers see the repositories and no controls; with the switch 
   await signInAs(page, 'owner@globex.test', gitPage(org))
   await expect(page.locator('[data-installation]')).toHaveCount(0)
   await expect(connectButton(page)).toHaveCount(0)
+
+  // off: the connection stays and can be removed, and nothing that asks Bitbucket is offered
+  await signInAs(page, 'owner@acme.test', gitPage(org))
+  await expect(connectButton(page)).toBeVisible()
+  await setFlag(FLAG, '--deny-org', org.slug)
+  try {
+    await expect(async () => {
+      await openPage(page, org)
+      await expect(repositoriesOf(page, own.workspace)).toHaveCount(3)
+      await expect(connectButton(page)).toHaveCount(0, { timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
+    const mine = installation(page, own.workspace)
+    await expect(mine.locator('[data-replace-sign-in], [data-hooks]')).toHaveCount(0)
+    await expect(mine.getByRole('button', { name: en('web.settings.git.removeOf', { account: own.workspace }) })).toBeVisible()
+    await expect(connectByApi(page, org, own, token)).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
+  } finally {
+    await setFlag(FLAG, '--remove-deny-org', org.slug)
+  }
 })

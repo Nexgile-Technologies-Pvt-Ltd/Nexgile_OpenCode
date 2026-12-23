@@ -75,7 +75,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
     account: row.config.account ?? null,
     credential: row.config.credential,
     credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
-    places: row.config.places.map(({ ref, name, access, writable, readers }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}) })),
+    places: row.config.places.map(({ ref, name, access, writable, readers, tooStrong }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}), ...(tooStrong ? { tooStrong } : {}) })),
     missingRights: row.config.missingRights ?? [],
     excessRights: row.config.excessRights ?? [],
     ...(row.config.missingReaderRights ? { missingReaderRights: row.config.missingReaderRights } : {}),

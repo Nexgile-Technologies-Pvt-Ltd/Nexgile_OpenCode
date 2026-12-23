@@ -1643,6 +1643,32 @@ function measurementFixture(make: (p: { projectId: string; documentId: string; i
   }
 }
 
+/** IMP-9: a component of A's Salesforce project, the vendor's notes for an upgrade, and what they and a person said of it. */
+function platformFixture(make: (p: { projectId: string; upgradeId: string; objectId: string; fileId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { projectId, ids } = await aSpecProject(ctx)
+      const [org, owner, sql, at] = [ctx.orgA.id, ctx.members.A.owner.userId, ctx.world.t.admin, new Date(ctx.world.clock.now)]
+      const [inventoryId, objectId, upgradeId, fileId, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await sql`insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by) values (${fileId}, ${org}, ${projectId}, 'A secret release note.pdf', 'file', 1, 'ready', ${owner})`
+      await sql`insert into vendor_inventories (id, org_id, project_id, state, asked_by, asked_at, taken_at, object_count, repositories, summary)
+        values (${inventoryId}, ${org}, ${projectId}, 'ready', ${owner}, ${at}, ${at}, 1, ${[{ repositoryId: repository, gitRepositoryId: repository, fullName: 'a-secret-org/crm', commitSha: 'a'.repeat(40), files: 1, others: 0, note: null, listed: true }]}::jsonb, '{}')`
+      await sql`insert into vendor_objects (id, org_id, project_id, inventory_id, repository_id, key, platform, type, name, class, way, files, file_count, print)
+        values (${objectId}, ${org}, ${projectId}, ${inventoryId}, ${repository}, 'k', 'salesforce', 'ApexClass', 'A_secret_component', 'custom', 'apex', '{secret/A_secret_component.cls}', 1, 'x')`
+      await sql`insert into vendor_files (org_id, project_id, repository_id, blob_sha, kind, version, facts) values (${org}, ${projectId}, ${repository}, ${'b'.repeat(40)}, 'cls', 1, '{}')`
+      await sql`insert into vendor_risks (org_id, project_id, platform, way, risk, reason, changed_by, changed_at) values (${org}, ${projectId}, 'salesforce', 'trigger', 'high', 'A secret reason for the risk', ${owner}, ${at})`
+      await sql`insert into vendor_upgrades (id, org_id, project_id, platform, name, state, inventory_id, asked_by, asked_at, compared_at, created_by, created_at, updated_at)
+        values (${upgradeId}, ${org}, ${projectId}, 'salesforce', 'A secret upgrade', 'ready', ${inventoryId}, ${owner}, ${at}, ${at}, ${owner}, ${at}, ${at})`
+      await sql`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place, state, version, passages) values (${org}, ${projectId}, ${upgradeId}, ${fileId}, 0, 'read', 1, 1)`
+      await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names, said, reason, said_by, said_at, said_about)
+        values (${org}, ${projectId}, ${upgradeId}, ${repository}, 'k', 'touched', 'touched', ${[{ name: 'A.secret.method', goes: true, file: fileId, passage: 1 }]}::jsonb, 'touched', 'A secret reason to look at it', ${owner}, ${at}, 'x')`
+      const input = make({ projectId, upgradeId, objectId, fileId }, ctx)
+      const secrets = [inventoryId, objectId, upgradeId, fileId, 'A_secret_component', 'A secret upgrade', 'A.secret.method', 'A secret release note', 'A secret reason', 'a-secret-org/crm']
+      return { input, ids: [...ids, ...secrets], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** RPL-7: two places of A's project in a group, a feature that is live in one of them, and the change that set it. */
 function placesFixture(make: (p: { projectId: string; documentId: string; placeId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -2884,6 +2910,23 @@ function configTableFixture(make: (t: { tableId: string }) => { params?: Record<
   }
 }
 
+/** DBR-5: a list of feature flags of A's private Specs project, which has a repository, with one flag. */
+function configFlagsFixture(query: (p: ASpecProject) => Record<string, string>): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k, tableId] = [await aSpecProject(ctx, { repository: true }), ++n, Bun.randomUUIDv7()]
+      const made = { name: `A secret list ${k}`, flag: `a-secret-flag-${k}`, detail: `a-secret-remark-${k}` }
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.config_flags')`insert into config_tables (id, org_id, project_id, name, kind, live_environments, key_columns, version, created_at, updated_at) values (${tableId}, ${tx.orgId}, ${p.projectId}, ${made.name}, 'flags', '{production}', '{flag,environment}', 1, now(), now())`
+        await tx.named('test.config_flags.version')`insert into config_table_versions (table_id, version, org_id, taken_on, columns, row_count, imported_at) values (${tableId}, 1, ${tx.orgId}, '2026-01-01', '{flag,environment,state,since,detail}', 1, now())`
+        await tx.named('test.config_flags.row')`insert into config_table_rows (table_id, row_key, org_id, position, cells, same_since) values (${tableId}, ${'b'.repeat(64)}, ${tx.orgId}, 1, ${JSON.stringify([made.flag, 'production', 'on', '', made.detail])}::text::jsonb, '2026-01-01')`
+      })
+      const input = { params: { orgId: A(ctx), projectId: p.projectId, tableId }, query: query(p) }
+      return { input, ids: [...p.ids, tableId, ...Object.values(made)], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-10: a program without source of A's private Specs project, with a screen, a value that was tried and a note. */
 function lostProgramFixture(make: (t: { programId: string; screenId: string; tryId: string; noteId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
   return {
@@ -2916,6 +2959,22 @@ function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
       await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at, preview, filters, found)
         values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, ${{ files: [], leftOut: [], sizeUnknown: 0, gone: 0, room: { files: 0, bytes: 0, newFiles: 0, newBytes: 0 } }}::jsonb)`
       return { input: { params: { orgId: A(ctx), sourceId: s.sourceId }, ...more }, ids: [...s.ids, ...c.ids, space.key, space.name], mixed: { params: { orgId: B(ctx), sourceId: s.sourceId }, ...more } }
+    },
+  }
+}
+
+/** SRC-8: a source of A's own files that is shared with a project of A, whose Admin asks for another one in words that are A's secret. */
+function sharedSourceFixture(make: (s: { sourceId: string; projectId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      const c = await aDocumentConnection(ctx)
+      const note = `a-secret-ask-${++n}`
+      await ctx.world.t.admin`update knowledge_files set project_id = null, folder_id = null where source_id = ${s.sourceId}`
+      await ctx.world.t.admin`update knowledge_sources set project_id = null, kind = 'sharepoint', connection_id = ${c.id}, shared = true where id = ${s.sourceId}`
+      await ctx.world.t.admin`insert into knowledge_source_projects (org_id, source_id, project_id, shared_by) values (${A(ctx)}, ${s.sourceId}, ${s.projectId}, ${ctx.members.A.owner.userId})`
+      await ctx.world.t.admin`insert into knowledge_source_asks (org_id, project_id, note, asked_by) values (${A(ctx)}, ${s.projectId}, ${note}, ${ctx.members.A.owner.userId})`
+      return { input: make(s, A(ctx)), ids: [...s.ids, ...c.ids, s.projectId, note], mixed: make(s, B(ctx)) }
     },
   }
 }
@@ -3265,6 +3324,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
+  },
+  'webhooks.bitbucket': {
+    exempt: "Bitbucket's webhook: signed with the connection's secret and takes no organisation id; an unknown connection, a wrong signature and none all answer 401 and store nothing (bitbucket-webhooks.integration.ts)",
   },
   'webhooks.gitlab': {
     exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
@@ -3683,6 +3745,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shared.available': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! } })),
   'specs.shared.insert': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! }, body: { sharedId: p.sharedId, version: 1 } })),
   'specs.shared.answer': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]!, sourceId: p.sourceId }, body: { answer: 'suggest', changedAt: '2026-01-01T00:00:00.000Z' } })),
+  'specs.platform.get': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.platform.objects': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { upgradeId: p.upgradeId, limit: '50' } })),
+  'specs.platform.read': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.platform.risk': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { platform: 'salesforce', way: 'apex', change: { risk: 'high', reason: 'A reason' } } })),
+  'specs.platform.upgrades.create': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { platform: 'salesforce', name: 'Spring', fileIds: [p.fileId] } })),
+  'specs.platform.upgrades.get': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.update': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId }, body: { name: 'Another name' } })),
+  'specs.platform.upgrades.delete': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.compare': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.say': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId }, body: { objectId: p.objectId, say: { verdict: 'maybe', reason: 'A reason' } } })),
+  'specs.platform.upgrades.testPlan': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
   'specs.measurements.list': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
   'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
@@ -4523,6 +4596,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SRC-6: who reads what A's source copies, and the names of the files nobody reads
   'specs.knowledgeConnections.readers.get': countedSourceFixture(),
   'specs.knowledgeConnections.readers.set': countedSourceFixture({ body: { rule: 'everyone', confirmed: true } }),
+  'specs.knowledgeConnections.originals.set': countedSourceFixture({ body: { originals: 'at_source' } }),
   'specs.knowledgeConnections.closedFiles': countedSourceFixture(),
   // of a source with a file that nobody can read: the answer of A names both the source and its project
   'specs.knowledgeConnections.unreadFiles': {
@@ -4538,6 +4612,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.owner.set': documentConnectionFixture({ body: { column: 'DocumentOwner' } }),
   'specs.knowledgeConnections.validity.set': documentConnectionFixture({ body: { columns: { from: 'ValidFrom', to: null } } }),
   'specs.knowledgeConnections.states.set': documentConnectionFixture({ body: { words: [{ word: 'Pending', meaning: 'valid' }] } }),
+  // SRC-8: the projects of A's source, and what a project of A asks for
+  'specs.knowledgeShared.projects.get': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledgeShared.projects.change': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { only: false } })),
+  'specs.knowledgeShared.asks': { setup: async (ctx) => { const { input, ids } = await sharedSourceFixture((_s, orgId) => ({ params: { orgId } })).setup!(ctx); return { input, ids } } },
+  'specs.knowledgeShared.ask': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { note: 'the policies' } })),
+  'specs.knowledgeShared.dropAsk': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId } })),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
   'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledgeRemovals.create': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
@@ -4794,6 +4874,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.configTables.check': configTableFixture((t) => ({ body: { file: CONFIG_FILE, tableId: t.tableId } })),
   'specs.configTables.create': configTableFixture(() => ({ body: { file: CONFIG_FILE, name: 'T_RATES', key: ['CODE'], takenOn: '2026-01-02' } })),
   'specs.configTables.get': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
+  'specs.configTables.flags': configFlagsFixture(() => ({})),
+  'specs.configTables.flagReads': configFlagsFixture((p) => ({ repository: p.connectionId as string })),
   'specs.configTables.import': configTableFixture((t) => ({ params: { tableId: t.tableId }, body: { file: CONFIG_FILE, takenOn: '2026-01-02', version: 1 } })),
   'specs.configTables.remove': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
   'specs.configTables.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string } }), { repository: true }),

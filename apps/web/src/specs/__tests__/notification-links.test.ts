@@ -260,6 +260,12 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("SRC-8: what a project asks for is answered on the organisation's page, whatever project it names", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', actorName: 'Adam' }
+    expect(link('specs.knowledge_source.asked', payload)).toBe('/o/acme-dev/settings/knowledge#asked')
+    expect(link('specs.knowledge_source.asked', { ...payload, projectKey: 'https://evil.test' })).toBe('/o/acme-dev/settings/knowledge#asked')
+  })
+
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
     const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
     expect(link('specs.test_bug.assigned', bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')

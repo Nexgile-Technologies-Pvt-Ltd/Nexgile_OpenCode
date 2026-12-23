@@ -60,7 +60,7 @@ describe('GitCredentialsResponse', () => {
       expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, host }] })).toThrow()
     }
     expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, token: 'glpat a' }] })).toThrow()
-    expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, provider: 'bitbucket' }] })).toThrow()
+    expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, provider: 'gitea' }] })).toThrow()
   })
 
   test("RUN-19: an entry's baseUrl (with a sub-path) and scopes; a connection PLT-06 marked invalid in unavailable", () => {

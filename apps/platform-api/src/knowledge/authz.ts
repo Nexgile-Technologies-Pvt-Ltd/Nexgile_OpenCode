@@ -29,6 +29,9 @@
  * (readers/, the policy `source_readers`). The database takes the others' files away, so to the rules here such a file does
  * not exist (404), for an Owner too. The functions that are asked about a caller look with that caller's eyes, whoever the
  * transaction is for.
+ *
+ * SRC-8: a file of a source that is shared with some projects is one of the organisation's that only people with a role on one
+ * of these may read (404 for others; the policy `shared_with`). Which of them count in one project: ./shared/rule.ts.
  */
 import type { FileReader, OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
@@ -39,6 +42,7 @@ import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { isFolderShown } from './readers/folders.ts'
 import { unchecked } from './readers/fresh.ts'
+import { countsIn, inScopes, isSourceShown, linkNotShared, ofProject, type KnowledgeReadScopes } from './shared/rule.ts'
 
 export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
 export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
@@ -175,7 +179,7 @@ export async function knowledgeActionsAt(tx: OrgTx, caller: Caller, projectId: s
  * Whose files a search by `caller` may touch (step 6, checked before the query): the organisation's own files for a
  * member, and `projectId`'s files for anyone with a role on that project (null otherwise).
  */
-export async function knowledgeReadScopes(tx: OrgTx, caller: Caller, projectId?: string | null): Promise<{ org: boolean; projectId: string | null }> {
+export async function knowledgeReadScopes(tx: OrgTx, caller: Caller, projectId?: string | null): Promise<KnowledgeReadScopes> {
   const org = Boolean(knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, caller) })?.has('knowledge.read'))
   const project = projectId ? await knowledgeActionsAt(tx, caller, projectId) : null
   return { org, projectId: project?.has('knowledge.read') ? projectId! : null }
@@ -189,7 +193,7 @@ export async function hasReadableKnowledge(tx: OrgTx, userId: string, projectId:
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
   if (!scopes.org && !scopes.projectId) return false
   const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.any_file')<{ found: boolean }>`
-    select exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.status = 'ready' and ((${scopes.org} and f.project_id is null) or f.project_id = ${scopes.projectId}::uuid)
+    select exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.status = 'ready' and ${inScopes(tx, scopes, projectId)}
       and ${isOpenTo(tx, userId)}) as found`)
   return rows[0]?.found === true
 }
@@ -222,15 +226,17 @@ export interface ReadableKnowledgeFile {
  * Which of `fileIds` `userId` may read now (`mayOnKnowledgeFile` for many files, one check per place): what a list that
  * names files asks before it shows a name or a quote (TRC-1). A deleted file, and one of another organisation, is not
  * among them, and neither is one whose source could not say just now who may open it (SRC-6.3), unless the caller is about
- * just these files (`refuse`).
+ * just these files (`whenUnchecked: 'refuse'`). SRC-8: `inProject` takes only those that are this project's or, of the organisation's, count in it: what may be
+ * named anew there. `countingIn` is for what rests on a file already, which may have moved to another project since: only a
+ * file of a source that is not shared with the project (any more) is left out.
  */
-export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], whenUnchecked: WhenUnchecked = 'leave_out'): Promise<Map<string, ReadableKnowledgeFile>> {
+export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], opts: { inProject?: string; countingIn?: string; whenUnchecked?: WhenUnchecked } = {}): Promise<Map<string, ReadableKnowledgeFile>> {
   const ids = [...new Set(fileIds)].filter((id) => UUID.test(id))
   const out = new Map<string, ReadableKnowledgeFile>()
   if (ids.length === 0) return out
   const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.files')<ReadableKnowledgeFile & { mirrored: boolean }>`
     select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f
-    where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)}`)
+    where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)} and ${opts.inProject === undefined ? countsIn(tx, opts.countingIn ?? null) : ofProject(tx, opts.inProject)}`)
   const allowed = new Map<string | null, boolean>()
   const toCheck: string[] = []
   for (const { mirrored, ...row } of rows) {
@@ -239,7 +245,7 @@ export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds:
     out.set(row.id, row)
     if (mirrored) toCheck.push(row.id)
   }
-  for (const id of (await unchecked(tx, toCheck, whenUnchecked)).keys()) out.delete(id)
+  for (const id of (await unchecked(tx, toCheck, opts.whenUnchecked ?? 'leave_out')).keys()) out.delete(id)
   return out
 }
 
@@ -270,6 +276,13 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
         const rows = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.link')<{ fileId: string }>`
           select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`)
+        // SRC-8: a link to a file that is not shared with its target's project any more can still be taken away there, so who
+        // reads that project may name the link. The file stays closed: the route says what it is about to nobody
+        const gone = await linkNotShared(tx, ref.id)
+        if (gone) {
+          const place = await projectScope(tx, caller, gone.projectId)
+          return place ? narrowed(principal, knowledgeActionsIn(place)) : null
+        }
         if (!rows[0]) return null
         const scope = await knowledgeFileScope(tx, caller, rows[0].fileId)
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
@@ -292,6 +305,8 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         const caller = knowledgeCallerOf(principal)
         if (!caller || ref.orgId !== tx.orgId) return null
         const source = await findKnowledgeSourceProject(tx, ref.id)
+        // SRC-8: of a shared source of other projects nobody is told that it is there
+        if (source && !(await tx.readFilesAs(readerOfCaller(caller), () => isSourceShown(tx, ref.id)))) return null
         return source ? narrowed(principal, await knowledgeActionsAt(tx, caller, source.projectId)) : null
       },
     },

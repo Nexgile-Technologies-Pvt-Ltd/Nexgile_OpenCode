@@ -150,6 +150,39 @@ export interface PullRequestText {
   body: string
 }
 
+/** A pull request as an export and a drift check read it. */
+export interface BitbucketPullRequest {
+  number: number
+  state: 'open' | 'closed' | 'merged'
+  draft: boolean
+  title: string
+  description: string
+  sourceBranch: string
+  targetBranch: string
+  /** The beginning of the head commit's id, as Bitbucket Cloud gives it. */
+  head: string | null
+  /** The source branch is in another repository. */
+  fork: boolean
+  author: { id: string; login: string } | null
+  mergedAt: Date | null
+  mergeCommit: string | null
+}
+
+/** The build status of the drift check. Bitbucket keeps one of this key for each commit. */
+export const BITBUCKET_DRIFT_KEY = 'nexgile-drift-check'
+/** Of a build status' description: what Data Center keeps; Cloud does not say. */
+const STATUS_DESCRIPTION_MAX = 255
+export type BitbucketBuildState = 'INPROGRESS' | 'SUCCESSFUL' | 'FAILED' | 'STOPPED'
+export interface BuildStatus {
+  state: BitbucketBuildState
+  name: string
+  description: string
+  url: string
+  /** The source branch of the pull request it is shown with. */
+  branch: string | null
+}
+export const statusJson = (s: BuildStatus) => ({ key: BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url })
+
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
@@ -295,7 +328,8 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return (await this.git('git.refs', (remote) => lsRefs(remote, [name]))).find((r) => r.name === name)?.sha ?? null
   }
 
-  protected branchHead = (branch: string): Promise<string | null> => this.refOf(`${HEADS}${branch}`)
+  /** The commit that a branch is at, with one request. */
+  branchHead = (branch: string): Promise<string | null> => this.refOf(`${HEADS}${branch}`)
 
   async getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
     const commit = await this.branchHead(branch)
@@ -336,7 +370,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** RPO-10. The whole id of a commit that is named by the beginning of it. */
-  protected abstract commitNamed(short: string): Promise<string | null>
+  abstract commitNamed(short: string): Promise<string | null>
 
   async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
     if (type !== 'commit') {
@@ -486,4 +520,23 @@ export abstract class BitbucketHostClient implements GitHostClient {
   abstract readPullRequest(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
+
+  // ── what a drift check reads and shows ───────────────────────────────────
+
+  /** The pull request; null when there is none with this number. */
+  abstract pullRequest(number: number): Promise<BitbucketPullRequest | null>
+  /** The whole id of a pull request's newest commit; null when this repository does not have it. */
+  abstract headOf(pr: BitbucketPullRequest): Promise<string | null>
+  abstract listPullRequestFiles(number: number, max: number, diffs?: boolean): Promise<{ files: ComparedFileChanges[]; truncated: boolean }>
+  /** Refuses a token that may not say anything about a pull request. */
+  abstract assertCanReport(): Promise<void>
+  /** Puts the drift check's build status on a commit, in the place of the one that is there. */
+  abstract setBuildStatus(commitSha: string, status: BuildStatus): Promise<void>
+  /** The page of a pull request, for a status that has no other address. */
+  abstract pullRequestUrl(number: number): Promise<string>
+  /** The comments of a pull request that begin with `mark`, the oldest first. */
+  abstract commentsWith(number: number, mark: string): Promise<number[]>
+  abstract createComment(number: number, body: string): Promise<void>
+  /** `not_ours`: somebody else wrote it, or it was deleted. */
+  abstract updateComment(number: number, commentId: number, body: string): Promise<'updated' | 'not_ours'>
 }

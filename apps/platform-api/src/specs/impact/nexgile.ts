@@ -257,7 +257,7 @@ interface DocumentRow {
 }
 
 /** The live test cases that check a criterion which changes one of the rules, in any spec, also a finished one, those that hold a rule by hand (IMP-2), and those a person linked to it (DBR-7). */
-async function testCasesOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>> {
+export async function testCasesOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>> {
   if (ruleIds.length === 0) return []
   return tx.named('specs.impact.test_cases')<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>`
     select r.rule_id as "ruleId", t.id, t.number, t.title, t.version, t.project_id as "projectId"

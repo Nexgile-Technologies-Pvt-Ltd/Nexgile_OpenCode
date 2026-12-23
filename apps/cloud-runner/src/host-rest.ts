@@ -1,6 +1,6 @@
 /**
- * RUN-19, RPO-3.3: what the runner's clients of Git hosts' REST APIs have in common (`gitlab/client.ts`,
- * `azure-devops/client.ts`), over `fetch` (no CLI):
+ * RUN-19, RPO-3.3, RPO-4: what the runner's clients of Git hosts' REST APIs have in common (`gitlab/client.ts`,
+ * `azure-devops/client.ts`, `bitbucket/client.ts`), over `fetch` (no CLI):
  *
  * - 15 s per call; at most 4 calls in flight per client (later ones wait their turn); a call answered 429 or 5xx is tried
  *   again at most 3 more times, after `Retry-After` (seconds or an HTTP date, at most 30 s) or a backoff of 1, 2 and 4 s;
@@ -8,6 +8,8 @@
  *   which says that the host did not do it.
  * - Each try is one log line of the client's event (`op`, `host`, `status`, `seconds`, `attempt`, `result`), never the
  *   token, a path beyond the operation's name or a body; `telemetry/metrics.ts` counts them.
+ * - `HostWaits`: a host that asks one call to wait gets no other from the same caller until then; a wait of more than 30 s
+ *   fails the call with the time, before it is sent.
  */
 import { logEvent, type RunnerLogEvent } from './log.ts'
 
@@ -64,6 +66,14 @@ export function retryAfterMs(value: string | null, now: number, max = HOST_MAX_R
   return Math.min(max, Math.max(0, at - now))
 }
 
+/** At most `max` characters, whole lines where that keeps half of them, with a last line that says that there was more. */
+export function cutText(body: string, max: number, note: string): string {
+  if (body.length <= max) return body
+  const room = max - note.length - 2
+  const line = body.lastIndexOf('\n', room)
+  return `${body.slice(0, line > room / 2 ? line : room).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}\n\n${note}`
+}
+
 export class HostRest<E extends Error> {
   private inFlight = 0
   private readonly waiting: Array<() => void> = []
@@ -92,10 +102,10 @@ export class HostRest<E extends Error> {
 
   /**
    * One call, with a JSON `body` for a write. Answers what `refusal` lets through with the parsed body; anything else
-   * throws the host's error after the tries above. `answered` gets each answer's headers; `before` runs before each try and
-   * then keeps the waits the host asks for itself.
+   * throws the host's error after the tries above. `before` runs before each try; `answered` gets each answer's status and
+   * headers, and says whether `before` keeps the wait that the host asks for.
    */
-  async request(op: string, method: HostMethod, url: string, headers: Record<string, string>, body?: unknown, hooks: { before?: () => Promise<void>; answered?: (status: number, headers: Headers) => void } = {}): Promise<HostAnswer> {
+  async request(op: string, method: HostMethod, url: string, headers: Record<string, string>, body?: unknown, hooks: { before?: () => Promise<void>; answered?: (status: number, headers: Headers) => boolean } = {}): Promise<HostAnswer> {
     const host = URL.canParse(url) ? new URL(url).host : ''
     for (let attempt = 1; ; attempt++) {
       await hooks.before?.()
@@ -106,6 +116,7 @@ export class HostRest<E extends Error> {
       let failure: E | null = null
       let unreached: 'timeout' | 'unreachable' | null = null
       let retryAfter: string | null = null
+      let kept = false
       try {
         const res = await this.fetchImpl(url, {
           method,
@@ -125,7 +136,7 @@ export class HostRest<E extends Error> {
             json = text.slice(0, 500)
           }
         }
-        hooks.answered?.(status, res.headers)
+        kept = hooks.answered?.(status, res.headers) ?? false
         const refused = this.host.refusal(res.status, json)
         if (refused) failure = this.host.failed(op, res.status, refused.message, refused.code)
         else answer = { status: res.status, headers: res.headers, json }
@@ -144,7 +155,7 @@ export class HostRest<E extends Error> {
       // A write the host may have done before failing (a 5xx, a timeout) is not sent again: only 429 says it was not.
       const retriable = status === 429 || (method === 'GET' && (status === null || status >= 500))
       if (!retriable || attempt > this.retries) throw failure!
-      if (retryAfter && hooks.before) continue
+      if (kept) continue
       const base = 1000 * 2 ** (attempt - 1)
       await this.sleep(retryAfterMs(retryAfter, this.now()) ?? Math.round(base * (0.5 + this.random() / 2)))
     }
@@ -161,5 +172,33 @@ export class HostRest<E extends Error> {
   private release(): void {
     this.inFlight--
     this.waiting.shift()?.()
+  }
+}
+
+/** When the callers of a host may call again, by whatever the host counts the calls of (an organisation, a token). */
+export class HostWaits<E extends Error> {
+  private readonly held = new Map<string, number>()
+
+  constructor(
+    private readonly name: string,
+    private readonly rest: Pick<HostRest<E>, 'now' | 'sleep'>,
+    private readonly failed: HostRules<E>['failed'],
+  ) {}
+
+  /** No call before `ms` from now; whether there is anything to wait for. */
+  hold(key: string, ms: number | null): boolean {
+    if (!ms) return false
+    const now = this.rest.now()
+    for (const [k, until] of this.held) if (until <= now) this.held.delete(k)
+    this.held.set(key, Math.max(this.held.get(key) ?? 0, now + ms))
+    return true
+  }
+
+  /** Waits as long as the host asked, or fails when that is longer than a person waits. */
+  async waited(op: string, key: string): Promise<void> {
+    const ms = (this.held.get(key) ?? 0) - this.rest.now()
+    if (ms <= 0) return
+    if (ms > HOST_MAX_RETRY_AFTER_MS) throw this.failed(op, null, `${this.name} asks to wait ${Math.ceil(ms / 1000)} seconds.`, 'busy')
+    await this.rest.sleep(ms)
   }
 }

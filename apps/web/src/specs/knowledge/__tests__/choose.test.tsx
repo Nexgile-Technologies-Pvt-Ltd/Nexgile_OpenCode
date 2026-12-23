@@ -49,6 +49,8 @@ function preview(overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
     gone: 0,
     wouldHold: { files: 0, bytes: 0 },
     limits: { files: 50_000, bytes: 50 * 1024 ** 3, over: null },
+    originals: 'copied',
+    textOnly: false,
     expiresAt: new Date(NOW + 86_400_000).toISOString(),
     ...overrides,
   }
@@ -219,7 +221,7 @@ describe('the numbers', () => {
 
 describe('a count in the list of sources', () => {
   const run = (overrides: Partial<Omit<KnowledgeSyncRun, 'counts'>>, listed = 0): KnowledgeSyncRun => ({ id: `${ID}09`, kind: 'full', state: 'listing', startedAt: new Date(NOW).toISOString(), finishedAt: null, errorCode: null, bytes: 0, counts: { listed, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }, ...overrides })
-  const source = (r: KnowledgeSyncRun | null, overrides: Partial<KnowledgeSource> = {}): ConnectedSource => ({ id: `${ID}01`, projectId: null, kind: 'confluence_cloud', name: SCRIPT, state: 'preview', fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Wiki', deleteAfterDays: null, filterable: false, readers: null, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...overrides, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } })
+  const source = (r: KnowledgeSyncRun | null, overrides: Partial<KnowledgeSource> = {}): ConnectedSource => ({ id: `${ID}01`, projectId: null, shared: false, sharedWith: null, kind: 'confluence_cloud', name: SCRIPT, state: 'preview', fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Wiki', connectionAt: null, deleteAfterDays: null, originals: 'copied', size: null, filterable: false, readers: null, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...overrides, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } })
   const row = (s: ConnectedSource) => render(<KnowledgePreviewRow source={s} now={NOW} locale="en-GB" busy={false} problem={null} onReview={() => undefined} onDiscard={() => undefined} />)
 
   test('counting, not started, or failed; one that counted is not at work any more', () => {

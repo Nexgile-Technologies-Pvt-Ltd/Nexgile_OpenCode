@@ -1,12 +1,13 @@
 /**
  * SRC-7 (#910): the table "Who reads the copy" of docs/specs/knowledge-sources.md and `READER_RULES` are the same, and each of its
- * rows is tried: the made-up SharePoint or Confluence gets a permission of that kind, and what a connector makes of it is who the
+ * rows is tried: the made-up SharePoint, Google Drive or Confluence gets a permission of that kind, and what a connector makes of it is who the
  * row says. How deep a group goes and how many people are in it is worked out over what is stored:
  * ../__tests__/knowledge-reader-rules.integration.ts has that, and what a person finds.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { createFakeConfluence, type ConfluenceSpace, type Reader } from '../../../test/fakes/fake-confluence.ts'
+import type { FakeGoogle, GoogleGrantee, GrantOptions } from '../../../test/fakes/fake-google-drive.ts'
 import type { FakeSiteGroup, FakePerson, ItemGrant } from '../../../test/fakes/fake-graph.ts'
 import { askFor, CONFLUENCE_READER_SCOPES, openReadersWorld, READERS_APP, READERS_CERTIFICATE, soon, whoReads, type ReadersWorld } from '../../../test/helpers/readers-world.ts'
 import { READER_RULES, type ReaderRule, type ReaderRuleId } from './reader-rules.ts'
@@ -94,6 +95,51 @@ async function inSharePoint(c: SharePointCase, o: { wide?: boolean; right?: bool
   return { found: await (await world.sharePointReaders(place)).of([askFor(place.id)], NOTHING_KNOWN, soon(), o.wide ?? true), id: place.id }
 }
 
+// ── Google Drive ─────────────────────────────────────────────────────────────
+
+/** Ada, Mia and Taro work at the company, Gil is a guest, Old's account is suspended and Gone's archived. Ada has the file shared with them. */
+interface GoogleCase {
+  rule: ReaderRuleId
+  what: string
+  /** With whom the file is shared besides, each as a reader. */
+  shared(g: FakeGoogle): Array<GoogleGrantee | [GoogleGrantee, GrantOptions]>
+  /** Besides Ada. */
+  lets: Expected
+  anyoneLink?: true
+}
+const raw = (fields: object): GrantOptions => ({ raw: fields })
+const GOOGLE: readonly GoogleCase[] = [
+  { rule: 'person', what: 'a person', shared: () => [at('Mia')], lets: ['mia'] },
+  { rule: 'person', what: 'a person whose access has ended, and one whose account was deleted', shared: () => [[at('Mia'), { until: new Date(world.clock) }], [at('Taro'), { deleted: true }]], lets: [] },
+  { rule: 'person', what: 'a person whose access ends later', shared: () => [[at('Mia'), { until: new Date(world.clock + 1000) }]], lets: ['mia'] },
+  { rule: 'guest', what: 'a person of another company', shared: () => [at('Gil')], lets: ['gil'] },
+  { rule: 'group', what: 'a group, without who is suspended', shared: (g) => [g.group('HR', [at('Mia'), at('Old')])], lets: ['mia'] },
+  { rule: 'group', what: 'a group with somebody whom Google calls external', shared: (g) => [g.group('HR', [{ raw: { type: 'EXTERNAL', email: at('Gil'), id: '1' } }])], lets: ['gil'] },
+  { rule: 'nested_group', what: 'three groups in each other', shared: (g) => [g.group('Outer', [g.group('Middle', [g.group('Inner', [at('Mia')])]), at('Taro')])], lets: ['mia', 'taro'] },
+  { rule: 'dynamic_group', what: 'a group that a rule fills: its members are told like any other’s', shared: (g) => [g.group('All of HR', [at('Mia')])], lets: ['mia'] },
+  { rule: 'link_company', what: 'the domain of the company', shared: (g) => [{ domain: g.company.domain }], lets: MEMBERS },
+  { rule: 'company_member', what: 'a group that has everybody in it', shared: (g) => [g.group('All', ['everybody'])], lets: MEMBERS },
+  { rule: 'audience', what: 'a target audience', shared: () => [{ domain: '03ab12.audience.googledomains.com' }], lets: [] },
+  { rule: 'link_anyone', what: 'anyone who has the link', shared: () => ['anyone'], lets: [], anyoneLink: true },
+  { rule: 'view', what: 'the name of a folder that is closed, and a published page', shared: () => [[at('Mia'), raw({ view: 'metadata' })], [at('Taro'), raw({ view: 'published', role: 'publishedReader' })]], lets: [] },
+  { rule: 'app', what: 'another service account, also in a group', shared: (g) => [g.account('backup'), g.group('Bots', [g.account('robot'), at('Mia')])], lets: ['mia'] },
+  { rule: 'unknown', what: 'a role that is not described', shared: () => [[at('Mia'), raw({ role: 'curator' })]], lets: 'closed' },
+  { rule: 'unknown', what: 'a type that is not described', shared: () => [[at('Mia'), raw({ type: 'agent' })]], lets: 'closed' },
+  { rule: 'unknown', what: 'a member of a group of a type that is not described', shared: (g) => [g.group('HR', [at('Mia'), { raw: { type: 'SHARED_DRIVE', id: '1' } }])], lets: 'closed' },
+]
+
+async function inGoogle(c: GoogleCase, o: { wide?: boolean; right?: boolean } = {}): Promise<{ found: ReadersFound; id: string }> {
+  const { drive, account, id } = world.googleDrive({ users: o.right ?? true })
+  const { google } = world
+  for (const name of ['Ada', 'Mia', 'Taro']) google.user(name)
+  google.user('Old', { suspended: true })
+  google.user('Gone', { archived: true })
+  google.user('Gil', { guest: true })
+  drive.share('HR/Pay.docx', at('Ada'))
+  for (const who of c.shared(google)) Array.isArray(who) ? drive.share('HR/Pay.docx', who[0], 'reader', who[1]) : drive.share('HR/Pay.docx', who)
+  return { found: await (await world.googleReaders(account)).of([askFor(id)], NOTHING_KNOWN, soon(), o.wide ?? true), id }
+}
+
 // ── Confluence ───────────────────────────────────────────────────────────────
 
 interface ConfluenceCase {
@@ -152,8 +198,9 @@ test('the guide has the same table in the same words', async () => {
 })
 
 test('each row of the table is tried at each system it is about', () => {
-  const tried = (id: string) => ({ SharePoint: SHAREPOINT.some((c) => c.rule === id), Confluence: CONFLUENCE.some((c) => c.rule === id) })
-  const wanted = ({ where }: ReaderRule) => ({ SharePoint: where === 'All' || where.includes('SharePoint'), Confluence: where === 'All' || where.includes('Confluence') })
+  const tried = (id: string) => ({ SharePoint: SHAREPOINT.some((c) => c.rule === id), 'Google Drive': GOOGLE.some((c) => c.rule === id), Confluence: CONFLUENCE.some((c) => c.rule === id) })
+  const isAt = ({ where }: ReaderRule, system: string) => where === 'All' || where.includes(system)
+  const wanted = (rule: ReaderRule) => ({ SharePoint: isAt(rule, 'SharePoint'), 'Google Drive': isAt(rule, 'Google Drive'), Confluence: isAt(rule, 'Confluence') })
   expect(Object.fromEntries(Object.keys(READER_RULES).map((id) => [id, tried(id)]))).toEqual(Object.fromEntries(Object.entries(READER_RULES).map(([id, rule]) => [id, wanted(rule)])))
 })
 
@@ -189,6 +236,36 @@ describe('SharePoint', () => {
     place.library.permissions('HR/Pay.docx', [{ group: hr }])
     const found = await (await world.sharePointReaders(place)).of([askFor(place.id)], NOTHING_KNOWN, soon())
     expect(found.groups.get(`group:${hr.id}`)).toMatchObject({ problem: 'unread', members: [] })
+  })
+})
+
+describe('Google Drive', () => {
+  test.each(GOOGLE.map((c) => [c.rule, c.what, c] as const))('%s: %s', async (_rule, _what, c) => {
+    const read = await inGoogle(c)
+    expectReaders(read, ['ada'], c.lets)
+    if (c.lets !== 'closed') expect((read.found.files.get(read.id) as Extract<FileReaders, { layers: unknown }>).anyoneLink).toBe(c.anyoneLink ?? false)
+    expect(world.noted).toEqual([])
+  })
+
+  const ofCompany = GOOGLE.filter((c) => READER_RULES[c.rule].lets === 'company')
+  test.each(ofCompany.map((c) => [c.what, c] as const))('%s lets nobody in while the switch is off or the right is missing', async (_what, c) => {
+    const asked = () => world.server.seen.filter((s) => s.path.startsWith('/admin/directory/v1/users')).length
+    expectReaders(await inGoogle(c, { wide: false }), ['ada'], [])
+    expect(asked()).toBe(0)
+    const without = await inGoogle(c, { right: false })
+    expectReaders(without, ['ada'], [])
+    expect(asked()).toBe(1)
+    expect([...without.found.groups].filter(([id]) => id.startsWith('company:')).map(([, group]) => [group.problem, group.members])).toEqual([['unread', []]])
+    expect(world.noted).toEqual([])
+  })
+
+  test('the word for what has no rule says the kind, and not who it is for', async () => {
+    const words = async (shared: GoogleCase['shared']) => [...(await inGoogle({ rule: 'unknown', what: '', shared, lets: 'closed' })).found.unknownKinds!]
+    expect(await words(() => [[at('Mia'), raw({ role: 'curator' })]])).toEqual(['role curator'])
+    expect(await words(() => [[at('Mia'), raw({ role: undefined })]])).toEqual(['role none'])
+    expect(await words(() => [[at('Mia'), raw({ type: 'agent' })]])).toEqual(['type agent'])
+    expect(await words(() => [[{ domain: 'fabrikam.test' }, raw({ domain: undefined })]])).toEqual(['domain without an address'])
+    expect(await words((g) => [g.group('HR', [{ raw: { type: 'SHARED_DRIVE', email: at('Mia') } }])])).toEqual(['member SHARED_DRIVE'])
   })
 })
 

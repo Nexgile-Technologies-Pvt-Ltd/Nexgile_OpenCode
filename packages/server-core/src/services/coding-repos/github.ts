@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process'
 import type { GitHubRepo, RepoListing } from '@nexgile/shared/protocol'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
+import { isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
 
 const LIST_LIMIT = 100
 const CACHE_MS = 60_000
@@ -102,9 +103,9 @@ export function isValidProjectPath(value: string): boolean {
   return /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/.test(value) && !value.split('/').some(part => part === '.' || part === '..')
 }
 
-/** RUN-19, RPO-3.3: the path of a repository on another host: GitLab's, or Azure DevOps' three names (with spaces and umlauts). */
+/** RUN-19, RPO-3.3, RPO-4: the path of a repository on another host: GitLab's, Azure DevOps' three names (with spaces and umlauts), or Bitbucket's, whose owner may start with `~`. */
 export function isValidListedPath(value: string): boolean {
-  return isValidProjectPath(value) || isAzureFullName(value)
+  return isValidProjectPath(value) || isAzureFullName(value) || isBitbucketFullName(value)
 }
 
 /** RUN-19: a Git host as a lister names it (`gitlab.com`, `git.example.com:8443`, `127.0.0.1:9000`). */

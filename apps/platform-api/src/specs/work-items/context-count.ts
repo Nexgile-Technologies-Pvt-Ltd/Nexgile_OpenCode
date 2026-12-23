@@ -8,14 +8,15 @@
  * Both writers take `lockItemLinks` first (context.ts and the knowledge route), so the count holds until they commit.
  */
 import type { OrgTx } from '@nexgile/db'
+import { countsIn } from '../../knowledge/shared/rule.ts'
 
 /** One writer of an item's Context at a time (the key SAG-02's knowledge links already took for their own count). */
 export async function lockItemLinks(tx: OrgTx, itemId: string): Promise<void> {
   await tx.named('specs.work_items.context_lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge-links:work_item:${itemId}`}, 0))`
 }
 
-/** The Context links of an item whose target is there: documents, feedback items and themes, and knowledge files. */
-export async function liveContextCount(tx: OrgTx, itemId: string): Promise<number> {
+/** The Context links of an item whose target is there: documents, feedback items and themes, and knowledge files, with `projectId` those that count in the item's project (SRC-8). */
+export async function liveContextCount(tx: OrgTx, itemId: string, projectId: string | null): Promise<number> {
   const rows = await tx.named('specs.work_items.context_count')<{ n: number }>`
     select (
       (select count(*) from work_item_context_links c
@@ -24,10 +25,10 @@ export async function liveContextCount(tx: OrgTx, itemId: string): Promise<numbe
        where c.org_id = ${tx.orgId} and c.item_id = ${itemId}
          and (c.document_id is null or (d.deleted_at is null and s.deleted_at is null)))
       + (select count(*) from knowledge_links k join knowledge_files f on f.id = k.file_id and f.org_id = k.org_id
-         where k.org_id = ${tx.orgId} and k.target_type = 'work_item' and k.target_id = ${itemId} and f.status <> 'deleted')
+         where k.org_id = ${tx.orgId} and k.target_type = 'work_item' and k.target_id = ${itemId} and f.status <> 'deleted' and ${countsIn(tx, projectId)})
     )::int as n`
   return rows[0]?.n ?? 0
 }
 
-/** The same for the limit: a link to a file that this person may not read (SRC-6) takes a place too. */
-export const countOfContext = (tx: OrgTx, itemId: string): Promise<number> => tx.readFilesAs('platform', () => liveContextCount(tx, itemId))
+/** The same for the limit: a link to a file that this person may not read (SRC-6), or that is not shared with the project any more, takes a place too. */
+export const countOfContext = (tx: OrgTx, itemId: string): Promise<number> => tx.readFilesAs('platform', () => liveContextCount(tx, itemId, null))

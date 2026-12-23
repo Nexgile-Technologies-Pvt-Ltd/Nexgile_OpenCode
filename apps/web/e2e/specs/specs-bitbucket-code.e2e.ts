@@ -8,6 +8,8 @@
  * - A spec is exported: one pull request with one commit, a second export updates it; after its merge the spec is in sync, and a
  *   tick on `main` is imported.
  * - A token that may only read: the export says which scope is missing, and goes on once a new token has it.
+ * - With the webhook: a pull request that names a work item gets the build status of its drift check, the Drift checks tab names it as
+ *   Bitbucket does, and the merge of an urgent fix is known at once. The automations' form says what a push needs.
  * - The switch `cloud.bitbucket` off: coverage, path search and export say so; on again, all is as before. A Viewer reads the
  *   same and has no Export.
  * axe on each page, and 320 px.
@@ -46,9 +48,10 @@ interface PullRequest {
   state: string
   source: string
   description: string
+  statuses: Array<{ name: string; state: string; description: string; url: string }>
 }
 
-async function order<T = Record<string, unknown>>(command: 'token' | 'repository' | 'commit' | 'pull_request', body: Record<string, unknown>): Promise<T> {
+async function order<T = Record<string, unknown>>(command: 'token' | 'repository' | 'commit' | 'pull_request' | 'webhook', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeBitbucket}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
@@ -65,14 +68,9 @@ async function connected(team: SpecsTeam, key: string, files: Record<string, str
     await order('token', { token, target: workspace, ...(having ? { scopes: having } : {}) })
     return token
   }
-  await setFlag(FLAG, '--allow-org', team.orgSlug)
   const client = clientOf(team)
-  const token = await newToken(scopes)
-  let made: Awaited<ReturnType<typeof create>> | undefined
-  const create = () => client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'bitbucket', baseUrl: `https://bitbucket.org/${workspace}`, label: workspace, token } }, { idempotencyKey: randomUUID() })
-  // the switch reaches the service a moment later
-  await expect(async () => void (made = await create())).toPass({ timeout: 30_000 })
-  const repository = made!.repositories[0]!
+  const made = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'bitbucket', baseUrl: `https://bitbucket.org/${workspace}`, label: workspace, token: await newToken(scopes) } }, { idempotencyKey: randomUUID() })
+  const repository = made.repositories[0]!
   expect(repository.fullName).toBe(`${workspace}/${REPOSITORY}`)
   const project = await createProject(team, { name: 'Bitbucket code', key, visibility: 'organisation' })
   const params = { orgId: team.orgId, projectId: project.id }
@@ -80,8 +78,13 @@ async function connected(team: SpecsTeam, key: string, files: Record<string, str
   return {
     params,
     fullName: repository.fullName,
-    commit: (text: Record<string, string | null>) => order<{ commit: string }>('commit', { ...at, files: text }),
-    newToken: async () => void (await client.call('git.connections.rotate', { params: { orgId: team.orgId, installationId: made!.installation.id }, body: { token: await newToken() } })),
+    commit: (text: Record<string, string | null>, branch?: string) => order<{ commit: string }>('commit', { ...at, files: text, branch }),
+    newToken: async () => void (await client.call('git.connections.rotate', { params: { orgId: team.orgId, installationId: made.installation.id }, body: { token: await newToken() } })),
+    /** Adds the connection's webhook to the workspace, as its administrator does. */
+    addWebhook: async () => {
+      const { url, secretToken } = await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: made.installation.id }, body: {} })
+      await order('webhook', { workspace, url: `${stack.api}${new URL(url).pathname}`, secret: secretToken })
+    },
     pullRequests: async (body: Record<string, unknown> = {}) => (await order<{ pullRequests: PullRequest[] }>('pull_request', { ...at, ...body })).pullRequests,
   }
 }
@@ -158,7 +161,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
         return await own.locator(what).count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
-  await setFlag(FLAG, '--remove-allow-org', team.orgSlug)
+  await setFlag(FLAG, '--deny-org', team.orgSlug)
   try {
     await untilCard('[data-coverage-error]')
     await expect(own.locator('[data-coverage-error]')).toHaveText(en('specs.designDocs.coverage.error.paused'))
@@ -171,7 +174,7 @@ test('a Bitbucket repository in Specs: the path search, link checks, coverage, a
     await expect(picker(page)).toContainText(en('specs.designDocs.picker.notSupported'))
     await page.keyboard.press('Escape')
   } finally {
-    await setFlag(FLAG, '--allow-org', team.orgSlug)
+    await setFlag(FLAG, '--remove-deny-org', team.orgSlug)
   }
   await untilCard('[data-coverage-summary]')
 })
@@ -260,7 +263,7 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
   expect(await storedMarkdown(team, tasks)).toContain('- [x] 1. Build the sign-in link')
 
   // the switch
-  await setFlag(FLAG, '--remove-allow-org', team.orgSlug)
+  await setFlag(FLAG, '--deny-org', team.orgSlug)
   try {
     await expect(async () => {
       await reloadShown(page, team, row)
@@ -269,6 +272,51 @@ test('a spec goes to Bitbucket and back: one pull request, a second export updat
       await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.disabled', { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
   } finally {
-    await setFlag(FLAG, '--allow-org', team.orgSlug)
+    await setFlag(FLAG, '--remove-deny-org', team.orgSlug)
   }
+})
+
+test('the webhook: a pull request that names a work item gets its drift check as a build status; the merge of an urgent fix is known at once; the automations say what a push needs', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const repo = await connected(team, 'BBE', { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT = 100\n' })
+  await repo.addWebhook()
+  const client = clientOf(team)
+  const item = await client.call('specs.workItems.create', { params: repo.params, body: { title: 'Payments up to 500 euros', status: 'ready', description: { purpose: 'A customer can pay 500 euros by card.' } } })
+  await repo.commit({ 'src/limit.ts': 'export const LIMIT = 500\n' }, 'limit')
+  const [opened] = await repo.pullRequests({ source: 'limit', title: `${item.key}: payments up to 500 euros` })
+
+  // no AI connection here: the check compares nothing and says so, at Bitbucket and in the tab
+  const status = async () => (await repo.pullRequests())[0]!.statuses.find(s => s.name === 'Nexgile drift check')
+  await expect.poll(async () => (await status())?.state, { timeout: 60_000 }).toBe('STOPPED')
+  const details = new URL((await status())!.url)
+  const row = page.locator('[data-drift-check]')
+  await openShown(page, team, `${details.pathname}${details.search}`, row)
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(`${repo.fullName}#${opened!.id}`)
+  await expect(row.locator('[data-drift-reason]')).toBeVisible()
+  await expect(row).not.toContainText(/GitHub|GitLab|Azure/)
+  await expect(page.locator('[data-drift-bitbucket]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-drift-check.png') })
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // the same pull request as an urgent fix, by its address
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/items`, page.locator('[data-urgent-fix-open]'))
+  await page.locator('[data-urgent-fix-open]').click()
+  await page.locator('[data-urgent-text]').fill('Card payments over 100 euros failed')
+  await page.locator('[data-urgent-pr]').fill(`https://bitbucket.org/${repo.fullName}/pull-requests/${opened!.id}/diff`)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-urgent-pr-state="open"]')).toBeVisible({ timeout: 30_000 })
+  await repo.pullRequests({ merge: opened!.id })
+  await expect(page.locator('[data-urgent-pr-state="merged"]')).toBeVisible({ timeout: 30_000 })
+  await expectNoSeriousViolations(page)
+
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/automations`, page.locator('[data-automation-new]'))
+  await page.locator('[data-automation-new]').click()
+  await page.locator('[data-automation-field="triggerType"]').selectOption('code_push')
+  await page.locator('[data-automation-field="repositoryId"]').selectOption({ label: repo.fullName })
+  await expect(page.getByText(en('specs.automations.editor.branchesHintBitbucket'))).toBeVisible()
 })

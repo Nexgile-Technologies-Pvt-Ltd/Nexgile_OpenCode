@@ -369,10 +369,16 @@
   "knowledge_reads": {
     "optional": true
   },
+  "knowledge_source_asks": {
+    "optional": true
+  },
   "knowledge_source_folders": {
     "optional": true
   },
   "knowledge_source_nodes": {
+    "optional": true
+  },
+  "knowledge_source_projects": {
     "optional": true
   },
   "knowledge_sources": {
@@ -618,6 +624,9 @@
     "optional": true
   },
   "publish_targets": {
+    "optional": true
+  },
+  "published_page_edits": {
     "optional": true
   },
   "published_pages": {
@@ -1086,6 +1095,27 @@
   },
   "users": {
     "optional": false
+  },
+  "vendor_files": {
+    "optional": true
+  },
+  "vendor_inventories": {
+    "optional": true
+  },
+  "vendor_objects": {
+    "optional": true
+  },
+  "vendor_risks": {
+    "optional": true
+  },
+  "vendor_upgrade_findings": {
+    "optional": true
+  },
+  "vendor_upgrade_notes": {
+    "optional": true
+  },
+  "vendor_upgrades": {
+    "optional": true
   },
   "waitlist": {
     "optional": true

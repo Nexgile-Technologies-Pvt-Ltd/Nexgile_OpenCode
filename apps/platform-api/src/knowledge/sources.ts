@@ -33,6 +33,7 @@ import {
   KNOWLEDGE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCES_PER_PLACE,
   type KnowledgeNotCopied,
+  type KnowledgeOriginals,
   type KnowledgeReadersRule,
   type KnowledgeReaderStand,
   type KnowledgeSeenResult,
@@ -69,12 +70,14 @@ import {
   type SourceActor,
   type UploadResult,
 } from './files.ts'
+import { connectionAt } from './connections/where.ts'
 import { createFolder } from './folders.ts'
 import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { careOn, endedAt } from './connections/access.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { AT_SOURCE } from './originals.ts'
 import { unreadCounts } from './readers/closed.ts'
 import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
@@ -92,6 +95,7 @@ interface SourceRow {
   kind: string
   name: string
   state: string
+  originals: KnowledgeOriginals
   lastFullRunAt: Date | null
   createdBy: string | null
   createdAt: Date
@@ -101,6 +105,9 @@ interface SourceRow {
   connectionName: string | null
   /** Since when the connection is let in no more. */
   endedAt: Date | null
+  connectionAt: string | null
+  shared: boolean
+  sharedWith: number
   everyMinutes: number
   nextAt: Date | null
   syncedAt: Date | null
@@ -130,6 +137,8 @@ interface SourceTotals {
   withdrawn: number
   asked: number
   closed: number
+  /** SRC-11: null for a source whose files are copied. */
+  size: KnowledgeSource['size']
 }
 
 /** SRC-6: what the one who asks may know of a source besides the files they may read. Nothing said is nothing. */
@@ -172,6 +181,9 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
   fileCount: Number(r.fileCount),
   withdrawnCount: Number(r.withdrawnCount),
   connectionName: r.connectionName,
+  connectionAt: r.connectionAt,
+  shared: r.shared,
+  sharedWith: r.shared && may.connects ? Number(r.sharedWith) : null,
   lastFullRunAt: r.lastFullRunAt ? iso(r.lastFullRunAt) : null,
   sync:
     r.kind === API_SOURCE
@@ -206,6 +218,8 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
   deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   filterable: r.filterable,
   ...(r.trust ? { trust: r.trust } : {}),
+  originals: r.originals,
+  size: totals.size && knowsAll(r, may) ? totals.size : null,
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -225,8 +239,9 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   const reader = typeof tx.fileReader === 'string' ? null : tx.fileReader.userId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
-      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", case when ${careOn(tx.orgId)} then ${endedAt(tx)} end as "endedAt",
-      s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", case when ${trustOn(tx.orgId)} then s.trust end as trust, s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when ${careOn(tx.orgId)} then ${endedAt(tx)} end as "endedAt",
+      s.shared, (select count(*)::int from knowledge_source_projects g where g.org_id = s.org_id and g.source_id = s.id) as "sharedWith",
+      s.originals, s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", case when ${trustOn(tx.orgId)} then s.trust end as trust, s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
@@ -259,22 +274,35 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
     order by lower(s.name), s.id`
 }
 
-const NO_FILES: SourceTotals = { files: 0, withdrawn: 0, asked: 0, closed: 0 }
+const NO_FILES: SourceTotals = { files: 0, withdrawn: 0, asked: 0, closed: 0, size: null }
 
 /** Every file of these sources, by source: what `SourceRights` lets through of it is said by `sourceJson`. */
 async function totalsOf(tx: OrgTx, sourceIds: readonly string[], may: SourceRights): Promise<Map<string, SourceTotals>> {
   if (sourceIds.length === 0) return new Map()
-  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.totals')<Omit<SourceTotals, 'closed'> & { id: string }>`
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.totals')<Omit<SourceTotals, 'closed' | 'size'> & { id: string }>`
     select f.source_id as id, count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked
     from knowledge_files f where f.org_id = ${tx.orgId} and f.source_id = any(${`{${sourceIds.join(',')}}`}::uuid[]) and f.status <> 'deleted' group by f.source_id`)
   // only who manages connections is told how many nobody reads
   const closed = may.connects ? await unreadCounts(tx, rows.map((r) => r.id)) : new Map<string, number>()
-  return new Map(rows.map(({ id, ...n }) => [id, { files: Number(n.files), withdrawn: Number(n.withdrawn), asked: Number(n.asked), closed: closed.get(id) ?? 0 }]))
+  return new Map(rows.map(({ id, ...n }) => [id, { files: Number(n.files), withdrawn: Number(n.withdrawn), asked: Number(n.asked), closed: closed.get(id) ?? 0, size: null }]))
+}
+
+/** SRC-11: the bytes of the sources of which only the text is kept: of their files there, of the text, and of copies that are still here. */
+async function sizesOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, NonNullable<KnowledgeSource['size']>>> {
+  if (sourceIds.length === 0) return new Map()
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.sizes')<{ id: string; originals: number; text: number; stored: number }>`
+    select f.source_id as id, coalesce(sum(v.size_bytes) filter (where v.version = f.current_version), 0)::float8 as originals,
+      coalesce(sum(v.text_bytes) filter (where v.version = f.current_version and v.original_ref is not null and f.status not in ('failed', 'refused')), 0)::float8 as text,
+      coalesce(sum(v.size_bytes) filter (where v.object_id is not null), 0)::float8 as stored
+    from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id
+    where f.org_id = ${tx.orgId} and f.source_id = any(${`{${sourceIds.join(',')}}`}::uuid[]) and f.status <> 'deleted' group by f.source_id`)
+  return new Map(rows.map((r) => [r.id, { originals: Number(r.originals), text: Number(r.text), stored: Number(r.stored) }]))
 }
 
 async function shown(tx: OrgTx, rows: readonly SourceRow[], may: SourceRights): Promise<KnowledgeSource[]> {
   const totals = await totalsOf(tx, rows.filter((r) => r.kind !== API_SOURCE).map((r) => r.id), may)
-  return rows.map((r) => sourceJson(r, totals.get(r.id) ?? NO_FILES, may))
+  const sizes = await sizesOf(tx, rows.filter((r) => r.originals === AT_SOURCE).map((r) => r.id))
+  return rows.map((r) => sourceJson(r, { ...(totals.get(r.id) ?? NO_FILES), size: r.originals === AT_SOURCE ? (sizes.get(r.id) ?? { originals: 0, text: 0, stored: 0 }) : null }, may))
 }
 
 /** The sources of a project (or of the organisation's own files, with null), by name; also the ones that were only counted (SRC-4.2). */
@@ -338,6 +366,8 @@ type SourceVerb =
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'
   | 'specs.knowledge.source_readers_set'
+  | 'specs.knowledge.source_shared'
+  | 'specs.knowledge.source_originals_set'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
 export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
@@ -546,6 +576,8 @@ export interface PushedRow {
   contentType: string | null
   objectId: string | null
   objectState: string | null
+  /** SRC-11: its bytes stay at the source. */
+  isAtSource: boolean
   sourceVersion: string | null
   sourceModifiedAt: Date | null
   sourceModifiedBy: string | null
@@ -558,7 +590,7 @@ export interface PushedRow {
 export async function filePushed(tx: OrgTx, sourceId: string, externalId: string): Promise<PushedRow | null> {
   const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
     select f.id, f.kind, f.name, f.folder_id as "folderId", f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
-      coalesce(v.sent_sha256, v.sha256) as sha256, v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
+      coalesce(v.sent_sha256, v.sha256) as sha256, v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState", v.original_ref is not null as "isAtSource",
       v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
     from knowledge_files f
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version

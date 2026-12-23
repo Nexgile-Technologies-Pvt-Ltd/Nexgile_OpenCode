@@ -26,6 +26,7 @@ import { changeFlag } from '../../../flags/store.ts'
 import { chunkMarkdown } from '../../../knowledge/chunker.ts'
 import { convertXlsx } from '../../../knowledge/convert/xlsx.ts'
 import { replaceChunks } from '../../../knowledge/ingest.ts'
+import { OriginalAway } from '../../../knowledge/originals.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, restoreSpec, type SpecsContext } from '../../store.ts'
@@ -585,6 +586,33 @@ describe('the exports', () => {
     await w.t.admin`update knowledge_files set current_version = 2 where id = ${own.fileId}`
     const seen = DemandWorkbook.parse((await w.call(P.owner, 'GET', `${own.at.path}/workbook?fileId=${own.fileId}`)).body)
     expect(seen).toMatchObject({ withoutRow: 1, sheets: [{ demands: 299 }] })
+  })
+
+  test('a file that stays in its document system is read there, or the person hears why not (SRC-11)', async () => {
+    const own = await anExcelList(await aProject(), tenderExcel(), 'at the source.xlsx')
+    const [stored] = (await w.t.admin`select object_id as id from knowledge_versions where file_id = ${own.fileId}`) as Array<{ id: string }>
+    await w.t.admin`update knowledge_versions set object_id = null, original_ref = 'tender', text_bytes = 10 where file_id = ${own.fileId}`
+    const asked: unknown[] = []
+    let answer: () => Promise<Uint8Array> = async () => tenderExcel()
+    const app = w.app({
+      deps: {
+        originals: {
+          keep: () => undefined,
+          read(_db, at) {
+            asked.push(at)
+            return answer()
+          },
+        },
+      },
+    })
+    const read = () => app.call(P.viewer, 'GET', `${own.at.path}/workbook?fileId=${own.fileId}`)
+    expect(DemandWorkbook.parse((await read()).body)).toMatchObject({ withoutRow: 0, sheets: [{ demands: 300 }] })
+    expect(asked).toEqual([expect.objectContaining({ orgId: A, fileId: own.fileId, version: 1 })])
+    for (const [problem, said] of [['changed', 'changed'], ['unavailable', 'source_away'], ['waiting', 'source_away'], ['gone', 'source_away']] as const) {
+      answer = () => Promise.reject(new OriginalAway(problem))
+      expect((await read()).body.error).toMatchObject({ code: 'demands_refused', details: { problem: said } })
+    }
+    await w.t.admin`update knowledge_versions set object_id = ${stored!.id}, original_ref = null, text_bytes = null where file_id = ${own.fileId}`
   })
 
   test('a person exports 10 times a minute', async () => {

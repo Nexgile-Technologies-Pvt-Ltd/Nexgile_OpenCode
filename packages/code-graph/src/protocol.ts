@@ -90,9 +90,10 @@ export interface AskRequest {
    * `uses`: what uses a thing, as data for people (`UsesArguments` → `UsesOfThing` as JSON, `../host/uses.cjs`).
    * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
    * `settings`: the tables that look like settings (`{ hidden }` → `SettingTables` as JSON, `../host/settings.cjs`).
+   * `flags`: where the code reads feature flags (`{ names, hidden }` → `FlagReads` as JSON, `../host/flags.cjs`).
    * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
    */
-  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'comments'
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'flags' | 'comments'
   args: Record<string, unknown>
 }
 
@@ -199,6 +200,39 @@ export interface SettingTables {
     readBy: Array<{ name: string; file: string; line: number }>
   }>
   more: number
+}
+
+/** A place in the code: `name` the function around it, or the file. */
+export interface FlagPlace {
+  name: string
+  file: string
+  line: number
+}
+
+/** Where the code reads the feature flags of a list (DBR-5). */
+export interface FlagReads {
+  /** One for each name that was asked about, at most 2,000, in their order. */
+  flags: Array<{
+    name: string
+    /** Places that read it, tests left out, and the first 20; `through`: the wrapper function or the constant it is read by. */
+    reads: number
+    at: Array<FlagPlace & { through: string | null }>
+    tests: number
+    /** Where a constant or a file that is no code has the name. */
+    elsewhere: FlagPlace | null
+    /** Reads with a name put together from parts that this one fits. */
+    perhaps: number
+  }>
+  /** Names that the code asks for in the same way and the list does not have, at most 100. */
+  unknown: Array<{ name: string; reads: number; at: FlagPlace[] }>
+  unknownTotal: number
+  /** Reads with a name that is made while the code runs, at most 100. `pattern`: its fixed parts (`pricing-…`), null without any. */
+  unresolved: Array<FlagPlace & { pattern: string | null }>
+  unresolvedTotal: number
+  /** The functions that are asked for the flags. */
+  readers: string[]
+  /** Not every file, or not every name, was looked for. */
+  cut: boolean
 }
 
 export type ServeMessage =

@@ -66,6 +66,7 @@
         overflow-wrap: anywhere;
         overscroll-behavior: contain;
         overflow-y: auto;
+        scrollbar-width: thin;
       }
 
       optgroup {

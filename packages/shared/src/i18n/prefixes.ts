@@ -277,6 +277,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   parityRuns: 'specs',
   // Requirements that several projects use (#1080, SGN-6).
   shared: 'specs',
+  // What a project has on SAP and Salesforce, and the upgrades of the vendors (#1032, IMP-9).
+  upgrades: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).

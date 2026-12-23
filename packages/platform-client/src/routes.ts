@@ -15,6 +15,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
+import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
@@ -53,6 +54,7 @@ import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_LOST_PROGRAM_ROUTES } from './schemas/specs-lost-programs.ts'
 import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
 import { SPECS_SHARED_REQUIREMENT_ROUTES } from './schemas/specs-shared-requirements.ts'
+import { SPECS_PLATFORM_ROUTES } from './schemas/specs-platform-upgrades.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
@@ -190,6 +192,7 @@ export const ROUTES = {
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_MEASUREMENT_ROUTES,
   ...SPECS_SHARED_REQUIREMENT_ROUTES,
+  ...SPECS_PLATFORM_ROUTES,
   ...SPECS_CLOSING_ROUTES,
   ...SPECS_PRODUCT_MERGE_ROUTES,
   ...SPECS_TERM_ROUTES,
@@ -252,6 +255,7 @@ export const ROUTES = {
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
+  ...KNOWLEDGE_SHARED_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,

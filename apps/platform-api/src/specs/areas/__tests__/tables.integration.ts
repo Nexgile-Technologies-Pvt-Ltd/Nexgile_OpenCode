@@ -71,6 +71,8 @@ const AS_OWNER: Record<string, string> = {
   knowledge_similar: 'files alike, found by a job',
   knowledge_file_matches: 'more places in one file, which the route reads first as the person',
   knowledge_readable: 'the lists of readers the person is in (SRC-6), without a name; its own policy asks it',
+  shared_sources_beside: 'the shared sources that are not for the person, or not for a project (SRC-8), by id; a role on a part of a project opens none. The policy of the files asks it',
+  attached_in_sources: 'the files attached to emails of these sources, by id, for the same policy',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
   // guests, who are decided by their own grants

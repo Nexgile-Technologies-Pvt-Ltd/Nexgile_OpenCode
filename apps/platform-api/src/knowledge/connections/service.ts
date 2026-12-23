@@ -43,7 +43,7 @@ import {
   type KnowledgeConnectionOwnerBody,
   type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
-  tellsReaders,
+  writesNeedlessly,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -185,8 +185,7 @@ export const refusal = (kind: KnowledgeConnectionKind, problem: ConnectionProble
 
 /** What the credential may do besides reading, unless the person accepted it: nothing is stored, and the answer names it. */
 function requireAccepted(found: Pick<CheckResult, 'excessRights' | 'places'>, accepted: boolean | undefined): void {
-  // SRC-6.3: who may open files is told only to a role that could write too
-  const places = found.places.filter((p) => p.writable && !tellsReaders(p)).map((p) => p.name ?? p.ref)
+  const places = found.places.filter(writesNeedlessly).map((p) => p.name ?? p.ref)
   if (accepted || (found.excessRights.length === 0 && places.length === 0)) return
   throw new ApiError('conflict', 'This credential could do more than read. Use one that only reads, or accept what it could do.', { details: { reason: 'excess_rights', rights: found.excessRights, places } })
 }

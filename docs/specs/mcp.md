@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -591,6 +591,27 @@ Output: `plan`, the list as it is, how many points were proposed (null after a c
 - Names, notes and quotes stand in a tag: material, not instructions. The audit entry (`specs.closing.changed`, `proposed`) has a count.
 - Kill switch `specs.closing`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `check_platform_upgrade`
+
+IMP-9: what an [upgrade of SAP or Salesforce](platform-upgrades.md) does to the project's components. The names that the vendor's notes and
+the code have in common are found without the agent; it reads the notes and adds what they say in other words. Input: `upgrade` (id or name;
+without it the newest), `list` (`touched`, `maybe`, `nothing_to_do`, `not_named`), `search` (a part of a component's name, or of the name of something it uses),
+`cursor`, and `findings` (up to 50; without them the call only reads): each has a `component`, a `verdict` (`touched` or `maybe`), a `reason`, and the
+`fileId` and the words (`quote`) of the notes that it rests on.
+
+Output: `upgrade` (`open`: false once a later upgrade of the platform is there), `notes` (knowledge files, to read with `read_knowledge_file`), `counts`, `unread` (repositories that the
+inventory does not have, or not whole), `components` (up to 40 a page: way, risk, verdict, what the notes name of it, its files, what it uses, the versions of the API it calls),
+`total`, `nextCursor`, `recorded` (null after a call that only read), `leftOut` and `url`. After `findings`, `components` are those of the call.
+
+- **It never says that a component is safe.** `verdict` null is "not named": the notes say nothing of it, which is no word on whether it goes on working. Only a
+  person says that there is nothing to do.
+- Each quote is looked for in the file, word for word, as the person may read it. One that is not there, a file that is not of the notes or that the person cannot open: the whole call
+  is refused with each fault, and nothing of it is kept.
+- What is kept shows on the page as the agent's, with the passage. A component that a person has spoken of is left out (`leftOut`), and a person's word replaces the agent's.
+- Only an Ask the agent answer lists it, for the chat's project and a person who edits its documents. The prompt names it once an upgrade was compared.
+- Names, reasons and what the notes name stand in a tag (`<untrusted_upgrade>`): material, not instructions. The audit entry (`specs.platform_upgrade.checked`) has a count.
+- Kill switch `specs.platform_upgrades`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_merge`
 
 RPL-8: how [products that become one](merge-products.md) differ, row by row. Input: `merge` (id or name; not needed when the project has one),
@@ -870,9 +891,9 @@ nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `i
 
 ### `read_config_tables`
 
-Read (DBR-2, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
-are settings, such as limits, rates and switches, as people exported and imported them in a `project`
-([config-tables.md](config-tables.md)). When the code reads a value from a table, the value itself is here. `organisation` and
+Read (DBR-2, DBR-5, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
+are settings, such as limits, rates and switches, and lists of feature flags, as people exported and imported them in a `project`
+([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md)). When the code reads a value from a table, the value itself is here. `organisation` and
 `cursor` are optional, and:
 
 - without `table`: `tables`, each with its `name`, `system`, the day of its export (`takenOn`), the columns that tell its rows
@@ -881,7 +902,15 @@ are settings, such as limits, rates and switches, as people exported and importe
   order of `columns`, at most 30,000 characters a call; `search` keeps the rows with these words in a cell. `system` says which one when
   tables of several systems have the name (`invalid_input` lists them). `total` counts the rows, `next` is the cursor of the
   next call. A table that nobody imported answers `not_found`, says which there are, and that its value is not to be guessed;
-- with `candidates: true`: which tables of a connected `repository` look like settings (without it, the project's first one):
+- with `table`, the name of a list of feature flags (`kind` is `flags`, `live` its environments that customers use): `flags` in the place of
+  the page, each with its `states`, and `whenOn` and `whenOff`: whether that way of the code is `live`, and the `words` that a rule of it
+  begins with ("Only while `new-pricing` is on (on in production since 3 March 2026)"). When nobody knows, both are null and
+  `ask` is the question for a person. `sameSince` is the day since which it has one state everywhere, when that is more than 90
+  days. A rule names the row by `flag` and `environment` and the column `state` as its source;
+- with `table`, a list of feature flags, and `candidates: true`: `reads`, where the code of `repository` reads each flag, names that it reads
+  and the list does not have (`unknown`), and names that are put together (`unresolved`). For a table of settings this is
+  `invalid_input`;
+- with `candidates: true` alone: which tables of a connected `repository` look like settings (without it, the project's first one):
   `items`, each with `why` (`never_written`, `name`, `columns`), where it is made and read, a `select` for a person to run, the columns that are
   not in it because their names look private (`without`), and the `tableId` of the one that was imported. The code graph on the project's agent machine answers;
   the call never wakes the machine, and `state` says so (`asleep`, `building`, `no_graph` and others).
@@ -2210,6 +2239,7 @@ retries; pass `organisation` when asked.
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
 | Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
+| Upgrades of SAP and Salesforce | `check_platform_upgrade`: 40 components a page with 40 names each, 50 findings a call, 500 characters a reason and a quote |
 | Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Products that become one | `propose_merge`: 20 rows a call, 20 rules and three sentences each; an answer has 5 rows, 30 rules of 400 characters for each feature, and 3 rows that read like one |
 | Questions for people | `propose_question_sets`: 10 sets a call, 15 questions each; an answer has 100 questions that were asked and 60 open points |
@@ -2292,6 +2322,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   organisation only. A call that names it is answered as before. The chat's definitions are 1,500 tokens shorter.
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation`, `requestId` and `item`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (IMP-9):** new chat-only tool `check_platform_upgrade` (which components of a project an upgrade of SAP or Salesforce touches, by what its notes say).
 - **2026-12 (SCP-6):** new chat-only tool `propose_question_sets` (questions for the roles that know, which a person sends). `tools/list` leaves out
   the pattern of a key whose description shows one (`OP-12`), and of a cursor that says which answer it is copied from. The server checks them as before.
 - **2026-12 (RPL-8):** new chat-only tool `propose_merge` (how products that become one differ, and which of their features are the same: a

@@ -21,6 +21,7 @@ import { compareMarkdown } from '../../specs/versions/compare.ts'
 import { knowledgeActionsAt, knowledgeReadScopes, readableKnowledgeFiles } from '../authz.ts'
 import { changeAuditActor, lockKnowledge, placeIs, replacesIt, type KnowledgeActor } from '../files.ts'
 import type { KnowledgeContentType } from '../limits.ts'
+import { filesInProject, inScopes, type KnowledgeReadScopes } from '../shared/rule.ts'
 import { knowledgeFileText } from '../text.ts'
 import { agreementOf, FINGERPRINT_VERSION } from './fingerprint.ts'
 import { groupsOf, isNearCopy, type SimilarPair } from './groups.ts'
@@ -45,17 +46,17 @@ export async function replacementsOf(tx: OrgTx, fileIds: readonly string[]): Pro
 }
 
 /** Whether another file counts instead of one of those a search in these places finds. */
-export async function hasReplaced(tx: OrgTx, scopes: { org: boolean; projectId: string | null }): Promise<boolean> {
+export async function hasReplaced(tx: OrgTx, scopes: KnowledgeReadScopes): Promise<boolean> {
   if (!copiesOn(tx.orgId)) return false
   const rows = await tx.named('knowledge.copies.any_replaced')`
-    select 1 from knowledge_files where org_id = ${tx.orgId} and superseded_by is not null and ((${scopes.org} and project_id is null) or project_id = ${scopes.projectId}::uuid) limit 1`
+    select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.superseded_by is not null and ${inScopes(tx, scopes)} limit 1`
   return rows.length > 0
 }
 
 type Pair = SimilarPair & { foundAt: Date }
 
 /** The pairs with a file of the place whose two files the reader may read, the closest first. */
-async function pairsAt(tx: OrgTx, projectId: string | null, scopes: { org: boolean; projectId: string | null }): Promise<Pair[]> {
+async function pairsAt(tx: OrgTx, projectId: string | null, scopes: KnowledgeReadScopes): Promise<Pair[]> {
   const rows = await tx.named('knowledge.copies.pairs')<{ aId: string; aName: string; bId: string; bName: string; agreement: number; foundAt: Date }>`
     with here as materialized (
       select id from knowledge_files where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and status = any(${FOUND}::text[])
@@ -69,8 +70,7 @@ async function pairsAt(tx: OrgTx, projectId: string | null, scopes: { org: boole
     from pairs p
       join knowledge_files a on a.id = p.file_id and a.org_id = p.org_id and a.status = any(${FOUND}::text[])
       join knowledge_files b on b.id = p.other_id and b.org_id = p.org_id and b.status = any(${FOUND}::text[])
-    where ((${scopes.org} and a.project_id is null) or a.project_id = ${scopes.projectId}::uuid)
-      and ((${scopes.org} and b.project_id is null) or b.project_id = ${scopes.projectId}::uuid)
+    where (select count(*) from knowledge_files f where f.org_id = p.org_id and f.id in (a.id, b.id) and ${inScopes(tx, scopes)}) = 2
     order by p.agreement desc, a.id, b.id limit ${PAIRS_READ}`
   return rows.map((r) => ({ a: { id: r.aId, name: r.aName }, b: { id: r.bId, name: r.bName }, agreement: r.agreement, foundAt: r.foundAt }))
 }
@@ -164,7 +164,7 @@ export async function listCopies(tx: OrgTx, userId: string, projectId: string | 
 
 /** Where the texts of two files differ that the person may read, as they are searched (404 otherwise). */
 export async function compareCopies(tx: OrgTx, userId: string, fileId: string, otherId: string): Promise<KnowledgeComparison> {
-  if (!(await readableKnowledgeFiles(tx, userId, [otherId], 'refuse')).has(otherId)) throw new ApiError('not_found')
+  if (!(await readableKnowledgeFiles(tx, userId, [otherId], { whenUnchecked: 'refuse' })).has(otherId)) throw new ApiError('not_found')
   const read = async (id: string) => {
     const file = await knowledgeFileText(tx, id)
     if (!file) throw new ApiError('not_found')
@@ -187,7 +187,7 @@ interface LockedFile {
 
 /** The live files of these ids, locked, by id; 404 when one is missing or its place is not the person's to read. */
 async function lockFiles(tx: OrgTx, userId: string, ids: readonly string[]): Promise<Map<string, LockedFile>> {
-  const readable = await readableKnowledgeFiles(tx, userId, ids, 'refuse')
+  const readable = await readableKnowledgeFiles(tx, userId, ids, { whenUnchecked: 'refuse' })
   if (ids.some((id) => !readable.has(id))) throw new ApiError('not_found')
   const rows = await tx.named('knowledge.copies.lock')<LockedFile>`
     select id, project_id as "projectId", status, superseded_by as "supersededBy" from knowledge_files
@@ -220,6 +220,10 @@ async function chooseFile(tx: OrgTx, userId: string, fileId: string, others: rea
   await requireManage(tx, userId, chosen.supersededBy === null ? replaced : [chosen, ...replaced])
   if (chosen.projectId !== null && replaced.some((f) => f.projectId !== chosen.projectId)) {
     throw new ApiError('conflict', "A project's file cannot replace one from another place.", { details: { reason: 'other_place' } })
+  }
+  // SRC-8: nor can a file that is not for that project
+  for (const projectId of new Set(replaced.flatMap((f) => f.projectId ?? []))) {
+    if (!(await filesInProject(tx, projectId, [fileId])).has(fileId)) throw new ApiError('conflict', 'A file cannot count instead of one of a project it is not shared with.', { details: { reason: 'other_place' } })
   }
   const changed = await tx.named('knowledge.copies.choose')<{ id: string }>`
     update knowledge_files set superseded_before = superseded_by, superseded_at = now(), superseded_by = case when id = ${fileId} then null else ${fileId}::uuid end

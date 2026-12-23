@@ -46,6 +46,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
+  one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
   one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
   for (const reason of WORKSPACE_FAILURE_REASONS) one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
@@ -240,8 +241,8 @@ describe('every type', () => {
 
 describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
-  // (PERSONAL_SPACE_BLOCKED_ACTIONS), so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type.startsWith('sso.') || type.startsWith('guest.')
+  // (PERSONAL_SPACE_BLOCKED_ACTIONS), and who asks for documents there would ask themselves, so these emails are never about one and keep the organisation's wording
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type.startsWith('sso.') || type.startsWith('guest.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx

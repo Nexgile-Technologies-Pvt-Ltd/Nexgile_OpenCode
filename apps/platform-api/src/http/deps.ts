@@ -44,6 +44,7 @@ import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
+import { createOriginals, type Originals } from '../knowledge/originals.ts'
 import { askingDb, type AskReaders } from '../knowledge/readers/fresh.ts'
 import { readersAsker } from '../knowledge/readers/now.ts'
 import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
@@ -149,6 +150,8 @@ export interface AppDeps {
   knowledgeExtractor?: KnowledgeExtractor
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
   knowledgeConnectors: ConnectorRegistry
+  /** SRC-11: reads the files that stay at their source (knowledge/originals.ts). */
+  originals: Originals
   /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
   embedder: KnowledgeEmbedder | null
   /**
@@ -372,8 +375,19 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }) })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
+  const originals =
+    overrides.originals ??
+    createOriginals({
+      objects,
+      connectors: knowledgeConnectors,
+      extractor: () => overrides.knowledgeExtractor ?? knowledgeReader(),
+      enabled: (orgId) => flags.isEnabled('specs.knowledge_sync', { orgId }),
+      now,
+      logger,
+    })
   return {
     knowledgeConnectors,
+    originals,
     config,
     logger,
     metrics,

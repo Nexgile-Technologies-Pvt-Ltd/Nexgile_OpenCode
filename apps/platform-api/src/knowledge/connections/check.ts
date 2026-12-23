@@ -24,15 +24,17 @@
  *   for a page in a page that does not exist, and for a change of that one.
  * - **Who may open files** (SRC-6.3): each place is asked for its permissions once, and what is missing for them is named apart
  *   (`missingReaderRights`, `readers` of a place). The connection works without them, so none of it is a problem or too much.
+ *   Of Google Drive, whether the account is told who is in a group is tried with the first groups of its drives. Where no drive has
+ *   a group, nothing can be said, and nothing is.
  */
 import { isTrackerKind, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionPlace, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
 import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
-import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
+import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
 import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
-import type { ConnectionSession, SessionRequest } from './session.ts'
+import { isGoogleApiOff, type ConnectionSession, type SessionRequest } from './session.ts'
 
 /** Places read at the same time. */
 const AT_ONCE = 4
@@ -159,7 +161,31 @@ async function checkGoogleDrive(session: ConnectionSession): Promise<Found> {
   const answer = res.status === 200 ? objectOf(res) : null
   if (!answer) throw new ConnectionProblem('unreachable', 'Google Drive did not answer as expected.')
   const drives = listOf(answer.drives).flatMap((drive) => driveOf(drive) ?? [])
-  return { places: drives.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places), missingRights: [], excessRights: [] }
+  return { ...(await readersOfDrives(session, drives.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places))), missingRights: [], excessRights: [] }
+}
+
+/** Groups of one drive that are tried: Google tells nobody who is in one of another company. */
+const GROUPS_TRIED = 3
+
+/** Whether we are told who may open the files of each drive, and who is in the groups among them. */
+async function readersOfDrives(session: ConnectionSession, drives: readonly StoredPlace[]): Promise<Required<Pick<Found, 'places' | 'missingReaderRights'>>> {
+  const tried = new Map<string, Promise<true | (typeof KNOWLEDGE_READER_RIGHTS.google_drive)[number]>>()
+  const tells = (group: string) => {
+    const asked = tried.get(group) ?? ifAllowed(session, membersAddress(group, 1), { signedFor: 'members' }).then((res) => res?.status === 200 || (res && isGoogleApiOff(res) ? 'Admin SDK API' : 'Groups Reader'))
+    tried.set(group, asked)
+    return asked
+  }
+  const places = await eachOf(drives, async (drive): Promise<StoredPlace> => {
+    if (drive.access !== 'read' || !drive.id) return drive
+    const res = await session.request(permissionsAddress(drive.id, 'type,emailAddress,deleted'))
+    if (res.status !== 200) return { ...drive, readers: 'none' }
+    const groups = listOf(objectOf(res)?.permissions).flatMap((p) => (p.type === 'group' && p.deleted !== true ? (text(p.emailAddress, 320) ?? []) : [])).slice(0, GROUPS_TRIED)
+    const told = await Promise.all(groups.map(tells))
+    return { ...drive, readers: groups.length === 0 || told.includes(true) ? 'all' : 'people' }
+  })
+  const answers = await Promise.all(tried.values())
+  const missing = answers.filter((a) => a !== true)
+  return { places, missingReaderRights: missing.length === answers.length ? missing.slice(0, 1) : [] }
 }
 
 /** Of these drives, the ones the session does not open. */

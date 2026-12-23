@@ -51,6 +51,8 @@ export const PUBLISHING_LIMITS = {
   pageBytes: 5 * 1024 * 1024,
   /** The largest file that SharePoint takes in one request. */
   fileBytes: 250 * 1024 * 1024,
+  /** SRC-18: days that somebody has to decide what was changed in a published page, before it is written over. */
+  editDays: 14,
 } as const
 const L = PUBLISHING_LIMITS
 
@@ -132,7 +134,7 @@ export const ProjectPublishing = z.strictObject({
   published: z.number().int().min(0),
   toLookAt: z.number().int().min(0),
   /** The newest of those to look at. */
-  attention: z.array(z.strictObject({ slug: z.string().max(64), title: z.string().max(200), state: z.enum(['asks', 'failed']) })).max(L.attention),
+  attention: z.array(z.strictObject({ slug: z.string().max(64), title: z.string().max(200), state: z.enum(['asks', 'edited', 'failed']) })).max(L.attention),
   /** For who may change it: the targets of the organisation. */
   targets: z.array(TargetInProject).max(L.targetsPerOrg),
   allowed: z.array(z.enum(['manage'])).max(1),
@@ -147,7 +149,7 @@ export type ProjectPublishingBody = z.infer<typeof ProjectPublishingBody>
  * Of a spec. `off`: no approval publishes it; `nothing`: nothing of it is approved yet; `waiting`: it is being published;
  * `published`; `asks`: some of its sources can be read by some people only, so a person has to say yes; `failed` (`problem`).
  */
-export const PUBLICATION_STATES = ['off', 'nothing', 'waiting', 'published', 'asks', 'failed'] as const
+export const PUBLICATION_STATES = ['off', 'nothing', 'waiting', 'published', 'edited', 'asks', 'failed'] as const
 export type PublicationState = (typeof PUBLICATION_STATES)[number]
 
 /**
@@ -187,6 +189,8 @@ export const SpecPublication = z.strictObject({
   nextTryAt: Timestamp.nullable(),
   /** Of `asks`: how many sources only some people can read. */
   limitedSources: z.number().int().min(0),
+  /** Of `edited` (SRC-18): how many changes of the pages nobody decided yet, and when they are written over. */
+  edits: z.strictObject({ open: z.number().int().min(0), until: Timestamp }).nullable(),
   /** The page of the spec, or null: a folder of SharePoint has none. */
   url: PlaceText.nullable(),
   publishedAt: Timestamp.nullable(),

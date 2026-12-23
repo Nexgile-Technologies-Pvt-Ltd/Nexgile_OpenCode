@@ -35,6 +35,7 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 | Person | a person in Suggesting mode |
 | Spec agent | the spec agent, for the person who asked it |
 | Automation "<name>" | an automation |
+| Automation, from "Someone in Confluence" | somebody who changed the [published page](publishing.md#when-somebody-edits-a-page-in-confluence) |
 | MCP "<client>" | a coding agent connected over MCP (its client name and version) |
 | API "<token name>" | a program using an API token |
 

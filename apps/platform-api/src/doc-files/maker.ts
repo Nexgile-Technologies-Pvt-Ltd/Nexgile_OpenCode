@@ -10,6 +10,8 @@
  *   (`ReturnedFile`, `word-returned.ts`), or prints why the file is refused;
  * - `pages` (SRC-17): makes a page of Confluence of each document that `job.json` names (`PagesJob`), into files of the
  *   folder that it prints the names of (`PagesMade`);
+ * - `edits` (SRC-18): compares the page of Confluence in `published` with the one in `now`, both in storage format, and writes
+ *   what somebody changed to `out` (`PageEdits`, `page-edits.ts`);
  * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
  *   file is refused.
  *
@@ -25,7 +27,7 @@ import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
 
-export type MakerOperation = 'make' | 'pages' | 'template' | 'returned'
+export type MakerOperation = 'make' | 'pages' | 'edits' | 'template' | 'returned'
 
 /** A comment's words where they are once the suggestions' insertions are left out. */
 export function acceptedComments(blocks: readonly TreeBlock[], comments: readonly DocFileComment[]): DocFileComment[] {
@@ -143,6 +145,13 @@ async function returned(folder: string): Promise<{ ok: true } | { refused: WordR
   }
 }
 
+async function edits(folder: string): Promise<{ ok: true }> {
+  const { pageEdits } = await import('./page-edits.ts')
+  const read = (name: string) => Bun.file(join(folder, name)).text()
+  await Bun.write(join(folder, 'out'), JSON.stringify(pageEdits(await read('published'), await read('now'))))
+  return { ok: true }
+}
+
 async function template(folder: string): Promise<{ ok: TemplateFound } | { refused: WordRefusal }> {
   const { cleanTemplate } = await import('./word-template.ts')
   try {
@@ -155,7 +164,7 @@ async function template(folder: string): Promise<{ ok: TemplateFound } | { refus
   }
 }
 
-const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, template, returned }
+const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, edits, template, returned }
 
 if (import.meta.main) {
   const [folder, operation] = process.argv.slice(2)

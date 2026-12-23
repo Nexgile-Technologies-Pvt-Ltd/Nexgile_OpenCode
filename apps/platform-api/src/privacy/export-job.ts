@@ -426,6 +426,13 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
       n++
     }
   }
+  // SRC-11: only their text is here
+  const elsewhere = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_at_source')<{ n: number }>`select count(*)::int as n from knowledge_versions where org_id = ${tx.orgId} and original_ref is not null`,
+    { name: 'privacy.export_at_source', files: { userId: ctx.userId } },
+  )
+  if (elsewhere[0]!.n > 0) ctx.note('objects', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
   if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
   ctx.count('objects', n)
 }

@@ -7,6 +7,8 @@
  * - **SharePoint**: a PDF for each document. A PDF that was made for the first time has an address only then, so the texts are
  *   made a second time, and written again where a link changed.
  * - **Only what changed is written** (`content_hash`), or what somebody changed there since (`external_version`).
+ * - **What somebody changed in a page of Confluence** comes back into the document first (SRC-18, edits.ts): until somebody has
+ *   decided it, nothing of the spec is written.
  * - **A page of ours that is gone** fails with `page_deleted`. A new one is made when somebody asks for it (`remake`), who may
  *   have deleted it on purpose.
  *
@@ -23,6 +25,7 @@ import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { addTemplate } from '../doc-files/files.ts'
 import { fileWords, languageTag, phaseWord, translator, type Translate } from '../doc-files/words.ts'
 import type { FolderPlace, SpacePlace } from './check.ts'
+import { PublishedEdits, type EditsEnv, type Looked } from './edits.ts'
 import { ConfluencePages, isTitleOf, titleOf, TITLE_ATTEMPTS, type PageThere } from './confluence.ts'
 import { ContentFolder, dayOf, phaseBanner, readLinks, specBanner, type ContentEnv, type Subject } from './content.ts'
 import { PublishProblem } from './problem.ts'
@@ -31,6 +34,8 @@ import { insertPage, letPageGo, pagesOfSpec, storePage, systemOf, type ApprovedP
 
 export interface PublishEnv extends ContentEnv {
   now(): number
+  /** SRC-18: what somebody changed there is looked for; null writes over it. */
+  edits: EditsEnv | null
   /** Tests only. */
   maker?: RunMakerOptions
 }
@@ -42,12 +47,23 @@ export interface PublishTask {
   session: ConnectionSession
   /** Pages that were deleted there are made again, and every page is written, whatever is known of it. */
   remake: boolean
+  /** Nothing is written: only what somebody changed there is looked for. */
+  look: boolean
   signal: AbortSignal
 }
 
 export interface Published {
   made: number
   changed: number
+  /** What was found out about changes there; null where nobody looks. */
+  looked: Looked | null
+  /** False: somebody has to decide first, or there was only to be looked. */
+  written: boolean
+}
+
+/** Somebody changed a page while it was being published: it has to be looked at again. */
+export class PageMoved extends Error {
+  override readonly name = 'PageMoved'
 }
 
 /** A page that ought to be there: `phase` null for the page of the spec. */
@@ -58,7 +74,7 @@ interface Wanted {
 
 class Publisher {
   private readonly t: Translate = translator()
-  private readonly out: Published = { made: 0, changed: 0 }
+  private readonly out: Published = { made: 0, changed: 0, looked: null, written: true }
 
   constructor(
     private readonly env: PublishEnv,
@@ -102,13 +118,21 @@ class Publisher {
     const system = systemOf.confluence(task.session.config.address!)
     const { publicUrl } = this.env
     const rows = await this.inTx('pages', (tx) => pagesOfSpec(tx, targetId, subject.spec.id))
-    const pages: (Wanted & { row: PageRow; there: PageThere; title: string })[] = []
+    const wanted: (Wanted & { row: PageRow | undefined; there: PageThere | null })[] = []
     for (const w of [{ phase: null, base: subject.spec.title }, ...this.wanted()]) {
-      const banner = w.phase ? phaseBanner(t, publicUrl, subject, w.phase) : specBanner(t, publicUrl, subject)
       const row = this.rowOf(rows, w)
-      const there = await this.there(row, (id) => writer.read(id))
+      wanted.push({ ...w, row, there: task.look && row ? await writer.read(row.externalId) : await this.there(row, (id) => writer.read(id)) })
+    }
+    const looked = this.env.edits && (await new PublishedEdits({ ...this.env, edits: this.env.edits }, task, writer, t).look(wanted.flatMap(({ row, there, phase }) => (row && there ? [{ row, there, phase }] : []))))
+    this.out.looked = looked
+    if (looked?.waits || task.look) return { ...this.out, written: false }
+
+    const pages: (Wanted & { row: PageRow; there: PageThere; title: string; keep: boolean })[] = []
+    for (const { row, there, ...w } of wanted) {
+      const banner = w.phase ? phaseBanner(t, publicUrl, subject, w.phase) : specBanner(t, publicUrl, subject)
       if (row && there) {
-        pages.push({ ...w, row, there, title: isTitleOf(row.title, w.base, key) ? row.title : titleOf(w.base, key, 0) })
+        const keep = looked?.keep.has(row.id) === true
+        pages.push({ ...w, row, there, title: keep || isTitleOf(row.title, w.base, key) ? row.title : titleOf(w.base, key, 0), keep })
         continue
       }
       const made = await freeName(w.base, key, titleOf, (title) => writer.create(title, bannerStorage(banner)))
@@ -116,7 +140,7 @@ class Publisher {
         insertPage(tx, { system, externalId: made.there.id, targetId, specId: subject.spec.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, version: String(made.there.version) }),
       )
       this.out.made++
-      pages.push({ ...w, row: { id, externalId: made.there.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, externalVersion: String(made.there.version), contentHash: null, files: [] }, there: made.there, title: made.name })
+      pages.push({ ...w, row: { id, externalId: made.there.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, externalVersion: String(made.there.version), contentHash: null, versionId: null, seenVersion: null, files: [] }, there: made.there, title: made.name, keep: false })
     }
 
     // a title that another page took meanwhile changes the links to it, so all is made once more
@@ -127,7 +151,7 @@ class Publisher {
   }
 
   /** False when a page needs another title than the one that the texts were made with. */
-  private async writePages(pages: (Wanted & { row: PageRow; there: PageThere; title: string })[], writer: ConfluencePages): Promise<boolean> {
+  private async writePages(pages: (Wanted & { row: PageRow; there: PageThere; title: string; keep: boolean })[], writer: ConfluencePages): Promise<boolean> {
     const { task, t } = this
     const { subject } = task
     const documents = pages.flatMap((p) => (p.phase ? [{ ...p, phase: p.phase }] : []))
@@ -154,12 +178,15 @@ class Publisher {
       for (const page of pages) {
         const { storage, files } = bodies.get(page.phase)!
         const hash = createHash('sha256').update(JSON.stringify([page.title, storage])).digest('hex')
+        if (page.keep) continue
         if (!task.remake && page.row.contentHash === hash && page.row.externalVersion === String(page.there.version)) continue
         const attached = new Set(task.remake ? [] : page.row.files)
         for (const file of files) if (!attached.has(file.name)) await writer.attach(page.there.id, { name: file.name, type: file.type, bytes: await Bun.file(join(folder, file.file)).bytes() })
         const message = page.phase ? t('specs.publishing.page.change', { version: page.phase.revision }) : t('specs.publishing.page.changeSpec')
-        const after = await writer.update(page.there, page.title, storage, message)
+        // a page that was just made says nothing yet that somebody could have changed
+        const after = await writer.update(page.there, page.title, storage, message, this.env.edits === null || page.row.contentHash === null)
         if (after === 'gone') throw new PublishProblem('page_deleted')
+        if (after === 'edited') throw new PageMoved()
         if (after === 'taken') {
           page.title = nextTitle(page.title, page.base, subject.project.key)
           return false
@@ -242,7 +269,7 @@ class Publisher {
       const page = { system: systemOf.library(place.driveId), externalId: there.id, targetId, specId: subject.spec.id, documentId: phase.documentId, title: there.name || fileNameOf(base, subject.project.key, 0), url: there.url, version: there.version }
       const id = await this.inTx('page_made', (tx) => insertPage(tx, page))
       this.out.made++
-      file.row = { id, externalId: there.id, documentId: phase.documentId, title: page.title, url: there.url, externalVersion: there.version, contentHash: null, files: [] }
+      file.row = { id, externalId: there.id, documentId: phase.documentId, title: page.title, url: there.url, externalVersion: there.version, contentHash: null, versionId: null, seenVersion: null, files: [] }
       file.there = there
     } else {
       const after = await writer.update(file.there.id, bytes)

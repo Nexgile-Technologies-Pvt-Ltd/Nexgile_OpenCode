@@ -31,10 +31,11 @@ import type { KnowledgeConfig } from './config.ts'
 import { ExtractError } from './extractor.ts'
 import { recognisedText } from './file-pages.ts'
 import { findingOf, hideInText, recordHidden, refusesSecretFiles, tooManyHidden } from './hide-secrets.ts'
-import { checkImage, readAll, type CheckedImage, type IngestDeps } from './ingest.ts'
+import { checkImage, type CheckedImage, type IngestDeps } from './ingest.ts'
 import { isReadInParts, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { failWaiting, pagesOf, savePageRead } from './page-store.ts'
+import { readOriginal, type Originals } from './originals.ts'
 import { fileNow, pagesNow, storePages, type FileNow } from './page-text.ts'
 import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy, type PersonalDataVerdict } from './personal-data/policy.ts'
 import { listFound, refuseVersion, setPersonalData } from './personal-data/store.ts'
@@ -57,6 +58,7 @@ const IMAGE_WORDS = 5
 
 export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'long' | 'auditSink'> {
   objects: Pick<IngestDeps['objects'], 'read' | 'delete' | 'purge'>
+  originals?: Originals
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'extractMaxChars'>
   metrics?: {
     /** `knowledge_recognised_pages_total{result}`. */
@@ -126,7 +128,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
 
     let outcome: RecogniseOutcome
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d))
+      const bytes = await readOriginal(d, ctx.db, { orgId, ...at, objectId: file.objectId }, { maxBytes: storedLimit(d), signal: ctx.signal })
       const image = isKnowledgeImageType(file.contentType) ? checkImage(bytes, file.contentType) : null
       outcome = (await readWaiting(bytes, image)) ?? (await index(image, true))
     } catch (err) {

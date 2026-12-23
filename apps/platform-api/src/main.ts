@@ -80,6 +80,7 @@ import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
+import { platformEnv, registerPlatformUpgradeJobs } from './specs/platform-upgrades/routes.ts'
 import { registerCodeImportResolver } from './specs/code-imports/store.ts'
 import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
@@ -198,13 +199,14 @@ import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
+import { registerLetGoJob } from './knowledge/source-originals.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
 import { registerReadDaysJob } from './knowledge/validity/read.ts'
 import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
-import { PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
+import { PUBLISHED_EDITS_FLAG, PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
 import { registerValidityJob } from './specs/source-changes/ending.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { createSpecsNotifier } from './notifications/producers.ts'
@@ -237,7 +239,7 @@ import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
-import { pushLookDeps } from './specs/repo-sync/hosts.ts'
+import { pushLookDeps, wholeCommitOf } from './specs/repo-sync/hosts.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
@@ -253,6 +255,8 @@ import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
 import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
+import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
+import { registerBitbucketWebhookJob } from './modules/git/bitbucket/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 import { registerPushLook } from './modules/git/push-look.ts'
 
@@ -677,7 +681,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })
     registerGitLabWebhookJob(registry, () => ({ ...deps.gitTokens, pushesEnabled: gitlabPushes }), () => deps.git.bus)
     registerAzureWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(AZURE_DEVOPS_FLAG, { orgId }) }), () => deps.git.bus)
-    // RPO-2.2: the pushes of repositories of GitLab and Azure DevOps without a webhook, looked for every 15 minutes
+    registerBitbucketWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(BITBUCKET_FLAG, { orgId }), wholeCommit: wholeCommitOf(deps) }), () => deps.git.bus)
+    // RPO-2.2: the pushes of repositories of GitLab, Azure DevOps and Bitbucket without a webhook, looked for every 15 minutes
     registerPushLook(registry, () => pushLookDeps(deps))
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
@@ -729,6 +734,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
     const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
+    // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
+    registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
     registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
@@ -782,6 +789,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
     const knowledgeDeps = {
       objects: deps.objects,
+      originals: deps.originals,
       extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
@@ -802,6 +810,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSyncJobs(registry, {
       connectors: deps.knowledgeConnectors,
       objects: deps.objects,
+      originals: deps.originals,
       keys: deps.keys,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
@@ -828,6 +837,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SRC-19: files that are gone at their source go when its rule says so, and what is left of a removed file with them
     registerRemoveGoneJobs(registry, { audit: deps.auditSink })
     registerRemovalJob(registry, { objects: deps.objects })
+    // SRC-11: the copies of a source of which only the text is kept from now on
+    registerLetGoJob(registry, { objects: deps.objects })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
     const trackerComments = commentsOnOf(deps)
@@ -867,6 +878,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       targets: deps.knowledgeConnections,
       objects: deps.objects,
       enabled: (orgId) => deps.flags.isEnabled(PUBLISHING_FLAG, { orgId }),
+      // SRC-18: what somebody changed there, as suggestions and comments
+      edits: { suggestions: suggestionsEnv(deps), comments: commentsEnv(deps), enabled: (orgId) => deps.flags.isEnabled(PUBLISHED_EDITS_FLAG, { orgId }) },
       publicUrl: config.publicUrl,
       publications: metrics.specPublications,
     }))

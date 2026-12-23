@@ -193,6 +193,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   pushed to the default branches meanwhile, as one push each; workspaces get their token at their next question. Pushes to
   other branches and pull requests of that time are not made up for.
 
+### cloud.bitbucket
+
+- **When**: Bitbucket connections (RPO-4) go wrong: Bitbucket slows us down or blocks us
+  (`specs_link_check_bitbucket_calls_total{result}`, the runners' `bitbucket.request` lines), its events start work that nobody
+  expects (`git_webhooks_total{provider="bitbucket"}`), or an access token may have leaked. The other hosts are not concerned.
+- **Command**: `bun run admin flags kill cloud.bitbucket …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: connecting, a new token, branches, exports, imports and the path search of these repositories answer
+  403 `feature_disabled`; the page **Git connections** offers no new one; link checks, the coverage and drift checks say that
+  they are paused; a push or pull request there starts nothing; a workspace that starts says "Bitbucket is turned off for
+  now." on these repositories.
+- **What a running workspace keeps**: it has Bitbucket's own access token, which works until its last day whatever Nexgile
+  does. If a token has leaked, a person must revoke it at Bitbucket as well.
+- **What keeps working**: the list of connections, removing one, the repositories in projects, the files that a workspace
+  already has, and every repository of another host. Events that come are answered and end `ignored`.
+- **Back on**: `bun run admin flags set cloud.bitbucket --enabled true …`. The next look (15 minutes) finds what was pushed to
+  the default branches meanwhile, as one push each. Pushes to other branches and pull requests of that time are not made up for.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.
@@ -1548,13 +1565,27 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
 
+### specs.knowledge_text_only
+
+- **When**: keeping only the text and a link of a source's files (SRC-11) misbehaves: files cannot be opened or read at their source, or
+  their document system is asked too often.
+- **What people see**: the choice **What is kept here** is gone from new sources, **Keep only the text** is gone from the sources that
+  copy, and both answer 403 `feature_disabled` (`details.flag`). **Keeps working**: the sources that keep only the text go on as they are,
+  because their files are nowhere else: search, the agents, **Open in** the document system, and reading an original for the agent. They
+  can still go back to copies.
+- **To stop reading originals at a document system**, use `specs.knowledge_sync`: then no source is synced, no new file is
+  read, and the agent says of an image that its source does not answer.
+- **Command and back on**: `kill specs.knowledge_text_only` (or `set specs.knowledge_text_only --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_text_only --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-stay-at-their-source).
+
 ### specs.knowledge_connection_care
 
 - **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the
   daily checks trouble a document system.
 - **What people see**: nobody is told before or after the sign-in of a connection ends, no connection is checked by itself, and who
-  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint or Confluence
-  names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
+  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint, Google
+  Drive or Confluence names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
   **Keeps working**: checking by hand, replacing a sign-in, copying, and the warning on the card 30 days before the end.
 - **Command and back on**: `kill specs.knowledge_connection_care` (or `set specs.knowledge_connection_care --deny-org <slug>` for one
   organisation), then `set specs.knowledge_connection_care --enabled true`. The next hour tells of what ends then; what was told already is
@@ -1563,9 +1594,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_company_readers
 
-- **When**: what is open to a whole company at SharePoint or Confluence (SRC-7) lets the wrong people in here, or reading a company's
+- **When**: what is open to a whole company at SharePoint, Google Drive or Confluence (SRC-7) lets the wrong people in here, or reading a company's
   list of people troubles its system.
-- **What people see**: a link for people in the company, "Everyone except external users", "Everyone", "All Confluence users" and a
+- **What people see**: a link for people in the company, a group with the whole company in it, "Everyone except external users", "Everyone", "All Confluence users" and a
   Confluence space that is open without an account let nobody in any more. The people and groups that a file names stay its readers,
   and a file without any is closed: an Owner or Admin finds it under **Settings**, **Files nobody can read**. Files that were read
   before close when their source is asked again, for an answer after 60 minutes and everywhere within 24 hours.
@@ -1577,10 +1608,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_source_permissions
 
-- **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
+- **When**: asking SharePoint, Google Drive and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
   use up what it allows us, the answers of people wait for it, or it lets somebody in who may not open the file there.
 - **What people see**: no source is asked any more. **What was read before counts for 60 minutes. After that nobody can open the
-  files of a source with the rule "The same people as in SharePoint" (or Confluence)**: they are left out of every search, which says so,
+  files of a source with the rule "The same people as in SharePoint" (or Google Drive, or Confluence)**: they are left out of every search, which says so,
   their pages answer 503 `unavailable` (`readers_not_checked`), and after 24 hours they are closed. New copies stay closed.
   **Keeps working**: copying, and the files of every source for which an Admin chose people or everyone, uploads and notes.
 - **For one organisation that needs its files meanwhile**, an Owner or Admin chooses the people of a source by hand (**Change** on its row).
@@ -1625,6 +1656,18 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   one that nobody started is deleted after a day. To stop the
   copying too, use `specs.knowledge_sync`.
 - **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
+
+### specs.knowledge_shared_sources
+
+- **When**: sources are shared with projects that should not have them (SRC-8), or changing it troubles the database.
+- **What people see**: **Change** next to for whom a source is, and **Ask for documents** on a project's page, answer 403
+  `feature_disabled` ("Sharing sources with projects is switched off for now. What is shared stays shared."). A new source of the
+  organisation can only be started for everyone. **Keeps working**: what is shared stays shared with the same projects, and nobody
+  else reads it. That is a rule of the database, which no switch turns off.
+- **To take a project out while it is off**: turn the switch on for the one organisation, `set specs.knowledge_shared_sources --allow-org <slug>`,
+  and let an Owner or Admin of it do it.
+- **Command**: `kill specs.knowledge_shared_sources`, or `set specs.knowledge_shared_sources --deny-org <slug>` for one organisation.
+- **Back on**: `set specs.knowledge_shared_sources --enabled true`.
 
 ### specs.knowledge_removals
 
@@ -2048,9 +2091,20 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.published_edits
+
+- **When**: bringing back what people change in published pages of Confluence (SRC-18) misbehaves: it suggests what nobody changed, floods
+  documents with suggestions or comments, holds publications back for no reason, or reads the customer's Confluence too often.
+- **What stops**: nobody looks for changes there, and no spec waits for a decision. **The next publication writes over what people
+  changed there**, as it did before SRC-18. The history of the page in Confluence keeps it. Publishing itself goes on.
+- **What people see**: a spec that waited for a decision is published when the last change is decided, or its 14 days are over.
+- **What stays**: the suggestions and comments that were made. People decide them like any others.
+- **Command and back on**: `kill specs.published_edits`, then `set specs.published_edits --enabled true`. Changes that were not
+  written over meanwhile are found within a day. Guide: [../specs/publishing.md](../specs/publishing.md#when-somebody-edits-a-page-in-confluence).
+
 ### specs.config_tables
 
-- **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read
+- **When**: configuration tables (DBR-2) or lists of feature flags (DBR-5) misbehave: an import marks rules that nothing changed for, a file that is read
   loads a machine, or a table holds what it must not.
 - **What stops**: no table is listed, shown, imported or removed, and no code is searched for tables that look like settings (every
   `specs.configTables` route answers 403 `feature_disabled`). No cell becomes a source. The tool `read_config_tables` is
@@ -2060,7 +2114,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **What stays**: the tables, their rows and the sources. To take a table's rows out of the database, turn it on and remove
   the table.
 - **Command and back on**: `kill specs.config_tables`, then `set specs.config_tables --enabled true`. Changes that were
-  known before are shown again at once. Guide: [../specs/config-tables.md](../specs/config-tables.md).
+  known before are shown again at once. Guides: [../specs/config-tables.md](../specs/config-tables.md),
+  [../specs/feature-flags.md](../specs/feature-flags.md).
 
 ### specs.lost_programs
 
@@ -2183,6 +2238,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **What stays**: the imports, and the measurements that requirements have as their source, with the values of then.
 - **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
   shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
+
+### specs.platform_upgrades
+
+- **When**: the inventory of SAP and Salesforce projects or their upgrades (IMP-9) misbehave: the job
+  `specs.platform_upgrades.read` keeps a Git host or the workers busy, or components are listed or matched wrongly.
+- **What stops**: no repository is read and nothing is compared. A job that waits ends, and its inventory and upgrades show as
+  failed. Every change answers 403 `feature_disabled`. The MCP tool `check_platform_upgrade` is
+  not listed.
+- **What people see**: the page **Platform upgrades** by its address with everything that was read and said, and that it is
+  turned off; **Features** has no link to it.
+- **What stays**: inventories, upgrades and what people said of components.
+- **Command and back on**: `kill specs.platform_upgrades`, then `set specs.platform_upgrades --enabled true`. Somebody presses
+  **Read again** or **Compare again** afterwards. Guide: [../specs/platform-upgrades.md](../specs/platform-upgrades.md).
 
 ### specs.question_sets
 

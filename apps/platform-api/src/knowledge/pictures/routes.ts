@@ -19,6 +19,7 @@ import { actorOf, OWN_AUDIT } from '../../specs/http.ts'
 import { ensureOrgKnowledgeProject, findOrgKnowledgeProject } from '../../specs/org-knowledge-project.ts'
 import { KNOWLEDGE_FILE_RESOURCE, mayOnKnowledgeFile } from '../authz.ts'
 import { ExtractError, ExtractUnavailable } from '../extractor.ts'
+import { awayRefusal, OriginalAway } from '../originals.ts'
 import { pictureReader, pictureSource } from './bytes.ts'
 import { DESCRIBE_DRAWINGS_KIND, lastDescribeJob, registerDescribeDrawingsKind, switchedOff } from './describe-kind.ts'
 import { describePicture, describePicturesAllowed, forgetDescription, listPictures, pictureFile, type PictureChange } from './store.ts'
@@ -148,5 +149,7 @@ export function pictureHandlers(deps: AppDeps): Routes {
 function refusal(err: unknown): null {
   if (err instanceof ExtractError) return null
   if (err instanceof ExtractUnavailable) throw new ApiError('unavailable')
+  // SRC-11: only the text of the file is here
+  if (err instanceof OriginalAway) throw awayRefusal(err)
   throw err
 }

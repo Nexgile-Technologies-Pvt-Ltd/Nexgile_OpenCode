@@ -321,6 +321,15 @@ export const SCANS: readonly Scan[] = [
       from lost_programs g where g.org_id = ${tx.orgId} and g.id > ${after}::uuid order by g.id limit ${limit}`,
   },
   {
+    kind: 'platform_upgrade',
+    tables: ['vendor_upgrades', 'vendor_upgrade_findings'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.platform_upgrades')<ScanRow>`
+      select u.id::text as id, u.id::text as object, u.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(u.name,
+        (select jsonb_agg(f.reason) from vendor_upgrade_findings f where f.org_id = u.org_id and f.project_id = u.project_id and f.upgrade_id = u.id and f.reason is not null)) as text
+      from vendor_upgrades u where u.org_id = ${tx.orgId} and u.id > ${after}::uuid order by u.id limit ${limit}`,
+  },
+  {
     kind: 'release',
     tables: ['spec_releases', 'spec_release_records', 'spec_release_documents'],
     rows: 10,
@@ -340,7 +349,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -353,7 +362,8 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
         (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),
-        (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id)) as text
+        (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id),
+        (select jsonb_agg(v.reason) from vendor_risks v where v.org_id = p.org_id and v.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {

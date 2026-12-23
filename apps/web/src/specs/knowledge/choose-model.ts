@@ -5,7 +5,7 @@
  *
  * The server decides everything: it looks up the choice once more when it counts, and refuses what is over a limit.
  */
-import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeOriginals, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -229,6 +229,19 @@ export function countedOf(preview: Pick<KnowledgeSourcePreview, 'files' | 'leftO
   }
 }
 
+/**
+ * SRC-11: whether the files of a counted source are copied. A source that is copied already stays as it is; a new one that
+ * has more bytes than fit is offered as text and links, until the person chooses.
+ */
+export function originalsOf(preview: Pick<KnowledgeSourcePreview, 'first' | 'originals' | 'textOnly' | 'limits'>, chosen: KnowledgeOriginals | null): KnowledgeOriginals {
+  if (!preview.first || !preview.textOnly) return preview.originals
+  return chosen ?? (preview.limits.over === 'bytes' || preview.limits.over === 'storage' ? 'at_source' : 'copied')
+}
+
+/** The limit it is over that way: the bytes of files that stay at their source count toward none here. */
+export const overAs = (preview: Pick<KnowledgeSourcePreview, 'limits'>, originals: KnowledgeOriginals): KnowledgeSourcePreview['limits']['over'] =>
+  originals === 'at_source' && preview.limits.over !== 'files' ? null : preview.limits.over
+
 const OVER: Readonly<Record<NonNullable<KnowledgeSourcePreview['limits']['over']>, string>> = {
   files: 'specs.knowledge.choose.over.files',
   bytes: 'specs.knowledge.choose.over.bytes',
@@ -291,6 +304,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
     const issues = (error as { details?: unknown }).details
     for (const issue of Array.isArray(issues) ? (issues as Array<{ path?: unknown; reason?: unknown }>) : []) {
       const path = typeof issue?.path === 'string' ? issue.path.replace(/^body\./, '') : ''
+      if (/^projects\b/.test(path)) return { key: 'specs.knowledge.sharing.errors.projectGone' }
       if (path.startsWith('filters.leaveOut')) return { key: 'specs.knowledge.choose.errors.folderGone', about: 'leaveOut' }
       if (path === 'address' || path.startsWith('places')) {
         // an address that is one, but the connection does not work: its own words
@@ -312,7 +326,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
   }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.choose.over.storage', stale: true }
   if (code === 'rate_limited') return { key: 'specs.knowledge.choose.errors.tooOften', values: { count: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) } }
-  if (code === 'feature_disabled') return { key: 'specs.knowledge.choose.errors.disabled' }
+  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.knowledge_shared_sources' ? 'specs.knowledge.sharing.errors.disabled' : 'specs.knowledge.choose.errors.disabled' }
   if (code === 'not_found') return { key: 'specs.knowledge.choose.errors.gone', gone: true }
   return sourceProblem(error)
 }

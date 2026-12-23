@@ -25,10 +25,9 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and cloud.bitbucket (RPO-4, off until its events, drift checks and workspaces are there) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
-      ['cloud.bitbucket', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
@@ -198,6 +197,9 @@ describe('the registry', () => {
       'specs.knowledge.sources.sync': 'specs.knowledge_sync',
       'specs.knowledge.sources.retry': 'specs.knowledge_sync',
       // SRC-2: what calls a document system (reading the list, pausing and removing a connection are not behind it)
+      // SRC-8: sharing a source with projects, and asking for one (reading both, and taking an ask back, are not behind it)
+      'specs.knowledgeShared.projects.change': 'specs.knowledge_shared_sources',
+      'specs.knowledgeShared.ask': 'specs.knowledge_shared_sources',
       'specs.knowledgeRemovals.preview': 'specs.knowledge_removals',
       'specs.knowledgeRemovals.create': 'specs.knowledge_removals',
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',
@@ -375,6 +377,14 @@ describe('the registry', () => {
       'specs.shared.withdraw': 'specs.shared_requirements',
       'specs.shared.insert': 'specs.shared_requirements',
       'specs.shared.answer': 'specs.shared_requirements',
+      // IMP-9: reading the inventory and the upgrades goes on with it off
+      'specs.platform.read': 'specs.platform_upgrades',
+      'specs.platform.risk': 'specs.platform_upgrades',
+      'specs.platform.upgrades.create': 'specs.platform_upgrades',
+      'specs.platform.upgrades.update': 'specs.platform_upgrades',
+      'specs.platform.upgrades.delete': 'specs.platform_upgrades',
+      'specs.platform.upgrades.compare': 'specs.platform_upgrades',
+      'specs.platform.upgrades.say': 'specs.platform_upgrades',
       'specs.parityRuns.import': 'specs.parity_runs',
       'specs.parityRuns.delete': 'specs.parity_runs',
       'specs.parityRuns.decide': 'specs.parity_runs',
@@ -523,7 +533,7 @@ describe('the registry', () => {
       // DBR-4: the uses of a table or a routine come from the graphs that the switch deletes
       'specs.codeUses.get': 'cloud.code_graph',
       'specs.codeUses.start': 'cloud.code_graph',
-      ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
+      ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove', 'flags', 'flagReads'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
       // DBR-10: everything that writes or runs; reading and deleting go on
       ...Object.fromEntries(['create', 'update', 'addScreen', 'updateScreen', 'acceptScreen', 'addTry', 'addNote', 'updateNote', 'writeDocument'].map((id) => [`specs.lostPrograms.${id}`, 'specs.lost_programs'])),
       // the agent's session is an agent run too

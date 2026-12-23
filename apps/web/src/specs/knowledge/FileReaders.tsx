@@ -27,7 +27,7 @@ export function FileReadersLine({ file, load }: FileReadersLineProps) {
     let live = true
     setFound('loading')
     read.current().then(
-      (readers) => live && setFound(readers ?? { rule: 'everyone', people: null }),
+      (readers) => live && setFound(readers ?? { rule: 'everyone', people: null, shared: false }),
       () => live && setFound('failed'),
     )
     return () => {
@@ -53,6 +53,7 @@ export function FileReadersLine({ file, load }: FileReadersLineProps) {
       </button>
       <p id={`${id}-readers`} role="status" className={open ? `break-words pl-5 ${found === 'failed' ? 'text-destructive' : ''}` : 'hidden'} data-knowledge-file-readers-words="">
         {!open ? '' : found === 'loading' ? t('specs.knowledge.loading') : found === 'failed' ? t('specs.knowledge.readers.file.failed') : t(words!.key, { system: systemOf(file.source.kind) ?? file.source.name, count: words!.count ?? 0, number: formatNumber(words!.count ?? 0, { locale: i18n.language || 'en' }) })}
+        {open && typeof found !== 'string' && found.shared && found.rule !== 'everyone' && ` ${t('specs.knowledge.readers.file.sharedToo')}`}
       </p>
     </div>
   )

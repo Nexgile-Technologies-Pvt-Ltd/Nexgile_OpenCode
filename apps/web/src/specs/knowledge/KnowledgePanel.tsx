@@ -16,6 +16,7 @@
  * - DRD-11: a saved email and the files that were attached to it lead to each other (AttachedFiles.tsx);
  * - LNG-2: the language a file is searched in, found or chosen, and its correction (FileLanguage.tsx);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
+ * - SRC-11: of a file whose text alone is kept, a link to it at its source instead of the preview and the download;
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
  * - KB-3: a note opens in the Specs editor (**Open**, for everyone who reads it), where people write it together; a
  *   note written before KB-3 gets its document on the first open (`specs.knowledge.document`). A note that has a
@@ -93,6 +94,7 @@ import { hasOwner, KNOWLEDGE_OWNERS_FLAG, ownerRefused } from './owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from './validity-model'
 import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
+import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
@@ -306,7 +308,7 @@ export function FileRow(p: FileRowProps) {
       <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
-      <FileSource name={p.file.name} source={p.file.source} withdrawn={p.file.withdrawn !== null} canManage={p.canManage} locale={p.locale} />
+      <FileSource name={p.file.name} source={p.file.source} withdrawn={p.file.withdrawn !== null} canManage={p.canManage} locale={p.locale} openedElsewhere={p.file.atSource !== undefined} />
       {p.loadReaders && <FileReadersLine file={p.file} load={p.loadReaders} />}
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
       <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
@@ -364,6 +366,7 @@ export function FileRow(p: FileRowProps) {
             {t('specs.knowledge.file.read')}
           </ShellLink>
         )}
+        <OpenAtSource file={p.file} className={OPEN_LINK} />
         {preview && (
           <SecondaryButton
             onClick={() => setPreviewing((v) => !v)}
@@ -467,7 +470,7 @@ export function FileRow(p: FileRowProps) {
                       {t('specs.knowledge.versions.download')}
                     </a>
                   ) : (
-                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : 'specs.knowledge.versions.notStored')}</span>
+                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : p.file.atSource || v.atSource ? 'specs.knowledge.originals.file.textKept' : 'specs.knowledge.versions.notStored')}</span>
                   )}
                   {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
                     <button

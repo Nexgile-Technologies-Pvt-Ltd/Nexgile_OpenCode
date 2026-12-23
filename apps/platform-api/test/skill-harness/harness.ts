@@ -79,8 +79,8 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
-import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, FeatureFlagReads, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
+import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolInput, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_WRITE_LIMITS,
@@ -154,6 +154,8 @@ import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../..
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
 import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
 import { rowsShown, tableFacts, tablesShown } from '../../src/specs/config-tables/agent.ts'
+import { flagsShown, readsShown } from '../../src/specs/config-tables/flags-agent.ts'
+import { flagsOfRows } from '../../src/specs/config-tables/flags.ts'
 import { cellIn } from '../../src/specs/config-tables/service.ts'
 import { tablesNamed, type TableRow } from '../../src/specs/config-tables/store.ts'
 import { ODDITIES_OFF, RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
@@ -192,6 +194,7 @@ import { checkSaid, mergePage, type CheckedSaying, type ComparedRow, type SaidOf
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
+import { checkUpgrade, type SkillPlatformUpgrade } from './platform-upgrade.ts'
 import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
@@ -255,6 +258,8 @@ export interface SkillChatSwitches {
   questionSets?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
+  /** IMP-9: `specs.platform_upgrades`, `check_platform_upgrade`. Absent: off, as in a project without an upgrade (`SkillProjectStore.platformUpgrade`). */
+  platformUpgrades?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
   closing?: boolean
   /** RPL-8: `specs.product_merge`, `propose_merge`. Absent: off, as in a project where no products become one (`SkillProjectStore.merge`). */
@@ -293,6 +298,8 @@ export interface SkillChatSwitches {
 
 /** DBR-2: a configuration table that somebody imported in the fixture's project. */
 export interface SkillConfigTable {
+  /** DBR-5: a list of feature flags, with the environments that customers use. */
+  live?: string[]
   name: string
   system?: string
   /** The day of its export. */
@@ -343,6 +350,8 @@ export interface SkillProjectStore {
   parity?: SkillParityPlan
   /** RPL-8: absent, no products become one here. */
   merge?: SkillMerge
+  /** IMP-9: an upgrade of Salesforce or SAP that was compared by name. */
+  platformUpgrade?: SkillPlatformUpgrade
   /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
   places?: SkillPlaces
   /** IMP-8: what was measured of the system that runs today (a test sets it), as an import keeps it. */
@@ -598,7 +607,7 @@ export interface SkillChatOptions {
   /** DSI-5: the frames in Figma that places of the project's documents rest on, which `read_frames` reads; default none. */
   frames?: ReadonlyArray<FrameBeside & { documentId: string }>
   /** DBR-2: the project's configuration tables with their rows, and what the code graph says of the tables of its repository; default none. */
-  configTables?: { imported?: readonly SkillConfigTable[]; candidates?: ConfigTableCandidates }
+  configTables?: { imported?: readonly SkillConfigTable[]; candidates?: ConfigTableCandidates; /** DBR-5: where the code reads the flags of a list. */ reads?: FeatureFlagReads }
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
@@ -1014,7 +1023,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const configTables = (options.configTables?.imported ?? []).map((t) => ({
     rows: t.rows,
     table: {
-      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
+      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), kind: t.live ? 'flags' : 'settings', live: t.live ?? [], name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
       rowCount: t.rows.length, importedAt: new Date(SKILL_CHAT_NOW), importedBy: FIXTURE_PERSON.id, importedByName: FIXTURE_PERSON.name, removedAt: null, sources: 0, toCheck: 0,
     } satisfies TableRow,
   }))
@@ -1179,6 +1188,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
+        ...(switches.tools && switches.platformUpgrades === true && store.platformUpgrade ? { platformUpgradeAvailable: true } : {}),
         ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
         // IMP-8: a project with measured values (turns.ts)
         ...(switches.tools && switches.measurements !== false && store.measured?.length ? { measurementsAvailable: true } : {}),
@@ -2343,15 +2353,30 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (switches.configTables === false) throw new Refusal('feature_disabled', CONFIG_TABLES_OFF)
         const head = { project: fixture.key, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/config-tables` }
         const from = Number(str('cursor') ?? 0)
+        const named = () => {
+          const [table, second] = tablesNamed(configTables.map((t) => t.table), str('table')!, str('system'))
+          if (!table) throw new Refusal('not_found', `No table \`${str('table')}\` was imported in ${fixture.key}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}).`)
+          if (second) throw new Refusal('invalid_input', `Tables of several systems have the name \`${str('table')}\`.`)
+          return table
+        }
+        if (input.candidates === true && str('table') !== undefined) {
+          // DBR-5: where the code reads the flags of a list
+          const table = named()
+          if (table.kind !== 'flags') throw new Refusal('invalid_input', `\`${table.name}\` is a table of settings.`)
+          const { reads, next } = readsShown(options.configTables?.reads ?? { state: 'no_graph' as const, reason: 'not_available' as const }, from)
+          return { ...head, reads, total: table.rowCount, next }
+        }
         if (input.candidates === true) {
           const candidates = options.configTables?.candidates ?? { state: 'no_graph' as const, reason: 'not_available' as const }
           return { ...head, candidates, total: candidates.state === 'answered' ? candidates.items.length + candidates.more : 0, next: null }
         }
         if (str('table') === undefined) return { ...head, ...tablesShown(configTables.map((t) => t.table), from), total: configTables.length }
-        const [table, second] = tablesNamed(configTables.map((t) => t.table), str('table')!, str('system'))
-        if (!table) throw new Refusal('not_found', `No table \`${str('table')}\` was imported in ${fixture.key}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}).`)
-        if (second) throw new Refusal('invalid_input', `Tables of several systems have the name \`${str('table')}\`.`)
+        const table = named()
         const words = str('search')?.toLowerCase()
+        if (table.kind === 'flags') {
+          const all = flagsOfRows(table, configTables.find((t) => t.table === table)!.rows.map((cells) => ({ cells, since: null }))).filter((f) => words === undefined || f.name.toLowerCase().includes(words))
+          return { ...head, ...flagsShown(all, from), total: all.length }
+        }
         const rows = configTables.find((t) => t.table === table)!.rows.filter((r) => words === undefined || r.some((c) => c.toLowerCase().includes(words)))
         const { page, next } = rowsShown(rows.slice(from), from, rows.length)
         return { ...head, table: { ...tableFacts(table), page }, total: rows.length, next }
@@ -2800,6 +2825,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           proposed: points?.length ?? null,
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
+      }
+      case 'check_platform_upgrade': {
+        // IMP-9 (mcp/tools/check-platform-upgrade.ts): the words of the notes are looked for as the tool does it
+        if (!may('document.edit')) throw new Refusal('forbidden', 'Only a person who may edit the documents of this project checks its upgrades.')
+        if (!store.platformUpgrade) throw new Refusal('not_found', 'The project has no such upgrade.')
+        const answer = checkUpgrade(store.platformUpgrade, input as SpecsMcpToolInput<'check_platform_upgrade'>, `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}`)
+        if ('refused' in answer) throw new Refusal('invalid_input', answer.refused)
+        return answer.result
       }
       case 'propose_question_sets': {
         // SCP-6 (mcp/tools/question-sets.ts): what is known, what is left out and the answers are the tool's own
@@ -3439,6 +3472,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&
+      (switches.platformUpgrades === true || t !== 'check_platform_upgrade') &&
       (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
@@ -3510,7 +3544,7 @@ interface NoteSection {
 }
 
 /** A note's sections by heading (the text before the first heading is its own section). */
-function noteSections(markdown: string): NoteSection[] {
+export function noteSections(markdown: string): NoteSection[] {
   const out: NoteSection[] = []
   const path: string[] = []
   let current: NoteSection = { headingPath: [], text: '' }

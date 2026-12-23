@@ -125,10 +125,15 @@ export function storageHandlers(deps: AppDeps): {
           select class, coalesce(sum(size_bytes), 0)::text as bytes, count(*)::int as objects from objects
           where org_id = ${tx.orgId} and state = any(${namesLiteral(COUNTED_STATES)}::text[])
           group by class order by class limit 100`
+        const [away] = await tx.readFilesAs('platform', () => tx.named('storage.usage.at_source')<{ files: number; bytes: number; textBytes: number }>`
+          select count(*)::int as files, coalesce(sum(v.size_bytes), 0)::float8 as bytes, coalesce(sum(v.text_bytes), 0)::float8 as "textBytes"
+          from knowledge_versions v join knowledge_files f on f.org_id = v.org_id and f.id = v.file_id and f.current_version = v.version
+          where v.org_id = ${tx.orgId} and v.original_ref is not null and f.status <> 'deleted'`)
         return {
           bytes: Number(usage?.bytes ?? 0),
           limit: await objects().quotaLimit(tx),
           byClass: rows.map((r) => ({ class: r.class as string, bytes: Number(r.bytes), objects: r.objects as number })),
+          atSource: { files: Number(away!.files), bytes: Number(away!.bytes), textBytes: Number(away!.textBytes) },
         }
       },
     },

@@ -94,7 +94,7 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
       <div ref={content} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
         {!draft && !problem && <SkeletonRows rows={3} label={t('specs.knowledge.loading')} />}
         {draft && (
-          <ReadersChoice draft={draft} orgId={orgId} projectId={source.projectId} system={systemOf(source.kind) ?? source.name} client={client} busy={busy} asked={asked} withoutSource={letGo} notTold={notTold} onChange={setDraft} />
+          <ReadersChoice draft={draft} orgId={orgId} projectId={source.projectId} shared={source.shared} system={systemOf(source.kind) ?? source.name} client={client} busy={busy} asked={asked} withoutSource={letGo} notTold={notTold} onChange={setDraft} />
         )}
         <SpecsProblemNotice problem={problem} {...(draft ? {} : { onRetry: () => void read() })} />
       </div>

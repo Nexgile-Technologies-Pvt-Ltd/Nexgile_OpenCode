@@ -70,6 +70,9 @@ export const SEARCH_IGNORED_VERBS = [
   // TST-1: a comment on a test case, and a bulk change (each case's own row is indexed by its update)
   'specs.test_case.commented',
   'specs.test_cases.bulk_updated',
+  // DBR-7: which rules a case checks; its own text does not change
+  'specs.test_case.rule_linked',
+  'specs.test_case.rule_unlinked',
   // REG-1: what is said about an open point, and what it concerns
   'specs.open_point.commented',
   'specs.open_point.linked',

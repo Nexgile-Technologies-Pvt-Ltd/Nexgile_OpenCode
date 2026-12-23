@@ -73,7 +73,7 @@ text, and works on an approved document too.
 |---|---|
 | (none) | a person |
 | Agent | the spec agent, for the person who asked it |
-| Automation | an automation |
+| Automation | an automation, or "Someone in Confluence" who changed a [published page](publishing.md#when-somebody-edits-a-page-in-confluence) |
 | MCP | a coding agent connected over MCP, for the person who connected it |
 | API | a program using a person's API token |
 

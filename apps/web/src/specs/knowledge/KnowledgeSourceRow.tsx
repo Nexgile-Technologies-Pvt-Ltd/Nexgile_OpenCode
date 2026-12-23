@@ -14,14 +14,18 @@
  * manage connections change it, and see how many files nobody can read and which.
  *
  * SRC-16: how much its files count beside others, which an Owner or Admin of the organisation changes (`FileTrust.tsx`).
+ * SRC-8: a source of the organisation's own files says for whom it is, everyone or the people of some projects, and every
+ * source which connection it is read through, with its tenant or address.
+ * SRC-11: of a source that keeps the text only the row says so, with both sizes (SourceOriginals.tsx).
  *
  * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
  */
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeNotCopied, KnowledgeSyncRun, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
+import type { KnowledgeNotCopied, KnowledgeOriginals, KnowledgeSyncRun, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { ClosedFiles } from './ClosedFiles'
@@ -30,7 +34,9 @@ import { SourceTrust } from './FileTrust'
 import { TONES } from './model'
 import { rowReaders, standKey, systemOf } from './readers-model'
 import { deleteAfterKey } from './removal-model'
+import { sharedWords, throughWords } from './sharing-model'
 import { SourceDeletion } from './SourceDeletion'
+import { SourceOriginals } from './SourceOriginals'
 import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isCounting, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
 
 export type NotCopiedState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; items: KnowledgeNotCopied[]; nextCursor: string | null; loadingMore: boolean }
@@ -45,6 +51,10 @@ export interface KnowledgeSourceRowProps {
   canConnect: boolean
   /** SRC-19: files that are gone at a source can be deleted here (`specs.knowledge_removals`). */
   canDelete?: boolean
+  /** SRC-8: a source of the organisation is shared with projects here (`specs.knowledge_shared_sources`). */
+  canShare?: boolean
+  /** SRC-11: a source can keep the text of its files only (`specs.knowledge_text_only`). */
+  canKeepText?: boolean
   orgId: string
   client: Pick<PlatformClient, 'call'>
   /** A change of this source is on its way. */
@@ -61,6 +71,8 @@ export interface KnowledgeSourceRowProps {
   onDeleteAfter?(days: number | null): void
   /** SRC-16: how much its files count; absent for people who may not say so. */
   onTrust?(level: KnowledgeTrustLevel): Promise<boolean>
+  /** SRC-11: whether its files are copied from now on. */
+  onOriginals?(originals: KnowledgeOriginals): void
   onAskWithdraw(): void
   onCancelWithdraw(): void
   onAnswer(answer: 'withdraw' | 'keep'): void
@@ -75,6 +87,8 @@ export interface KnowledgeSourceRowProps {
   /** Opens the numbers of the count. */
   onReview(): void
   onReaders(): void
+  /** Opens for whom it is, to change that. */
+  onSharing?(): void
 }
 
 export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
@@ -98,6 +112,10 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   /** SRC-6: whoever may read only some of the files is not told how many there are; whoever manages connections is. */
   const files = readers?.all?.files ?? source.fileCount
   const readBy = rowReaders(source)
+  // Nobody else is in a personal space: "everyone" says nothing there
+  const alone = useOptionalCurrentOrg()?.personal === true
+  const shared = alone && !source.shared ? null : sharedWords(source)
+  const through = throughWords(source)
   const none = readers && standKey(readers.you, canSetReaders)
   const system = systemOf(source.kind) ?? source.name
   const copied = open?.counts ?? null
@@ -123,6 +141,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
               sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
               ...(open || counts || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
               ...(p.canManage || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),
+              ...(through ? [t(through.key, through.values)] : []),
             ].join(' · ')}
           </p>
         </div>
@@ -179,6 +198,24 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {t(connection)}
         </p>
       )}
+      {shared && (
+        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-knowledge-shared-with={source.sharedWith ?? ''}>
+          <span className="min-w-0 break-words">{t(shared.key, { count: shared.count ?? 0, number: number(shared.count ?? 0) })}</span>
+          {p.canConnect && p.canShare && !isLetGo(source) && (
+            <button
+              type="button"
+              className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-haspopup="dialog"
+              aria-label={t('specs.knowledge.sharing.row.changeOf', { source: source.name })}
+              onClick={p.onSharing}
+              disabled={p.busy}
+              data-knowledge-sharing-change=""
+            >
+              {t('specs.knowledge.readers.row.change')}
+            </button>
+          )}
+        </p>
+      )}
       {readers && readBy && (
         <div className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-knowledge-readers={readers.rule}>
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -225,10 +262,10 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
         <div className="flex flex-col gap-1" data-knowledge-connected-progress="">
           <span className="text-label-sm">
             {!copied
-              ? t('specs.knowledge.sources.working')
+              ? t(source.originals === 'at_source' ? 'specs.knowledge.originals.working' : 'specs.knowledge.sources.working')
               : open.state === 'listing'
                 ? t('specs.knowledge.sources.listing', { count: copied.listed, number: number(copied.listed) })
-                : t('specs.knowledge.sources.copying', { done: number(copiedOf(copied)), count: copied.listed, number: number(copied.listed) })}
+                : t(source.originals === 'at_source' ? 'specs.knowledge.originals.reading' : 'specs.knowledge.sources.copying', { done: number(copiedOf(copied)), count: copied.listed, number: number(copied.listed) })}
           </span>
           {copied && open.state !== 'listing' && copied.listed > 0 && (
             <progress className="h-2 w-full" max={copied.listed} value={copiedOf(copied)} aria-label={t('specs.knowledge.sources.progressOf', { source: source.name })} />
@@ -289,6 +326,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
       )}
       {!isLetGo(source) && <SourceDeletion source={source} locale={locale} canDecide={p.canDecide} on={p.canDelete ?? false} busy={p.busy} onSet={(days) => p.onDeleteAfter?.(days)} />}
       <SourceTrust source={source} busy={p.busy} {...(p.onTrust ? { onSet: p.onTrust } : {})} />
+      {!isLetGo(source) && <SourceOriginals source={source} locale={locale} system={system} canChange={p.canConnect && p.onOriginals !== undefined} on={p.canKeepText ?? false} busy={p.busy} onSet={(originals) => p.onOriginals?.(originals)} />}
       {p.canConnect && source.filterable && !isLetGo(source) && (
         <div>
           {/* Two buttons, not one with other words: the focus of one does not stay on the other */}

@@ -288,7 +288,7 @@ export function codeDriftLine(d: CodeDrift): string | null {
   const said = [
     ...(d.on.length > 0 ? [`on for ${namesText(d.on)}`] : []),
     ...(d.off.length > 0 ? [`off for ${namesText(d.off)}`] : []),
-    ...(d.cannot.length > 0 ? [`not possible for ${namesText(d.cannot)} (it reads pushes to repositories of GitHub, GitLab and Azure DevOps that are connected)`] : []),
+    ...(d.cannot.length > 0 ? [`not possible for ${namesText(d.cannot)} (it reads pushes to repositories of GitHub, GitLab, Azure DevOps and Bitbucket that are connected)`] : []),
   ]
   if (said.length === 0) return null
   return `Detect code drift (an automation that compares each push to the default branch with the documents that link the changed files): ${said.join('; ')}. Say so in the report.${d.off.length > 0 ? ' Only a person turns it on: under Automations, or where the app offers it.' : ''}`

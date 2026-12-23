@@ -6,6 +6,7 @@
  * SRC-3: and who changed it there, when the source says.
  * SRC-19: a copy whose original is gone says on which day the source's rule deletes it.
  * SRC-2: a file that came through a connection names it, and says when that connection was removed.
+ * SRC-8: with its tenant or address, so files of the same name from two connections of one kind are told apart.
  */
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
@@ -14,6 +15,7 @@ import { formatDate } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { originalHref } from './model'
+import { throughWords } from './sharing-model'
 
 /** The link to the original; nothing without an `https` address. */
 export function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
@@ -50,10 +52,11 @@ function Withdrawn() {
   return <span className={CHIP} data-knowledge-source-withdrawn="">{t('specs.knowledge.source.withdrawn')}</span>
 }
 
-/** Under a file's name on the Knowledge page; nothing for a file without a source. */
-export function FileSource({ name, source, withdrawn = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; canManage: boolean; locale: string; now?: number }) {
+/** Under a file's name on the Knowledge page; nothing for a file without a source. `openedElsewhere`: only its text is kept, and OpenAtSource.tsx leads to it (SRC-11). */
+export function FileSource({ name, source, withdrawn = false, openedElsewhere = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; openedElsewhere?: boolean; canManage: boolean; locale: string; now?: number }) {
   const { t } = useTranslation()
   if (!source) return null
+  const through = throughWords(source)
   const when = source.modifiedAt ? formatShortDateTime(source.modifiedAt, locale) : null
   const from =
     when && source.modifiedBy
@@ -67,11 +70,11 @@ export function FileSource({ name, source, withdrawn = false, canManage, locale,
         <span className="min-w-0 break-words" data-knowledge-source-from="">
           {from}
         </span>
-        {source.connectionName && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t('specs.knowledge.source.through', { connection: source.connectionName })}</span>}
+        {through && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t(through.key, through.values)}</span>}
         {source.state === 'withdrawn' && !withdrawn && <Withdrawn />}
         {source.notCheckedSince && <NotCheckedSince since={source.notCheckedSince} />}
         {source.disconnected && <span className={CHIP} data-knowledge-source-disconnected="">{t('specs.knowledge.source.disconnected')}</span>}
-        <OriginalLink name={name} url={source.url} />
+        {openedElsewhere ? <span data-knowledge-text-only="">{t('specs.knowledge.originals.file.textOnly')}</span> : <OriginalLink name={name} url={source.url} />}
       </div>
       {canManage && (
         <p data-knowledge-source-managed="">{t(source.deletesAt ? 'specs.knowledge.source.managed' : source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
@@ -86,12 +89,13 @@ export function FileSource({ name, source, withdrawn = false, canManage, locale,
 }
 
 /** The same in a search hit, in one line; of an uploaded file that a person marked, that it was withdrawn (TRC-3). */
-export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn' | 'notCheckedSince'> }) {
+export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState' | 'sourceConnection' | 'withdrawn' | 'notCheckedSince'> }) {
   const { t } = useTranslation()
   if (hit.sourceName === undefined && !hit.withdrawn && !hit.notCheckedSince) return null
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-foreground/70" data-knowledge-hit-source="">
       {hit.sourceName !== undefined && <span className="min-w-0 break-words">{t('specs.knowledge.source.from', { source: hit.sourceName })}</span>}
+      {hit.sourceConnection !== undefined && <span className="min-w-0 break-words" data-knowledge-hit-connection="">{t('specs.knowledge.source.through', { connection: hit.sourceConnection })}</span>}
       {hit.withdrawn ? (
         <>
           <WithdrawnBadge mark={hit.withdrawn} />

@@ -151,7 +151,7 @@ describe('a person of the source is a person here', () => {
     const rows = (await w.t.admin`select kind, name, address::text from knowledge_principals where source_id = ${f.sourceId} order by kind`) as unknown[]
     expect(rows).toEqual([{ kind: 'group', name: 'Depot keepers', address: null }, { kind: 'person', name: null, address: P.editor.email }])
     const page = await w.call(P.editor, 'GET', `${org()}/knowledge/${f.fileId}`)
-    expect(page.body.readers).toEqual({ rule: 'source', people: 1 })
+    expect(page.body.readers).toEqual({ rule: 'source', people: 1, shared: false })
     expect(page.text).not.toContain('Depot keepers')
   })
 })
@@ -171,7 +171,7 @@ describe('groups and layers', () => {
     const f = await closed()
     await mirror(f.sourceId, f.fileId, [person('u1', P.editor.email), person('u2', P.viewer.email), group('g1'), group('g2'), group('g3')], [['g1']], { g1: ['g2', 'g1'], g2: ['g3'], g3: ['g1', 'u1'] })
     expect(await readers(f.fileId, f.name)).toEqual(['editor'])
-    expect((await w.call(P.editor, 'GET', `${org()}/knowledge/${f.fileId}`)).body.readers).toEqual({ rule: 'source', people: 1 })
+    expect((await w.call(P.editor, 'GET', `${org()}/knowledge/${f.fileId}`)).body.readers).toEqual({ rule: 'source', people: 1, shared: false })
   })
 
   test('every layer asks for a place in it, as a page of a wiki under two restrictions does', async () => {
@@ -433,7 +433,7 @@ describe('the rule of a source', () => {
     expect(set.status).toBe(200)
     expect(KnowledgeSource.parse(set.body.source)).toMatchObject({ fileCount: 0, readers: { rule: 'people', people: 1, you: 'not_chosen', all: { files: 1, closed: 0 } } })
     expect(await readers(one!, 'one.md')).toEqual(['viewer'])
-    expect((await w.call(P.viewer, 'GET', `${org()}/knowledge/${one}`)).body.readers).toEqual({ rule: 'people', people: 1 })
+    expect((await w.call(P.viewer, 'GET', `${org()}/knowledge/${one}`)).body.readers).toEqual({ rule: 'people', people: 1, shared: false })
 
     m.put(doc('two'))
     w.clock.now += 3_600_000

@@ -364,7 +364,9 @@ select state, readers_rule, readers_next_at, wait_until from knowledge_sources w
   `connectors/reader-rules.ts` and in the table of [knowledge-sources.md](../specs/knowledge-sources.md#who-reads-the-copy); a test compares both.
 - **A file that is shared with the whole company has no readers**: with `company_unread` the right is missing; with `nobody_named` for
   many such files at once look whether the kill switch `specs.knowledge_company_readers` is off. The people of the company are one group for a source, read once in 45 minutes at most.
-- **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right.
+- **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right. In
+  Google Drive the account is a Viewer in place of a Contributor; `groups_unread` there is the admin role Groups Reader, the Admin SDK API
+  that is not turned on, or a group of another company, whose people Google tells nobody.
 - **`check_failed`, or many 503 `readers_not_checked`**: the source does not answer. Log lines: `knowledge.readers_checked` (one for each
   source an answer waited for: `result` is `read`, `late`, `stopped` or `off`, with the time in `ms`), `knowledge.readers_read` (a run
   of the daily reading: `outcome` and the connector's `code`), `knowledge.readers_closed` (files closed after a day). The connection has
@@ -395,6 +397,32 @@ select user_id, dedupe_key, created_at from notifications where org_id = '<org>'
 - **`knowledge.connection_tell_failed`** in the log names a connection whose people could not be told; the next hour tries again.
 - **`last_checked_at` is days old for all connections**: look at the queue for `knowledge.connections_due` and `knowledge.connection_check`.
 - **Turn it off**: `specs.knowledge_connection_care`; read [what that closes](kill-switches.md#specsknowledge_connection_care) first.
+
+## Files that stay at their source
+
+SRC-11. A connected source with `originals = 'at_source'` keeps the text of its files and no bytes: such a version has no object, and
+`knowledge_versions.original_ref` holds the id of its original. Whoever needs the bytes (the first conversion, scanned pages, an image for
+the agent) reads them at the source for that moment (`originals.ts`). As the organisation, or as an operator:
+
+```sql
+select id, kind, state, originals, originals_at, wait_until from knowledge_sources where org_id = '<org>' and originals = 'at_source';
+select f.status, f.failed_reason, count(*), sum(v.size_bytes) as there, sum(v.text_bytes) as here, count(v.object_id) as copies_left
+  from knowledge_files f join knowledge_versions v on v.file_id = f.id where f.source_id = '<source>' and f.status <> 'deleted' group by 1, 2;
+```
+
+- **Files are Failed with `source_unavailable`**: the source gave no original for 8 hours, or refused it three times. The next sync asks for up
+  to 500 of them again. Look at the connection first ([below](#a-connection-to-a-document-system-does-not-work)).
+- **`knowledge.original_away`** in the log says why an original could not be read: `waiting` (the source asked for time), `unavailable`,
+  `changed` (another version is there; the next sync brings it) or `gone`. **`knowledge.original_read`** says that one was read,
+  with its bytes and never its name. Many of them for one source mean that something needs originals again and again: look for files whose
+  conversion fails.
+- **`copies_left` stays above 0 after an Admin chose "Keep only the text"**: the job `knowledge.let_originals_go` deletes 100 copies a
+  transaction. `select * from jobs where kind = 'knowledge.let_originals_go' and org_id = '<org>'` says how far it is. It stops
+  by itself when the source copies again.
+- **"I cannot open the file."** The document system refused the person: they need access there. Nexgile hands on none.
+- **An improved converter** reads the files of such a source after a sync by itself, 5,000 a day; nobody starts it. The job is
+  `knowledge.reconvert` with a `sourceId`.
+- **Turn it off** for new sources: [`specs.knowledge_text_only`](kill-switches.md#specsknowledge_text_only).
 
 ## Files that hold for a time
 
@@ -628,7 +656,8 @@ for an incident.
    that has files left, their first runs spread by one second a file.
 4. Follow it with the query "Files read again" above. The same command prints 0 files when it is done.
 
-- **What it takes**: the Ready files whose current version an older converter read. Not notes of the editor, not Failed
+- **What it takes**: the Ready files whose current version an older converter read, but not those that
+  [stay at their source](#files-that-stay-at-their-source): they are read again after a sync, without a command. Not notes of the editor, not Failed
   or Refused files (Retry reads a failed one with the new converter). An image of before DRD-5 is not converted: the text in it is
   read by `knowledge.recognise`. Scanned pages that were read already keep their text and are not read again.
 - **What people see**: a file is Ready all the time, and search finds its old text until the new one is stored. The

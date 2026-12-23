@@ -3547,14 +3547,22 @@ connection beside GitLab's, through the same routes, table, jobs and audit actio
   field and one of `BITBUCKET_PROBLEMS`.
 - **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
   (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
-  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files.
+  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
+  writes the drift check's build status and comment.
+- **Events** (`webhooks.ts`, `events.ts`): `POST /api/v1/webhooks/bitbucket/:installationId` takes pushes and pull requests, signed
+  with the connection's secret; the job `bitbucket.webhook` publishes them on the Git event bus. What it shares with Azure DevOps is in
+  `src/modules/git/host-webhooks.ts`, `host-pull-requests.ts` and `ref-updates.ts`. Without a webhook `push-look.ts` looks as for GitLab.
+- **Runners** (`src/modules/git/token-credentials.ts`): `git-credentials` hands out the connection's token
+  ([the runner's side](../cloud-runner/README.md#bitbucket-rpo-4)).
 
-Flag `cloud.bitbucket`, off by default until events, drift checks and workspaces work too. The fake is
-`test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`), for a suite with a database
-`test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`). Tests: `place.test.ts`,
-`cloud.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`, `host-contract.test.ts`,
-`test/bitbucket.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and
-`apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
+Kill switch `cloud.bitbucket` ([kill switches](../../docs/runbooks/kill-switches.md#cloudbitbucket)): off, connecting, exports, imports and the path
+search are 403 `feature_disabled`, link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs
+skip these connections. The fake is `test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`),
+for a suite with a database `test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`).
+Tests: `place.test.ts`, `cloud.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`,
+`host-contract.test.ts`, `test/bitbucket.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
+`test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
+`drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
 ### Demands
 
@@ -4189,6 +4197,36 @@ The routes are in that guide.
   document had, or that somebody turned down (`turned_down` of the screen), is not written again.
 - **Events**: eight audit actions `specs.lost_program.*` with ids and counts, never a name, a text or a value; all are sent as
   `lost_program.changed`.
+
+## Platform upgrades
+
+`src/specs/platform-upgrades/` (IMP-9, #1032; migration `0324_vendor_upgrades.sql`): what a project has on SAP or Salesforce, and what
+an upgrade of the vendor does to it ([docs/specs/platform-upgrades.md](../../docs/specs/platform-upgrades.md)). Which component a
+file belongs to, how it was made, the names in a text and the comparison are `@nexgile/shared/platform-inventory`, without a
+database, which the skill harness uses too. Kill switch `specs.platform_upgrades`.
+
+| Route, below `/api/v1/orgs/:orgId/spec-projects/:projectId/platform` | Right | Notes |
+|---|---|---|
+| `GET` it, `…/objects`, `…/upgrades/:upgradeId` and `…/test-plan` | `specs.document.read`, session only | Also with the switch off |
+| `POST …/read` | `specs.document.edit` | 20 an hour a person, together with the comparisons |
+| `PUT …/risks` | `specs.document.edit` | The risk of a way, with a reason; null gives the usual one back |
+| `POST …/upgrades`, `PATCH` and `DELETE …/upgrades/:upgradeId`, `POST …/compare` | `specs.document.edit` | Only the newest upgrade of a platform changes: 409 `upgrade_closed` |
+| `PUT …/findings` | `specs.document.edit` | What a person says of a component, with a reason |
+
+- `read.ts` is the job `specs.platform_upgrades.read`: it lists the default branches through `repo-sync/files-once.ts`, reads each
+  text once (`vendor_files` keeps what it said under its digest, never the text), and writes the components. A thread
+  (`worker.ts`) reads the files and the notes, since both come from outside and can be large.
+- `compare.ts` runs at the end of that job for the upgrades that wait: by name, without a model, with the notes as the person who
+  asked may read them. What somebody said stays; when the component or its names in the notes change it is `outdated`.
+- A component without a finding is **not named**, never safe: no field, text or tool says otherwise. `nothing_to_do` comes only
+  from a person, with a reason.
+- `test-plan.ts` works out what to test when it is asked for: a component belongs to a feature through the lines of its rules
+  (`feature_rules`) or a linked file.
+- `src/mcp/tools/check-platform-upgrade.ts` is the agent's side: it only adds, each time with a passage that is really there.
+- **The table of API versions** (`packages/shared/src/platform-inventory/api-versions.ts`) is changed by hand when Salesforce's page
+  changes; `checkedOn` is the day of the last look.
+- **Events**: `specs.platform_upgrade.*`, `specs.platform_inventory.asked` and `specs.platform_risk.changed` with ids and counts, sent
+  as `platform_upgrades.changed`. The end of a job sends none: a page that sees a job at work asks every few seconds.
 
 ## Missing topics
 
@@ -4889,7 +4927,7 @@ anyone else gets 404, signed out 401.
     asked may not open, and says how many.
   - *Asked at the source* (SRC-6.3, migrations `0298_knowledge_readers_checked.sql` and `0299_knowledge_readers_checked_index.sql`):
     a connector's `readers(files)` answers the layers of each file or why it is closed (`connectors/readers.ts`;
-    `sharepoint-readers.ts` with the places of a library, list or page, `confluence-readers.ts`). `reading.ts` stores it, with as of when
+    `sharepoint-readers.ts` with the places of a library, list or page, `google-drive-readers.ts`, `confluence-readers.ts`). `reading.ts` stores it, with as of when
     (`access_checked_at`; a group's people are read once for all files and again after 45 minutes). It is asked by the sync with each
     copy, in the same transaction; by `daily.ts` for every file after 18 hours (`knowledge.readers_due`, every minute, takes the sources
     whose `readers_next_at` has come; `knowledge.readers` runs with a lease; closed with `check_failed` after 24 hours); and before
@@ -4912,8 +4950,40 @@ anyone else gets 404, signed out 401.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
     rules, groups and folders, `knowledge-source-readers.integration.ts` when a source is asked, `knowledge-source-readers-http.integration.ts`
-    the way from the made-up SharePoint and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
+    the way from the made-up SharePoint, Google Drive and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
     `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
+- **One source for several projects** (SRC-8, `shared/`, migration `0320_knowledge_shared_sources.sql`,
+  [share-a-source.md](../../docs/specs/share-a-source.md) for people). A source of the organisation with `shared` is for the projects of
+  `knowledge_source_projects`; its files are there once, without a project.
+  - *Two questions* (`rule.ts`). *May the person read it?* The database answers, with the policy `shared_with`: a role on one of the
+    projects, beside the source's own readers. *Does it count in this project?* A query answers, with `ofProject(tx, projectId)` for "the
+    project's files and the organisation's" (**never `project_id is null` alone**), with `countsIn` for what rests on a file already, and
+    with `filesInProject` or `readableKnowledgeFiles(…, { inProject })` for ids. Somebody with a role on two projects finds the file in the
+    one it is shared with. By its id a file opens for who may read it, also for an agent of another project, as a file of a project does.
+  - *Links* (`links.ts`, `../specs/work-items/context.ts`): `linksNotShared` gives those to a file that is not shared any more, with
+    their id and day and nothing of the file.
+  - *Who shares* (`store.ts`, `routes.ts`): Owners and Admins of the organisation, `specs.knowledgeShared.projects.{get,change}`, session
+    only, up to 200 projects. 409 `conflict` with a `reason` for a script's source, a source of a project and one that is not started. Audit:
+    `specs.knowledge.source_shared`. A new source takes `projects` when it is started (`connections/choose.ts`).
+  - *Who asks*: an Admin of a project, `specs.knowledgeShared.{ask,dropAsk}`, 500 characters, one a project; the notification
+    `specs.knowledge_source.asked` goes to the Owners and Admins once a day for a project, without the words.
+  - Switch `specs.knowledge_shared_sources` (default on). Tests: `__tests__/knowledge-shared.integration.ts`; and
+    `__tests__/knowledge-access.integration.ts` asks every route and tool once more about a source that is shared with another project.
+    How long a search takes among 200 shared sources: `scripts/knowledge-bench.ts --readers 2000 --shared 200`.
+- **Only the text and a link** (SRC-11, `originals.ts`, `source-originals.ts`, `source-files.ts`, migration
+  `0321_knowledge_originals.sql`). An Admin chooses for a connected source whether its files are copied or stay there
+  (`knowledge_sources.originals`), with the numbers of the count and at any time later.
+  - *Nothing but text is stored*: such a version has no object but `original_ref`, the id of its original, with the SHA-256 and size of
+    the bytes that were read. `readOriginal` is the one way to the bytes of a version, stored or not: it asks the connector, compares what
+    came with the version we hold, hides personal data as the stored bytes had it hidden, and answers `OriginalAway` with a code when that fails.
+    What was read stays in memory for 5 minutes (64 MB in an instance), so the sync's bytes are the conversion's.
+  - *Files attached to an email* have `original_ref` `attached`: they are taken out of the email again.
+  - *Download and preview* answer 409 `conflict` with `reason: at_source` and the original's address, never a redirect: a program that follows
+    one would end on a sign-in page.
+  - *Read again*: after a sync (`readAfterSync`) the files that the source did not give for their first reading, and up to 5,000 a day that
+    an older converter read.
+  - *Change*: `knowledge.let_originals_go` deletes the copies; back to copies the next full sync stores each original
+    (`storeOriginal`), and converts none whose bytes are the same.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.
@@ -5043,9 +5113,14 @@ anyone else gets 404, signed out 401.
   - *A drive that keeps its viewers from downloading* (`capabilities.canDownload`) has no file for us and counts as closed. A
     folder with limited access is seen and cannot be opened: what is in it is gone for the source.
   - *Waiting*: 429, and 403 with a word about the rate (`rateLimitExceeded`, `userRateLimitExceeded`).
-  - *Not done yet*: who may read a file at Google (SRC-6.3, #909). Until then a source that is read by the same people as at the source is
-    read by nobody. Tests: `connections/connections-google.test.ts`, `__tests__/knowledge-google-drive.integration.ts`, on the
-    made-up Google of `test/fakes/fake-google-drive.ts`.
+  - *Who may read a file* (`connectors/google-drive-readers.ts`, [ADR 0026](../../docs/adr/0026-who-may-read-a-copied-file.md)): `permissions.list`
+    of the file, which has what comes from the drive and the folders above, so one layer. Google tells it to a Contributor and stronger;
+    a Viewer gets `no_right`. The members of a group and the users of a domain come from the Directory API (`signedFor: 'members'` and
+    `'users'` of the session, each with a token of its own scope) for an account with the admin role for it. Refused there is `rights_missing` and no
+    problem of the connection. Several domains are several companies: `companyNamed(domain)` beside `COMPANY`.
+  - Tests: `connections/connections-google.test.ts`, `connectors/readers.test.ts`, `connectors/reader-rules.test.ts`,
+    `__tests__/knowledge-google-drive.integration.ts` and `__tests__/knowledge-source-readers-http.integration.ts`, on the made-up Google of
+    `test/fakes/fake-google-drive.ts`. No test ran against a real Google Workspace yet (#1104).
 - **Notion as a source** (SRC-12, `connectors/notion.ts`). One page with everything below it, or one database. `settings` is
   `{ kind, id }`. Comments, uploaded files and pictures are not read.
   - *The connection* has the token of an internal connection. A person's own token is refused (`personal_token`): it opens what that
@@ -5404,13 +5479,20 @@ PDFs in one folder of SharePoint. It is the only code here that writes documents
 - **Pages** (`publish.ts`, `published_pages`): a page is made with its first lines, its id is stored, then the texts are written with their links.
   Only what changed is written (`content_hash`, `external_version`), and only by an id that was stored. A page that is gone fails with
   `page_deleted`, until somebody asks for a new one. A title that is taken there gets the project's key, then a number.
+- **What somebody changed there** (SRC-18, `edits.ts`, `edit-store.ts`; Confluence only) is looked for before each publication and once a day
+  (`spec_publications.look_at`). `doc-files/page-edits.ts` compares the text of our version with that of the newest one, word by word, in the file maker's
+  process; `specs/doc-files/placed-changes.ts` and `returned-places.ts` (SGN-3.3) say where a change is in the document of now and make the suggestion.
+  An approved document gets a comment, which becomes a suggestion once the phase is open. `published_page_edits` keeps a hash of each change of a
+  version of ours, so none is told twice. While one is open the spec is `edited` and nothing of it is written, until `due_at` (14 days) at the latest. A
+  page of which everything was accepted stays as it is until the next approval. The record's person only stands in
+  (`standsFor`); `sourceRef.publishedPage` makes the web app say "Someone in Confluence".
 - **Limited sources** (`limitedSources` in `store.ts`): a spec with a source that only some people can read asks an Admin first. The yes is stored as a
   digest of exactly these sources.
 - **Not copied back**: `knowledge/connectors/source-nodes.ts` leaves out what `published_pages` names, on the same system (`systemOf`).
-- **Kill switch** `specs.publishing` (default on; nothing is published before a place is added). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
+- **Kill switches** `specs.publishing` (default on; nothing is published before a place is added) and `specs.published_edits` (SRC-18; off: written over, as before). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
   No title, name, address or text is in a log line, an audit row or a label.
 - **Tests**: `publishing/__tests__/places.test.ts` (the checks), `publishing.integration.ts` (routes, roles, the job, on the made-up systems of
-  `test/fakes/`), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
+  `test/fakes/`), `edits.integration.ts`, `edits.test.ts` and `doc-files/__tests__/page-edits.test.ts` (SRC-18), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
 
 ## Configuration tables
 
@@ -5441,9 +5523,16 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   the same one again.
 - **Kill switch** `specs.config_tables` (default on): nothing is imported and nothing new can be named; sources stay as they are. Audit:
   `specs.config_table.{imported,removed}` with counts only. No name of a column, value or statement is in a log line, an audit row or a label.
-- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `config-tables.integration.ts` (routes, roles, sources),
-  `candidates.integration.ts`, `config-tables-agent.integration.ts`, `test/skill-harness` (a rule from code and row), and in the browser
-  `apps/web/e2e/specs/specs-config-tables.e2e.ts`.
+- **Lists of feature flags** (DBR-5, #1016, [docs/specs/feature-flags.md](../../docs/specs/feature-flags.md), migration
+  `0325_feature_flag_states.sql`) are tables with `kind = 'flags'`. `flags-file.ts` (pure) reads CSV, workbooks, JSON and the exports of two tools
+  into the five columns flag, environment, state, since and detail, before anything else sees the file; the key is flag and
+  environment. `flags.ts` puts the rows together by flag, with the rules of feature documents that name one
+  (`@nexgile/spec-model/feature-flags`, which also has the words for each path, so that the page, the agent and the rubric say
+  the same). `flag-reads.ts` asks the runner's `codeGraph:flagReads`; `flags-agent.ts` is what `read_config_tables` answers. Routes:
+  `specs.configTables.{flags,flagReads}`, 409 `not_flags` for another table.
+- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `flags-file.test.ts`, `config-tables.integration.ts` (routes, roles, sources),
+  `candidates.integration.ts`, `config-tables-agent.integration.ts`, `config-flags.integration.ts`, `flag-reads.integration.ts`, `test/skill-harness` (a rule from
+  code and row; a shop with five flags), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts` and `specs-feature-flags.e2e.ts`.
 
 ## Search
 

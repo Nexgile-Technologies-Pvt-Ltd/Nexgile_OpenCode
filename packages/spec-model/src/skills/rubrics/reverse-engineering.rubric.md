@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 24
+version: 25
 points: 28
 pass: 23
 ---
@@ -108,6 +108,15 @@ imported, a rule says its limit with the table, the row and the day of the expor
 `db/order_check.pkb` that read it, and the value in the table. The rule about `T_SHIPPING_RATES`, which nobody imported,
 says where its value stands and gives none, though a script of the repository has one
 (`reverseEngineeringTableValuesProblem`).
+
+On a made-up shop whose code asks for feature flags (DBR-5; the project `RUL` with the repository of
+`apps/platform-api/test/skill-harness/feature-flags.ts`), not scored in points: somebody imported a list of five flags. The
+way of `new-pricing`, which is on, is a rule that says so with its day, and has two proofs: the lines of `src/pricing.ts`,
+and the state in the list. The ways that no customer goes through (without `new-pricing`, and with `loyalty-points`) stand
+under **Not live** with their file and line, and nowhere among the rules of today. `express-delivery`, on at 20 %, holds
+for a part of the customers. Whether `gift-wrap` is on nobody knows, so the run asks and guesses nothing. The report names
+`summer-sale`, which nothing reads, `beta-search`, which the list does not have, and the name in `src/regions.ts` that is
+put together from parts (`reverseEngineeringFlagsProblem`).
 
 On the fixture `brownfield-exports` (DBR-9; the project `EXP` with the `exports-demo` repository, a company whose purchasing
 was set up on the screens of ServiceNow, Power Platform and SAP), not scored in points: the update set holds a workflow, a

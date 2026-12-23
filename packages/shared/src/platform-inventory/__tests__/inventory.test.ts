@@ -1,0 +1,103 @@
+import { describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { SALESFORCE_FILES, ABAPGIT_FILES } from '../../codebase-index/__tests__/made-up-platforms.ts'
+import { factsOf, inventoryOf, placeOf, type PlatformObject } from '../index.ts'
+import { KNOWN_SALESFORCE, KNOWN_SAP } from './made-up-components.ts'
+
+const print = (parts: readonly string[]) => createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 16)
+const sha = (text: string) => createHash('sha1').update(text).digest('hex')
+
+/** As the job reads them: the path says what is read. */
+export function inventory(files: Readonly<Record<string, string>>) {
+  return inventoryOf(
+    Object.entries(files).map(([path, text]) => {
+      const file = placeOf(path)
+      return { path, sha: sha(text), facts: file && file.read !== 'no' ? factsOf(path, file, text) : null }
+    }),
+    print,
+  )
+}
+const byName = (objects: readonly PlatformObject[]) => new Map(objects.map(o => [`${o.type} ${o.name}`, o]))
+
+describe('the classes of 40 components', () => {
+  const known = [...KNOWN_SALESFORCE, ...KNOWN_SAP]
+  test('there are 40, of both platforms and all three classes', () => {
+    expect(known).toHaveLength(40)
+    expect(new Set(known.map(k => k.class))).toEqual(new Set(['standard', 'configured', 'custom']))
+  })
+
+  for (const k of known) {
+    test(`${k.object}: ${k.class}, ${k.way}`, () => {
+      const { objects } = inventory(k.files)
+      expect(objects.map(o => ({ object: `${o.type} ${o.name}`, class: o.class, way: o.way, of: o.of }))).toEqual([{ object: k.object, class: k.class, way: k.way, of: k.of ?? null }])
+      expect(objects[0]!.files).toEqual(Object.keys(k.files).sort())
+    })
+  }
+})
+
+describe('the inventory of a repository', () => {
+  test('every file is in one component or counted beside them: Salesforce', () => {
+    const { objects, files, others } = inventory(SALESFORCE_FILES)
+    const paths = Object.keys(SALESFORCE_FILES)
+    expect(files + others).toBe(paths.length)
+    expect(objects.flatMap(o => o.files).sort()).toEqual(paths.filter(p => p !== 'sfdx-project.json').sort())
+    expect(others).toBe(1)
+    const count = (re: RegExp) => paths.filter(p => re.test(p)).length
+    const of = (type: string) => objects.filter(o => o.type === type).length
+    expect(of('ApexClass')).toBe(count(/\.cls$/))
+    expect(of('ApexTrigger')).toBe(count(/\.trigger$/))
+    expect(of('Flow')).toBe(count(/\.flow-meta\.xml$/))
+    expect(of('CustomField')).toBe(count(/\.field-meta\.xml$/))
+  })
+
+  test('every file is in one component or counted beside them: SAP', () => {
+    const { objects, files, others } = inventory(ABAPGIT_FILES)
+    expect(files + others).toBe(Object.keys(ABAPGIT_FILES).length)
+    const group = byName(objects).get('FUGR ZORDER_TOOLS')!
+    expect(group.files.length).toBeGreaterThan(1)
+    expect(byName(objects).get('CLAS /ACME/CL_LOG')).toMatchObject({ class: 'custom', way: 'program' })
+  })
+
+  test('two classes of one name in two packages are two, and each is known by its folder', () => {
+    const text = 'public class Log {\n}\n'
+    const { objects } = inventory({ 'core/classes/Log.cls': text, 'sales/classes/Log.cls': text })
+    expect(objects.map(o => o.key)).toEqual(['salesforce apexclass:log core/classes', 'salesforce apexclass:log sales/classes'])
+  })
+
+  test('an object of the team in front of a name is no package', () => {
+    const { objects } = inventory({
+      'src/flexipages/Order__c_Record_Page.flexipage-meta.xml': '<FlexiPage/>',
+      'src/layouts/billing__Invoice__c-billing__Invoice Layout.layout-meta.xml': '<Layout/>',
+    })
+    expect(objects.map(o => [o.name, o.way])).toEqual([['Order__c_Record_Page', 'settings'], ['billing__Invoice__c-billing__Invoice Layout', 'package']])
+  })
+
+  test('files of other programs are no components', () => {
+    const { objects, others } = inventory({
+      'letters/desk.cls': '\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesClass{desk}\n',
+      'client/COrder.cls': 'VERSION 1.0 CLASS\nAttribute VB_Name = "COrder"\n',
+      'web/index.page': '<html></html>',
+      'src/lwc/readme/notes.js': 'export const a = 1\n',
+      'config/objects/a.object': '{"a": 1}',
+      'a.test.xml': '<suite/>',
+    })
+    expect(objects).toEqual([])
+    expect(others).toBe(6)
+  })
+
+  test('a component is another one when one of its files is', () => {
+    const files = { 'classes/A.cls': 'public class A {\n}\n', 'classes/A.cls-meta.xml': '<?xml version="1.0"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n<apiVersion>58.0</apiVersion>\n</ApexClass>' }
+    const before = inventory(files).objects[0]!
+    expect(inventory(files).objects[0]!.print).toBe(before.print)
+    expect(inventory({ ...files, 'classes/A.cls-meta.xml': files['classes/A.cls-meta.xml'].replace('58.0', '61.0') }).objects[0]!.print).not.toBe(before.print)
+    expect(before.apiVersion).toBe(58)
+  })
+
+  test('no secret and no comment becomes a name', () => {
+    const key = ['sk', 'live', 'Abcdef0123456789Abcdef01'].join('_')
+    const { objects } = inventory({ 'classes/A.cls': `public class A {\n  // ConnectApi.Secret.inComment\n  static final String API_KEY = '${key}';\n  void a() { ConnectApi.ChatterFeeds.postFeedElement(null, 'me'); }\n}\n` })
+    expect(objects[0]!.uses).toContain('connectapi.chatterfeeds.postfeedelement')
+    expect(JSON.stringify(objects)).not.toContain('Abcdef0123456789'.toLowerCase())
+    expect(JSON.stringify(objects).toLowerCase()).not.toContain('incomment')
+  })
+})

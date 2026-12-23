@@ -33,7 +33,12 @@ function source(sync: Partial<ConnectedSource['sync']> = {}, overrides: Partial<
     lastFullRunAt: null,
     createdBy: null,
     connectionName: null,
+    connectionAt: null,
+    shared: false,
+    sharedWith: null,
     deleteAfterDays: null,
+    originals: 'copied',
+    size: null,
     filterable: true,
     readers: null,
     createdAt: at(-9000),
@@ -175,7 +180,7 @@ describe("a source's row", () => {
     expect(text).toContain('The last sync: 3 files added and 1 changed.')
     expect(textOf(row(source({ nextAt: at(-1) })))).toContain('Next sync soon')
     expect(textOf(row(source()))).toContain('The last sync found nothing new.')
-    expect(textOf(row(source({ run: run({ counts: { listed: 2, updated: 2 } }) })))).toContain('The last sync: 2 renamed, moved or back again.')
+    expect(textOf(row(source({ run: run({ counts: { listed: 2, updated: 2 } }) })))).toContain('The last sync: 2 renamed, moved, back or copied again.')
     // a run that stopped to ask, once the question is answered: it had found files gone
     const answered = textOf(row(source({ run: run({ state: 'stopped', errorCode: 'mass_withdrawal' }) })))
     expect(answered).toContain('Synced')

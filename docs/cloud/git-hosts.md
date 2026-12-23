@@ -151,10 +151,10 @@ Bitbucket Cloud is connected with an access token of a workspace, a project or a
 administrator does is in [bitbucket.md](bitbucket.md), which the app also shows at `/guides/connect-bitbucket`. Here is what the
 platform does:
 
-- **The switch.** `cloud.bitbucket` is off by default: it is turned on for one organisation at a time while the rest of RPO-4 is
-  built (events, drift checks, workspaces, Bitbucket Data Center). Off: connecting, a new token, branches, exports, imports and the
-  path search answer 403 `feature_disabled`, link checks and the coverage say that they are paused, the sync and the daily
-  validation skip these connections, and nothing is asked of Bitbucket. Connections stay in the list and can be removed.
+- **The switch.** `cloud.bitbucket` is a [kill switch](../runbooks/kill-switches.md#cloudbitbucket), on by default. Off:
+  connecting, a new token, branches, exports, imports and the path search answer 403 `feature_disabled`, link checks, drift checks
+  and the coverage say that they are paused, the sync, the daily validation and the look for pushes skip these connections, events
+  end `ignored`, workspaces get no token, and nothing is asked of Bitbucket. Connections stay in the list and can be removed.
 - **The request.** `{ "provider": "bitbucket", "baseUrl": "https://bitbucket.org/contoso", "label": "contoso", "token": …,
   "expiresAt"? }`. `baseUrl` is the address of what is connected, as the browser shows it or as it is cloned from: a workspace, a
   project (`/contoso/workspace/projects/SHOP`) or a repository. `https://bitbucket.org/<workspace>` is stored; `account_type` says
@@ -175,15 +175,19 @@ platform does:
   the tree of a commit in one request without the files (`filter blob:none`), and the files that are needed by the ids of their
   blobs. A list over 24 MB is read folder by folder and kept in `repository_trees`.
 - **An export** is one `POST src` with every file and the commit that the branch has to be at (`parents`): when somebody pushed
-  meanwhile, nothing is written and the export takes a new branch. Then one pull request.
+  meanwhile, nothing is written and the export takes a new branch. Then one pull request. Its merge is read by the daily job
+  `specs.repo_sync.follow`, and at once with the webhook.
+- **Drift checks** ([their page](../specs/drift-checks.md#on-bitbucket-pull-requests)) set a build status with a key of their own on the
+  pull request's newest commit, so a later check of the same commit writes over it, and one comment that is updated in place. The comment is
+  found again by a link reference at its beginning, which Bitbucket does not show; it would show an HTML comment as text. The states are
+  `INPROGRESS`, `SUCCESSFUL`, `FAILED`, and `STOPPED` for a check that compared nothing.
 - **Refusals**: `bitbucket_access_unavailable` (409, with `cause`), `bitbucket_scope_missing` (409, with the `scope`),
   `bitbucket_refused` (409, for example a branch restriction), `bitbucket_unavailable` and `bitbucket_rate_limited` (503; jobs try
   again when Bitbucket takes calls again).
 - **Metrics:** `specs_link_check_bitbucket_calls_total{result}`, and the label `provider="bitbucket"` of the exports' metrics.
-- **What does not work yet** says so: a workspace leaves such a repository out, and no push or pull request starts anything.
 
 The code is `apps/platform-api/src/modules/git/bitbucket/`: `place.ts` (addresses), `api.ts` (calls and waits), `cloud.ts` (the
-check, repositories), `connection.ts` (what `connections.ts` and the jobs use); and in
+check, repositories), `connection.ts` (what `connections.ts` and the jobs use), `webhooks.ts` and `events.ts` (the webhook); and in
 `apps/platform-api/src/specs/repo-sync/` `bitbucket-host-client.ts` with `bitbucket-cloud-client.ts` for the inside of a
 repository. The local stack has a made-up workspace ([local stack](local-stack.md#fake-bitbucket)).
 
@@ -199,9 +203,10 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }`, for Azure DevOps `{ signIn }`, for Bitbucket `{ token, expiresAt? }` | 200 `{ installation, repositories, warnings }` |
 | `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for the others) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
-| `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken?, username? }`; GitLab and Azure DevOps (409 `not_gitlab` for the others); `username` for Azure DevOps only, which takes no `signingToken` (400); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
+| `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken?, username? }`; GitLab, Azure DevOps and Bitbucket (409 `not_gitlab` for the others); `username` for Azure DevOps only; a `signingToken` for GitLab only (400 for the others); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
 | `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413 |
 | `webhooks.azure_devops` | `POST /api/v1/webhooks/azure-devops/:installationId` | Azure DevOps' events ([service hooks](#service-hooks-of-azure-devops)): 202, 200 for a repeat, 401, 400, 413 |
+| `webhooks.bitbucket` | `POST /api/v1/webhooks/bitbucket/:installationId` | Bitbucket's events ([webhooks](#webhooks-of-bitbucket)): 202, 200 for a repeat, 401, 400, 413 |
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
@@ -328,7 +333,10 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
   service principal, which ends within about an hour, so the client secret or the certificate never leaves platform-api; `basic`
   with a personal access token. Git takes either as the password of Basic authentication, and REST calls send it as `authScheme`
   says. When Microsoft refuses the sign-in or does not answer, or the switch is off, the connection is in `unavailable` with why.
-- `register` and `GET workspace` list those repositories with `provider: 'gitlab'`, `'generic'` or `'azure_devops'`. Their `mountPath` is
+- A Bitbucket connection's entry (RPO-4) has `provider: "bitbucket"`, `host: "bitbucket.org"`,
+  `baseUrl: "https://bitbucket.org/<workspace>"`, `username: "x-token-auth"` and `authScheme: "bearer"`. The token is the connection's own:
+  Bitbucket gives none that is narrower or ends sooner. The runner may also reach `api.bitbucket.org`, the host of the REST API.
+- `register` and `GET workspace` list those repositories with `provider: 'gitlab'`, `'generic'`, `'azure_devops'` or `'bitbucket'`. Their `mountPath` is
   `/data/workspace/<project path>` (`group/subgroup/project`), or `/data/workspace/<host>/<project path>` when that path
   is a GitHub repository's or one inside it.
 
@@ -348,7 +356,8 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
 - A repository of Azure DevOps works the same (RPO-3.3): clone, fetch and push with that connection's token, a pull request from the
   thread, its checks, branch policies and reviews on the card, and **Merge it**, which completes the pull request and never
-  overrides a policy ([the runner's README](../../apps/cloud-runner/README.md#azure-devops-rpo-33)).
+  overrides a policy ([the runner's README](../../apps/cloud-runner/README.md#azure-devops-rpo-33)). So does one of Bitbucket (RPO-4),
+  with its builds and merge checks ([the runner's README](../../apps/cloud-runner/README.md#bitbucket-rpo-4)).
 - Specs' export opens a merge request too ([below](#spec-export-as-a-merge-request)).
 - Ask the agent and the automations read a GitLab project in those checkouts as they read a GitHub repository, also one
   in subgroups (RPO-2). A runner image from before 23 December 2026 refused such a project's turns
@@ -488,9 +497,29 @@ public HTTPS addresses.
   files a push changed: where that counts, Nexgile compares the two commits. A repository that is not the connection's, which the
   button **Test** in Azure DevOps names, ends `ignored`.
 
+### Webhooks of Bitbucket
+
+RPO-4. **Settings → Git → Webhook** at the connection makes a secret (the same route, with `{}`), which is shown once with the address
+`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/bitbucket/<installationId>`. An administrator adds a webhook with them to each repository, or
+one to the whole workspace over Bitbucket's API ([the steps](bitbucket.md#let-bitbucket-tell-nexgile-what-happens)). Nexgile's token is not
+asked to do it: it would need a further permission.
+
+- **The proof** is `X-Hub-Signature: sha256=<hex>`, the HMAC-SHA256 of the body with the secret, compared in constant time. The secret
+  is stored encrypted, because the platform has to compute the same. The body is read first, at most 1 MiB (413). A wrong or missing
+  signature, and a connection that does not exist, answer 401, log `bitbucket_webhook_rejected` and write `git.webhook.rejected`, at
+  most once per connection a minute. Nothing is stored.
+- **What is stored**: only the fields that Nexgile reads, in `webhook_deliveries` with the delivery id `<connection>:<X-Request-UUID>`, so
+  the same event again answers 200 and changes nothing. The other events answer 202 and are not stored. Past 20 events a second per
+  connection an event is answered 202 and dropped (`bitbucket_webhook_dropped`).
+- **The job** `bitbucket.webhook` publishes one event for each branch and tag of a push (at most 50, the default branch first) and
+  one for a pull request, with `provider: 'bitbucket'`, to the same subscribers as GitLab's. Bitbucket names the commits of a pull request
+  by the beginning of their ids: the job asks for the whole one, with one call. It does not say which files a push changed: where that
+  counts, Nexgile compares the two commits. What people say about a pull request only wakes a workspace that waits for it. A repository that
+  is not the connection's ends `ignored`.
+
 ## Pushes
 
-A push to a GitLab or Azure DevOps repository does what a push to a GitHub one does (RPO-2.2): it refreshes the code index of the workspaces
+A push to a GitLab, Azure DevOps or Bitbucket repository does what a push to a GitHub one does (RPO-2.2): it refreshes the code index of the workspaces
 that check the repository out ([code index](code-index.md#freshness)), checks the code links into it again
 ([design documents](../specs/design-documents.md#checking-code-links)) and starts the automations with the trigger **Code is
 pushed** ([automations](../specs/automations.md)).
@@ -501,9 +530,9 @@ pushed** ([automations](../specs/automations.md)).
 | Default branch | every push | what was pushed between two looks, as one push |
 | Other branches (automations, and [fixes on release branches](../specs/release-fixes.md)) | every push | not noticed |
 
-- **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab and Azure DevOps repository that is in use: one in a workspace
-  that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call a
-  repository, at most 300 repositories of a connection in one look, the ones looked at longest ago first. The first look at a
+- **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab, Azure DevOps and Bitbucket repository that is in use: one in a workspace
+  that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call (at Bitbucket one
+  request of Git) a repository, at most 300 repositories of a connection in one look, the ones looked at longest ago first. The first look at a
   repository only remembers its commit.
 - **Both.** A repository whose push the webhook reported in the last 24 hours is not looked at. After a silent day it is, so a
   webhook that the host turned off loses no push of the default branch. A push that both see starts everything once.
@@ -516,8 +545,8 @@ pushed** ([automations](../specs/automations.md)).
   files that only the replaced commits had count as changed too.
 
 **Settings → Git** says under the connection which of the two it is. The kill switch is `specs.gitlab_pushes` for GitLab
-([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)) and `cloud.azure_devops` for Azure DevOps. The numbers of files
-above are GitLab's; Azure DevOps' comparison is read up to 3,000 files.
+([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)) `cloud.azure_devops` for Azure DevOps and `cloud.bitbucket` for
+Bitbucket. The numbers of files above are GitLab's; the comparisons of the other two are read up to 3,000 files.
 
 ## The daily validation
 
@@ -545,7 +574,8 @@ Rotating the token sets `valid` again. The job also sets the `git_connections{pr
 - Logs: `git_connection_validated` (`result` `valid`, `invalid`, `expired` or `unreachable`, provider, host,
   installation id, reason code), `git_ssrf_refused` (host, the refused range, organisation; never the token),
   `git_connection_sync_failed`, `git_connection_synced`, `gitlab_webhook_received`, `gitlab_webhook_rejected`,
-  `gitlab_webhook_dropped`, `gitlab_webhook_processed`, and the same four with `azure_devops_webhook_`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
+  `gitlab_webhook_dropped`, `gitlab_webhook_processed`, and the same four with `azure_devops_webhook_` and
+  `bitbucket_webhook_`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
 - Metrics: `git_token_validations_total{provider,result}` (`valid`, `invalid`, `unreachable`),
   `git_webhooks_total{provider,result}`, `git_credentials_issued_total{provider}`, and the gauge
   `git_connections{provider,state}`.
@@ -562,7 +592,8 @@ Rotating the token sets `valid` again. The job also sets the `git_connections{pr
   not the one set up, set it up again; `stale`: GitLab's clock or a delayed retry; `not_set_up`; `unknown_connection`:
   the URL names a removed connection). `azure_devops_webhook_rejected`: the password in Azure DevOps is not the newest one; make a
   new one under **Service hooks** and enter it in every subscription. Azure DevOps may have turned the subscription off by then:
-  turn it on again there, under **Project settings**, **Service hooks**.
+  turn it on again there, under **Project settings**, **Service hooks**. `bitbucket_webhook_rejected`: the secret in Bitbucket is not the
+  newest one (`mismatch`) or the webhook has none (`missing`); make a new one under **Webhook** and enter it in every webhook.
 - **Privacy:** the host, base URL, user name, label, scopes and expiry are stored, the token and webhook key as
   ciphertext, the secret token as a hash; all go with the connection or the organisation (OPS-07). Webhook bodies are
   kept only until their job ends.

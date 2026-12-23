@@ -12,14 +12,14 @@ import { createHash } from 'node:crypto'
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_IMPORT_LIMITS, type CodeComparison, type ComparedRepository } from '@nexgile/platform-client'
 import { FILE_TYPES } from '@nexgile/shared/codebase-index/file-types'
-import { decodeDbExport, type RepositoryRoutine, type RoutineComparison } from '@nexgile/shared/db-export'
+import type { RepositoryRoutine, RoutineComparison } from '@nexgile/shared/db-export'
 import { RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { createThreadRunner, type ThreadRunner } from '../checks/runner.ts'
 import { projectRepositories, unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
 import { defaultBranchTree, failureOf } from '../design-docs/link-check.ts'
-import type { TreeFile } from '../design-docs/tree-cache.ts'
-import { knownBlob, TreeReadingError } from '../design-docs/tree-store.ts'
-import { blobUpTo, type GitHostClient, type RepoRef } from '../repo-sync/git-host.ts'
+import { TreeReadingError } from '../design-docs/tree-store.ts'
+import { FILES_AT_ONCE, readFilesOnce, textOfSource, type FilesOnce } from '../repo-sync/files-once.ts'
+import type { RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import type { ComparedFile, CompareRequest, CompareResult } from './compare-worker.ts'
@@ -33,10 +33,6 @@ const WAIT_MS = 60_000
 const READING_WAIT_MS = 30_000
 /** Files larger than this are data, not routines. */
 export const COMPARED_FILE_BYTES = 2 * 1024 * 1024
-/** Files asked of a host at a time. */
-const AT_ONCE = 5
-/** Files whose routines are kept together, so that a job that stops goes on from there. */
-const KEEP_EVERY = 100
 const THREAD_TIMEOUT_MS = 60_000
 /** Changes when the signs of routines are made another way (`packages/shared/src/db-export/routines.ts`). */
 const RULES = '1'
@@ -131,16 +127,6 @@ export interface ComparisonEnv extends CoverageEnv {
 
 type Threads = ThreadRunner<CompareRequest, CompareResult>
 
-/** SQL files are often older than UTF-8. */
-function textOf(bytes: Uint8Array): string {
-  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return decodeDbExport(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
-}
-
 interface ReadRepository {
   repository: StoredResult['repositories'][number]
   files: Array<{ path: string; routines: RepositoryRoutine[] }>
@@ -164,13 +150,17 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
     const tree = await defaultBranchTree(env, host, ref, repo)
     const all = [...tree.files.keys()].filter(holdsSql).sort()
     const paths = all.slice(0, CODE_IMPORT_LIMITS.comparedFiles)
-    let left = tree.truncated ? 1 : 0
-    const files: ReadRepository['files'] = []
-    for (let at = 0; at < paths.length; at += KEEP_EVERY) {
-      const part = await readFiles(env, threads, host, ref, orgId, importId, repo.gitRepositoryId, rules, schemas, tree, paths.slice(at, at + KEEP_EVERY))
-      left += part.left
-      files.push(...part.files)
-    }
+    const read = await readFilesOnce<RepositoryRoutine[]>({
+      host,
+      ref,
+      tree,
+      paths,
+      maxBytes: COMPARED_FILE_BYTES,
+      read: async (_, bytes) => (await threads.run({ task: 'routines', text: textOfSource(bytes), schemas } as Omit<CompareRequest, 'id'>)) as RepositoryRoutine[],
+      ...keptRoutines(env, orgId, importId, repo.gitRepositoryId, rules),
+    })
+    const left = read.left + (tree.truncated ? 1 : 0)
+    const files = read.files.map(({ path, value }) => ({ path, routines: value }))
     return {
       repository: { ...about, commitSha: tree.commitSha, files: files.length, routines: files.reduce((n, f) => n + f.routines.length, 0), note: all.length > paths.length ? 'too_many_files' : left > 0 ? 'part' : null },
       files,
@@ -184,75 +174,35 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
   }
 }
 
-async function readFiles(
-  env: ComparisonEnv,
-  threads: Threads,
-  host: GitHostClient,
-  ref: RepoRef,
-  orgId: string,
-  importId: string,
-  gitRepositoryId: string,
-  rules: string,
-  schemas: string[],
-  tree: { commitSha: string; files: Map<string, TreeFile> },
-  paths: readonly string[],
-): Promise<{ files: ReadRepository['files']; left: number }> {
-  let left = 0
-  const blobs: Array<{ path: string; sha: string }> = []
-  for (const path of paths) {
-    const file = tree.files.get(path)!
-    // a GitLab list that was brought up to date does not know every blob
-    const known = file.sha === '' ? await knownBlob(host, ref, tree, path) : file
-    if (!known || known.sha === '' || (known.size ?? 0) > COMPARED_FILE_BYTES) left++
-    else blobs.push({ path, sha: known.sha })
+/** The routines of the files that were read before (`code_import_files`). */
+function keptRoutines(env: ComparisonEnv, orgId: string, importId: string, gitRepositoryId: string, rules: string): Pick<FilesOnce<RepositoryRoutine[]>, 'kept' | 'keep'> {
+  return {
+    async kept(texts) {
+      const rows = await env.db.withOrg(
+        orgId,
+        (tx) => tx.named('specs.code_imports.kept_files')<{ sha: string; routines: RepositoryRoutine[] }>`
+          select blob_sha as sha, routines from code_import_files
+          where org_id = ${orgId} and import_id = ${importId} and repository_id = ${gitRepositoryId} and rules = ${rules} and blob_sha = any(${`{${texts.map((t) => t.sha).join(',')}}`}::text[])`,
+        { name: 'specs.code_imports.kept_files' },
+      )
+      return new Map(rows.map((r) => [r.sha, r.routines]))
+    },
+    async keep(read) {
+      const values = read.map(({ sha, value }) => ({ sha, routines: value }))
+      await env.db.withOrg(
+        orgId,
+        async (tx) => {
+          // deleted meanwhile: there is nothing to keep it for
+          if (!(await getImport(tx, importId))) return
+          await tx.named('specs.code_imports.keep_files')`
+            insert into code_import_files (org_id, import_id, repository_id, blob_sha, rules, routines)
+            select ${orgId}, ${importId}, ${gitRepositoryId}, f.sha, ${rules}, f.routines from jsonb_to_recordset((${{ v: values } as unknown as Record<string, unknown>}::jsonb) -> 'v') as f(sha text, routines jsonb)
+            on conflict (org_id, import_id, repository_id, blob_sha) do update set rules = excluded.rules, routines = excluded.routines`
+        },
+        { name: 'specs.code_imports.keep_files' },
+      )
+    },
   }
-  const kept = new Map<string, RepositoryRoutine[]>()
-  const rows = await env.db.withOrg(
-    orgId,
-    (tx) => tx.named('specs.code_imports.kept_files')<{ sha: string; routines: RepositoryRoutine[] }>`
-      select blob_sha as sha, routines from code_import_files
-      where org_id = ${orgId} and import_id = ${importId} and repository_id = ${gitRepositoryId} and rules = ${rules} and blob_sha = any(${`{${blobs.map((b) => b.sha).join(',')}}`}::text[])`,
-    { name: 'specs.code_imports.kept_files' },
-  )
-  for (const r of rows) kept.set(r.sha, r.routines)
-  const wanted = [...new Set(blobs.map((b) => b.sha))].filter((sha) => !kept.has(sha))
-  const read = new Map<string, RepositoryRoutine[]>()
-  let failed: unknown
-  const work = async () => {
-    for (let sha = wanted.shift(); sha !== undefined && failed === undefined; sha = wanted.shift()) {
-      try {
-        const bytes = await blobUpTo(host, ref, sha, COMPARED_FILE_BYTES)
-        if (!bytes) continue
-        read.set(sha, (await threads.run({ task: 'routines', text: textOf(bytes), schemas } as Omit<CompareRequest, 'id'>)) as RepositoryRoutine[])
-      } catch (error) {
-        failed ??= error
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: AT_ONCE }, work))
-  if (read.size > 0) {
-    const values = [...read].map(([sha, routines]) => ({ sha, routines }))
-    await env.db.withOrg(
-      orgId,
-      async (tx) => {
-        // deleted meanwhile: there is nothing to keep it for
-        if (!(await getImport(tx, importId))) return
-        await tx.named('specs.code_imports.keep_files')`
-          insert into code_import_files (org_id, import_id, repository_id, blob_sha, rules, routines)
-          select ${orgId}, ${importId}, ${gitRepositoryId}, f.sha, ${rules}, f.routines from jsonb_to_recordset((${{ v: values } as unknown as Record<string, unknown>}::jsonb) -> 'v') as f(sha text, routines jsonb)
-          on conflict (org_id, import_id, repository_id, blob_sha) do update set rules = excluded.rules, routines = excluded.routines`
-      },
-      { name: 'specs.code_imports.keep_files' },
-    )
-  }
-  if (failed !== undefined) throw failed
-  const files: ReadRepository['files'] = []
-  for (const { path, sha } of blobs) {
-    const routines = kept.get(sha) ?? read.get(sha)
-    if (routines) files.push({ path, routines })
-    else left++
-  }
-  return { files, left }
 }
 
 const listed = <T>(items: T[]) => ({ total: items.length, items: items.slice(0, CODE_IMPORT_LIMITS.listed) })
@@ -283,7 +233,7 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
     )
   if (!env.importsEnabled(orgId)) return void (await finish('failed', null))
   const started = env.now()
-  const threads: Threads = createThreadRunner<CompareRequest, CompareResult>({ timeoutMs: THREAD_TIMEOUT_MS, maxQueued: AT_ONCE * 4, workers: 1, createWorker: () => new Worker(new URL('./compare-worker.ts', import.meta.url).href) })
+  const threads: Threads = createThreadRunner<CompareRequest, CompareResult>({ timeoutMs: THREAD_TIMEOUT_MS, maxQueued: FILES_AT_ONCE * 4, workers: 1, createWorker: () => new Worker(new URL('./compare-worker.ts', import.meta.url).href) })
   try {
     const others = start.repositories.filter((r) => r.provider !== 'import' && !r.removed)
     const read: ReadRepository[] = []

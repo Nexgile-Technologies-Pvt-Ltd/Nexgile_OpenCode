@@ -39,6 +39,19 @@ The answers below are what Microsoft and Atlassian document, read on 23 December
 | A key of the organisation with `read:directories:admin` | `POST api.atlassian.com/admin/v2/orgs/{id}/directories/-/users/search` | Every person's address, and whether it is verified. **Open:** this page names no scope; the call it replaces needs this one | [Organisation users](https://developer.atlassian.com/cloud/admin/organization/rest/api-group-users/) |
 | Data Center: an account that is a Confluence administrator | `/rest/api/content/{id}/restriction/byOperation/read`, `/rest/api/space/{key}/permissions`, `/rest/api/group/{name}/member`, `/rest/api/admin/users/list/active` | The same facts. "You need admin permissions" for a group's people. Addresses are in the list of active people only | [Data Center REST](https://developer.atlassian.com/server/confluence/rest/v10213/) |
 
+### Google Drive
+
+Added by dev168 with SRC-12 (#915), read on 23 December 2026.
+
+| Right | Call | What the page promises | Page |
+|---|---|---|---|
+| Role `reader` (Viewer) or `commenter` in the shared drive | `GET /drive/v3/files/{id}/permissions` | Nothing: "Can access detailed file permissions" is a tick from `writer` on. **Open:** whether the answer is a 403 or a short list; the made-up server says 403 | [Roles and permissions](https://developers.google.com/workspace/drive/api/guides/ref-roles) |
+| Role `writer` (Contributor), with the scope `drive.readonly`, which we have | the same: **a file with its own permissions, and an inherited one** | "The list of permissions", 100 at a time. "All child files and folders automatically inherit permissions from their parent folder", and "Drive controls access by evaluating the item's ACL" | [permissions.list](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list); [Share files](https://developers.google.com/workspace/drive/api/guides/manage-sharing) |
+| the same | **a folder with limited access** | "Only users you directly add to the folder's permissions can open it and access its content." Who only sees its name is in its list with `view=metadata`. **Open:** that a file in it lists only those who can open it follows from the page above and is said nowhere | [Limited access](https://developers.google.com/workspace/drive/api/guides/limited-expansive-access) |
+| the same | permissions of the type `domain` and `anyone`: **a link** | The domain, or `<id>.audience.googledomains.com` of a target audience | [Share files](https://developers.google.com/workspace/drive/api/guides/manage-sharing) |
+| The admin role Groups Reader for the service account, with `admin.directory.group.member.readonly` | `GET admin.googleapis.com/admin/directory/v1/groups/{address}/members`: **a group** | People and groups with their addresses, 200 at a time; `CUSTOMER` stands for all users. A service account with an admin role may call it without acting as a person | [members.list](https://developers.google.com/workspace/admin/directory/reference/rest/v1/members/list); [Service accounts](https://workspaceupdates.googleblog.com/2020/08/use-service-accounts-google-groups-without-domain-wide-delegation.html); [Prebuilt roles](https://support.google.com/a/answer/2405986) |
+| An admin role with the privilege Users > Read, with `admin.directory.user.readonly` | `GET …/users?domain=` or `?customer=`: **the company** | The users with `primaryEmail`, `suspended`, `archived` and `isGuestUser`, 500 at a time. **Open:** the announcement for service accounts names the calls for groups only; an admin role may be given to a service account in general | [users.list](https://developers.google.com/workspace/admin/directory/reference/rest/v1/users/list); [Assign a role](https://support.google.com/a/answer/9807615) |
+
 ## Options
 
 | Option | What it costs | What it gives | Risk |
@@ -60,6 +73,7 @@ The answers below are what Microsoft and Atlassian document, read on 23 December
 - **SharePoint:** the role `fullcontrol` instead of `read` on the chosen sites; the application permissions `GroupMember.ReadBasic.All` and `User.ReadBasic.All` of Microsoft Graph; `Sites.Selected` of "SharePoint"; and a certificate instead of a secret.
 - **Confluence Cloud:** three more scopes in the token: `read:space.permission:confluence`, `read:group:confluence` and `read:user:confluence`. Where people hide their addresses, also a key of the Atlassian organisation with the scope `read:directories:admin`.
 - **Confluence Data Center:** a token of an account that is a Confluence administrator.
+- **Google Drive:** the role Contributor instead of Viewer in the chosen shared drives, or in the chosen folder; the Admin SDK API, turned on in the account's project; and the admin role Groups Reader. No domain-wide delegation: with it the account could act as every person.
 
 **What works without them:** connecting, copying, and the two simpler rules, "These groups or people only" and "Everyone on the project".
 
@@ -100,3 +114,11 @@ When the steps in #1104 were tried on a real tenant and an answer differs, corre
 - **Groups in groups** are read level by level with `GET /groups/{id}/members`, not with `transitiveMembers`: the right is the same (`GroupMember.ReadBasic.All`), and only so can a ring, more than 10 levels and a kind of member without a rule be seen. `GET /rest/api/group/{name}/groupmember` is the same of Confluence Data Center.
 - **The whole company** (a link for people in the company, "Everyone except external users") needs a right that lists people: `User.Read.All` of Microsoft Graph, since the filter `userType eq 'Member'` is refused with `User.ReadBasic.All`, and `read:content-details:confluence` for "All Confluence users". Both are asked for apart from the others, for the same reason as above: whoever does not grant them loses these rows of the table and nothing else. Kill switch `specs.knowledge_company_readers`.
 - **A company link here lets in every member of the company.** At Microsoft it [works for members who have the link](https://learn.microsoft.com/en-us/sharepoint/shareable-links-anyone-specific-people-organization), and access is established when they use it. No page we read names a call that says who has used it, so the choice was all or nobody; #910 asks for all, and the guide says so. **Open** (#1104): what a real tenant answers for such a link before and after somebody used it.
+
+**What SRC-12 (#915) decided for Google Drive:**
+
+- **The Directory API, not the Cloud Identity API.** Both tell a service account the members of a group. `searchTransitiveMemberships` needs an Enterprise licence, and `memberships.list` has no documented word for "all users" of the company (its types are people, groups, devices and `OTHER`), where the Directory API has `CUSTOMER`. The users of the company come from the same API, so one is turned on and not two.
+- **A list that is too short lets in fewer people, never more**, because a permission of Drive only adds. So there is no question about the whole first, as at SharePoint: what is refused is `no_right`, for that file.
+- **One token for each purpose.** The one that reads files cannot read groups, and the other way round.
+- **People are known by their address**, in a permission and in a group alike. A service account, by the domain of its address, is nobody.
+- **A link for a domain** lets in the users whose main address is in that domain. **Open** (#1104): whether Google means all domains of a company by its first one. Then somebody of another domain of it reads less here than there.

@@ -88,6 +88,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const setId = payloadString(item, 'setId')
     return setId && isDocumentId(setId) ? memberQuestionsPath(org.slug, setId.toLowerCase()) : specsHomePath(org.slug)
   }
+  // SRC-8: a project asks, and who can answer does it on the organisation's page
+  if (item.type === 'specs.knowledge_source.asked') return `${orgKnowledgePath(org.slug)}#asked`
   const key = payloadString(item, 'projectKey')
   // SRC-5: a source of the organisation's own files names no project
   if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`

@@ -1,5 +1,5 @@
 /**
- * Brings the messages of the fakes' webhooks (Jira, Azure DevOps) to where they go, on this machine only. What is refused or
+ * Brings the messages of the fakes' webhooks (Jira, Azure DevOps, Bitbucket) to where they go, on this machine only. What is refused or
  * not there is lost, as with the real ones.
  */
 export function deliverHere(messages: ReadonlyArray<{ url: string; headers: Record<string, string>; body: string }>): void {

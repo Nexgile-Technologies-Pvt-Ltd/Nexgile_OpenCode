@@ -44,6 +44,20 @@ export const namesSecret = (name: string): boolean => name.length <= 200 && !/\s
 const PLAIN = /^(?:[-+]?[\d.,]+\s?%?|\d{4}-\d\d-\d\d(?:[T ][\d:.]+Z?)?|\d{1,2}[./]\d{1,2}[./]\d{2,4}|true|false|yes|no|y|n|on|off|null|none|n\/a|-)$/i
 const opens = (value: string) => value !== '' && value !== REDACTED_VALUE && !PLAIN.test(value) && !/\s/.test(value)
 
+/**
+ * DBR-5: a list of flags, each of its columns by itself: a flag called `reset-password` is no password, and its state no
+ * secret. Its own words (`state`, `since`) hold nothing of anybody.
+ */
+export function judgeFlags(table: Pick<ReadTable, 'columns' | 'rows'>, policy: PersonalDataPolicy | null, own: ReadonlySet<string>): JudgedFile {
+  const judged = table.columns.map((name, at) => (own.has(name) ? null : judgeFile({ columns: [name], rows: table.rows.map((row) => ({ number: row.number, cells: [row.cells[at]!] })) }, policy)))
+  return {
+    // nobody needs a person's name to know whom a flag is for: such a column is left out whatever the rule says
+    columns: judged.map((of) => (of?.columns[0]!.found ? { found: of.columns[0]!.found, mayKeep: false } : { found: null, mayKeep: true })),
+    cell: (row, column) => judged[column]?.cell(row, 0) ?? table.rows[row]!.cells[column]!,
+    hidden: (of) => of.reduce((n, column) => n + (judged[column]?.hidden([0]) ?? 0), 0),
+  }
+}
+
 export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: PersonalDataPolicy | null): JudgedFile {
   const { columns, rows } = table
   const kinds = policy ? PERSONAL_DATA_KINDS.filter((kind) => policy[kind] !== 'allow') : []

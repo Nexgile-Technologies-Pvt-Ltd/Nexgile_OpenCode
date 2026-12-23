@@ -92,6 +92,8 @@
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
+ *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
  *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
@@ -251,6 +253,9 @@ export type SpecsRoute =
   /** SGN-6: the requirements that the project shares with others, and one of them. */
   | { page: 'sharedRequirements'; key: string }
   | { page: 'sharedRequirement'; key: string; sharedId: string }
+  /** IMP-9: what the project has on SAP and Salesforce, and one upgrade of it. */
+  | { page: 'platformUpgrades'; key: string }
+  | { page: 'platformUpgrade'; key: string; upgradeId: string }
   /** IMP-8: what was measured of the system that runs today. */
   | { page: 'measurements'; key: string }
   | { page: 'lostPrograms'; key: string }
@@ -462,6 +467,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'shared-requirements') {
     if (third === undefined) return { page: 'sharedRequirements', key }
     return fourth === undefined && isDocumentId(third) ? { page: 'sharedRequirement', key, sharedId: third.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'upgrades') {
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === undefined) return { page: 'platformUpgrades', key }
+    return UUID.test(third) ? { page: 'platformUpgrade', key, upgradeId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'lost-programs') {
@@ -948,6 +958,14 @@ export function placesPath(orgSlug: string, key: string): string {
 /** The requirements that the project shares with others, or one of them (SGN-6). */
 export function sharedRequirementsPath(orgSlug: string, key: string, sharedId?: string): string {
   return `${projectPath(orgSlug, key)}/shared-requirements${sharedId ? `/${enc(sharedId)}` : ''}`
+}
+
+/** What the project has on SAP and Salesforce, and the upgrades of it (IMP-9). */
+export function platformUpgradesPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/upgrades`
+}
+export function platformUpgradePath(orgSlug: string, key: string, upgradeId: string): string {
+  return `${platformUpgradesPath(orgSlug, key)}/${enc(upgradeId)}`
 }
 
 /** What was measured of the project's system, and the targets set from it (IMP-8). */

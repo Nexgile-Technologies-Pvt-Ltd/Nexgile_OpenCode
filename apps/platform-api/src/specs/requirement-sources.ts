@@ -104,6 +104,7 @@ import { orgGitSettings } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
+import { countsIn, filesNotSharedWith } from '../knowledge/shared/rule.ts'
 import { stateMarksOf } from '../knowledge/states/read.ts'
 import { trustOf } from '../knowledge/trust/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
@@ -342,11 +343,8 @@ export class QuotedFiles {
   async know(fileIds: readonly string[]): Promise<void> {
     const wanted = mayReadKnowledge(this.reader) ? fileIds.filter((id) => !this.files.has(id)) : []
     if (wanted.length === 0) return
-    const readable = await readableKnowledgeFiles(this.tx, this.reader.userId, wanted, this.whenUnchecked)
-    for (const id of wanted) {
-      const file = readable.get(id)
-      this.files.set(id, file && (file.projectId === null || file.projectId === this.projectId) ? file : null)
-    }
+    const readable = await readableKnowledgeFiles(this.tx, this.reader.userId, wanted, { inProject: this.projectId, whenUnchecked: this.whenUnchecked })
+    for (const id of wanted) this.files.set(id, readable.get(id) ?? null)
   }
 
   async text(fileId: string) {
@@ -743,7 +741,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const withdrawals = at ? new Map<string, NonNullable<RequirementSource['withdrawn']>>() : await withdrawnSources(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const validity = at ? new Map<string, SourceValidity>() : await validityOfSources(tx, rows.filter((r) => r.kind === 'knowledge' && !r.removedAt))
   const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
-  const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
+  const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named, { countingIn: projectId }) : new Map<string, ReadableKnowledgeFile>()
+  // SRC-8: of a source that is shared with other projects now, not with this one
+  const notShared = await filesNotSharedWith(tx, projectId, rows.flatMap((r) => (r.fileId && !files.has(r.fileId) ? [r.fileId] : [])))
   const [states, levels] = await tx.readFilesAs({ userId: reader.userId }, async () => [await stateMarksOf(tx, [...files.keys()]), await trustOf(tx, [...files.keys()])] as const)
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
@@ -917,7 +917,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     const change = changeJson(changes.get(r.id), () => undefined)
     const withdrawn = withdrawals.get(r.id)
     const ends = hiddenValidity(validity.get(r.id))
-    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null, ...(ends ? { validity: ends } : {}) }
+    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null, ...(ends ? { validity: ends } : {}), ...(r.fileId && notShared.has(r.fileId) ? { notShared: true as const } : {}) }
   })
 }
 
@@ -932,10 +932,11 @@ export interface RestsOn {
 export async function draftSourcesOf(tx: OrgTx, reader: SourceReader, documentIds: readonly string[]): Promise<Map<string, RestsOn>> {
   const out = new Map<string, RestsOn>()
   if (documentIds.length === 0 || !mayReadKnowledge(reader)) return out
-  const rows = await tx.named('specs.sources.files_of_documents')<{ documentId: string; anchor: string; fileId: string }>`
-    select distinct document_id::text as "documentId", anchor, file_id::text as "fileId" from requirement_sources
-    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...documentIds])}::uuid[]) and file_id is not null
-      and activated_at is not null and removed_at is null and anchor_gone_at is null`
+  const rows = await tx.readFilesAs({ userId: reader.userId }, () => tx.named('specs.sources.files_of_documents')<{ documentId: string; anchor: string; fileId: string }>`
+    select distinct r.document_id::text as "documentId", r.anchor, r.file_id::text as "fileId" from requirement_sources r
+      join spec_documents d on d.org_id = r.org_id and d.id = r.document_id join knowledge_files f on f.org_id = r.org_id and f.id = r.file_id
+    where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray([...documentIds])}::uuid[]) and ${countsIn(tx, tx.fragment`d.project_id`)}
+      and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null`)
   if (rows.length === 0) return out
   const readable = await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))
   const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...readable.keys()]))

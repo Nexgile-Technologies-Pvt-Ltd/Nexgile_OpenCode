@@ -44,6 +44,7 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** What a chip shows after the link's text: the title now and the status, or why the mention is broken. */
 export function chipText(m: DocumentMention, t: Translate): string {
+  if (m.notShared) return t('specs.knowledge.notShared.title')
   if (m.closed) return t(m.target === 'document' ? 'specs.areas.closed.document' : 'specs.areas.closed.item')
   if (!m.found) return m.target === 'document' ? t('specs.mentions.chip.headingMissing') : t('specs.mentions.chip.notFound')
   const status = statusKey(m.target, m.status)
@@ -53,7 +54,7 @@ export function chipText(m: DocumentMention, t: Translate): string {
 
 /** Where a chip leads in the web app (a path of this organisation), or null when it leads nowhere. */
 export function mentionPath(m: DocumentMention, orgSlug: string, projectKey: string): string | null {
-  if (m.closed) return null
+  if (m.closed || m.notShared) return null
   if (m.target === 'document') {
     if (!m.documentId || !m.documentKind) return null
     const hash = m.heading ? `#${encodeURIComponent(m.heading)}` : ''

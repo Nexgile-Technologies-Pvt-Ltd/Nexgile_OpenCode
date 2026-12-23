@@ -5,7 +5,7 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 export interface Written {
   /** `person`, or the program that wrote it for them. */
   source: string
-  sourceRef: { automationName?: unknown; testRun?: unknown; clientName?: unknown; tokenName?: unknown; wordAuthor?: unknown }
+  sourceRef: { automationName?: unknown; testRun?: unknown; clientName?: unknown; tokenName?: unknown; wordAuthor?: unknown; publishedPage?: unknown }
   /** null once the person's account is gone. */
   authorUserId: string | null
   authorName: string | null
@@ -27,7 +27,11 @@ export function fromWord(name: string, { wordAuthor }: Pick<Written['sourceRef']
   return wordAuthor ? t('specs.comments.source.word', { name, author: wordAuthor }) : t('specs.comments.source.wordUnnamed', { name })
 }
 
+/** SRC-18: whoever changed the published page; the person of the record only stands in for them. */
+export const isFromPage = (written: { source: string; sourceRef: { publishedPage?: unknown } }): boolean => written.source === 'automation' && written.sourceRef.publishedPage === true
+
 function writer(comment: Written, t: Translate): string {
+  if (isFromPage(comment)) return t('specs.comments.source.publishedPage')
   const person = comment.authorUserId === null ? t('specs.comments.deletedUser') : (comment.authorName ?? t('specs.comments.someone'))
   switch (comment.source) {
     case 'agent':

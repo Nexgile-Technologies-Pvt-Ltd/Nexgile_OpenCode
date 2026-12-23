@@ -1,0 +1,206 @@
+/** Where the code reads feature flags (`../host/flags.cjs`, DBR-5), from graphs that the packed engine built of made-up systems. */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createRequire } from 'node:module'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { FlagReads } from '../index.ts'
+import { FLAGS_SHOP, FLAGS_SHOP_NAMES } from './flags-shop.ts'
+import { ask, build, hasNode } from './helpers.ts'
+
+/** The same questions in other languages, and code that only looks like it. */
+const OTHER: Record<string, string> = {
+  'java/Features.java': `package shop;
+
+public enum Features {
+  NEW_PRICING("new-pricing"),
+  LOYALTY("loyalty-points");
+
+  private final String key;
+  Features(String key) { this.key = key; }
+  public String key() { return key; }
+}
+`,
+  'java/Pricing.java': `package shop;
+
+import shop.Features;
+
+public class Pricing {
+  private final FeatureFlags flags;
+
+  public double total(double sum) {
+    if (flags.isActive(Features.NEW_PRICING)) {
+      return sum * 0.95;
+    }
+    return sum;
+  }
+
+  public boolean isActiveFor(String name) {
+    return flags.isActive(name);
+  }
+
+  /* flags.isActive("in-a-comment") is no read */
+  public String region(String country) {
+    String flag = String.format("pricing-%s", country);
+    return flags.isActive(flag) ? "regional" : "one price";
+  }
+}
+`,
+  'py/delivery.py': `from features import feature_enabled
+
+EXPRESS = "express-delivery"
+
+
+def days(country):
+    """feature_enabled("in-a-docstring") is no read"""
+    if feature_enabled(EXPRESS):
+        return 1
+    if feature_enabled(f"express-{country}-v2"):  # feature_enabled("late-comment")
+        return 2
+    if feature_enabled("slow-boats", country):
+        return 30
+    return 3
+`,
+  'rb/gifts.rb': `class Gifts
+  def fee
+    return 3 if Flipper.enabled?(:gift_wrap)
+    return 2 if Flipper.enabled? :paper_bags, user
+    0
+  end
+end
+`,
+  'web/Cart.jsx': `import { useFlags } from 'launchdarkly-react-client-sdk'
+
+export function Cart({ sum }) {
+  const { newPricing, summerSale: sale } = useFlags()
+  return (
+    <Feature flag="loyalty-points">
+      <b className="gift-wrap-x">{newPricing ? sum * 0.95 : sum}{sale}</b>
+    </Feature>
+  )
+}
+`,
+  'web/theme.js': `const get = (key) => localStorage.getItem(key)
+
+export function themeOf(client, user) {
+  // a value like others, and one flag that is asked for over several lines
+  const color = get('color-of-the-theme')
+  return client.stringVariation(
+    'theme-of-the-year',
+    user,
+    'plain',
+  ) + color
+}
+`,
+  // a change of a flag, a line of a log and an event are no reads of it
+  'web/admin.js': `export function retire(flags, name) {
+  console.log('retired-flag')
+  flags.set('retired-flag', false)
+  flags.disable('retired-flag')
+  flags.on('flag-was-changed', () => {})
+  flags.set('made-here', true)
+  return document.querySelector('nav-bar').contains('some-thing') && 'x'.includes('y-z')
+}
+`,
+  'go/main.go': `package main
+
+import "flag"
+
+func main() {
+	port := flag.String("port-number", "80", "where it listens")
+	_ = port
+}
+`,
+  'config/flags.yaml': 'new-pricing: true\nretired-flag: false\n',
+}
+
+describe.skipIf(!hasNode)('where the code reads feature flags', () => {
+  let dir: string
+  const reads = async (name: string, names: readonly string[], more: object = {}) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['flags', { names, ...more }]]))[0]!) as FlagReads
+  const files = async (name: string) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['files', {}]]))[0]!) as string[]
+  const placed = (answer: FlagReads) => Object.fromEntries(answer.flags.map(f => [f.name, f.at.map(p => `${p.name} ${p.file}:${p.line}${p.through ? ` by ${p.through}` : ''}`)]))
+
+  beforeAll(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER]] as const) {
+      for (const [path, text] of Object.entries(system)) {
+        mkdirSync(dirname(join(dir, name, path)), { recursive: true })
+        writeFileSync(join(dir, name, path), text)
+      }
+      expect(build({ root: join(dir, name), store: join(dir, `${name}-store`) }).last.type).toBe('done')
+    }
+  }, 120_000)
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('of the shop: by its name, by the constant that holds it, and by the wrapper function that answers it', async () => {
+    const answer = await reads('shop', FLAGS_SHOP_NAMES)
+    expect(placed(answer)).toEqual({
+      'new-pricing': ['orderTotal src/pricing.ts:4 by newPricingOn'],
+      'loyalty-points': ['pointsFor src/loyalty.ts:5 by LOYALTY_POINTS'],
+      'express-delivery': ['deliveryDays src/delivery.ts:4'],
+      'gift-wrap': ['giftWrapFee src/gifts.ts:4'],
+      'summer-sale': [],
+    })
+    // the one that nothing reads: a constant still holds its name
+    expect(answer.flags.filter(f => f.reads === 0)).toEqual([{ name: 'summer-sale', reads: 0, at: [], tests: 0, elsewhere: { name: 'flags.ts', file: 'src/flags.ts', line: 4 }, perhaps: 0 }])
+    expect(answer.flags[0]).toMatchObject({ reads: 1, tests: 2 })
+    // asked for in the same way, and not in the list; what stands in a comment is not asked for
+    expect(answer.unknown).toEqual([{ name: 'beta-search', reads: 1, at: [{ name: 'searchFields', file: 'src/regions.ts', line: 9 }] }])
+    expect(answer.unresolved).toEqual([{ name: 'hasRegionalPrices', file: 'src/regions.ts', line: 4, pattern: 'pricing-…' }])
+    expect([answer.unknownTotal, answer.unresolvedTotal, answer.cut]).toEqual([1, 1, false])
+    expect(answer.readers).toEqual(['isOn', 'flagClient.isEnabled'])
+    // names and places, never what the code says
+    expect(JSON.stringify(answer)).not.toMatch(/Math|0\.95|return/)
+  }, 60_000)
+
+  it('in Java, Python, Ruby and JSX', async () => {
+    const answer = await reads('other', [...FLAGS_SHOP_NAMES, 'retired-flag'])
+    expect(placed(answer)).toEqual({
+      'new-pricing': ['total java/Pricing.java:9 by NEW_PRICING', 'Cart web/Cart.jsx:4'],
+      'loyalty-points': ['Cart web/Cart.jsx:6'],
+      'express-delivery': ['days py/delivery.py:8 by EXPRESS'],
+      'gift-wrap': ['fee rb/gifts.rb:3'],
+      'summer-sale': ['Cart web/Cart.jsx:4'],
+      'retired-flag': [],
+    })
+    expect(answer.flags.at(-1)!.elsewhere).toEqual({ name: 'flags.yaml', file: 'config/flags.yaml', line: 2 })
+    expect(answer.flags.at(-1)).toMatchObject({ reads: 0, tests: 0, perhaps: 0 })
+    expect(answer.unknown.map(u => `${u.name} ${u.at[0]!.file}:${u.at[0]!.line}`).sort()).toEqual(['paper_bags rb/gifts.rb:4', 'slow-boats py/delivery.py:12', 'theme-of-the-year web/theme.js:6'])
+    expect(answer.unresolved.map(u => `${u.file}:${u.line} ${u.pattern}`)).toEqual(['java/Pricing.java:22 pricing-…', 'py/delivery.py:10 express-…-v2'])
+  }, 60_000)
+
+  it('a name put together from parts may be one of the list: it is said of the flag, and counted as no read', async () => {
+    const answer = await reads('shop', ['pricing-de', 'pricing-fr', 'sale-de'])
+    expect(answer.flags.map(f => [f.name, f.reads, f.perhaps])).toEqual([['pricing-de', 0, 1], ['pricing-fr', 0, 1], ['sale-de', 0, 0]])
+  }, 60_000)
+
+  it('hidden files are not there, and what was not looked through is said', async () => {
+    const hidden = [(await files('shop')).indexOf('src/loyalty.ts')]
+    expect(placed(await reads('shop', ['loyalty-points'], { hidden }))).toEqual({ 'loyalty-points': [] })
+    expect((await reads('shop', ['new-pricing'], { maxMs: -1 })).cut).toBe(true)
+    const many = await reads('shop', Array.from({ length: 2_001 }, (_, i) => `flag-${i}`))
+    expect([many.flags.length, many.cut]).toEqual([2_000, true])
+    expect(await reads('shop', [])).toMatchObject({ flags: [], cut: false })
+  }, 60_000)
+})
+
+describe('a name that is put together', () => {
+  const { patternOf } = createRequire(import.meta.url)('../../host/flags.cjs') as { patternOf(expression: string): string | null }
+  it.each([
+    ["'pricing-' + country", 'pricing-…'],
+    ["area + '-pricing'", '…-pricing'],
+    ['"new-" + area + "-v" + 2', 'new-…-v…'],
+    ['`pricing-${country}`', 'pricing-…'],
+    ['`${area}`', '…'],
+    ['f"pricing-{country}"', 'pricing-…'],
+    ['"pricing-#{country}"', 'pricing-…'],
+    ['"pricing-$country"', 'pricing-…'],
+    ["'pricing-' . $country", 'pricing-…'],
+    ['"pricing-" & country', 'pricing-…'],
+    ["'pricing-' || country", 'pricing-…'],
+    ['String.format("pricing-%s-%d", country, 2)', 'pricing-…-…'],
+    ['"pricing-{}".format(country)', 'pricing-…'],
+    ['"pricing-%s" % country', 'pricing-…'],
+  ])('%s', (expression, pattern) => expect(patternOf(expression)).toBe(pattern))
+  it.each(["'new-pricing'", '`new-pricing`', 'name', 'Features.NEW_PRICING', 'user.name', '{ key: 1 }', "'{braces}'"])('%s is none', (expression) => expect(patternOf(expression)).toBeNull())
+})

@@ -119,6 +119,9 @@ import {
   CUTOVER_OUTCOMES,
   CUTOVER_RUN_KINDS,
   PARITY_RUN_CHANGES,
+  PLATFORM_RISKS,
+  PLATFORM_WAYS,
+  PLATFORMS,
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
@@ -875,7 +878,7 @@ export const AUDIT_ACTIONS = {
   'git.connection.webhook_enabled': {
     targetType: 'git_installation',
     details: z.strictObject({ provider: WebhookGitProvider, host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
-    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password; a previous one stops working at once (PLT-06, RPO-3.3; never the token).",
+    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password, or the webhooks of a Bitbucket one with a new secret; a previous one stops working at once (PLT-06, RPO-3.3, RPO-4; never the token).",
     sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
   },
   'git.webhook.rejected': {
@@ -1486,6 +1489,42 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, version: Count, places: Count }),
     description: 'Somebody withdrew a requirement that a project shared. The places that use it keep their text, and each is asked whether the requirement stays.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, places: 12 },
+  },
+  'specs.platform_upgrade.created': {
+    targetType: 'platform_upgrade',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS), files: Count }),
+    description: 'An upgrade of SAP or Salesforce was added to a project, with the files that hold the vendor\'s notes. The entry holds how many files, no name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', platform: 'salesforce', files: 1 },
+  },
+  'specs.platform_upgrade.changed': {
+    targetType: 'platform_upgrade',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS), files: Count.optional() }),
+    description: 'The name, the day or the files of an upgrade of SAP or Salesforce were changed. `files`: how many it has now, when these changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', platform: 'salesforce', files: 2 },
+  },
+  'specs.platform_upgrade.deleted': {
+    targetType: 'platform_upgrade',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS) }),
+    description: 'An upgrade of SAP or Salesforce was deleted, with what was found and said about it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', platform: 'sap' },
+  },
+  'specs.platform_upgrade.checked': {
+    targetType: 'platform_upgrade',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS), components: Count }),
+    description: 'Somebody, or the agent for them, said what an upgrade does to components of a project. The entry holds how many, no name and no reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', platform: 'salesforce', components: 1 },
+  },
+  'specs.platform_inventory.asked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS).optional() }),
+    description: 'Somebody had the repositories of a project read for its components on SAP and Salesforce. `platform`: to compare an upgrade of it again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.platform_risk.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, platform: z.enum(PLATFORMS), way: z.enum(PLATFORM_WAYS), risk: z.enum([...PLATFORM_RISKS, 'usual']) }),
+    description: 'Somebody changed how much an upgrade puts at risk what is made in one way on SAP or Salesforce, or took that back (`usual`). The reason is in the project, not in the entry.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', platform: 'salesforce', way: 'trigger', risk: 'high' },
   },
   'specs.closing.changed': {
     targetType: 'parity_plan',
@@ -4215,6 +4254,12 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-17: the approved versions of a spec were written to the place its project publishes to: `made` new pages or files, `changed` ones that were there. Actor: the system.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', documents: 3, made: 4, changed: 4 },
   },
+  'specs.publishing.edits_found': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, kind: PublishKind, suggestions: Count, comments: Count }),
+    description: 'SRC-18: somebody changed the text of a published page, which became `suggestions` and `comments` in the documents of the spec. Nothing of it is published until they are decided, for 14 days at most. Actor: the system.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', suggestions: 1, comments: 0 },
+  },
   // DBR-2: configuration tables (ids and counts; never a table's name, a column or a value).
   'specs.config_table.imported': {
     targetType: 'config_table',
@@ -4599,7 +4644,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS]) }),
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS]) }),
     description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
     sample: { version: 1, reason: 'timeout' },
   },
@@ -4643,8 +4688,8 @@ export const AUDIT_ACTIONS = {
   // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
   'specs.knowledge.source_created': {
     targetType: 'knowledge_source',
-    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code }),
-    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files; another kind: a connection copies them (SRC-4). Its name is not recorded.",
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, originals: z.enum(['at_source']).optional() }),
+    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files; another kind: a connection copies them (SRC-4), or reads them for their text only (`originals`, SRC-11). Its name is not recorded.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api' },
   },
   'specs.knowledge.source_counted': {
@@ -4815,6 +4860,20 @@ export const AUDIT_ACTIONS = {
     description:
       'SRC-6: an Admin said who may read the files that a connected source copies: `source`, the people who may open the file there; `people`, `people` persons they chose; `everyone`, who may read the project or the organisation\'s files, which they confirmed. `from` is the rule before. No person is named.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rule: 'everyone', from: 'source', people: 0 },
+  },
+  'specs.knowledge.source_shared': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ only: z.boolean(), was: z.boolean(), added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200), projects: Count }),
+    description:
+      'SRC-8: an Owner or Admin said for which projects a source of the organisation\'s own files is: `only` for the ones it is shared with, or (false) for everyone in the organisation; `was` is the same before. `added` and `removed` are the ids of the projects that changed, and `projects` is how many it is shared with now.',
+    sample: { only: true, was: false, added: ['01a2273d-97a2-7000-9e62-918f72541c90'], removed: [], projects: 1 },
+  },
+  'specs.knowledge.source_originals_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, originals: z.enum(['copied', 'at_source']), files: Count, bytes: Bytes }),
+    description:
+      'SRC-11: an Admin changed what is kept of the files of a connected source: `at_source`, only their text and address, so that the stored copies of `files` files with `bytes` bytes are deleted; `copied`, their copies too, so that the next sync reads `files` files with `bytes` bytes again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', originals: 'at_source', files: 412, bytes: 73400320 },
   },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',

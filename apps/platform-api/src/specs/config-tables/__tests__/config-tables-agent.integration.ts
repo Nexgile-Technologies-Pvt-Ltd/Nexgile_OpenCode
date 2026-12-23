@@ -85,7 +85,7 @@ describe('read_config_tables', () => {
     const two = await turn.call('read_config_tables', { project: 'SHO', table: 'T_LIMITS' })
     expect([refusal(two), textOf(two)]).toEqual(['invalid_input', expect.stringContaining('`CRM`, `ERP`')])
     expect((await read(turn, { table: 'T_LIMITS', system: 'crm' })).table!.page[0]![2]).toBe('1')
-    for (const wrong of [{ table: 'T', candidates: true }, { search: 'x' }, { system: 'ERP' }, { table: '' }, { table: 'T', cursor: 'x' }]) expect([wrong, refusal(await turn.call('read_config_tables', { project: 'SHO', ...wrong }))]).toEqual([wrong, 'invalid_input'])
+    for (const wrong of [{ candidates: true, search: 'x' }, { search: 'x' }, { system: 'ERP' }, { table: '' }, { table: 'T', cursor: 'x' }]) expect([wrong, refusal(await turn.call('read_config_tables', { project: 'SHO', ...wrong }))]).toEqual([wrong, 'invalid_input'])
   })
 
   test('a person without a role on the project, another project, another organisation, and the switch', async () => {

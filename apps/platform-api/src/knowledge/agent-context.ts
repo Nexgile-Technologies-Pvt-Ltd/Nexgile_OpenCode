@@ -22,6 +22,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import { knowledgeReadScopes } from './authz.ts'
 import { linkedFileIds } from './links.ts'
 import { originsOf } from './origins.ts'
+import { inScopes } from './shared/rule.ts'
 import { stateMarksOf } from './states/read.ts'
 import { trustOf } from './trust/read.ts'
 import { parseReadingReport, readingNoteTexts } from './reading-report.ts'
@@ -92,12 +93,12 @@ export interface AgentKnowledgeOptions {
 async function linkedWithoutText(tx: OrgTx, input: Pick<AgentKnowledgeInput, 'viewerId' | 'projectId'>, fileIds: readonly string[]): Promise<Array<{ fileId: string; name: string; version: number; report: KnowledgeReadingNote[] }>> {
   if (fileIds.length === 0) return []
   const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
-  const rows = await tx.named('knowledge.agent.linked_without_text')<{ fileId: string; name: string; version: number; projectId: string | null; report: unknown }>`
-    select f.id as "fileId", f.name, v.version, f.project_id as "projectId", v.reading_report as report
+  const rows = await tx.named('knowledge.agent.linked_without_text')<{ fileId: string; name: string; version: number; report: unknown }>`
+    select f.id as "fileId", f.name, v.version, v.reading_report as report
     from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
-    where f.org_id = ${tx.orgId} and f.id = any(${textArray(fileIds)}::uuid[]) and f.status = 'ready' and v.reading_report @> '[{"code": "no_text"}]'::jsonb`
+    where f.org_id = ${tx.orgId} and f.id = any(${textArray(fileIds)}::uuid[]) and f.status = 'ready' and v.reading_report @> '[{"code": "no_text"}]'::jsonb
+      and ${inScopes(tx, scopes, input.projectId)}`
   return rows
-    .filter((r) => (r.projectId === null ? scopes.org : r.projectId === scopes.projectId))
     .sort((a, b) => fileIds.indexOf(a.fileId) - fileIds.indexOf(b.fileId))
     .slice(0, AGENT_KNOWLEDGE_HITS)
     .map((r) => ({ fileId: r.fileId, name: r.name, version: r.version, report: parseReadingReport(r.report) }))

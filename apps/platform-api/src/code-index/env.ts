@@ -62,7 +62,7 @@ export function codeIndexEnvOf(deps: AppDeps): CodeIndexEnv {
 export async function callCodeIndex<T>(
   env: Pick<CodeIndexEnv, 'runnerCalls'>,
   target: RunnerCallTarget,
-  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search' | 'codebaseIndex:apiCalls' | 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables',
+  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search' | 'codebaseIndex:apiCalls' | 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables' | 'codeGraph:flagReads',
   args: readonly unknown[],
   opts: { timeoutMs: number; actingFor?: PlatformCallActingFor },
 ): Promise<T> {

@@ -50,6 +50,11 @@ export const StorageUsage = z.strictObject({
   limit: z.number().int().min(0).nullable(),
   /** Every class with pending, verifying or ready objects, counting toward the limit or not. */
   byClass: z.array(z.strictObject({ class: ObjectClassName, bytes: z.number().int().min(0), objects: z.number().int().min(0) })).max(100),
+  /**
+   * SRC-11: knowledge files that stay at their source, in no number above: how many, the bytes they have there, and the
+   * bytes of their text, which is all that is kept here.
+   */
+  atSource: z.strictObject({ files: z.number().int().min(0), bytes: z.number().int().min(0), textBytes: z.number().int().min(0) }),
 })
 export type StorageUsage = z.infer<typeof StorageUsage>
 

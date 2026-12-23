@@ -47,6 +47,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'cutover_plan',
   'product_merge',
   'lost_program',
+  'platform_upgrade',
   'release',
   'automation',
   'project',

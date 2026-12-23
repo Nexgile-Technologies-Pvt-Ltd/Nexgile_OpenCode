@@ -6,10 +6,12 @@
  *
  * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one,
  * and for an organisation's Owners and Admins the way to connect one (SRC-4.2).
+ * SRC-8: under them, the organisation's sources that are shared with the project (`SharedSources`), with their files, and
+ * for the project's own Owners and Admins the way to ask for one.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { KnowledgeSourceList, SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -22,8 +24,9 @@ import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
 import { canEraseKnowledge } from './removal-model'
+import { SharedSources } from './SharedSources'
 import { canDecideKnowledge } from './sources-model'
-import { useCanConnectPlaces } from './use-can-connect'
+import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 
 export default function KnowledgePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectKnowledge key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -34,7 +37,9 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
   const canConnect = useCanConnectPlaces(org)
   // SRC-16: whoever says what a connection copies says how much it counts
   const canApprove = canConnectPlaces(org.role)
+  const canAsk = useCanAskForSources(org, project.myRole)
   const [reread, setReread] = useState(0)
+  const [others, setOthers] = useState<Pick<KnowledgeSourceList, 'shared' | 'ask'> | null>(null)
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const part = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !part
@@ -45,7 +50,8 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onReadersChanged={() => setReread((n) => n + 1)} />}
+        {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onFilesChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
+        {!part && <SharedSources orgId={org.orgId} projectId={project.id} shared={others?.shared ?? null} ask={others?.ask ?? null} canAsk={canAsk} client={client} onAsk={(ask) => setOthers((now) => (now ? { ...now, ask } : now))} />}
         <KnowledgePanel part={part} guest={project.guest === true} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} canApprove={canApprove} reread={reread} />
       </section>
     </ProjectFrame>

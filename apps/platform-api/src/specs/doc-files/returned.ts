@@ -30,7 +30,7 @@ import {
   type SuggestionSourceRef,
 } from '@nexgile/platform-client'
 import { commentAuthor } from '@nexgile/shared/specs/comment-author'
-import { placedTexts, serializeSpecDoc, type PlacedText, type SpecAnchor } from '@nexgile/spec-editor'
+import { placedTexts, type PlacedText } from '@nexgile/spec-editor'
 import { inMakerFolder, MakerFailed, runMaker, type RunMakerOptions } from '../../doc-files/run-maker.ts'
 import type { ReturnedAnswer as FileEntry, ReturnedChange, ReturnedFile, ReturnedItem as FileItem } from '../../doc-files/word-returned.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -39,7 +39,8 @@ import { readLiveDocument } from '../collab/service.ts'
 import { checkBody, insertReply, insertThread, lockThreadsOf, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { combinedTitle, type CombinedEntry } from '../repo-sync/combined.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { createBlockSuggestion, makeSuggestion, type SuggestionsEnv } from '../suggestions.ts'
+import type { SuggestionsEnv } from '../suggestions.ts'
+import { anchorOf, ownSuggestionId, pieces, quotable, suggestChange, textRange, type ChangeTarget } from './placed-changes.ts'
 import { Places, type Placed } from './returned-places.ts'
 import type { Translate } from './words.ts'
 
@@ -282,13 +283,6 @@ function placesIn(live: readonly PlacedText[], file: ReturnedFile, index: number
   return all.reduce((best, one) => (one.places.total - one.places.changed > best.places.total - best.places.changed ? one : best))
 }
 
-const anchorOf = (a: SpecAnchor): ReturnedItem['anchor'] => ({ start: a.start, end: a.end, quote: a.quote.exact ? a.quote : null }) as ReturnedItem['anchor']
-
-/** As much of a range as a quote holds. */
-const quotable = (range: { from: number; to: number } | null) => (range && range.to > range.from ? { from: range.from, to: Math.min(range.to, range.from + COMMENT_LIMITS.quoteExact) } : null)
-/** The whole text of a block. */
-const textRange = (block: PlacedText | null) => (block?.textual ? quotable({ from: block.positions[0]!, to: block.positions.at(-1)! }) : null)
-
 /** A comment with its answers; the answers that are new when the comment is in the document already. */
 function commentDrafts(item: Extract<FileItem, { kind: 'comment' }>, placed: Placed, keys: Keys, known: Known): Draft[] {
   const written = [item, ...item.answers].map((entry, i) => {
@@ -380,21 +374,13 @@ async function broughtKeys(tx: OrgTx, documentId: string): Promise<Set<string>> 
   return new Set(rows.map((r) => r.key))
 }
 
-/** Where a change goes in the document as it is now. */
-interface Target {
-  range: { from: number; to: number }
-  /** The block it is in: its text, and how many blocks stand before it. */
-  block: { text: string; index: number; topLevel: boolean }
-  around: ReturnedItemInput['anchor']
-}
-
 /** The places of the suggestions among `items`; null for one whose text is not what the person saw. */
-async function targetsOf(env: ReturnedEnv, orgId: string, documentId: string, items: readonly ReturnedItemInput[]): Promise<(Target | null)[]> {
+async function targetsOf(env: ReturnedEnv, orgId: string, documentId: string, items: readonly ReturnedItemInput[]): Promise<(ChangeTarget | null)[]> {
   if (!items.some((item) => item.as === 'suggestion')) return []
   const read = env.suggestions.readLiveDocument ?? readLiveDocument
   const found = await read(orgId, documentId, ({ doc, adapter, kind }) => {
     const live = placedTexts(adapter.read(doc, kind))
-    return items.map((item): Target | null => {
+    return items.map((item): ChangeTarget | null => {
       if (item.as !== 'suggestion' || !item.anchor) return null
       const { start, end, quote } = item.anchor
       const range = adapter.resolveAnchor(doc, kind, { start, end, quote: quote ?? { exact: '', prefix: '', suffix: '' } })
@@ -405,71 +391,18 @@ async function targetsOf(env: ReturnedEnv, orgId: string, documentId: string, it
       const block = live[index]
       if (!block) return null
       const whole = textRange(block)
-      return { range, block: { text: block.text, index, topLevel: block.topLevel }, around: whole ? anchorOf(adapter.anchorsAt(doc, kind, [whole])[0]!) : null }
+      return { block: { text: block.text, index, topLevel: block.topLevel }, around: whole ? anchorOf(adapter.anchorsAt(doc, kind, [whole])[0]!) : null }
     })
   })
   if (!found) throw new ApiError('not_found')
   return found
 }
 
-/** The same item is the same suggestion, so that two calls at once cannot make two of it. */
-function suggestionIdOf(documentId: string, key: string): string {
-  const hex = sha256(`${documentId} ${key}`)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-
 const writtenIn = (actor: SpecsChangeActor, item: { author: string; at: string | null; key: string }) => ({ ...actor, word: { author: item.author, at: item.at, key: item.key } })
 
 /** The suggestion's id; null when the document cannot hold it as a suggestion. */
-async function addSuggestion(env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput, target: Target): Promise<string | null> {
-  const id = suggestionIdOf(documentId, item.key)
-  const author = writtenIn(actor, item)
-  const { paragraph, text } = item
-  try {
-    if (paragraph && target.block.topLevel) {
-      const made = await createBlockSuggestion(env.suggestions, author, orgId, documentId, {
-        id,
-        place: (doc) => {
-          // the block, wherever the items before this one moved it
-          const near = placedTexts(doc)
-            .map((b, i) => ({ b, away: Math.abs(i - target.block.index) }))
-            .filter(({ b }) => b.topLevel && b.text === target.block.text)
-            .sort((a, b) => a.away - b.away)[0]
-          if (!near) return null
-          const at = doc.resolve(near.b.positions[0]!)
-          if (paragraph === 'whole') return { from: at.before(1), to: at.after(1), markdown: '' }
-          const beside = paragraph === 'before' ? at.before(1) : at.after(1)
-          return { from: beside, to: beside, markdown: paragraphs(text) }
-        },
-      })
-      return 'skipped' in made ? null : id
-    }
-    if (paragraph === 'after' || paragraph === 'before') return null
-    const anchor = item.anchor!
-    await makeSuggestion(
-      env.suggestions,
-      author,
-      orgId,
-      documentId,
-      { kind: paragraph === 'whole' ? 'delete' : (item.kind as 'insert' | 'delete' | 'replace'), anchor: { relative: { start: anchor.start, end: anchor.end }, ...(anchor.quote ? { quote: anchor.quote } : {}) }, ...(item.kind === 'delete' ? {} : { text }) },
-      undefined,
-      id,
-    )
-    return id
-  } catch (err) {
-    if (err instanceof ApiError && ['validation_failed', 'anchor_not_found', 'anchor_ambiguous'].includes(err.code)) return null
-    throw err
-  }
-}
-
-/** New paragraphs of a Word file as Markdown: their text means nothing but itself. */
-function paragraphs(text: string): string {
-  const content = text.split(/\n{2,}/).map((paragraph) => ({
-    type: 'paragraph',
-    content: paragraph.split('\n').flatMap((line, i) => [...(i > 0 ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line }] : [])]),
-  }))
-  return serializeSpecDoc({ type: 'doc', content })
-}
+const addSuggestion = (env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput, target: ChangeTarget): Promise<string | null> =>
+  suggestChange(env.suggestions, orgId, writtenIn(actor, item), documentId, { ...item, id: ownSuggestionId(documentId, item.key), kind: item.kind as 'insert' | 'delete' | 'replace', anchor: item.anchor! }, target)
 
 /** The thread's id; null when the item is in the document already. */
 async function addComment(env: ReturnedEnv, orgId: string, actor: SpecsChangeActor, documentId: string, item: ReturnedItemInput): Promise<string | null> {
@@ -528,20 +461,4 @@ function bodyOf(item: ReturnedItemInput, t: Translate): string {
       return words === '' || on === words || (on.length >= COMMENT_LIMITS.quoteExact - 100 && words.startsWith(on)) ? item.text : `${t('specs.docFiles.returned.comment.words', { words })}\n${item.text}`
     }
   }
-}
-
-/** Splits a text that is longer than one comment, between two words where it can. */
-export function pieces(text: string, max: number): string[] {
-  const out: string[] = []
-  let rest = text
-  while (rest.length > max) {
-    const window = rest.slice(0, max)
-    const gap = Math.max(window.lastIndexOf('\n'), window.lastIndexOf(' '))
-    // never between the two halves of one character
-    const at = gap > max / 2 ? gap : /[\uD800-\uDBFF]$/.test(window) ? max - 1 : max
-    out.push(rest.slice(0, at).trimEnd())
-    rest = rest.slice(at).trimStart()
-  }
-  if (rest) out.push(rest)
-  return out
 }

@@ -36,7 +36,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { createEmailProvider, EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
+import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { signInCodeMessage } from './email-code-message.ts'
@@ -87,8 +87,6 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
   'auth.email.verify': HandlerDef<Routes['auth.email.verify']>
 } {
   const { config, metrics } = deps
-  const provider = config.email.signInSmtp ? createEmailProvider({ ...config.email, provider: 'smtp' }, deps.logger) : deps.emailProvider
-  if (provider !== deps.emailProvider) deps.lifecycle.onShutdown('email.signin', async () => provider.close?.())
   const names = cookieNames(config)
   const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, betaSignupGate(deps.flags))
   const allowedOrigins = new Set(config.allowedOrigins)
@@ -183,14 +181,14 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         const code = newEmailCode()
         await store.createEmailCode({ id, email, binding, code, returnTo, ip: ctx.clientIp })
         try {
-          await provider.send(
+          await deps.emailProvider.send(
             signInCodeMessage({ to: email, code, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: id }),
             AbortSignal.timeout(EMAIL_CODE_SEND_TIMEOUT_MS),
           )
         } catch (err) {
           await store.deleteEmailCode(id).catch((e) => ctx.log.error('A sign-in code that was not sent could not be deleted', { event: 'auth_email_code_delete_failed', err: e }))
           metrics.authEmailCodes.inc({ outcome: 'send_failed' })
-          ctx.log.warn('Sign-in code could not be sent', { event: 'auth_email_code', outcome: 'send_failed', provider: provider.name, reason: errorText(err) })
+          ctx.log.warn('Sign-in code could not be sent', { event: 'auth_email_code', outcome: 'send_failed', provider: deps.emailProvider.name, reason: errorText(err) })
           if (err instanceof EmailPermanentError && err.kind === 'invalid_address') {
             throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.email', message: 'The mail server does not take this address.' }] })
           }
@@ -198,7 +196,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
         }
         ctx.responseHeaders.append('Set-Cookie', signInCookie(names, binding))
         metrics.authEmailCodes.inc({ outcome: 'sent' })
-        ctx.log.info('Sign-in code sent', { event: 'auth_email_code', outcome: 'sent', provider: provider.name })
+        ctx.log.info('Sign-in code sent', { event: 'auth_email_code', outcome: 'sent', provider: deps.emailProvider.name })
         return answer
       },
     },

@@ -18,6 +18,7 @@ import { AgentChatContext, AgentChatMessageContext, testBugKey, testBugTitle, te
 import { AGENT_CHAT_PROMPT_CONTEXT_CHARS, AGENT_CHAT_PROMPT_THEME_ITEMS, type AgentChatPromptContext, type AgentChatPromptSelection } from '@nexgile/shared/specs/agent-chat-prompt'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { mayOnKnowledgeFile, type WhenUnchecked } from '../../knowledge/authz.ts'
+import { filesInProject } from '../../knowledge/shared/rule.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { bugCases, readBug } from '../../testing/bug-store.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
@@ -88,11 +89,8 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
 
 async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string, whenUnchecked: WhenUnchecked): Promise<boolean> {
   if (!who.knowledgeOn) return false
-  const rows = await tx.readFilesAs({ userId: who.userId }, () => tx.named('specs.agent_chat.context_knowledge')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
-  const file = rows[0]
-  // a file of this project, or of the organisation (every project reads those)
-  if (!file || (file.projectId !== null && file.projectId !== who.projectId)) return false
+  // a file of this project, or of the organisation that counts in it
+  if (!(await tx.readFilesAs({ userId: who.userId }, () => filesInProject(tx, who.projectId, [fileId]))).has(fileId)) return false
   return mayOnKnowledgeFile(tx, who.userId, fileId, 'knowledge.read', whenUnchecked)
 }
 

@@ -1112,6 +1112,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.USES,
   RPC_CHANNELS.codeGraph.REACH,
   RPC_CHANNELS.codeGraph.SETTING_TABLES,
+  RPC_CHANNELS.codeGraph.FLAG_READS,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,

@@ -20,6 +20,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
   answerCodeReach,
+  answerCodeFlags,
   answerCodeSettings,
   answerCodeUses,
   CODE_GRAPH_ENGINE,
@@ -37,7 +38,7 @@ import {
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import { CODE_RELEASE_LIMITS, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { CODE_RELEASE_LIMITS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -71,6 +72,8 @@ export interface RunnerCodeGraphs {
   reach(request: CodeReachRequest, workspaceRootPath: string): Promise<CodeReachAnswer>
   /** The tables that look like settings (DBR-2, `codeGraph:settingTables`). */
   settings(request: CodeSettingsRequest, workspaceRootPath: string): Promise<CodeSettingsAnswer>
+  /** Where feature flags are read (DBR-5, `codeGraph:flagReads`). */
+  flags(request: CodeFlagsRequest, workspaceRootPath: string): Promise<CodeFlagsAnswer>
   dispose(): Promise<void>
 }
 
@@ -167,6 +170,10 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     async settings(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeSettings({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
+    async flags(request, workspaceRootPath) {
+      if (!isOn()) return { state: 'failed', code: 'off' }
+      return await answerCodeFlags({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
     },
     async dispose() {
       stopListening()

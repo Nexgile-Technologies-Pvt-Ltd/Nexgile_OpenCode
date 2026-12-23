@@ -816,10 +816,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codebaseIndex:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: searches a repository\'s code index for agent jobs, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:apiCalls': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-4: who calls the routes of an API in a repository\'s files, as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
-  // codeGraph (3): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1) and tables that look like settings (DBR-2), for platform-api only.
+  // codeGraph (4): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1), tables that look like settings (DBR-2) and where feature flags are read (DBR-5), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:reach': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:settingTables': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-2: the tables that look like settings, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
+  'codeGraph:flagReads': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-5: where the code reads feature flags, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
   // codeReading (3): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
   'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },
@@ -866,13 +867,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sourceControl:generateCommitMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // prWatch (9): Pull request watching.
-  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab or Azure DevOps connection shows its merge request or pull request, read with the host\'s API (RUN-19, RPO-3.3).' },
+  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a connection to GitLab, Azure DevOps or Bitbucket shows its merge request or pull request, read with the host\'s API (RUN-19, RPO-3.3, RPO-4).' },
   'prWatch:unsubscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:refresh': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a request on GitLab or Azure DevOps: its details are on the thread\'s card (RUN-19, RPO-3.3).' },
-  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A request on GitLab or Azure DevOps is refused: it is watched from its branch only (RUN-19, RPO-3.3).' },
+  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a request on GitLab, Azure DevOps or Bitbucket: its details are on the thread\'s card (RUN-19, RPO-3.3, RPO-4).' },
+  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A request on GitLab, Azure DevOps or Bitbucket is refused: it is watched from its branch only (RUN-19, RPO-3.3, RPO-4).' },
   'prWatch:unbind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a request on GitLab or Azure DevOps: Merge when ready on the thread\'s card merges it (RUN-19, RPO-3.3).' },
+  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a request on GitLab, Azure DevOps or Bitbucket: Merge when ready on the thread\'s card merges it (RUN-19, RPO-3.3, RPO-4).' },
   'prWatch:setAutoFix': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 

@@ -5,7 +5,8 @@ import { parseSpecMarkdown, placedTexts, specSchema } from '@nexgile/spec-editor
 import { checkout, RETURNED_FIXTURES, sentFile } from '../../../doc-files/__tests__/returned-files.ts'
 import { WordEditor } from '../../../doc-files/__tests__/word-editor.ts'
 import { readReturned, type ReturnedFile } from '../../../doc-files/word-returned.ts'
-import { alignBlocks, findWords, likeness, Places } from '../returned-places.ts'
+import { alignBlocks, likeness } from '../../../doc-files/align.ts'
+import { findWords, Places } from '../returned-places.ts'
 
 const nodeOf = (markdown: string) => specSchema('design').nodeFromJSON(parseSpecMarkdown(markdown, 'design').doc)
 

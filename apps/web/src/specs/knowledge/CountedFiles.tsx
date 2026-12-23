@@ -4,21 +4,21 @@
  * every file, the total comes first: "4,000 files, 3.1 GB, 120 left out".
  */
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeSourcePreview } from '@nexgile/platform-client'
+import type { KnowledgeOriginals, KnowledgeSourcePreview } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { countedOf, overKey } from './choose-model'
+import { countedOf, overAs, overKey } from './choose-model'
 import { copiedByGroup, leftOutWords, saysNoSize, totalWords } from './counted-model'
 import { groupKey } from './filters-model'
 import { sizeWords } from './model'
 import { deleteAfterKey } from './removal-model'
 import { systemOf } from './readers-model'
 
-/** `deleteAfter`: the rule of the source, when it has one (SRC-19): what is left out now counts as gone there. */
-export function CountedFiles({ preview, locale, deleteAfter = null }: { preview: KnowledgeSourcePreview; locale: string; deleteAfter?: number | null }) {
+/** `originals`: whether the files are copied, or read for their text only (SRC-11). `deleteAfter`: the rule of the source, when it has one (SRC-19): what is left out now counts as gone there. */
+export function CountedFiles({ preview, locale, originals = preview.originals, deleteAfter = null }: { preview: KnowledgeSourcePreview; locale: string; originals?: KnowledgeOriginals; deleteAfter?: number | null }) {
   const { t } = useTranslation()
   const counted = countedOf(preview)
   const number = (n: number) => formatNumber(n, { locale })
-  const { over } = preview.limits
+  const over = overAs(preview, originals)
   const byFolder = 'place' in preview.choice
   const noSize = saysNoSize(preview)
   return (
@@ -29,7 +29,7 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
         </p>
       )}
       <div className="flex min-w-0 flex-col gap-2">
-        <h3 className="text-label font-semibold">{t('specs.knowledge.choose.willCopy', { count: counted.files, number: number(counted.files) })}</h3>
+        <h3 className="text-label font-semibold">{t(originals === 'at_source' ? 'specs.knowledge.originals.willRead' : 'specs.knowledge.choose.willCopy', { count: counted.files, number: number(counted.files) })}</h3>
         {counted.files === 0 ? (
           <p>{t(preview.first ? 'specs.knowledge.choose.nothing' : 'specs.knowledge.choose.nothingChange')}</p>
         ) : (
@@ -75,6 +75,7 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
         {over && (
           <p className="text-destructive" data-counted-over={over}>
             {t(overKey(over, preview.choice), { files: number(preview.limits.files), size: sizeWords(preview.limits.bytes, locale), found: over === 'bytes' ? sizeWords(preview.wouldHold.bytes, locale) : number(preview.wouldHold.files) })}
+            {preview.first && preview.textOnly && over !== 'files' && ` ${t('specs.knowledge.originals.fits')}`}
           </p>
         )}
       </div>

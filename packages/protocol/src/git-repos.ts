@@ -28,10 +28,10 @@ export interface GitHubRepo {
   /** `owner/repo`; a GitLab project's path with its namespace (`group/sub/project`); on Azure DevOps `organisation/project/repository` */
   nameWithOwner: string
   /**
-   * RUN-19: a project the host connected on GitLab, RPO-3.3: or a repository on Azure DevOps (the cloud runner), instead
+   * RUN-19: a project the host connected on GitLab, RPO-3.3, RPO-4: or a repository on Azure DevOps or Bitbucket (the cloud runner), instead
    * of GitHub; `host` is its Git host (`gitlab.com`, `git.example.com:8443`, `dev.azure.com`), sent back as `cloneHost`.
    */
-  provider?: 'gitlab' | 'azure_devops'
+  provider?: 'gitlab' | 'azure_devops' | 'bitbucket'
   host?: string
   description?: string
   isPrivate: boolean

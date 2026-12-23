@@ -788,7 +788,7 @@ administrator reads [azure-devops.md](../../docs/cloud/azure-devops.md)) works a
   next call then waits, and one that would wait longer than 30 s fails with the time. A sign-in that is not taken answers 401, 203
   or a redirect to a sign-in page: the entries are read again. Each try is one `azure_devops.request` line, counted in
   `runner_azure_devops_requests_total{op,result}`.
-- **Pull requests** (`thread-azure-devops.ts`, `map.ts`). The thread commits and pushes its branch; the runner opens the pull request,
+- **Pull requests** (`pull-requests.ts`, `map.ts`; what the hosts share is in `src/host-pull-requests.ts`). The thread commits and pushes its branch; the runner opens the pull request,
   as the application. Its description has at most 4,000 characters. The card shows the statuses, the builds and the status checks that
   branch policies ask for (one that nobody has posted yet is pending), the reviewers' votes, and whether it can be merged. The thread
   hears of a failed check and of new comments; a comment counts as one of somebody who can write only in a private project or when
@@ -813,6 +813,46 @@ administrator reads [azure-devops.md](../../docs/cloud/azure-devops.md)) works a
 
 Tests: `src/azure-devops/__tests__/`, and `test/azure-devops.integration.test.ts` with a whole runner against
 `apps/platform-api/test/fakes/fake-azure-devops.ts`, which serves Git over real bare repositories.
+
+### Bitbucket (RPO-4)
+
+A repository of a Bitbucket Cloud connection ([git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket); a customer's
+administrator reads [bitbucket.md](../../docs/cloud/bitbucket.md)) works as one of GitLab does, through the same parts. What differs:
+
+- **Its name** is `workspace/repository`. The checkout is in `/data/workspace/<workspace>/<repository>`.
+- **The token** is the access token of a repository, a project or a workspace, or the API token of an account: Git sends it as the
+  password of `x-token-auth`, a REST call as `Bearer`. A submodule whose address is the one for SSH
+  (`git@bitbucket.org:...`) is read over HTTPS with the connection's token.
+- **The hosts** are `bitbucket.org` for Git and `api.bitbucket.org` for the REST API; RUN-09's gateway lets them through only for
+  a workspace with such a repository. The content of a file in Git LFS comes from the address that Bitbucket names, which may be
+  on another host: a workspace whose network is limited needs that one in its own list too.
+- **The client** (`src/bitbucket/client.ts`, for Cloud `cloud-client.ts`, REST 2.0) has the timeouts, tries and the limit of 4 calls
+  in flight of `src/host-rest.ts`. Bitbucket Cloud counts the calls of a token (1,000 an hour for repositories) and refuses with a
+  429 that names no time: no call goes out with that token for a minute then, and one that is asked for says so. Bitbucket's merge
+  checks have a limit of their own. Each try is one `bitbucket.request` line, counted in
+  `runner_bitbucket_requests_total{op,result}`.
+- **Pull requests** (`pull-requests.ts`, `map.ts`). The thread commits and pushes its branch; the runner opens the pull request, as the
+  token's account. The card shows the build statuses of the newest commit, who approved it or asked for changes, and whether
+  Bitbucket's merge checks let it be merged. A thread hears of a failed build and of new comments: the comments are read again when
+  the pull request changed and every 10 minutes, so a watcher makes three calls a time. A comment counts as one of somebody who can
+  write only in a private repository or from a reviewer of the pull request, because Bitbucket does not say more; the account of a
+  token never does.
+- **Merge it** reads the pull request and merges it only when its newest commit is the one that was read, because Bitbucket takes no
+  commit with a merge; what is pushed in the moment between the two is merged too, unless Bitbucket notices it (409). It takes the way
+  that the target branch offers first, and leaves the source branch. Merge checks are never overridden: Bitbucket's words are on the
+  card. A merge that Bitbucket works on for longer, or that waits in a merge queue, is looked at for 20 seconds, and shows at the
+  next read.
+- **What an agent command can do** is what the token may do, as for GitLab. The token of one repository is the narrowest.
+
+| Call | Documentation (read on 2026-12-23) |
+|---|---|
+| `GET`, `POST .../pullrequests`, `GET`, `PUT .../pullrequests/{id}`, `GET .../comments`, `POST .../merge`, `GET .../merge/task-status/{id}`, `GET .../mergeability/checks` | [Pull requests](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/) |
+| `GET .../commit/{id}` | [Commits](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-commits/) |
+| `GET .../commit/{id}/statuses` | [Commit statuses](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-commit-statuses/) |
+| `GET /repositories/{workspace}/{repository}` | [Repositories](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/) |
+| `GET /user` | [Users](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-users/) |
+
+Tests: `src/bitbucket/__tests__/`, against `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`.
 
 ## Code index (SAG-07)
 
@@ -921,9 +961,10 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
   `steps` 1 to 5, `limit` 1 to 200; anything else, or a repository that is not connected, is refused before the graph is
   asked. A question counts as one of the last 7 days. `codeGraph:reach` asks once for everything a change starts from (IMP-1,
   the impact report of a spec): up to 200 names, line ranges and files, answered in the same way. `codeGraph:settingTables` names
-  the tables that look like settings (DBR-2, the project's Configuration tables page).
+  the tables that look like settings (DBR-2, the project's Configuration tables page). `codeGraph:flagReads` says where the code reads
+  up to 2,000 feature flags (DBR-5, the page of a list of flags).
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered, `codeGraph:uses`, `codeGraph:reach` and `codeGraph:settingTables` answer `failed` with `off`, and the graphs are deleted.
+  offered, `codeGraph:uses`, `codeGraph:reach`, `codeGraph:settingTables` and `codeGraph:flagReads` answer `failed` with `off`, and the graphs are deleted.
 
 ## History of lines (DBR-3)
 
@@ -1990,7 +2031,7 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
-`seconds`, `attempt`, `result`; never a path or the token), the same `azure_devops.request` for Azure DevOps (RPO-3.3), and `github.checkout` `action` `identity` and `result`
+`seconds`, `attempt`, `result`; never a path or the token), the same `azure_devops.request` for Azure DevOps (RPO-3.3) and `bitbucket.request` for Bitbucket (RPO-4), and `github.checkout` `action` `identity` and `result`
 `retry` (`reason` `token_replaced`); RPO-11 adds `github.submodule` (`repository`, `action`, `result`, `seconds`) and
 `github.large_file` (`repository`, `result`, `megabytes`, `seconds`), never a path or an address; SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
@@ -2101,6 +2142,8 @@ adds its metrics there and here.
 | `runner_gitlab_request_seconds` | histogram | | RUN-19 (`gitlab.request`, each try) |
 | `runner_azure_devops_requests_total` | counter | `op`, `result` (as `runner_gitlab_requests_total`) | RPO-3.3 (`azure_devops.request`, each try) |
 | `runner_azure_devops_request_seconds` | histogram | | RPO-3.3 (`azure_devops.request`, each try) |
+| `runner_bitbucket_requests_total` | counter | `op`, `result` (as `runner_gitlab_requests_total`) | RPO-4 (`bitbucket.request`, each try) |
+| `runner_bitbucket_request_seconds` | histogram | | RPO-4 (`bitbucket.request`, each try) |
 | `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
 | `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
 | `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |

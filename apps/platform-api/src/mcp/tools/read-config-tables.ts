@@ -6,18 +6,25 @@
  * - Without `table`: the tables of the project. With it: its rows, all or those that hold some words. `candidates`: which
  *   tables of a connected repository look like settings, each with a `select` that a person can run; the project's agent
  *   machine is asked, and never woken for it.
+ * - A table that is a list of feature flags (DBR-5, docs/specs/feature-flags.md) is answered by flag: its state in each
+ *   environment, whether the code behind it is live, and the words for its rules. With `candidates` too: where the code of
+ *   the repository reads each flag.
  * - Rights: `specs:read` and `specs.project.view`, as the page in the web app. For `candidates` the repository must be one
  *   the person may read (BRN-4).
  * - `feature_disabled`, and not listed, while the kill switch `specs.config_tables` is off.
  * - No name and no value goes into a log line or an audit entry.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { repositoryNotRead } from '../../specs/agent-jobs/person-scope.ts'
 import { connectedCode } from '../../specs/code-uses/machine.ts'
 import { candidatesText, rowsShown, tableFacts, tablesShown, tablesText, tableText } from '../../specs/config-tables/agent.ts'
 import { askCandidates } from '../../specs/config-tables/ask.ts'
+import { flagsShown, flagsText, readsShown, readsText } from '../../specs/config-tables/flags-agent.ts'
+import { askFlagReads } from '../../specs/config-tables/flag-reads.ts'
+import { flagsNow } from '../../specs/config-tables/flags.ts'
 import { CONFIG_TABLES_FLAG } from '../../specs/config-tables/service.ts'
-import { rowsPage, tablesNamed, tablesOf } from '../../specs/config-tables/store.ts'
+import { rowsPage, tablesNamed, tablesOf, type TableRow } from '../../specs/config-tables/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -46,30 +53,49 @@ export const readConfigTablesTool = defineSpecsTool(
     const from = Number(input.cursor ?? 0)
     const head = { project, url: `${projectUrl(deps, found.org.slug, project)}/config-tables` }
 
+    /** The table that a call names. */
+    const named = async (tx: OrgTx): Promise<TableRow> => {
+      const all = await tablesOf(tx, projectId)
+      const [table, second] = tablesNamed(all, input.table!, input.system)
+      if (!table) {
+        const names = all.slice(0, NAMED).map((t) => codeSpan(t.name)).join(', ')
+        throw new McpToolFailure('not_found', `No table ${codeSpan(input.table!)}${input.system === undefined ? '' : ` of the system ${codeSpan(input.system)}`} was imported in ${project}${names === '' ? '' : ` (imported: ${names}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ''})`}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}). candidates: true gives the statement for it.`)
+      }
+      if (second) throw new McpToolFailure('invalid_input', `Tables of several systems have the name ${codeSpan(input.table!)}. Name one with system: ${tablesNamed(all, input.table!).slice(0, NAMED).map((t) => codeSpan(t.system ?? '')).join(', ')}.`)
+      return table
+    }
+
     if (input.candidates) {
+      const list = input.table === undefined ? null : await inOrg(deps, ctx, found.org, 'read_config_tables', async (tx) => (await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId }), await named(tx)))
+      if (list && list.kind !== 'flags') throw new McpToolFailure('invalid_input', `${codeSpan(list.name)} is a table of settings: name it without candidates for its rows, or ask for candidates without a table.`)
       const repositories = (await inOrg(deps, ctx, found.org, 'read_config_tables', (tx) => connectedCode(tx, projectId))).filter((r) => !r.removed)
-      const named = input.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === input.repository!.toLowerCase())
-      if (!named) throw new McpToolFailure('not_found', repositories.length === 0 ? `The project ${project} has no connected repository.` : `The repository ${codeSpan(input.repository!)} is not connected to ${project}. Connected: ${repositories.slice(0, NAMED).map((r) => codeSpan(r.fullName)).join(', ')}.`)
-      const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId, repositoryId: named.gitRepositoryId })
-      if (notRead) throw new McpToolFailure('forbidden', `The person you work for may not read ${codeSpan(named.fullName)}: ${NOT_READ_WHY[notRead.reason]}.`)
-      const candidates = await askCandidates(deps.app, { orgId: found.org.id, projectId, userId }, named)
+      const repository = input.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === input.repository!.toLowerCase())
+      if (!repository) throw new McpToolFailure('not_found', repositories.length === 0 ? `The project ${project} has no connected repository.` : `The repository ${codeSpan(input.repository!)} is not connected to ${project}. Connected: ${repositories.slice(0, NAMED).map((r) => codeSpan(r.fullName)).join(', ')}.`)
+      const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId, repositoryId: repository.gitRepositoryId })
+      if (notRead) throw new McpToolFailure('forbidden', `The person you work for may not read ${codeSpan(repository.fullName)}: ${NOT_READ_WHY[notRead.reason]}.`)
+      if (list) {
+        const { reads, next } = readsShown(await askFlagReads(deps.app, { orgId: found.org.id, projectId, userId, tableId: list.id }, repository), from)
+        return { result: { ...head, reads, total: list.rowCount, next }, text: readsText(reads, { table: list.name, next, first: from === 0 }) }
+      }
+      const candidates = await askCandidates(deps.app, { orgId: found.org.id, projectId, userId }, repository)
       const names = candidates.state === 'answered' && candidates.items.some((c) => c.tableId) ? await inOrg(deps, ctx, found.org, 'read_config_tables', (tx) => tablesOf(tx, projectId)) : []
       return { result: { ...head, candidates, total: candidates.state === 'answered' ? candidates.items.length + candidates.more : 0, next: null }, text: candidatesText(candidates, new Map(names.map((t) => [t.id, t.name]))) }
     }
 
     return inOrg(deps, ctx, found.org, 'read_config_tables', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId })
-      const all = await tablesOf(tx, projectId)
       if (input.table === undefined) {
+        const all = await tablesOf(tx, projectId)
         const { tables, next } = tablesShown(all, from)
         return { result: { ...head, tables, total: all.length, next }, text: tablesText(tables, all.length, next) }
       }
-      const [table, second] = tablesNamed(all, input.table, input.system)
-      if (!table) {
-        const names = all.slice(0, NAMED).map((t) => codeSpan(t.name)).join(', ')
-        throw new McpToolFailure('not_found', `No table ${codeSpan(input.table)}${input.system === undefined ? '' : ` of the system ${codeSpan(input.system)}`} was imported in ${project}${names === '' ? '' : ` (imported: ${names}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ''})`}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}). candidates: true gives the statement for it.`)
+      const table = await named(tx)
+      if (table.kind === 'flags') {
+        const words = input.search?.toLowerCase()
+        const all = (await flagsNow(tx, table)).filter((flag) => words === undefined || flag.name.toLowerCase().includes(words))
+        const { flags, next } = flagsShown(all, from)
+        return { result: { ...head, flags, total: all.length, next }, text: flagsText(tableFacts(table), flags, { total: all.length, next, search: input.search ?? null }) }
       }
-      if (second) throw new McpToolFailure('invalid_input', `Tables of several systems have the name ${codeSpan(input.table)}. Name one with system: ${tablesNamed(all, input.table).slice(0, NAMED).map((t) => codeSpan(t.system ?? '')).join(', ')}.`)
       const { rows, total } = await rowsPage(tx, table, input.search ?? '', from, 1_000)
       const { page, next } = rowsShown(rows.map((r) => r.cells), from, total)
       const shown = { ...tableFacts(table), page }

@@ -18,6 +18,8 @@ export const SOURCES_ANCHOR = 'sources'
 /** How often the section reads the sources again: while one is syncing, and otherwise. */
 export const SOURCES_WORKING_MS = 5_000
 export const SOURCES_REFRESH_MS = 30_000
+/** A sync that is due starts within a minute; one that did not is not waited for (it may be switched off). */
+const SOURCES_DUE_MS = 120_000
 /** Originals that were not copied, on one page of the list. */
 export const NOT_COPIED_PAGE = 50
 /** The choices of how often a source is synced, in minutes. */
@@ -83,6 +85,23 @@ export function newsOf(before: ConnectedSource | undefined, after: ConnectedSour
   // a count that was given up leaves the sync from before: nothing ended
   if (isCounting(before) && now?.id !== run.id) return null
   return openRun(after) ? null : 'ended'
+}
+
+/**
+ * Whether the files of a source are other ones than when the page read it last, so that the list below has to be read again: a
+ * sync ended, also one that began since, or SRC-11 what is kept of them changed.
+ */
+export function filesDiffer(before: ConnectedSource | undefined, after: ConnectedSource): boolean {
+  if (!before) return false
+  const ended = (s: ConnectedSource) => (s.sync.run?.finishedAt ? s.sync.run.id : null)
+  return (ended(after) !== null && ended(after) !== ended(before)) || before.originals !== after.originals || before.size?.stored !== after.size?.stored
+}
+
+/** Whether the page has to look again soon: a sync runs or became due just now, or copies are still being deleted (SRC-11). */
+export function changesSoon(source: ConnectedSource, now: number): boolean {
+  if (openRun(source)) return waitingUntil(source, now) === null
+  const { nextAt } = source.sync
+  return source.state === 'active' && ((source.size?.stored ?? 0) > 0 || (nextAt !== null && Date.parse(nextAt) <= now && now - Date.parse(nextAt) < SOURCES_DUE_MS))
 }
 
 const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> = {
@@ -203,6 +222,9 @@ export function sourceProblem(error: unknown): SpecsProblem {
   if (code === 'rate_limited' && detailString(error, 'limit') === 'knowledge_sync_ask') return { key: 'specs.knowledge.sources.errors.tooSoon', values: { count: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) } }
   if (code === 'feature_disabled') return { key: 'specs.knowledge.sources.errors.disabled' }
   if (code === 'not_found') return { key: 'specs.knowledge.sources.errors.gone', gone: true }
+  // SRC-11: the copies of a source that kept the text only do not fit
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'knowledge_source_bytes') return { key: 'specs.knowledge.originals.errors.tooLarge' }
+  if (code === 'quota_exceeded') return { key: 'specs.knowledge.originals.errors.storage' }
   if (code === 'conflict') {
     const reason = detailString(error, 'reason')
     if (reason && Object.hasOwn(CONFLICTS, reason)) return { key: CONFLICTS[reason]! }

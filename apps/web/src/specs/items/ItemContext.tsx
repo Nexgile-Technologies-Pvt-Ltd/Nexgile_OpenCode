@@ -2,7 +2,8 @@
  * The **Context** section of a work item's page (WI-3): what explains the item, of its own project: documents (a
  * heading of one, or all of it), knowledge files, feedback items and themes, at most 50 together, grouped by kind.
  * Each is a link to its page (a heading's link opens the document at that heading). The list shows only what the
- * reader may read: a link to a deleted document or file is not listed. Above them stand the assumptions that the item's
+ * reader may read: a link to a deleted document or file is not listed. A link to a file of a source that is not shared with
+ * the project any more (SRC-8) says that, without the file's name. Above them stand the assumptions that the item's
  * requirements rest on (REG-4), and what looks wrong in its code and may be relied on (IMP-7), while there are any.
  *
  * People who may change the item (`workItem.write`) see how many of the 50 are used, **Unlink** on each, and
@@ -13,6 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type WorkItemAssumption, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind, type WorkItemOddity } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContextPicker, type ContextTargetSearch } from './ContextPicker'
@@ -51,7 +53,7 @@ export interface ItemContextViewProps {
   onCancelAdd(): void
   onAddDocument(heading: string | null): void
   onRetryHeadings(): void
-  onUnlink(link: WorkItemContextLink): void
+  onUnlink(link: Pick<WorkItemContextLink, 'id'>): void
 }
 
 /** The words of one link: a document's spec and kind (or its name), a feedback item's or theme's key and title. */
@@ -62,13 +64,15 @@ function linkWords(link: WorkItemContextLink, t: (key: string) => string): strin
 }
 
 export function ItemContextView(props: ItemContextViewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const headingId = useId()
   const headingSelect = useId()
   const [heading, setHeading] = useState('')
   const pendingId = props.pending?.target.id ?? null
   useEffect(() => setHeading(''), [pendingId])
   const links = props.context?.links ?? []
+  // SRC-8: links to files of a source that is not shared with the project any more
+  const notShared = props.context?.notShared ?? []
   const total = props.context?.total ?? 0
   const full = total >= CONTEXT_MAX
   return (
@@ -98,7 +102,7 @@ export function ItemContextView(props: ItemContextViewProps) {
         <p className="text-label-sm text-foreground/70" role="status">
           {t('specs.workItems.context.loading')}
         </p>
-      ) : links.length === 0 ? (
+      ) : links.length === 0 && notShared.length === 0 ? (
         <p className="text-label-sm text-foreground/70" data-context-empty="">
           {t('specs.workItems.context.empty')}
         </p>
@@ -143,6 +147,24 @@ export function ItemContextView(props: ItemContextViewProps) {
             </ul>
           </div>
         ))
+      )}
+      {notShared.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.knowledge.notShared.title')} data-context-not-shared={notShared.length}>
+          {notShared.map((link) => {
+            const added = formatShortDateTime(link.createdAt, i18n.language || 'en') ?? ''
+            return (
+              <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-context-link={link.id}>
+                <span className="min-w-0">{t('specs.knowledge.notShared.title')}</span>
+                <span className="text-foreground/70">{t('specs.knowledge.notShared.linked', { when: added })}</span>
+                {props.canWrite && (
+                  <SecondaryButton className="ml-auto h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => props.onUnlink(link)} aria-label={t('specs.knowledge.notShared.unlink', { when: added })} data-context-unlink="">
+                    {t('specs.workItems.context.unlink')}
+                  </SecondaryButton>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
       {props.problem && (
         <p role="alert" className="text-label-sm text-destructive" data-context-problem="">
@@ -361,7 +383,7 @@ export function ItemContext({
         client.call('specs.workItems.removeContext', { params: { ...params, linkId: link.id } }).then(
           async () => {
             if (!alive.current) return
-            setContext((before) => (before ? { links: before.links.filter((l) => l.id !== link.id), total: Math.max(0, before.total - 1) } : before))
+            setContext((before) => (before ? { links: before.links.filter((l) => l.id !== link.id), notShared: before.notShared.filter((l) => l.id !== link.id), total: Math.max(0, before.total - 1) } : before))
             setBusy(false)
             onChanged?.()
           },

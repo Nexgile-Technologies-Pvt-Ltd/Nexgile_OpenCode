@@ -3,22 +3,19 @@
  * say so. Each with the reason, where it is made and read, and a query that a person runs in the customer's database to
  * export it. Nexgile never opens that database itself.
  */
-import { useCallback, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, ConfigTableCandidate, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
-import { usesRepositories } from '../code-uses/CodeUsesPage'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { FileLink, MachineState, USES_LINK } from '../code-uses/UsesResult'
-import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { projectSettingsPath } from '../paths'
-import { projectAllows } from '../permissions'
 import { useCandidates, type CandidatesSnapshot } from './candidates-store'
-import { CANDIDATE_REASON_KEYS, tablesProblem } from './model'
+import { CANDIDATE_REASON_KEYS } from './model'
+import { OfRepository } from './OfRepository'
 
 /** What the Uses page says of uses, said of tables. */
 const MACHINE_WORDS: Readonly<Record<string, string>> = {
@@ -48,38 +45,13 @@ export function Candidates(props: CandidatesProps) {
   const { org, project, client } = props
   const { t } = useTranslation()
   const id = useId()
-  const read = useCallback(() => usesRepositories(client, org.orgId, project.id), [client, org.orgId, project.id])
-  const { state, reload } = useQuietRead(read, org.orgId, project.id)
-  const [chosen, setChosen] = useState<string | null>(null)
-  const repositories = state.status === 'ready' ? state.value : []
-  const repository = repositories.find((r) => r.id === chosen) ?? repositories[0] ?? null
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-config-candidates="">
       <div className="max-w-3xl min-w-0">
         <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.configTables.candidates.title')}</h2>
         <p className="text-label-sm text-foreground/70">{t('specs.configTables.candidates.intro')}</p>
       </div>
-      {state.status === 'loading' ? (
-        <SkeletonRows rows={2} label={t('specs.codeUses.loading')} />
-      ) : state.status === 'error' ? (
-        <SpecsProblemNotice problem={tablesProblem(state.error)} onRetry={() => void reload(false)} />
-      ) : !repository ? (
-        <p className="text-label-sm" data-config-no-repository="">
-          {t('specs.codeUses.errors.noRepository')} {projectAllows(project, 'repositories.manage') && <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={USES_LINK}>{t('specs.codeUses.connect')}</ShellLink>}
-        </p>
-      ) : (
-        <>
-          {repositories.length > 1 && (
-            <div className="flex min-w-0 max-w-xl flex-col gap-1">
-              <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.codeUses.repository')}</label>
-              <select id={`${id}-repository`} value={repository.id} onChange={(event) => setChosen(event.target.value)} className={SPECS_FIELD} data-config-repository="">
-                {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
-              </select>
-            </div>
-          )}
-          <RepositoryCandidates key={repository.id} {...props} repository={repository.id} />
-        </>
-      )}
+      <OfRepository org={org} project={project} client={client}>{(repository) => <RepositoryCandidates {...props} repository={repository} />}</OfRepository>
     </section>
   )
 }

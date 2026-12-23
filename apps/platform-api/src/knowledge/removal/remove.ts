@@ -54,7 +54,7 @@ async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): P
     deepest as (select id, max(depth) as depth from going group by id)
     select f.id, f.project_id as "projectId", f.source_id as "sourceId", f.external_id as "externalId", f.source_gone_at as "goneAt", f.attached_to as "attachedTo", f.document_id is not null as "isDocument", d.depth,
       (select count(*)::int from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as versions,
-      (select coalesce(sum(v.size_bytes), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id and v.object_id is not null) as bytes
+      (select coalesce(sum(case when v.object_id is not null then v.size_bytes else v.text_bytes end), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as bytes
     from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId}
     order by d.depth desc, f.id
     for update of f`
@@ -92,6 +92,13 @@ async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number
     select ((select count(*) from sources) + (select count(*) from sides) + (select count(*) from history))::int as n`
   // the sections of a customer's list that were read from it: their headings are its words
   await tx.named('knowledge.removal.sections')`update demand_sections set title = '', heading_path = '{}' where org_id = ${tx.orgId} and file_id = ${fileId}`
+  // IMP-9: the names that a vendor's notes gave a component. That there was one stays, as for a file that the reader cannot open
+  await tx.named('knowledge.removal.upgrade_names')`
+    update vendor_upgrade_findings f set names = (
+      select jsonb_agg(case when n ->> 'file' = ${fileId} then jsonb_build_object('name', '-', 'goes', n -> 'goes', 'file', null, 'passage', 0) else n end order by i)
+      from jsonb_array_elements(f.names) with ordinality as x(n, i))
+    where f.org_id = ${tx.orgId} and (f.project_id, f.upgrade_id) in (select u.project_id, u.upgrade_id from vendor_upgrade_notes u where u.org_id = ${tx.orgId} and u.file_id = ${fileId})
+      and f.names @> jsonb_build_array(jsonb_build_object('file', ${fileId}::text))`
   return Number(row?.n ?? 0)
 }
 

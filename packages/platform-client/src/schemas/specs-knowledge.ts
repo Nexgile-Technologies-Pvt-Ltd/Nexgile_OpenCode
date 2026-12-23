@@ -303,8 +303,11 @@ export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalData
 export const KNOWLEDGE_LOCKED_REASONS = ['needs_password', 'wrong_password', 'rights_protected'] as const
 export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
 
-/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, or a locked file. */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', ...KNOWLEDGE_LOCKED_REASONS] as const
+/**
+ * Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, a locked
+ * file, or (SRC-11) an original that its source did not give, which the next sync asks for again.
+ */
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 
 /** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
@@ -530,6 +533,9 @@ export const KnowledgeSourceName = z
 /** A source's kind (`api`: pushed by a script) and state. Open lists: a client shows one it does not know by the source's name. */
 export const SourceWord = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).max(40)
 
+/** SRC-8: where a connection reads, beside its name: a tenant, the host of an address, or the domain of an account. Null for a kind that has none. */
+const ConnectionAt = z.string().max(1000).nullable()
+
 /** SRC-1: where a file comes from. */
 export const KnowledgeFileSource = z.strictObject({
   id: Id,
@@ -545,6 +551,7 @@ export const KnowledgeFileSource = z.strictObject({
   deletesAt: Timestamp.nullable(),
   /** SRC-2: the connection it came through; null for a script's file, and once the connection is removed. */
   connectionName: z.string().max(100).nullable(),
+  connectionAt: ConnectionAt,
   /** SRC-2: its connection was removed: the copy stays as it is. */
   disconnected: z.boolean(),
   /** The original's version the current version holds, and when that was changed there. */
@@ -606,6 +613,8 @@ export const KnowledgeFile = z.strictObject({
   folderId: Id.nullable(),
   /** SRC-1: where it comes from, or null for a file a person added. */
   source: KnowledgeFileSource.nullable(),
+  /** SRC-11: only the text of the current version is kept. The file is at its source, or in the email there it was attached to, at `url`. */
+  atSource: z.strictObject({ url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable() }).optional(),
   /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
   personalData: KnowledgePersonalDataSummary.nullable(),
   /** DRD-11: the saved email it was attached to, while that is in Knowledge. */
@@ -684,6 +693,10 @@ export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
  * SRC-6: who may read the files of a source that a connection keeps, besides having a role where they are.
  * `source`: the people who may open the file there; `people`: the ones an Admin chose; `everyone`: who may read the place.
  */
+/** SRC-11: whether the files of a connected source are copied, or stay there and only their text and address are kept. */
+export const KNOWLEDGE_ORIGINALS = ['copied', 'at_source'] as const
+export type KnowledgeOriginals = (typeof KNOWLEDGE_ORIGINALS)[number]
+
 export const KNOWLEDGE_READERS_RULES = ['source', 'people', 'everyone'] as const
 export type KnowledgeReadersRule = (typeof KNOWLEDGE_READERS_RULES)[number]
 /** People one can choose for a source. */
@@ -723,6 +736,8 @@ export const KnowledgeFileReaders = z.strictObject({
   rule: z.enum(KNOWLEDGE_READERS_RULES),
   /** People of the organisation who may; null for `everyone`. Who of them has no role where the file is, does not see it here. */
   people: z.number().int().min(0).nullable(),
+  /** SRC-8: and of these only the ones with a role on a project that its source is shared with. */
+  shared: z.boolean(),
 })
 export type KnowledgeFileReaders = z.infer<typeof KnowledgeFileReaders>
 
@@ -759,6 +774,11 @@ export const KnowledgeSource = z.strictObject({
   lastFullRunAt: Timestamp.nullable(),
   /** SRC-2: the connection it reads through; null for a script's source, and once the connection is removed (`state` `disconnected`). */
   connectionName: z.string().max(100).nullable(),
+  connectionAt: ConnectionAt,
+  /** SRC-8: it is for people with a role on one of the projects it is shared with, not for everyone in the organisation. */
+  shared: z.boolean(),
+  /** SRC-8: how many projects it is shared with, for who may manage connections; null when it is not shared, and for anyone else. */
+  sharedWith: z.number().int().min(0).nullable(),
   /** Null for a source a script pushes to. */
   sync: KnowledgeSync.nullable(),
   /** SRC-19: a file that is gone at the source is deleted here that many days later; null: the copy stays, marked as withdrawn. */
@@ -769,13 +789,50 @@ export const KnowledgeSource = z.strictObject({
   readers: KnowledgeSourceReaders.nullable(),
   /** SRC-16: the level its files have, unless a person gave one of them another. Absent while the capability is switched off. */
   trust: KnowledgeTrustLevel.optional(),
+  /** SRC-11: `copied`: its files are stored here; `at_source`: only their text and their address are. */
+  originals: z.enum(KNOWLEDGE_ORIGINALS),
+  /**
+   * SRC-11, of a source whose originals are not copied: the bytes of its files there, those of their text here, and those of
+   * copies that are still here from before and are being deleted. Null for any other, and for who may not know of every file.
+   */
+  size: z.strictObject({ originals: z.number().int().min(0), text: z.number().int().min(0), stored: z.number().int().min(0) }).nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
 export type KnowledgeSource = z.infer<typeof KnowledgeSource>
 
-export const KnowledgeSourceList = z.strictObject({ sources: z.array(KnowledgeSource).max(KNOWLEDGE_SOURCES_PER_PLACE) })
+/** SRC-8: a source of the organisation's own files that is shared with the project, as the project's people see it. */
+export const KnowledgeSharedSource = z.strictObject({
+  id: Id,
+  name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
+  kind: SourceWord,
+  state: SourceWord,
+  connectionName: z.string().max(100).nullable(),
+  connectionAt: ConnectionAt,
+  /** Its files that the person who asks may read; `sourceId` of `specs.knowledge.project.list` lists them. */
+  fileCount: z.number().int().min(0),
+  syncedAt: Timestamp.nullable(),
+})
+export type KnowledgeSharedSource = z.infer<typeof KnowledgeSharedSource>
+
+export const KNOWLEDGE_SOURCE_ASK_MAX_CHARS = 500
+/** SRC-8: what the Admin of a project asks the organisation's Owners and Admins for, in their own words. */
+export const KnowledgeSourceAsk = z.strictObject({
+  note: z.string().max(KNOWLEDGE_SOURCE_ASK_MAX_CHARS),
+  /** Their name; null once their account is gone. */
+  askedBy: z.string().nullable(),
+  askedAt: Timestamp,
+})
+export type KnowledgeSourceAsk = z.infer<typeof KnowledgeSourceAsk>
+
+export const KnowledgeSourceList = z.strictObject({
+  sources: z.array(KnowledgeSource).max(KNOWLEDGE_SOURCES_PER_PLACE),
+  /** SRC-8, of a project: the organisation's sources that are shared with it. Empty for the organisation's own files. */
+  shared: z.array(KnowledgeSharedSource).max(KNOWLEDGE_SOURCES_PER_PLACE),
+  /** SRC-8, of a project: what it asks for now; null when it asks for nothing. */
+  ask: KnowledgeSourceAsk.nullable(),
+})
 export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
 /** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
 export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
@@ -823,6 +880,8 @@ export const KnowledgeVersion = z.strictObject({
   uploadedAt: Timestamp,
   /** Whether its bytes are stored and checked, so the download route can hand out a link. */
   downloadable: z.boolean(),
+  /** SRC-11: only its text is kept: people open the original at its source. */
+  atSource: z.literal(true).optional(),
   /** TRC-2: its text is kept, so it can be compared with another version. */
   comparable: z.boolean(),
   /** DSI-6: the personal data found in this version, or null. */
@@ -951,6 +1010,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   personalData: z.literal('undecided').optional(),
   /** TRC-5: only the files that nobody is known to keep. */
   owner: z.literal('none').optional(),
+  /** SRC-8: only the files of this source: one of the place's own, or in a project one that is shared with it. */
+  sourceId: Id.optional(),
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
@@ -993,6 +1054,8 @@ export type KnowledgeSearchQuery = z.input<typeof KnowledgeSearchQuery>
  */
 export const KnowledgeOriginFields = {
   sourceName: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS).optional(),
+  /** SRC-8: the connection the source reads through, with its tenant or address: "Policies (contoso.example)". Absent for a script's source. */
+  sourceConnection: z.string().max(1200).optional(),
   sourceUrl: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).optional(),
   sourceState: z.enum(['current', 'withdrawn']).optional(),
   /** SRC-9: since when the source lets us in no more, so nobody can see whether the file or its readers changed there. Absent while it does. */
@@ -1179,7 +1242,13 @@ export const KnowledgeLinkBody = z.strictObject({ fileId: Id })
 export type KnowledgeLinkBody = z.infer<typeof KnowledgeLinkBody>
 
 export const KnowledgeLinkResult = z.strictObject({ link: KnowledgeLink })
-export const KnowledgeLinkList = z.strictObject({ links: z.array(KnowledgeLink).max(KNOWLEDGE_LINKS_PER_TARGET) })
+/** SRC-8: a link to a file of a source that is not shared with the target's project any more: that it is there, and nothing of the file. */
+export const KnowledgeLinkNotShared = z.strictObject({ id: Id, createdAt: Timestamp })
+export type KnowledgeLinkNotShared = z.infer<typeof KnowledgeLinkNotShared>
+export const KnowledgeLinkList = z.strictObject({
+  links: z.array(KnowledgeLink).max(KNOWLEDGE_LINKS_PER_TARGET),
+  notShared: z.array(KnowledgeLinkNotShared).max(KNOWLEDGE_LINKS_PER_TARGET),
+})
 export type KnowledgeLinkList = z.infer<typeof KnowledgeLinkList>
 
 /** KB-3: the title of a note's document, its name cut to the 200 characters a document's title holds. */

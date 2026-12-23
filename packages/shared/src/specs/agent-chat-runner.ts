@@ -23,6 +23,7 @@
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
 import { isAzureFullName } from '../threads/azure-devops.ts';
+import { isBitbucketFullName } from '../threads/bitbucket.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
 export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
@@ -144,8 +145,11 @@ export interface SpecAgentChatSteered {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
 const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
-/** RPO-3.3: or `organisation/project/repository` of Azure DevOps, whose names hold spaces and letters of any script. */
-const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name);
+/**
+ * RPO-3.3: or `organisation/project/repository` of Azure DevOps, whose names hold spaces and letters of any script; RPO-4: or
+ * `~name/repository`, a person's own at Bitbucket Data Center.
+ */
+const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name) || isBitbucketFullName(name);
 const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
@@ -323,6 +327,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'read_ticket_file',
   // RPL-9: what has to be done to close the old system, on the parity page
   'propose_closing',
+  // IMP-9: what an upgrade of SAP or Salesforce touches, on its page
+  'check_platform_upgrade',
   // RPL-8: how products that become one differ, on their page
   'propose_merge',
   // SCP-6: questions for the roles that know, which a person sends

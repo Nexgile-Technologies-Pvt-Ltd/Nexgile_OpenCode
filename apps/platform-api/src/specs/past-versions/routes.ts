@@ -138,7 +138,7 @@ export function pastVersionHandlers(deps: AppDeps): Handlers<typeof SPECS_PAST_V
       rateLimit: LONG_READS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return pastVersionTable({ ...env, db: deps.db, objects: deps.objects }, actorOf(ctx), { orgId: params.orgId, projectId: params.projectId, fileId: body.fileId, withoutNames: body.withoutNames, ...(body.confirm !== undefined ? { confirm: body.confirm } : {}) })
+        return pastVersionTable({ ...env, db: deps.db, objects: deps.objects, originals: deps.originals }, actorOf(ctx), { orgId: params.orgId, projectId: params.projectId, fileId: body.fileId, withoutNames: body.withoutNames, ...(body.confirm !== undefined ? { confirm: body.confirm } : {}) })
       },
     },
   }

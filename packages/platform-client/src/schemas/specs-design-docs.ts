@@ -760,6 +760,8 @@ export const DocumentMention = z.strictObject({
   found: z.boolean(),
   /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
   closed: z.literal(true).optional(),
+  /** SRC-8: a knowledge file of a source that is not shared with this project any more. */
+  notShared: z.literal(true).optional(),
 })
 export type DocumentMention = z.infer<typeof DocumentMention>
 

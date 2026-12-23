@@ -9,6 +9,7 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { unbreakTags } from '../chunker.ts'
 import { copiesOn } from '../copies/switch.ts'
+import { countsInstead } from '../shared/rule.ts'
 import { findState, startOf, STATE_READ_VERSION } from './find.ts'
 import { statesOn } from './switch.ts'
 
@@ -87,7 +88,7 @@ export async function stateMarksOf(tx: OrgTx, fileIds: readonly string[]): Promi
         w.id is null and f.document_state = 'unknown' as likely
       from knowledge_files f
         left join knowledge_files w on w.id = f.superseded_by and w.org_id = f.org_id and w.status in ('ready', 'uploading', 'processing', 'held')
-          and (w.project_id is null or w.project_id = f.project_id) and ${copiesOn(tx.orgId)}
+          and ${countsInstead(tx)} and ${copiesOn(tx.orgId)}
       where f.org_id = ${tx.orgId} and f.id = any(${textArray([...new Set(fileIds)])}::uuid[])) m
     where m.state is not null`
   return new Map(rows.map((r) => [r.id, { state: r.state, likely: r.likely }]))

@@ -89,13 +89,20 @@ export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_a
 /** The documents an agent job may work on (SAG-01's targets). */
 export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
 
+/** The hosts that only tell of every push through a webhook. */
+const HOST_HINTS: Readonly<Partial<Record<GitProvider, { branches: string; releaseBranches: string }>>> = {
+  gitlab: { branches: 'specs.automations.editor.branchesHintGitLab', releaseBranches: 'specs.automations.editor.releaseBranchesHintGitLab' },
+  azure_devops: { branches: 'specs.automations.editor.branchesHintAzureDevOps', releaseBranches: 'specs.automations.editor.releaseBranchesHintAzureDevOps' },
+  bitbucket: { branches: 'specs.automations.editor.branchesHintBitbucket', releaseBranches: 'specs.automations.editor.releaseBranchesHintBitbucket' },
+}
+
 /** What stands under the release branches of Code is pushed, for a host that only tells of every push through a webhook. */
 export const releaseBranchesHostHintKey = (provider: GitProvider | undefined): string | null =>
-  provider === 'gitlab' ? 'specs.automations.editor.releaseBranchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.releaseBranchesHintAzureDevOps' : null
+  (provider && HOST_HINTS[provider]?.releaseBranches) ?? null
 
 /** What stands under the branches of Code is pushed: only GitHub always tells of every push. */
 export const branchesHintKey = (provider: GitProvider | undefined): string =>
-  provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.branchesHintAzureDevOps' : 'specs.automations.editor.branchesHint'
+  (provider && HOST_HINTS[provider]?.branches) ?? 'specs.automations.editor.branchesHint'
 
 export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
   schedule: 'specs.automations.triggerType.schedule',

@@ -143,6 +143,13 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sr1' || row_to_json(t)::text from shared_requirements t where org_id = ${a}
       union all select 'sr2' || row_to_json(t)::text from shared_requirement_versions t where org_id = ${a}
       union all select 'sr3' || row_to_json(t)::text from requirement_source_shared t where org_id = ${a}
+      union all select 'vu1' || row_to_json(t)::text from vendor_inventories t where org_id = ${a}
+      union all select 'vu2' || row_to_json(t)::text from vendor_objects t where org_id = ${a}
+      union all select 'vu3' || row_to_json(t)::text from vendor_files t where org_id = ${a}
+      union all select 'vu4' || row_to_json(t)::text from vendor_risks t where org_id = ${a}
+      union all select 'vu5' || row_to_json(t)::text from vendor_upgrades t where org_id = ${a}
+      union all select 'vu6' || row_to_json(t)::text from vendor_upgrade_notes t where org_id = ${a}
+      union all select 'vu7' || row_to_json(t)::text from vendor_upgrade_findings t where org_id = ${a}
       union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
       union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
       union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
