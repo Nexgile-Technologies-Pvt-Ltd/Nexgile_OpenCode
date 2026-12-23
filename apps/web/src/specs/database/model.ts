@@ -39,7 +39,8 @@ export const databaseWithVersion = (database: CodeImportDatabase, server: string
 }
 
 /** Without the imports: the repositories of a Git host, which can be exported to, watched and disconnected. */
-export const hostedRepositories = <T extends Pick<SpecProjectRepository, 'provider'>>(items: readonly T[]): T[] => items.filter((r) => r.provider !== 'import')
+export type HostedRepository<T extends Pick<SpecProjectRepository, 'provider'>> = T & { provider?: Exclude<T['provider'], 'import'> }
+export const hostedRepositories = <T extends Pick<SpecProjectRepository, 'provider'>>(items: readonly T[]): Array<HostedRepository<T>> => items.filter((r): r is HostedRepository<T> => r.provider !== 'import')
 
 // ── the picked file ─────────────────────────────────────────────────────────
 
