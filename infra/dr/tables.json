@@ -200,6 +200,10 @@
   "knowledge_pages": {
     "optional": true
   },
+  "knowledge_parts": {
+    "optional": true,
+    "counts": false
+  },
   "knowledge_picture_descriptions": {
     "optional": true
   },

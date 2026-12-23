@@ -3299,6 +3299,18 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Very long files** (DRD-12, `long-files.ts`). A PDF, a `.docx` file, Markdown and plain text are read in parts
+  (`file-parts.ts`): a page of a PDF, or about a million characters of a long text or of Word's XML, cut at top headings
+  (`convert/docx-parts.ts`, `convert/text-parts.ts`). `KnowledgeExtractor.parts` answers them one by one, from a number on:
+  the converter prints a line for each (`ingest-worker.ts … parts <number>`), and the extract service has
+  `POST /v1/extract-parts`. The limits of time, text and memory hold for each part, so exactly the one that stops a converter is known;
+  a new converter tries it once more unless it was the first, then it is left out (`parts-run.ts`) and named in the note
+  `pages_left_out`. `knowledge.ingest` keeps the parts in `knowledge_parts` (migration `0203_knowledge_parts.sql`,
+  `part-store.ts`) every 5 seconds and queues its next run after 60; a file says how far it is as `reading: { part, total }`. The checks for secrets
+  and personal data, the chunks and the change to `ready` come once, for the whole text, so the version before is searched
+  until then. A PDF and a `.docx` file may have `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (the object class's `limitOf`), and one file
+  above 50 MiB is read at a time per instance. The jobs that read a stored file again (`reconvert.ts`, `pictures/apply.ts`,
+  `personal-data/jobs.ts`) read a long one at once, for at most 4 minutes (`readAgain`). Kill switch: `specs.knowledge_long_files`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3706,7 +3718,7 @@ anyone else gets 404, signed out 401.
     `scripts/knowledge-bench.ts --meaning` measures the time over 200,000 passages.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
-  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (200 MiB), `KNOWLEDGE_LARGE_FILE_MAX_CHARS` (10000000), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),

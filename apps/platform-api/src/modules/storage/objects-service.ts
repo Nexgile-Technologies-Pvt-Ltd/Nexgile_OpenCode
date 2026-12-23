@@ -233,6 +233,8 @@ async function selectObject(tx: Tx, where: { id: string; orgId?: string; forUpda
 
 const counted = (spec: ObjectClassSpec | undefined, state: ObjectState) => Boolean(spec?.countsTowardQuota) && COUNTED_STATES.includes(state)
 
+const limitOf = (spec: ObjectClassSpec, orgId: string | null | undefined, mediaType: string | null): number => (orgId && mediaType ? spec.limitOf?.(orgId, mediaType) : undefined) ?? spec.maxBytes
+
 /** A stream that errors once more than `maxBytes` pass through it. */
 function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: number): ReadableStream<Uint8Array> | Uint8Array {
   if (body instanceof Uint8Array) {
@@ -369,8 +371,9 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       if (input.orgId !== tx.orgId) throw new TypeError('objects: createUpload must run in the transaction of input.orgId')
       const spec = specOf(input.class)
       if (spec.uploadedBy === 'server') throw new TypeError(`objects: class ${input.class} is uploaded by the server (putFromServer)`)
-      if (input.sizeBytes > spec.maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes: spec.maxBytes } })
       const mediaType = mediaTypeOf(input.contentType)
+      const maxBytes = limitOf(spec, input.orgId, mediaType)
+      if (input.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
       if (!mediaType || mediaType !== input.contentType.trim().toLowerCase() || !acceptsType(spec, mediaType)) {
         throw new ApiError('unsupported_media_type', undefined, { details: { accepted: spec.contentTypes === 'any' ? ['*/*'] : [...spec.contentTypes] } })
       }
@@ -520,7 +523,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const id = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
       try {
-        const put = await store.put(spec.bucket, key, limitBytes(input.body, spec.maxBytes), { contentType: mediaType })
+        const put = await store.put(spec.bucket, key, limitBytes(input.body, limitOf(spec, input.orgId, mediaType)), { contentType: mediaType })
         return await insertStored({ ...input, id, key, mediaType, personal, put })
       } catch (err) {
         // No row (or a write that stopped part-way): the stored bytes go too.
@@ -544,7 +547,8 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
     async finishServerUpload(input, onInsert) {
       const { spec, mediaType } = serverClass(input)
-      if (input.sizeBytes > spec.maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes: spec.maxBytes } })
+      const maxBytes = limitOf(spec, input.orgId, mediaType)
+      if (input.sizeBytes > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
       const key = serverKey(input)
       // A missing part throws before anything is joined: the upload stays, so the part can still come.
       const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)

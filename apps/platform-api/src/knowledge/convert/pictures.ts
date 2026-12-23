@@ -96,8 +96,7 @@ export class Pictures {
       const isNew = found !== undefined && !seen.has(found.key)
       if (isNew) seen.add(found.key)
       if (!isNew || seen.size > PICTURES_MAX) {
-        // a paragraph that held nothing else goes with it
-        if (text === '' || text.endsWith('\n\n')) from += /^\n*/.exec(markdown.slice(from, from + 2))![0].length
+        from = withoutPicture(text, markdown, from)
         continue
       }
       const place = found.place ?? (heading ? `under "${heading.replace(/[*_\\~]/g, '').slice(0, 100)}"` : '')
@@ -108,6 +107,11 @@ export class Pictures {
     return { markdown: rest === '' ? text.trimEnd() : text + rest, pictures, notes: seen.size > 0 ? [pictureNote(seen.size, pictures)] : [] }
   }
 }
+
+/** Where the text goes on after a picture that is left out, whose words or mark end at `from`: a paragraph that held nothing else goes with it. */
+export const withoutPicture = (before: string, markdown: string, from: number): number =>
+  before === '' || before.endsWith('\n\n') ? from + /^\n*/.exec(markdown.slice(from, from + 2))![0].length : from
+
 const MARKS = new RegExp(`${PICTURE_START}(\\d+)${PICTURE_END}`, 'g')
 
 /** A part of a package that is not larger than a picture may be. */

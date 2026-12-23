@@ -160,7 +160,7 @@ describe('the dialog', () => {
 })
 
 const found = [{ kind: 'email' as const, count: 5 }]
-const file = (personalData: KnowledgeFile['personalData'], over: Partial<KnowledgeFile> = {}): KnowledgeFile => ({ id: 'f1', projectId: null, name: 'customers.xlsx', kind: 'file', status: 'ready', currentVersion: 2, contentType: 'text/csv', sizeBytes: 100, description: null, refused: null, failedReason: null, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, readingReport: [], pictures: 0, languages: [], language: null, personalData, attachedTo: null, attachedFiles: 0, ...over })
+const file = (personalData: KnowledgeFile['personalData'], over: Partial<KnowledgeFile> = {}): KnowledgeFile => ({ id: 'f1', projectId: null, name: 'customers.xlsx', kind: 'file', status: 'ready', currentVersion: 2, contentType: 'text/csv', sizeBytes: 100, description: null, refused: null, failedReason: null, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, readingReport: [], pictures: 0, languages: [], language: null, personalData, reading: null, attachedTo: null, attachedFiles: 0, ...over })
 const row = (over: Partial<FileRowProps>) =>
   render(<FileRow file={file(null)} orgId="o1" canManage locale="en" addedBy="Ann Editor" expanded={false} versions={null} confirmingDelete={false} busy={false} onToggleVersions={none} onRetry={none} onAskDelete={none} onDelete={none} onCancelDelete={none} onDecide={none} onDiscardVersion={none} {...over} />)
 

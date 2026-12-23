@@ -144,6 +144,7 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { fileLimit, longFilesOf } from './knowledge/long-files.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
@@ -670,6 +671,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
+      long: longFilesOf(deps),
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
@@ -687,6 +689,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
       refuses: knowledgeRefuses,
+      limitOf: (orgId, contentType) => fileLimit(knowledgeDeps, orgId, contentType),
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       notifier: deps.notifier,

@@ -868,6 +868,10 @@ The base tables:
   reason) and who sent and answered it. Rows go with the project that asked; when the other project, an item, a spec or
   a person is deleted, the row stays without it and keeps the other project's name. Whether a project takes requests, and
   who hears of them, is `spec_projects.settings.requests`. Expand only.
+- `0203_knowledge_parts.sql` (DRD-12, [../specs/knowledge.md](../specs/knowledge.md#very-long-files)) adds `knowledge_parts` on
+  the tenant convention: the pages of a long PDF, or the parts of a long Word file or text, while the file is being read,
+  so that a run that stops is followed by one that goes on. The rows go when the file is ready, refused, held or failed,
+  and with their version. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

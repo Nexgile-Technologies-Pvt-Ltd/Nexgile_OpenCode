@@ -61,7 +61,7 @@ import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow } from './sources.ts'
 import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
-import { askAgainIn, asksBeforeWithdrawal, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type ListedItem } from './sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type FileLimits, type ListedItem } from './sync-rules.ts'
 import { withdrawGone } from './sync-withdrawal.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
@@ -121,6 +121,8 @@ export interface SyncDeps {
   enabled(orgId: string): boolean
   /** DRD-11: whether files of this type are refused for the organisation now (`olderFilesOff`). */
   refuses?(orgId: string, contentType: string): Promise<boolean>
+  /** DRD-12: the most bytes of a file of this type for the organisation (`fileLimit`); absent: `fileMaxBytes`. */
+  limitOf?(orgId: string, contentType: string): number
   audit: AuditSink
   onActivityJob?: (subscriber: string) => void
   /** Tells people that a source keeps failing, or waits for an answer. */
@@ -147,6 +149,8 @@ export interface SyncOptions {
   /** Where the copies of all sources wait for a place in this instance. */
   places?: ConversionPlaces
 }
+
+const limitsOf = (d: SyncDeps, orgId: string): FileLimits => (contentType) => d.limitOf?.(orgId, contentType) ?? d.config.fileMaxBytes
 
 /** What a job of a run came to: its step is done, the run ended, another worker has it, or it waits. */
 export type StepOutcome = 'went_on' | 'waiting' | 'lost' | 'skipped' | EndState
@@ -592,7 +596,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const page = await fromSource((signal) => reader.changes(marker, { signal, runId: step.runId }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
     // A page that leads to itself would be listed for ever
     if (page.more && (page.marker === marker || page.marker === null)) throw new SyncError('listing_stuck')
-    const changes = cleanPage(page.items, d.config.fileMaxBytes)
+    const changes = cleanPage(page.items, limitsOf(d, orgId))
     for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const counts = await ctx.db.withOrg(
       orgId,
@@ -771,7 +775,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       return { state }
     }
     // One that was left out before and is tried again: what its listing says may still be reason enough
-    const known = itemProblem(item, d.config.fileMaxBytes)
+    const limits = limitsOf(d, orgId)
+    const known = itemProblem(item, limits)
     if (known) return settleNow('left_out', known)
 
     const before = await ctx.db.withOrg(
@@ -814,12 +819,12 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         version: file.version === undefined ? item.version : cleanVersion(file.version),
         modifiedAt: file.modifiedAt === undefined ? item.modifiedAt : (file.modifiedAt?.toISOString() ?? null),
       }
-      const problem = itemProblem({ contentType: now.contentType, size: null }, d.config.fileMaxBytes) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
+      const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
         await file.body.cancel().catch(() => undefined)
         throw new ConnectorError(problem)
       }
-      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, d.config.fileMaxBytes), signal }).catch((err: unknown) => {
+      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, limits), signal }).catch((err: unknown) => {
         if (ctx.signal.aborted) throw new StepLost()
         throw err instanceof ConnectorError || err instanceof ApiError ? err : new ConnectorError('unavailable')
       })

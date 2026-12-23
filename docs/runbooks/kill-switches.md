@@ -768,6 +768,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_passwords`, then `set specs.knowledge_passwords --enabled true`; the next
   password is taken again. Runbook: [specs-knowledge.md](specs-knowledge.md#files-with-a-password).
 
+### specs.knowledge_long_files
+
+- **When**: very long knowledge files (DRD-12) misbehave: large files take the memory or the time of the service, or a long
+  file's text comes out wrong while short ones are fine.
+- **What people see**: a file over 50 MB (`KNOWLEDGE_FILE_MAX_BYTES`) is refused with the limit it has then (413
+  `payload_too_large`), a PDF and a Word file too. A long file that is being read, or is uploaded, is read as a whole
+  within one time limit; one that is too long for it says "This file could not be read." with **Try again**. **Keeps
+  working**: the files that are here, which stay in search and can be opened, and every file of a usual size.
+- **Command and back on**: `kill specs.knowledge_long_files`, then `set specs.knowledge_long_files --enabled true`; people
+  press **Try again** on the files that failed meanwhile. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#very-long-files).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a

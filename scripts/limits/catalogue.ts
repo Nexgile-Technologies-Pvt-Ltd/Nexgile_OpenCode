@@ -96,6 +96,7 @@ import {
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
+import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -1128,11 +1129,13 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
   const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-02', variables: [variable] })
   return [
     row('One knowledge file', 'file', bytes(k.fileMaxBytes), 'KNOWLEDGE_FILE_MAX_BYTES', '—', '413 `payload_too_large`'),
+    { ...row('One PDF or Word file (`.docx`)', 'file', bytes(k.largeFileMaxBytes), 'KNOWLEDGE_LARGE_FILE_MAX_BYTES', '—', '413 `payload_too_large`'), owner: 'DRD-12' },
+    { ...row('Text kept of one PDF, Word file, Markdown file or plain text', 'file', `${num(k.largeFileMaxChars)} characters`, 'KNOWLEDGE_LARGE_FILE_MAX_CHARS', '—', 'the pages or parts after it are left out, and the file names them (`pages_left_out`)'), owner: 'DRD-12' },
     row('Knowledge files not deleted', 'project (and the organisation\'s own files)', num(k.projectMaxFiles), 'KNOWLEDGE_PROJECT_MAX_FILES', '—', reachedAt('knowledge_project_files')),
     row('Bytes of knowledge files, every version', 'organisation', bytes(k.orgMaxBytes), 'KNOWLEDGE_ORG_MAX_BYTES', '—', reachedAt('knowledge_org_bytes')),
     row('Versions kept of one knowledge file', 'file', num(k.versionsKept), 'KNOWLEDGE_VERSIONS_KEPT', '—', 'the oldest go first, never version 1 or the current one'),
-    row('Converting one knowledge file', 'file', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', failed('timeout')),
-    row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
+    row('Converting one knowledge file, or one page of a PDF or part of a long Word file or text (DRD-12)', 'file or part', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', `${failed('timeout')}; a page or part is left out, and past ${num(STOPPED_MAX)} of them the file fails`),
+    row('Text of one knowledge file, or of one page or part', 'file or part', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
     { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },

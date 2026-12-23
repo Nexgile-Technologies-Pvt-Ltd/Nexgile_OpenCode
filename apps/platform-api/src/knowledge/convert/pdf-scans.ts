@@ -1,8 +1,11 @@
 /**
  * Which pages of a PDF are pictures of text (DRD-5): a page without a word on which something is drawn, or one with
  * few words (the stamp of a signing service, a page number) that pictures cover for the most part. PDFium, which draws
- * the pages for text recognition later (recognise/draw.ts), says what is on them and unpacks no picture for it.
+ * the pages for text recognition later (recognise/draw.ts), says what is on them and unpacks no picture for it. It also
+ * reads a page that pdf.js cannot: that one finds no page after a broken one (DRD-12).
  */
+
+import type { PDFiumLibrary } from '@hyzyla/pdfium'
 
 /** Letters and digits that a page with a scan on it may have of its own. */
 export const SCAN_MAX_CHARS = 200
@@ -45,29 +48,68 @@ function hasPicture(pdfium: Pdfium, object: number, depth = 0): boolean {
   return Array.from({ length: pdfium._FPDFFormObj_CountObjects(object) }, (_, i) => i).some((i) => hasPicture(pdfium, pdfium._FPDFFormObj_GetObject(object, i), depth + 1))
 }
 
-/** The numbers of the scanned pages, from the letters and digits that each page has as text; none for a file PDFium cannot open. */
-export async function scannedPages(bytes: Uint8Array, characters: readonly number[], password: string | null = null): Promise<number[]> {
-  const candidates = characters.flatMap((count, i) => (count <= SCAN_MAX_CHARS ? [i + 1] : []))
-  if (candidates.length === 0) return []
-  const { PDFiumLibrary } = await import('@hyzyla/pdfium')
-  const library = await PDFiumLibrary.init()
-  try {
-    const document = await library.loadDocument(bytes, password ?? undefined)
-    const pdfium = library['module'] as unknown as Pdfium
-    return candidates.filter((number) => {
-      const page = document.getPage(number - 1)
+type Library = Awaited<ReturnType<typeof PDFiumLibrary.init>>
+type Document = Awaited<ReturnType<Library['loadDocument']>>
+type Page = ReturnType<Document['getPage']>
+
+/** Says of one page after the other whether it is a scan. PDFium opens the file for the first page that may be one; it has none when PDFium cannot. */
+export class ScanFinder {
+  #opened: Promise<{ library: Library; document: Document } | null> | null = null
+
+  /** `file`: its bytes, of which PDFium makes a copy. */
+  constructor(
+    readonly file: () => Promise<Uint8Array>,
+    readonly password: string | null,
+  ) {}
+
+  async #open(): Promise<{ library: Library; document: Document } | null> {
+    try {
+      const library = await (await import('@hyzyla/pdfium')).PDFiumLibrary.init()
+      return { library, document: await library.loadDocument(await this.file(), this.password ?? undefined) }
+    } catch {
+      // damaged: its report says that it has no text
+      return null
+    }
+  }
+
+  /** Null for a page that PDFium cannot open. */
+  async #onPage<T>(number: number, use: (page: Page, pdfium: Pdfium) => T): Promise<T | null> {
+    const opened = await (this.#opened ??= this.#open())
+    if (!opened) return null
+    try {
+      const page = opened.document.getPage(number - 1)
       try {
-        const objects = Array.from({ length: page.getObjectCount() }, (_, i) => pdfium._FPDFPage_GetObject(page['pageIdx'], i))
-        if (characters[number - 1] === 0) return objects.length > 0
-        const { originalWidth, originalHeight } = page.getOriginalSize()
-        const covered = objects.filter((object) => hasPicture(pdfium, object)).reduce((sum, object) => sum + areaOf(pdfium, object), 0)
-        return covered >= originalWidth * originalHeight * COVERED
+        return use(page, opened.library['module'] as unknown as Pdfium)
       } finally {
         page.close()
       }
+    } catch {
+      return null
+    }
+  }
+
+  /** `characters`: the letters and digits that the page has as text. */
+  async isScan(number: number, characters: number): Promise<boolean> {
+    if (characters > SCAN_MAX_CHARS) return false
+    const isScan = await this.#onPage(number, (page, pdfium) => {
+      const objects = Array.from({ length: page.getObjectCount() }, (_, i) => pdfium._FPDFPage_GetObject(page['pageIdx'], i))
+      if (characters === 0) return objects.length > 0
+      const { originalWidth, originalHeight } = page.getOriginalSize()
+      const covered = objects.filter((object) => hasPicture(pdfium, object)).reduce((sum, object) => sum + areaOf(pdfium, object), 0)
+      return covered >= originalWidth * originalHeight * COVERED
     })
-  } catch {
-    // damaged: its report says that it has no text
-    return []
+    return isScan ?? false
+  }
+
+  /** The text of a page that pdf.js cannot read; null when there is nothing on it here either. */
+  async textOf(number: number): Promise<string | null> {
+    return this.#onPage(number, (page) => (page.getObjectCount() > 0 ? page.getText().replaceAll('\r\n', '\n') : null))
+  }
+
+  /** Gives its memory back. */
+  async close(): Promise<void> {
+    const opened = await this.#opened
+    opened?.document.destroy()
+    opened?.library.destroy()
   }
 }

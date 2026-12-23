@@ -102,7 +102,7 @@ describe('what a source says', () => {
   })
 
   test('what cannot be copied is left out with its reason before a byte is read', () => {
-    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), 50 * MB)
+    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), () => 50 * MB)
     expect(problem({})).toBeNull()
     expect(problem({ contentType: 'Text/Markdown; charset=utf-8' })).toBeNull()
     expect(problem({ contentType: 'video/mp4' })).toBe('unsupported_type')
@@ -114,7 +114,7 @@ describe('what a source says', () => {
   })
 
   test('a page names each original once: the last line about it counts', () => {
-    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], MB)
+    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], () => MB)
     expect(page.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
       ['a', 'copy', '2'],
       ['b', 'withdraw', null],

@@ -14,7 +14,8 @@ alone: `specs.knowledge_documents` ([kill-switches.md](kill-switches.md#specskno
 ## What it means
 
 People add knowledge files to a spec project, or to the organisation, so that agents and search can read them:
-uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`) and notes written in the web app.
+uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`; a PDF and a `.docx` up to
+`KNOWLEDGE_LARGE_FILE_MAX_BYTES`) and notes written in the web app.
 Each version is an object of PLT-17's `knowledge` class. Once the store checked the bytes, the `knowledge.ingest`
 job (PLT-02, 3 attempts) converts the file to Markdown, checks the text for secrets, splits it into chunks by heading
 and marks it `ready`, when search finds it. A stored chunk holds U+001F after each `<` (`breakTags` in `chunker.ts`), so
@@ -214,6 +215,28 @@ seconds and at the end. An image is read in the same way. The version stays the 
    last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
    20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
 
+## Very long files
+
+DRD-12. A PDF is read page by page, and a long Word file, Markdown file or text in parts of about a million characters
+(`file-parts.ts`, `long-files.ts`). The converter answers each part as soon as it has it, and the time, text and memory limits hold for each
+of them. `knowledge.ingest` keeps the parts in `knowledge_parts` every 5 seconds; after 60 seconds it queues itself again and
+gives its place to others (`knowledge.ingest_continues` in the log, with `parts` and `total`). A run that stopped is followed
+by one that starts after the last part that was kept. The rows go when the file is ready, refused, held or failed.
+
+- **A file stays Processing for long**: is it moving? `select file_id, version, max(part), max(total), max(created_at) from
+  knowledge_parts group by 1, 2`, as the organisation. When the numbers stand still, look for a job of the file: `select status, attempts,
+  last_error, run_at from jobs where kind like 'knowledge.ingest%' and payload->>'fileId' = '<id>' order by created_at desc limit 3`. Never copy
+  `markdown` into a ticket.
+- **Files with the note `pages_left_out`**: a page or part is damaged (it costs no time), stopped the converter twice (`timeout`,
+  `too_large`), or comes after `KNOWLEDGE_LARGE_FILE_MAX_CHARS`. More than 20 that stop the converter fail the file with that reason.
+- **Memory**: an instance reads one file over 50 MB at a time. It holds the file's bytes itself (up to
+  `KNOWLEDGE_LARGE_FILE_MAX_BYTES`), and the converter up to `KNOWLEDGE_EXTRACT_MAX_RSS_MB` beside it: a scan of 194 MB took
+  801 MB there, a PDF of 172 MB with 450 pictures 442 MB. On a small machine lower the large limit first.
+- **A deploy**: platform-api and the extract service can be deployed in either order. An extract service from before DRD-12
+  answers 404 to `/v1/extract-parts`, and gets the whole file as before; one that is older also refuses a file over
+  `KNOWLEDGE_FILE_MAX_BYTES` (413), so deploy it first.
+- **Turn it off**: `specs.knowledge_long_files` ([kill-switches.md](kill-switches.md#specsknowledge_long_files)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
@@ -240,8 +263,8 @@ the body of `POST /v1/extract-locked`, never in an argument, a header or an envi
   so the person removes it and uploads a new version.
 - **A converter bug for one format**: roll back the deploy that brought it, then Retry the files (they keep their
   bytes). Until then the people affected can upload the text as a note.
-- **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS` or
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
+- **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`,
+  `KNOWLEDGE_LARGE_FILE_MAX_CHARS` or `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
   mode; [limits.md](../cloud/limits.md)) and restart; then Retry the files.
 - **Folders misbehave** (KB-2: a folder change is slow, or folders end up in a wrong shape): turn
   `specs.knowledge_folders` off (`bun run admin flags kill specs.knowledge_folders …`,

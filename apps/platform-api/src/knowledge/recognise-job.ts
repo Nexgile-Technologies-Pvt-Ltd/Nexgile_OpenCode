@@ -30,6 +30,7 @@ import type { KnowledgeConfig } from './config.ts'
 import { ExtractError } from './extractor.ts'
 import { recognisedText } from './file-pages.ts'
 import { checkImage, readAll, type CheckedImage, type IngestDeps } from './ingest.ts'
+import { isReadInParts, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { failWaiting, pagesOf, savePageRead } from './page-store.ts'
 import { fileNow, pagesNow, storePages, type FileNow } from './page-text.ts'
@@ -52,7 +53,7 @@ export const DUE_BATCH = 200
 /** An image has text when it could be read well, or when at least this many words were made out in it: a photo has specks that look like letters. */
 const IMAGE_WORDS = 5
 
-export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink'> {
+export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'long' | 'auditSink'> {
   objects: Pick<IngestDeps['objects'], 'read' | 'delete' | 'purge'>
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'extractMaxChars'>
   metrics?: {
@@ -123,7 +124,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
 
     let outcome: RecogniseOutcome
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d))
       const image = isKnowledgeImageType(file.contentType) ? checkImage(bytes, file.contentType) : null
       outcome = (await readWaiting(bytes, image)) ?? (await index(image, true))
     } catch (err) {
@@ -189,7 +190,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
               asks = true
             }
           }
-          await savePageRead(tx, at, result.page, page, d.config.extractMaxChars)
+          await savePageRead(tx, at, result.page, page, isReadInParts(d.long, orgId, file.contentType) ? d.long.maxChars : d.config.extractMaxChars)
           return null
         },
         { name: 'knowledge.recognise.page' },

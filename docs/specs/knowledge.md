@@ -17,8 +17,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
   PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
   `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), a
-  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each, or images: PNG,
-  JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
+  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
+  file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
+  a script).
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -26,7 +27,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   description.
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
   Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
-- A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute. A long file
+  says how far it is: **Reading: page 300 of 900**.
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
   note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
   refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
@@ -553,6 +555,23 @@ the image. Everyone who can see the file sees it.
 - A correction is checked like any text. One that looks like it holds a password or a key, or personal data your
   organisation refuses, is not saved. A page can have at most 100,000 characters.
 
+## Very long files
+
+Manuals, tenders and contracts of many hundred pages are read whole: a PDF page by page, and a long Word file, Markdown file
+or plain text in parts, which begin at its headings.
+
+- A PDF and a Word file (`.docx`) may have 200 MB, every other file 50 MB. A PDF of 900 pages of text takes a few seconds; one
+  with many pictures, or with scanned pages, some minutes.
+- Its row says **Reading: page 300 of 900** (a Word file or a text: **Reading: part 2 of 9**). You can leave the page: the file is
+  read on without you. When our servers restart meanwhile, reading goes on where it stopped.
+- **The version before answers until the new one is Ready.** When you upload a new version of a long file, search and the agent
+  keep reading the earlier one, and change to the new one at once.
+- **A page that cannot be read does not cost the others.** It is left out, and the file [says which one](#what-a-file-says-about-itself).
+  Only when more than 20 pages take over a minute each, or more memory than there is, does the whole file fail.
+- Of one file 10 million characters are kept, about 5,000 pages of text. The pages after that are left out, and named.
+- A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
+  interrupted, since nothing of it is stored before it is done.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -570,6 +589,7 @@ to a chat with the agent, show the same words.
 | Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
 | A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
 | Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
+| Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
 | This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
@@ -661,8 +681,8 @@ are looked at, by words and by meaning.
 | Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
-| Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
-| Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
+| Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
+| Failed: the file has too much text… | Over 2 million characters in a file that is not read in parts, or reading it needed too much memory. | Split the file into smaller ones. |
 | This file needs a password to open… | The file is locked with a password. | Press **Enter the password**, or save a copy without it ([Files with a password](#files-with-a-password)). |
 | The password was not right… | The password entered last does not open the file. | Enter it again: capitals and spaces count. |
 | This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
@@ -670,7 +690,7 @@ are looked at, by words and by meaning.
 | Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
-| A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
+| A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |

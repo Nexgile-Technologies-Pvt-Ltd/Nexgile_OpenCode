@@ -92,6 +92,8 @@ export interface ObjectClassSpec {
   /** The issue that owns the class, for docs: a platform plan ID (`OPS-07`) or a Specs plan one (`AGT-4.2`). */
   owner: string
   maxBytes: number
+  /** The most bytes of a file of this type for the organisation now, where it is not `maxBytes` (DRD-12: large PDFs). */
+  limitOf?(orgId: string, mediaType: string): number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
   contentTypes: readonly string[] | 'any'
   /** Types of the list that this service cannot take for the organisation now (DRD-11: old Office files where LibreOffice is missing): 415, `details.reason: 'cannot_read_here'`. */

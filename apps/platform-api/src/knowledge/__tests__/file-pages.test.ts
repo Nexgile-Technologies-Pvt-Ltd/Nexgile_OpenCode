@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chunkMarkdown } from '../chunker.ts'
 import { convertPdf } from '../convert/pdf.ts'
-import { scannedPages } from '../convert/pdf-scans.ts'
+import { ScanFinder } from '../convert/pdf-scans.ts'
 import { parseExtractAnswer } from '../extractor.ts'
 import { FILE_PAGES_MAX, ownPages, parseFilePages, readPages, recognisedText, reportOfPages, textOfPages, type KnowledgePage } from '../file-pages.ts'
 import { convertFile } from '../ingest-worker.ts'
@@ -17,6 +17,14 @@ import { pdfFile } from './pdf-file.ts'
 
 const PDF = 'application/pdf'
 const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+/** The scans among the first pages of a file, which have this many letters and digits each. */
+async function scannedPages(bytes: Uint8Array, characters: readonly number[]): Promise<number[]> {
+  const finder = new ScanFinder(async () => bytes, null)
+  const scans: number[] = []
+  for (const [i, count] of characters.entries()) if (await finder.isScan(i + 1, count)) scans.push(i + 1)
+  await finder.close()
+  return scans
+}
 const page = (n: number, over: Partial<KnowledgePage> = {}): KnowledgePage => ({ page: n, state: 'text', text: '', readText: null, confidence: null, correctedText: null, ...over })
 const read = (n: number, readText: string, confidence = 95): KnowledgePage => page(n, { state: 'read', readText, confidence })
 const corrected = (n: number, correctedText: string, confidence = 95): KnowledgePage => ({ ...read(n, 'Reed', confidence), correctedText })

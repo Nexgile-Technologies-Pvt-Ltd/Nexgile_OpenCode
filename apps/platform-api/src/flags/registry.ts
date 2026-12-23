@@ -501,6 +501,16 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledge.unlock'] },
   },
   {
+    key: 'specs.knowledge_long_files',
+    description:
+      'Very long knowledge files (DRD-12): while off, a PDF, a Word file and a text are read as a whole within one time limit, as before (a long one fails with timeout or too_large), and a file over KNOWLEDGE_FILE_MAX_BYTES is refused (413 payload_too_large) whatever its type. The files that are here stay, are searched and can be opened.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",

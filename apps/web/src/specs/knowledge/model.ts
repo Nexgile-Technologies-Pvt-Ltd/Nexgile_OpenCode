@@ -84,6 +84,12 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
   }
 }
 
+/** DRD-12: how far a long file has been read, while it is being read (an API from before does not say). */
+export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>>): { key: string; values: { part: number; total: number } } | null {
+  if (!file.reading) return null
+  return { key: file.contentType === 'application/pdf' ? 'specs.knowledge.status.readingPage' : 'specs.knowledge.status.readingPart', values: file.reading }
+}
+
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
