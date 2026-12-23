@@ -1006,6 +1006,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   again. What people who left meanwhile looked after is on no list: look for it by their name in the project. Per
   organisation with a rule. Guide: [../specs/handover.md](../specs/handover.md).
 
+### specs.deputies
+
+- **When**: deputies (SGN-8) misbehave: somebody approves for a person they should not stand in for, or notices go to the
+  wrong people.
+- **What people see**: **Deputies** in the account settings, on the members' pages and in a project's settings is gone, and
+  its routes (`.../spec-deputies`) answer 403 `feature_disabled`. A deputy approves nothing for anybody, hears of nothing
+  asked of the person, and the pages stop saying "until 12 August". **Keeps working**: approvals given before count and show
+  both names, and who may approve in their own name still does.
+- **Command and back on**: `kill specs.deputies`, then `set specs.deputies --enabled true`. What was set is there again, and
+  its days went on meanwhile. Per organisation with a rule. Guide: [../specs/deputies.md](../specs/deputies.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or

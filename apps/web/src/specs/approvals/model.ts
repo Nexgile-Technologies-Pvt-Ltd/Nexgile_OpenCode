@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { ApprovedContract, RehearsalState, Spec, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import type { ApprovedContract, RehearsalState, Spec, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, UntilPerson, WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
@@ -49,6 +49,10 @@ export interface StepView {
   steps: SpecApprovalStepStatus[]
   /** The names of the steps before the person's own that are not done yet, while they wait for their turn. */
   waitsFor: string[]
+  /** SGN-8: whom an approval of the person is for, and until which day they stand in for them. */
+  standsInFor: UntilPerson | null
+  /** SGN-8: who approved for the person while they were away; Withdraw takes that approval back. */
+  approvedForMe: string | null
   /** The people whose approval was for an earlier text, and the person's own: what they approved then. */
   outdatedNames: string[]
   myOutdated: { versionId: string } | null
@@ -64,11 +68,17 @@ export function nameOf(name: string | null | undefined, someone: string): string
 export interface NameWords {
   someone: string
   guest(name: string, domain: string): string
+  /** "Dana for Kim": a deputy, and whom they stood in for. */
+  deputy(name: string, person: string): string
 }
 
-/** Who gave an approval, or was asked for one: a guest with their mail domain, and that they are a guest (SGN-2). */
-export function approverName(person: { displayName: string | null; guest?: { domain: string } }, words: NameWords): string {
+/**
+ * Who gave an approval, or was asked for one: a guest with their mail domain, and that they are a guest (SGN-2); a
+ * deputy with the person they stood in for (SGN-8).
+ */
+export function approverName(person: { displayName: string | null; guest?: { domain: string }; standingInFor?: { displayName: string | null } }, words: NameWords): string {
   const name = nameOf(person.displayName, words.someone)
+  if (person.standingInFor) return words.deputy(name, nameOf(person.standingInFor.displayName, words.someone))
   return person.guest ? words.guest(name, person.guest.domain) : name
 }
 
@@ -110,7 +120,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
     }
     const steps = status.state === 'current' ? (status.steps ?? []) : []
     const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated) : []
-    const mine = userId === undefined ? undefined : outdated.find((a) => a.userId === userId)
+    const mine = userId === undefined ? undefined : outdated.find((a) => (a.standingInFor?.userId ?? a.userId) === userId) ?? outdated.find((a) => a.userId === userId)
     const turn = steps.some((s) => s.mayApprove) || status.approvedByMe ? -Infinity : Math.min(...steps.filter((s) => s.mine && s.state === 'waiting').map((s) => s.order))
     return {
       phase: status.phase,
@@ -133,6 +143,8 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
+      standsInFor: status.standsInFor ?? null,
+      approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
     }
@@ -232,7 +244,7 @@ export function completesPhase(step: StepView, stepId?: string): boolean {
   return step.steps.every((s) => (s.id === stepId ? s.count + 1 : s.count) >= s.required)
 }
 
-export type HistoryKind = 'approved' | 'approvedInStep' | 'sentBack' | 'withdrawn' | 'approverRemoved' | 'policyChanged' | 'textChanged' | 'sentBackWithdrawn' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
+export type HistoryKind = 'approved' | 'approvedInStep' | 'sentBack' | 'withdrawn' | 'approverRemoved' | 'policyChanged' | 'textChanged' | 'sentBackWithdrawn' | 'withdrewForThem' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
 
 export interface HistoryEntry {
   id: string
@@ -269,7 +281,10 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
   const { someone } = words
   const out: HistoryEntry[] = []
   const names = new Map<string, string>()
-  for (const a of approvals.history.approvals) if (a.userId && a.displayName) names.set(a.userId, approverName(a, words))
+  for (const { standingInFor, ...a } of approvals.history.approvals) {
+    if (a.userId && a.displayName) names.set(a.userId, approverName(a, words))
+    if (standingInFor?.userId && standingInFor.displayName) names.set(standingInFor.userId, standingInFor.displayName)
+  }
   for (const r of approvals.history.reopens) if (r.reopenedBy && r.reopenedByName) names.set(r.reopenedBy, r.reopenedByName)
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
@@ -279,7 +294,9 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? a.withdrawnBy === a.userId ? actor : nameOf(names.get(a.withdrawnBy), someone) : actor
       // a reopen's own entry says who reopened; its withdrawals are listed under it
-      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: [] })
+      // SGN-8: the person took back what their deputy approved for them
+      const forThem = kind === 'withdrawn' && a.standingInFor !== undefined && a.withdrawnBy !== null && a.withdrawnBy !== a.userId
+      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind: forThem ? 'withdrewForThem' : kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: forThem ? [nameOf(a.displayName, someone)] : [] })
     }
   }
   for (const r of approvals.history.reopens) {
@@ -289,14 +306,14 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       at: r.createdAt,
       phase: r.phase,
       file: SPEC_DOC_FILE_NAMES[r.phase],
-      actor: nameOf(r.reopenedByName, someone),
+      actor: approverName({ displayName: r.reopenedByName, standingInFor: r.standingInFor }, words),
       text: r.reason,
       source: r.source,
       also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
     })
   }
   for (const s of approvals.history.sendBacks ?? []) {
-    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
+    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest, standingInFor: s.standingInFor }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
   }
   for (const q of approvals.history.reviewRequests) {
     out.push({

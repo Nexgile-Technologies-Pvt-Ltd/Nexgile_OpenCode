@@ -19,7 +19,7 @@ const SPEC = id(1)
 const ANN = id(11)
 const BEN = id(12)
 /** The words around a name, as the pages give them. */
-const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const LATER = '2026-12-02T11:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')

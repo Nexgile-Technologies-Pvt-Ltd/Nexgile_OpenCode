@@ -118,6 +118,9 @@ it, owns it or commented on it when it is decided or dismissed; the owner (or, w
 before the date, once for each date (the hourly job `specs.open_points.due`). A notification names the project and the
 key, never the title, a side or the decision.
 
+While somebody stands in for the owner ([deputies.md](deputies.md)), what the owner is told about a point given to them or
+due soon goes to both, and the point is among the deputy's own in the list.
+
 ## Search and agents
 
 - The search finds points by their key, title, note and decision (`in:points`, [search.md](search.md)), for everyone who

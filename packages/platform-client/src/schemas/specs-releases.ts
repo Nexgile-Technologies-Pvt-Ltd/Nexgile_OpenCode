@@ -32,6 +32,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
+import { StandingInFor } from './specs-approvals.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -313,6 +314,8 @@ export const ReleaseApproval = z.strictObject({
   name: z.string().max(200).nullable(),
   /** SGN-2: a guest gave it, from this mail domain. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person. */
+  standingInFor: StandingInFor.optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApproval = z.infer<typeof ReleaseApproval>
@@ -441,6 +444,8 @@ export const ReleaseApprovalChange = z.strictObject({
   userId: Id.nullable(),
   name: z.string().max(200).nullable(),
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person. */
+  standingInFor: StandingInFor.optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApprovalChange = z.infer<typeof ReleaseApprovalChange>

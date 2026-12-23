@@ -171,6 +171,7 @@ describe('bun run db:migrate', () => {
       'parity_records',
       'parity_steps',
       'parity_targets',
+      'person_deputies',
       'plans',
       'platform_settings',
       'project_requests',

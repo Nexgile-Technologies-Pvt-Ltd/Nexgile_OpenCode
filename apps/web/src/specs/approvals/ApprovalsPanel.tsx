@@ -26,6 +26,7 @@ const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
   textChanged: 'specs.approvals.history.textChanged',
   sentBackWithdrawn: 'specs.approvals.history.sentBackWithdrawn',
   withdrawn: 'specs.approvals.history.withdrawn',
+  withdrewForThem: 'specs.deputies.approve.withdrewForThem',
   approverRemoved: 'specs.approvals.history.approverRemoved',
   reopenedWithdrawn: 'specs.approvals.history.withdrawn',
   reopened: 'specs.approvals.history.reopened',

@@ -225,6 +225,20 @@ describe('the list', () => {
     expect((await toCheck(P.viewer)).items.map((i) => i.source.id)).toEqual([draft.sourceId])
   })
 
+  test('SGN-8: who stands in for an approver may reopen like them, on these days alone', async () => {
+    const approved = await changed('8')
+    expect((await approve(P.owner, approved.doc)).status).toBe(200)
+    await w.t.admin`update specs set approval_policy = coalesce(approval_policy, '{}'::jsonb) || jsonb_build_object('approvers', jsonb_build_array(${P.owner.userId}::text)) where id = ${approved.doc.specId}`
+    const allowed = async () => [...(await toCheck(P.editor)).items[0]!.allowed].sort()
+    expect(await allowed()).toEqual(['confirm', 'suggest'])
+    const today = new Date(w.clock.now).toISOString().slice(0, 10)
+    const set = await w.call(P.owner, 'POST', orgPath('/spec-deputies'), { deputyUserId: P.editor.userId, from: today, until: today, timeZone: 'UTC', projectIds: [projectId] })
+    expect(set.status).toBe(201)
+    expect(await allowed()).toEqual(['confirm', 'reopen', 'suggest'])
+    expect((await w.call(P.owner, 'DELETE', orgPath(`/spec-deputies/${set.body.id}`))).status).toBe(204)
+    expect(await allowed()).toEqual(['confirm', 'suggest'])
+  })
+
   test('a file the reader cannot open: its place, the date and who can open it; nobody confirms what they cannot read', async () => {
     const open = await changed('7')
     const closed = await changed('8')

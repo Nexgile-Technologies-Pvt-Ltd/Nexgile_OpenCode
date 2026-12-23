@@ -205,6 +205,10 @@ export const ApprovedContract = z.strictObject({
 })
 export type ApprovedContract = z.infer<typeof ApprovedContract>
 
+/** SGN-8: whom somebody stood in for as they acted (`userId` null when that account is gone). */
+export const StandingInFor = z.strictObject({ userId: Id.nullable(), displayName: z.string().max(200).nullable() })
+export type StandingInFor = z.infer<typeof StandingInFor>
+
 /** One approval of a phase: open, or withdrawn (approvals are never deleted). */
 export const SpecPhaseApproval = z.strictObject({
   id: Id,
@@ -229,11 +233,17 @@ export const SpecPhaseApproval = z.strictObject({
   outdated: z.literal(true).optional(),
   /** SGN-2: a guest gave it, with the mail domain of their account then; `displayName` is the name they signed with. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person: "Dana for Kim". */
+  standingInFor: StandingInFor.optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
 /** Somebody who may approve, or was asked to; `guest` (SGN-2): as a guest of the organisation, from this mail domain. */
 const ApprovalPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional() })
+
+/** SGN-8: a person, and the last day (`2027-01-05`) somebody stands in for them, or they for somebody. */
+export const UntilPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), until: z.iso.date() })
+export type UntilPerson = z.infer<typeof UntilPerson>
 
 export const SpecReviewRequest = z.strictObject({
   id: Id,
@@ -251,6 +261,7 @@ export const SpecPhaseReopen = z.strictObject({
   phase: SpecPhaseSchema,
   reopenedBy: Id.nullable(),
   reopenedByName: z.string().max(200).nullable(),
+  standingInFor: StandingInFor.optional(),
   source: z.enum(APPROVAL_SOURCES),
   cause: z.enum(['person', 'suggestion']),
   reason: z.string().max(APPROVAL_LIMITS.reasonChars).nullable(),
@@ -266,6 +277,7 @@ export const SpecPhaseSendBack = z.strictObject({
   phase: SpecPhaseSchema,
   sentBy: Id.nullable(),
   sentByName: z.string().max(200).nullable(),
+  standingInFor: StandingInFor.optional(),
   /** SGN-2: they were a guest of the organisation then, from this mail domain. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   source: z.enum(APPROVAL_SOURCES),
@@ -291,6 +303,8 @@ export const SpecApprovalStepStatus = z.strictObject({
   mine: z.boolean(),
   /** The caller may approve in it now. */
   mayApprove: z.boolean(),
+  /** SGN-8: their approval in this step would be for this person (absent when it is their own). */
+  standsInFor: UntilPerson.optional(),
 })
 export type SpecApprovalStepStatus = z.infer<typeof SpecApprovalStepStatus>
 
@@ -337,6 +351,10 @@ export const SpecPhaseStatus = z.strictObject({
   steps: z.array(SpecApprovalStepStatus).min(1).max(APPROVAL_LIMITS.steps).optional(),
   /** SGN-1: the caller may send the phase back: they may approve in an open step (absent without steps). */
   maySendBack: z.boolean().optional(),
+  /** SGN-8: an approval of the caller would be for this person, whom they stand in for (absent when it is their own). */
+  standsInFor: UntilPerson.optional(),
+  /** SGN-8: who approved for the caller while they were away; the caller may withdraw it (absent when nobody did). */
+  approvedForMe: StandingInFor.optional(),
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
 
@@ -365,7 +383,7 @@ export const SpecApprovals = z.strictObject({
   /** People who may approve with this policy (their count bounds `required`). */
   approverCount: z.number().int().min(0),
   /** Those people by name, sorted by name (Request review offers them); at most 500. */
-  approvers: z.array(ApprovalPerson).max(500),
+  approvers: z.array(ApprovalPerson.extend({ /** SGN-8: who stands in for them now, and hears of a request too. */ deputies: z.array(UntilPerson).max(20).optional() })).max(500),
   history: z.strictObject({
     approvals: z.array(SpecPhaseApproval).max(200),
     reopens: z.array(SpecPhaseReopen).max(200),
@@ -421,7 +439,7 @@ export type SendBackPhaseBody = z.infer<typeof SendBackPhaseBody>
 /** The changed policy, with the open approvals it no longer counts (absent when there are none). */
 export const ApprovalPolicyResult = ApprovalPolicy.extend({
   dropped: z
-    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
+    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional(), standingInFor: StandingInFor.optional(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
     .max(200)
     .optional(),
 })

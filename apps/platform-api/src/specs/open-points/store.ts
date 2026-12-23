@@ -111,12 +111,15 @@ function decodeCursor(cursor: string | undefined): { due: string | null; number:
 
 export type OpenPointFilter = z.output<typeof ListOpenPointsQuery>
 
-/** A page of the project's points. Open ones: the next due date first; any others: the newest first. */
-export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, userId: string): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
+/**
+ * A page of the project's points. Open ones: the next due date first; any others: the newest first. `me`: whose points
+ * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8).
+ */
+export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[]): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
   const after = decodeCursor(query.cursor)
-  const owner = query.owner === 'me' ? userId : query.owner === 'none' ? null : (query.owner ?? null)
+  const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (${query.kind ?? null}::text is null or p.kind = ${query.kind ?? null})
-    and (${query.owner === undefined}::boolean or p.owner_user_id is not distinct from ${owner}::uuid) and ${concernsCondition(tx, query)}`
+    and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
   const due = after?.due ?? 'infinity'

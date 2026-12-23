@@ -272,11 +272,12 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   cutover: 'specs',
   transition: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
-  // passing on what somebody looks after, SGN-9).
+  // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',
   projectRequests: 'specs',
   guests: 'specs',
   handover: 'specs',
+  deputies: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
   security: 'specs',

@@ -6,17 +6,25 @@
  *   dismissed, except the person who did;
  * - `specs.open_point.due`: who is to decide it, and without one who added it, two days before its date (reminders.ts).
  *
+ * Whoever stands in for the person of the first and the last hears of it too (SGN-8).
+ *
  * Payloads carry the project's id and key, the point's key, who acted, and the date or the outcome; never its title, a
  * decision or a quote. Nobody is told of a project they can no longer open (the catalogue's `resource`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { openPointKey } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { deputiesToTell, type DeputiesAt } from '../deputies/store.ts'
 import type { OpenPointRow } from './store.ts'
 
 interface NotifyEnv {
   notifier?: SpecsNotifier | undefined
+  deputies?: ((orgId: string) => DeputiesAt) | undefined
 }
+
+/** SGN-8: who stands in for the one a point asks something of hears of it too, with whose point it is. */
+const deputiesFor = (tx: OrgTx, env: NotifyEnv, point: Pick<OpenPointRow, 'projectId'>, personId: string, actorId: string | null) =>
+  deputiesToTell(tx, [personId], point.projectId, env.deputies?.(tx.orgId) ?? null, { except: [actorId] })
 
 async function base(tx: OrgTx, point: Pick<OpenPointRow, 'projectId' | 'number'>, actorId: string | null) {
   const [row] = await tx.named('specs.open_points.notify')<{ key: string; actorName: string | null }>`
@@ -28,17 +36,21 @@ async function base(tx: OrgTx, point: Pick<OpenPointRow, 'projectId' | 'number'>
 const versionOf = (point: OpenPointRow) => new Date(point.updatedAt).getTime()
 
 export async function notifyAssigned(tx: OrgTx, env: NotifyEnv, actorId: string, point: OpenPointRow): Promise<void> {
-  if (!env.notifier || !point.ownerId || point.ownerId === actorId) return
+  const { notifier } = env
+  if (!notifier || !point.ownerId || point.ownerId === actorId) return
   const about = await base(tx, point, actorId)
   if (!about) return
-  await env.notifier.notify(tx, {
-    type: 'specs.open_point.assigned',
-    orgId: tx.orgId,
-    recipients: [point.ownerId],
-    payload: { ...about.payload, actorName: about.actorName },
-    actorId,
-    dedupeKey: `open-point:${point.id}:assigned:${versionOf(point)}`,
-  })
+  const tell = (userId: string, why: { standsInFor?: string | null } = {}) =>
+    notifier.notify(tx, {
+      type: 'specs.open_point.assigned',
+      orgId: tx.orgId,
+      recipients: [userId],
+      payload: { ...about.payload, actorName: about.actorName, ...why },
+      actorId,
+      dedupeKey: `open-point:${point.id}:assigned:${versionOf(point)}`,
+    })
+  await tell(point.ownerId)
+  for (const d of await deputiesFor(tx, env, point, point.ownerId, actorId)) await tell(d.userId, { standsInFor: d.forName })
 }
 
 export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, point: OpenPointRow): Promise<void> {
@@ -62,11 +74,14 @@ export async function notifyDue(tx: OrgTx, env: NotifyEnv, point: OpenPointRow &
   const recipient = point.ownerId ?? point.createdBy
   const about = env.notifier && recipient ? await base(tx, point, null) : null
   if (!about) return
-  await env.notifier!.notify(tx, {
-    type: 'specs.open_point.due',
-    orgId: tx.orgId,
-    recipients: [recipient!],
-    payload: { ...about.payload, dueOn: point.dueOn },
-    dedupeKey: `open-point:${point.id}:due:${point.dueOn}`,
-  })
+  const tell = (userId: string, why: { standsInFor?: string | null } = {}) =>
+    env.notifier!.notify(tx, {
+      type: 'specs.open_point.due',
+      orgId: tx.orgId,
+      recipients: [userId],
+      payload: { ...about.payload, dueOn: point.dueOn, ...why },
+      dedupeKey: `open-point:${point.id}:due:${point.dueOn}`,
+    })
+  await tell(recipient!)
+  for (const d of await deputiesFor(tx, env, point, recipient!, null)) await tell(d.userId, { standsInFor: d.forName })
 }

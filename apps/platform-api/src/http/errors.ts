@@ -134,6 +134,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   case_decided: "This theme's business case is decided: reopen it, with a reason, to change it.",
   case_reason_same: 'A decision that changes an earlier one needs a reason of its own.',
   case_not_shipped: 'Whether the value came true is said for a case with a yes, once its theme is marked shipped.',
+  deputy_role_missing: 'The deputy has a lower role than approving needs there.',
   not_enough_approvers: 'Fewer people may approve than the approvals required.',
   word_template_refused: 'This file cannot be used as a Word template.',
   word_file_refused: 'This Word file cannot be read.',

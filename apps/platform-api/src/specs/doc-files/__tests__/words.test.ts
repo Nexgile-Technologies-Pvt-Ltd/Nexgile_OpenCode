@@ -10,4 +10,7 @@ test('who approved: a guest says so with their domain, also when the account is 
   expect(approverWord({ userId: 'u', displayName: null }, t)).toBe('Someone')
   expect(approverWord({ userId: 'u', displayName: 'Mara Klein', guest: { domain: 'client.example' } }, t)).toBe('Mara Klein (guest, client.example)')
   expect(approverWord({ userId: null, displayName: 'Mara Klein', guest: { domain: 'client.example' } }, t)).toBe('Mara Klein (guest, client.example)')
+  // SGN-8: a deputy, with whom they stood in for
+  expect(approverWord({ userId: 'u', displayName: 'Dana', standingInFor: { userId: 'k', displayName: 'Kim' } }, t)).toBe('Dana for Kim')
+  expect(approverWord({ userId: null, displayName: null, standingInFor: { userId: null, displayName: null } }, t)).toBe('Deleted user for Someone')
 })

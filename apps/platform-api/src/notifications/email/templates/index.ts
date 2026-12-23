@@ -389,6 +389,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.overlap.area': (data, ctx) => overlapEmail('area', data, { count: data.others }, ctx),
   'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
+  'specs.deputy.changed': deputyEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
@@ -485,7 +486,7 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
 }
 
 /** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
+function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
@@ -495,7 +496,7 @@ function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.open_point.${kind}.body`, params }],
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
     reason: reason(ctx),
   }
@@ -660,6 +661,21 @@ function projectRequestEmail(
   }
 }
 
+/** SGN-8: to the deputy, or to the person who is away: the days, and who did it. */
+function deputyEmail(data: NotificationPayload<'specs.deputy.changed'>, ctx: RenderContext): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.phase.someone`))
+  const name = data.you === 'deputy' ? (data.personName ?? String(ctx.t(`${P}.specs.deputy.somebody`))) : (data.deputyName ?? someone)
+  const params = { name, actorName: data.actorName ?? someone, from: plainDate(data.from), until: plainDate(data.until) }
+  const subject: Msg = { key: `${P}.specs.deputy.${data.you}.${data.kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.deputy.${data.you}.${data.kind}.body`, params }],
+    action: { label: { key: `${P}.specs.deputy.action` }, href: '/account/deputies' },
+    reason: reason(ctx),
+  }
+}
+
 /** SGN-9: how much and whose it was; what it is, the page says. */
 function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext): EmailBody {
   const someone = String(ctx.t(`${P}.specs.suggestion.someone`))
@@ -701,13 +717,17 @@ function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPay
   }
 }
 
+/** SGN-8: why somebody hears of what another person is asked. */
+const whyDeputy = (data: { standsInFor?: string | null }, ctx: RenderContext): Msg[] =>
+  data.standsInFor === undefined ? [] : [{ key: `${P}.specs.deputy.why`, params: { name: data.standsInFor ?? String(ctx.t(`${P}.specs.deputy.somebody`)) } }]
+
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
  * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
 function phaseEmail(
   kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
-  data: NotificationPayload<'specs.phase.approved'> & { stepName?: string },
+  data: NotificationPayload<'specs.phase.approved'> & { stepName?: string; standsInFor?: string | null },
   ctx: RenderContext,
 ): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
@@ -715,7 +735,7 @@ function phaseEmail(
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.${kind}.body`, params }],
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.phase.action` }, href: specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }

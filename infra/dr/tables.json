@@ -365,6 +365,9 @@
   "project_requests": {
     "optional": true
   },
+  "person_deputies": {
+    "optional": true
+  },
   "handover_things": {
     "optional": true
   },

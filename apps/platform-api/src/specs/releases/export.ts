@@ -103,6 +103,13 @@ const documentWords = (d: ExportedDocument): string => {
   return d.title === kind ? kind : `${words(d.title)} (${kind})`
 }
 
+/** `Dana Lee for Kim Example`; a guest with their mail domain. */
+const personOf = (a: Pick<HeldApproval, 'name' | 'guestDomain' | 'asDeputy' | 'forName'>): string => {
+  const gone = 'An account that is not there any more'
+  if (a.name && a.guestDomain) return `${a.name} (guest, ${a.guestDomain})`
+  return a.asDeputy ? `${a.name ?? gone} for ${a.forName ?? 'an account that is not there any more'}` : (a.name ?? gone)
+}
+
 /** `CONTENTS.md`. Pure. */
 export function contentsFile(of: Described): string {
   const { release: r, project } = of
@@ -135,7 +142,7 @@ export function contentsFile(of: Described): string {
   if (of.approvals.length > 0) {
     parts.push(
       '## Approvals',
-      table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', a.name ? words(a.guestDomain ? `${a.name} (guest, ${a.guestDomain})` : a.name) : 'An account that is not there any more', minute(a.approvedAt)])),
+      table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', words(personOf(a)), minute(a.approvedAt)])),
     )
   }
   if (of.takenOver.length > 0) {
@@ -237,7 +244,7 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
       documents: documents.map((d) => ({ path: d.path, sha256: d.fileSha256, documentId: d.documentId, versionId: d.versionId, revision: d.revision, textSha256: d.sha256, kind: d.kind, name: d.name, title: d.title, specId: d.specId, parentId: d.parentId, approved: d.approved })),
       assets: assets.map((a) => ({ path: a.path, sha256: sha256(a.bytes) })),
       specs,
-      approvals: approvals.map((a) => ({ specId: a.specId, phase: a.phase, step: a.step, person: a.name, approvedAt: a.approvedAt.toISOString() })),
+      approvals: approvals.map((a) => ({ specId: a.specId, phase: a.phase, step: a.step, person: a.name, ...(a.asDeputy ? { standingInFor: a.forName ?? null } : {}), approvedAt: a.approvedAt.toISOString() })),
       featureLinks: await recordedAll(tx, release.id, 'featureLinks'),
       workItems: await recordedAll<ReleaseWorkItem>(tx, release.id, 'workItems'),
       testCases: await recordedAll<ReleaseTestCase>(tx, release.id, 'testCases'),

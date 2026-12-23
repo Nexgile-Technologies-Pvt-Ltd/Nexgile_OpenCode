@@ -13,6 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { deputiesNow, type DeputiesAt } from '../deputies/store.ts'
 import { notifyDue } from './notify.ts'
 import { dayOf, OPEN_POINTS_FLAG } from './service.ts'
 import { readPoint } from './store.ts'
@@ -27,6 +28,8 @@ export interface OpenPointRemindersEnv {
   now: () => number
   notifier: SpecsNotifier
   flagEnabled: (orgId: string) => boolean
+  /** SGN-8: the moment at which deputies count; without it nobody stands in for anybody. */
+  deputies?: (orgId: string) => DeputiesAt
   logger: Pick<Logger, 'warn'>
 }
 
@@ -36,6 +39,7 @@ export function openPointRemindersEnv(deps: AppDeps): OpenPointRemindersEnv {
     now: deps.now,
     notifier: createSpecsNotifier(deps.notifier),
     flagEnabled: (orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }),
+    deputies: (orgId) => deputiesNow(deps, orgId),
     logger: deps.logger,
   }
 }

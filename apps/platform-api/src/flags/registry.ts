@@ -860,6 +860,17 @@ export const FLAGS = [
     enforcedIn: 'also handover/index.ts (when somebody leaves, and the notice to the owners), per organisation',
   },
   {
+    key: 'specs.deputies',
+    description:
+      'Deputies (SGN-8): somebody stands in for a person from one day to another. While off, every route of it answers 403 feature_disabled, the pages have no deputies, and a deputy approves nothing for anybody and hears of nothing; approvals given before stay, with both names.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.deputies.list', 'specs.deputies.set', 'specs.deputies.change', 'specs.deputies.end'] },
+    enforcedIn: 'also specs/deputies/store.ts (whom somebody stands in for, and who stands in for them), per organisation',
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',

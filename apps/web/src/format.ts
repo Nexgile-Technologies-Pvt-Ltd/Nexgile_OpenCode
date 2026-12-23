@@ -75,6 +75,12 @@ export function browserTimeZone(): string | null {
   return localTimeZone()
 }
 
+/** The time zones to choose from, by their current names and in their order; `selected` is always one of them. */
+export function timeZones(selected: string): string[] {
+  const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone').map(currentZoneName) : []
+  return [...new Set(['UTC', selected, ...known])].sort()
+}
+
 /** A time from the server (ISO string or epoch milliseconds) or the browser, or null when it does not parse. */
 function toDate(d: Date | number | string): Date | null {
   const at = d instanceof Date ? d.getTime() : typeof d === 'number' ? d : Date.parse(d)

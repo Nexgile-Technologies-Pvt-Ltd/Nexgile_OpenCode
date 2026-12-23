@@ -71,6 +71,9 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 - The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
   scope `specs:approve`, for a person who may approve; the approval shows its source.
 
+**Somebody who is away** can have a deputy from one day to another, who then approves for them; the approval says "Dana for
+Kim" and counts once ([deputies.md](deputies.md)).
+
 ## Steps
 
 A policy can have steps: groups that each give their own approvals, one after the other or side by side. For example

@@ -365,6 +365,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.demands.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.deputies.change` (PATCH /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.end` (DELETE /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.list` (GET /api/v1/orgs/:orgId/spec-deputies) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.set` (POST /api/v1/orgs/:orgId/spec-deputies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
 | `specs.designCategories.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.delete` (DELETE /api/v1/orgs/:orgId/design-categories/:categoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1222,6 +1226,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
+| Deputies set, current and coming ones | person | 20 | — | 422 `limit_reached` (`details.limit`: `deputies_per_person`) | SGN-8 |
+| Projects one deputy is set for by name | deputy | 50 | — | 400 `validation_failed` | SGN-8 |
+| Days somebody stands in | deputy | 366 days, from at most 366 days away | — | 400 `validation_failed` | SGN-8 |
 | Entries of the history from before Nexgile, waiting ones too | document | 500 | — | 422 `limit_reached` (`details.limit`: `past_versions_per_document`) | JSY-5 |
 | Entries taken over or removed at once | request | 200 | — | 400 `validation_failed` | JSY-5 |
 | A table of the history of many documents | file | 1,000,000 bytes, 2,000 rows | — | 422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`) | JSY-5 |

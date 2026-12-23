@@ -19,7 +19,7 @@ import { WorkflowBar } from '../WorkflowBar'
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [LENA, SAM, SUE] = [id(11), id(12), id(13)]
 /** The words around a name, as the pages give them. */
-const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
 
@@ -282,5 +282,66 @@ describe('the Approvals tab of a project', () => {
     expect(templateProblem({ status: 409, code: 'conflict', details: { reason: 'name_taken' } })).toEqual({ key: 'specs.approvals.templates.errors.nameTaken' })
     expect(templateProblem({ status: 422, code: 'limit_reached', details: { limit: 'approval_templates', max: 50 } })).toEqual({ key: 'specs.approvals.templates.errors.full', values: { max: 50 } })
     expect(templateProblem({ status: 422, code: 'not_enough_approvers' }).key).toBe('specs.approvals.errors.notEnoughApprovers')
+  })
+})
+
+describe('a deputy (SGN-8)', () => {
+  const KIM = id(21)
+  const until = { userId: KIM, displayName: 'Kim Example', until: '2027-01-25' }
+  const byDana = approval(1, { userId: SAM, displayName: 'Dana Example', standingInFor: { userId: KIM, displayName: 'Kim Example' } })
+
+  test('the bar says for whom and until when, and so does the button', () => {
+    const html = bar(view({ mayApprove: true, standsInFor: until, steps: [status('Legal', 'open', { mine: true, mayApprove: true, standsInFor: until })] }))
+    expect(textOf(html)).toContain('You stand in for Kim Example until Jan 25, 2027')
+    expect(textOf(html)).toContain('Approve for Kim Example')
+    expect(actionsIn(html)).toEqual(['approve: Approve requirements.md for Kim Example'])
+    // their own right: nothing about anybody else
+    const own = bar(view({ mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true })] }))
+    expect(own).not.toContain('data-step-stands-in')
+    expect(actionsIn(own)).toEqual(['approve: Approve requirements.md'])
+    // somebody whose name is gone
+    expect(textOf(bar(view({ mayApprove: true, standsInFor: { ...until, displayName: null } })))).toContain('Approve for Someone')
+  })
+
+  test('an approved phase names both; the person reads who approved for them and may take it back', () => {
+    const approved = bar(view({ state: 'approved', approvedAt: AT, approvals: [byDana] }))
+    expect(textOf(approved)).toContain('Dana Example for Kim Example')
+    const kim = bar(view({ approvals: [byDana], approvedByMe: true, approvedForMe: { userId: SAM, displayName: 'Dana Example' } }), KIM)
+    expect(textOf(kim)).toContain('Dana Example approved for you')
+    expect(actionsIn(kim)).toEqual(['withdraw: Withdraw the approval of requirements.md that Dana Example gave for you'])
+    // Dana takes back "my approval", as anybody
+    expect(actionsIn(bar(view({ approvals: [byDana], approvedByMe: true })))).toEqual(['withdraw: Withdraw my approval of requirements.md'])
+  })
+
+  test('an approval of an earlier text is the person\'s too, and what their deputy approved then', () => {
+    const [own] = stepsOf(view({ approvals: [approval(2, { userId: KIM, displayName: 'Kim Example', outdated: true }), { ...byDana, outdated: true }] }), WORDS, KIM)
+    expect(own!.outdatedNames).toEqual(['Kim Example', 'Dana Example for Kim Example'])
+    expect(stepsOf(view({ approvals: [{ ...byDana, outdated: true }] }), WORDS, KIM)[0]!.myOutdated).toEqual({ versionId: byDana.versionId })
+    expect(stepsOf(view({ approvals: [{ ...byDana, outdated: true }] }), WORDS, SAM)[0]!.myOutdated).toEqual({ versionId: byDana.versionId })
+    expect(stepsOf(view({ approvals: [{ ...byDana, outdated: true }] }), WORDS, SUE)[0]!.myOutdated).toBeNull()
+  })
+
+  test('the Approve dialog says it for the step that is chosen', () => {
+    const [phase] = stepsOf(view({ mayApprove: true, standsInFor: until, steps: [status('Legal', 'open', { mayApprove: true, standsInFor: until }), status('Security', 'open', { mayApprove: true })] }), WORDS, SAM)
+    const said = (stepId?: string) => textOf(render(<ApproveSummary step={phase!} policy={POLICY} revision={3} stepId={stepId} />))
+    expect(said('legal')).toContain('You stand in for Kim Example until Jan 25, 2027. The approval in Legal names both of you.')
+    expect(said('security')).not.toContain('stand in')
+    expect(said()).toContain('You stand in for Kim Example until Jan 25, 2027. The approval names both of you.')
+  })
+
+  test('the history names both, of an approval, a reopen and a phase sent back, and who took it back', () => {
+    const standingInFor = { userId: KIM, displayName: 'Kim Example' }
+    const history: SpecApprovals['history'] = {
+      approvals: [{ ...byDana, withdrawnAt: AT, withdrawnBy: KIM, withdrawReason: 'withdrawn' }, approval(3, { userId: SAM, displayName: 'Dana Example', standingInFor, withdrawnAt: AT, withdrawnBy: SAM, withdrawReason: 'withdrawn' })],
+      reopens: [{ id: id(400), phase: 'design', phases: ['design'], cause: 'person', source: 'person', reopenedBy: SAM, reopenedByName: 'Dana Example', standingInFor, reason: 'New limits', createdAt: AT }],
+      sendBacks: [{ id: id(401), phase: 'design', source: 'person', sentBy: SAM, sentByName: 'Dana Example', standingInFor, stepName: 'Legal', threadId: null, createdAt: AT }],
+      reviewRequests: [],
+    }
+    const text = textOf(render(<ApprovalsHistory approvals={view({}, { history })} now={NOW} />))
+    expect(text).toContain('Kim Example withdrew the approval of requirements.md that Dana Example gave for them')
+    expect(text).toContain('Dana Example for Kim Example withdrew their approval of requirements.md')
+    expect(text).toContain('Dana Example for Kim Example approved')
+    expect(text).toContain('Dana Example for Kim Example reopened')
+    expect(text).toContain('Dana Example for Kim Example sent')
   })
 })

@@ -74,8 +74,20 @@ export const SpecsDocumentPayload = z.strictObject({
   /** The file name of an API contract (DSI-1), which its kind alone does not give; absent for every other document. */
   fileName: z.string().max(100).optional(),
 })
+/** Why the recipient hears of a request (SGN-8): they stand in for this person (null: whose name is not known). Absent: it is theirs. */
+const StandsInFor = { standsInFor: Display.nullable().optional() }
 /** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
-export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60) })
+export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
+/** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
+export const DeputyPayload = z.strictObject({
+  kind: z.enum(['set', 'changed', 'ended']),
+  you: z.enum(['deputy', 'person']),
+  personName: Display.nullable(),
+  deputyName: Display.nullable(),
+  actorName: Display.nullable(),
+  from: z.iso.date(),
+  until: z.iso.date(),
+})
 /** A work item (SPC-10): its project and key, and who acted (null when not known). */
 export const SpecsWorkItemPayload = z.strictObject({
   projectId: Id,
@@ -124,9 +136,9 @@ const OpenPointRef = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
 })
-export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable() })
-export const OpenPointDecidedPayload = OpenPointAssignedPayload.extend({ outcome: z.enum(['decided', 'dismissed']) })
-export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date() })
+export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
+export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'dismissed']) })
+export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
@@ -475,7 +487,7 @@ export const NOTIFICATION_TYPES = {
   'specs.review.requested': {
     category: 'specs',
     owner: 'SPC-07',
-    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable(), ...StandsInFor }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
@@ -878,6 +890,14 @@ export const NOTIFICATION_TYPES = {
       automationName: Display,
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-8: a deputy was set, got other days or projects, or was ended by somebody else: to the deputy (`you: 'deputy'`),
+  // and to the person who is away when it was not their own doing (`you: 'person'`). Names and days, never a project.
+  'specs.deputy.changed': {
+    category: 'specs',
+    owner: 'SGN-8',
+    payload: DeputyPayload,
     defaults: { inApp: true, email: true },
   },
   // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each

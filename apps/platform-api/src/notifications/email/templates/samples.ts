@@ -128,6 +128,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     requestedByName: 'Ada Admin',
     reason: 'new_person',
   },
+  'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },
   'handover.left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', count: 16 },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
   'automations.paused': {

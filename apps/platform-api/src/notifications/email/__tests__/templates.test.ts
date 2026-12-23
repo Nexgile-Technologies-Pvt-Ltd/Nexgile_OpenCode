@@ -108,6 +108,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     }
   }
   one('guest.invitation_accepted', { ...SAMPLE_PAYLOADS['guest.invitation_accepted'], guestName: null }, ctx)
+  // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const standsInFor of ['Kim Example', null]) {
+    one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
+    one('specs.open_point.due', { ...SAMPLE_PAYLOADS['specs.open_point.due'], standsInFor }, ctx)
+  }
   if (!ctx.personal) for (const type of FOR_GUESTS) one(type, SAMPLE_PAYLOADS[type], { ...ctx, guest: true, detail: 'minimal' })
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason

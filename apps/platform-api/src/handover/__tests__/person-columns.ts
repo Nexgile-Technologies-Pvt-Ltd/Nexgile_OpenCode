@@ -95,6 +95,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'parity_records.created_by',
     'parity_steps.created_by',
     'parity_targets.created_by',
+    'person_deputies.set_by',
     'project_requests.answered_by',
     'project_requests.created_by',
     'quality_entries.created_by',
@@ -127,8 +128,10 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_overlaps.agreed_by',
     'spec_past_versions.asked_by',
     'spec_past_versions.taken_over_by',
+    'spec_phase_approvals.for_user_id',
     'spec_phase_approvals.user_id',
     'spec_phase_approvals.withdrawn_by',
+    'spec_phase_reopens.for_user_id',
     'spec_phase_reopens.reopened_by',
     'spec_project_copies.created_by',
     'spec_project_members.added_by',
@@ -211,7 +214,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'user_sessions.user_id',
   ],
   [PRIVATE]: ['spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'objects.owner_user_id'],
-  [ACCESS]: ['memberships.user_id', 'org_guests.user_id', 'spec_document_shares.user_id', 'workspace_access.user_id'],
+  [ACCESS]: [
+    'person_deputies.user_id', 'person_deputies.deputy_user_id', 'memberships.user_id', 'org_guests.user_id', 'spec_document_shares.user_id', 'workspace_access.user_id'],
   [RUNNING]: ['agent_jobs.requested_by', 'file_transfers.requested_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',

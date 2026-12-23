@@ -17,6 +17,7 @@ import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { policyOf } from '../approval-policy.ts'
 import { mayReopen, projectPeople, type SpecPolicyRef } from '../approvals.ts'
 import { documentActionsOf, type SpecsActor } from '../authz.ts'
+import { deputiesNow, type DeputiesAt } from '../deputies/store.ts'
 import { actorOf, projectResource, READS, traceProject } from '../http.ts'
 import { mayConfirmSources, mayReadKnowledge, readerOf, readRows, sourcesFor, type SourceReader } from '../requirement-sources.ts'
 import { openSourcesByFile, openSourcesPage, ownerOf, type OpenSourcesAfter } from './rows.ts'
@@ -57,7 +58,7 @@ interface Listed {
 }
 
 /** The documents of a page, with what the reader may do in each. */
-async function listedDocuments(tx: OrgTx, principal: Principal, actor: SpecsActor, projectId: string, ids: readonly string[]): Promise<Map<string, Listed>> {
+async function listedDocuments(tx: OrgTx, principal: Principal, actor: SpecsActor, projectId: string, ids: readonly string[], deputies: DeputiesAt): Promise<Map<string, Listed>> {
   const out = new Map<string, Listed>()
   if (ids.length === 0) return out
   for (const { policy, steps, ...d } of await documentsOf(tx, ids)) {
@@ -69,7 +70,7 @@ async function listedDocuments(tx: OrgTx, principal: Principal, actor: SpecsActo
       if (access.actions.has('specs.document.suggest')) actions.add('suggest')
       if (access.actions.has('specs.document.edit')) actions.add('remove')
       const spec: SpecPolicyRef | null = d.specId ? { id: d.specId, projectId, approvalPolicy: policyOf(policy, steps) } : null
-      if (d.approved && phase && spec && (await mayReopen(tx, actor, spec, phase))) actions.add('reopen')
+      if (d.approved && phase && spec && (await mayReopen(tx, actor, spec, phase, deputies))) actions.add('reopen')
     }
     out.set(d.id, { document: { ...d, phase }, actions })
   }
@@ -106,6 +107,8 @@ export interface SourcesToCheckInput {
   document?: string | undefined
   limit: number
   cursor?: string | undefined
+  /** SGN-8: the moment at which deputies count: whoever stands in for an approver may reopen like them. */
+  deputies?: DeputiesAt
 }
 
 export async function sourcesToCheck(tx: OrgTx, principal: Principal, actor: SpecsActor, input: SourcesToCheckInput): Promise<SourcesToCheck> {
@@ -121,7 +124,7 @@ export async function sourcesToCheck(tx: OrgTx, principal: Principal, actor: Spe
 
   const rows = await readRows(tx, page.ids.map((r) => r.id))
   const sources = new Map((await sourcesFor(tx, reader, page.ids[0]!.documentId, projectId, rows)).map((s) => [s.id, s]))
-  const documents = await listedDocuments(tx, principal, actor, projectId, page.ids.map((r) => r.documentId))
+  const documents = await listedDocuments(tx, principal, actor, projectId, page.ids.map((r) => r.documentId), input.deputies ?? null)
   const fileOf = new Map(rows.map((r) => [r.id, r.fileId]))
   const openers = await openersOf(tx, [...sources.values()].flatMap((s) => (s.readable ? [] : [fileOf.get(s.id)].filter((id) => id != null))))
   return {
@@ -145,7 +148,7 @@ export function sourcesToCheckHandlers(deps: AppDeps): Handlers<Pick<typeof SPEC
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
         if (!deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId, userId: readerOf(ctx.principal).userId })) return NONE
-        return sourcesToCheck(orgScope(ctx).tx, ctx.principal, actorOf(ctx), { projectId: params.projectId, document: query.document, limit: query.limit, cursor: query.cursor })
+        return sourcesToCheck(orgScope(ctx).tx, ctx.principal, actorOf(ctx), { projectId: params.projectId, document: query.document, limit: query.limit, cursor: query.cursor, deputies: deputiesNow(deps, params.orgId) })
       },
     },
   }

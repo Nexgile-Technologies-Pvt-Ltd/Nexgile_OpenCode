@@ -50,7 +50,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       tx,
       projectId,
       { state, limit: SPECS_MCP_LIMITS.openPointsPage, ...(spec ? { specId: spec.id } : {}), ...(input.document ? { documentId: input.document } : {}), ...(input.cursor ? { cursor: input.cursor } : {}) },
-      ctx.principal.userId,
+      [ctx.principal.userId],
     ).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'validation_failed') throw new McpToolFailure('invalid_input', 'cursor is not a nextCursor of this list.')
       throw err

@@ -13,6 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { readerOf } from '../requirement-sources.ts'
+import { deputiesNow, standsInFor } from '../deputies/store.ts'
 import { addPoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
 import { listPointRows, pointsFor, readPoint } from './store.ts'
 
@@ -23,6 +24,7 @@ export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
     now: deps.now,
     notifier: createSpecsNotifier(deps.notifier),
     flagEnabled: (who) => deps.flags.isEnabled(OPEN_POINTS_FLAG, who),
+    deputies: (orgId) => deputiesNow(deps, orgId),
   }
 }
 
@@ -47,7 +49,8 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, query }) {
         const reader = readerIn(ctx, params)
         const { tx } = orgScope(ctx)
-        const page = await listPointRows(tx, params.projectId, query, reader.userId)
+        const away = query.owner === 'me' ? await standsInFor(tx, reader.userId, params.projectId, deputiesNow(deps, params.orgId)) : []
+        const page = await listPointRows(tx, params.projectId, query, [reader.userId, ...away.map((p) => p.userId)])
         return { items: await pointsFor(tx, reader, params.projectId, page.rows), nextCursor: page.nextCursor, counts: page.counts }
       },
     },

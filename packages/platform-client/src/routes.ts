@@ -53,6 +53,7 @@ import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { HANDOVER_ROUTES } from './schemas/handover.ts'
+import { SPECS_DEPUTY_ROUTES } from './schemas/specs-deputies.ts'
 import { SPECS_PROJECT_REQUEST_ROUTES } from './schemas/specs-project-requests.ts'
 import { SPECS_OVERLAP_ROUTES } from './schemas/specs-overlaps.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
@@ -167,6 +168,7 @@ export const ROUTES = {
   ...SPECS_RELEASES_ROUTES,
   ...SPECS_AUTOMATIONS_ROUTES,
   ...HANDOVER_ROUTES,
+  ...SPECS_DEPUTY_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,

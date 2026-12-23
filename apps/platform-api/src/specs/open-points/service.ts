@@ -47,6 +47,7 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
 import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROBLEM_TEXT, QuotedFiles, recordSourcesAdded, SourceRefused, type CheckedSource, type RequirementSourcesEnv, type SourceReader } from '../requirement-sources.ts'
+import type { DeputiesAt } from '../deputies/store.ts'
 import { createProjectDoc, designPlace, lockProject } from '../project-docs.ts'
 import { lockSourceDocument } from '../source-rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -63,6 +64,8 @@ export interface OpenPointsEnv extends Pick<RequirementSourcesEnv, 'db' | 'now' 
   events: SpecsEventContext
   notifier?: SpecsNotifier | undefined
   flagEnabled?: (who: { orgId: string; userId?: string }) => boolean
+  /** SGN-8: the moment at which deputies count; without it nobody stands in for anybody. */
+  deputies?: (orgId: string) => DeputiesAt
 }
 
 export const openPointsOn = (env: Pick<OpenPointsEnv, 'flagEnabled'>, orgId: string, userId?: string) => env.flagEnabled?.({ orgId, ...(userId ? { userId } : {}) }) ?? true

@@ -14,7 +14,7 @@
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
  * SGN-1: for a phase with steps the dialog says for which step the approval counts, and asks someone who belongs to more
- * than one open step; someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
+ * than one open step (SGN-8: and for whom, when they stand in for somebody); someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,10 +27,11 @@ import { ContractsToApprove, useContractComparisons } from './ContractsToApprove
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
+import { dayWords } from '../deputies/model'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
 import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
-import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
+import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -43,8 +44,10 @@ export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: Poin
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
 export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
+  // SGN-8: in a phase with steps each of them says for whom the approval would be
+  const forPerson = group ? (group.standsInFor ?? null) : step.standsInFor
   const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0) || (policy.blockOnChangedSources === true && step.changedSources > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
@@ -52,6 +55,11 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
         {revision === null ? t('specs.approvals.approve.noRevision', { file: step.file }) : t('specs.approvals.approve.revision', { file: step.file, revision })}
       </p>
       {unwritten(step) && <p data-approve-unwritten="">{t('specs.approvals.approve.unwritten', { file: step.file })}</p>}
+      {forPerson && (
+        <p data-approve-for={forPerson.userId}>
+          {t(group ? 'specs.deputies.approve.explainInStep' : 'specs.deputies.approve.explain', { name: nameOf(forPerson.displayName, t('specs.approvals.someone')), until: dayWords(forPerson.until, i18n.language || 'en'), step: group?.name ?? '' })}
+        </p>
+      )}
       {group && <p data-approve-step={group.id}>{t('specs.approvals.approve.inStep', { step: group.name, done: group.count, required: group.required })}</p>}
       {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
       <ul className="flex flex-col gap-1">
@@ -247,11 +255,17 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
   }
 
   const Button = kind === 'withdraw' ? DangerButton : PrimaryButton
+  const words = kind === 'finish'
+    ? { title: 'specs.approvals.finish.title', description: 'specs.approvals.finish.description', action: 'specs.approvals.actions.finish', busy: 'specs.approvals.finish.busy' }
+    : step.approvedForMe !== null
+      ? { title: 'specs.deputies.approve.withdrawTitle', description: 'specs.deputies.approve.withdrawDescription', action: 'specs.deputies.approve.withdraw', busy: 'specs.approvals.withdraw.busy' }
+      : { title: 'specs.approvals.withdraw.title', description: 'specs.approvals.withdraw.description', action: 'specs.approvals.actions.withdraw', busy: 'specs.approvals.withdraw.busy' }
+  const name = step.approvedForMe ?? ''
   return (
     <SettingsDialog
       name={kind === 'finish' ? 'finish-phase' : 'withdraw-approval'}
-      title={t(kind === 'finish' ? 'specs.approvals.finish.title' : 'specs.approvals.withdraw.title', { file: step.file })}
-      description={<p>{t(kind === 'finish' ? 'specs.approvals.finish.description' : 'specs.approvals.withdraw.description', { file: step.file, done: step.count, left: Math.max(0, step.count - 1), required: step.required })}</p>}
+      title={t(words.title, { file: step.file, name })}
+      description={<p>{t(words.description, { file: step.file, name, done: step.count, left: Math.max(0, step.count - 1), required: step.required })}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void confirm()}
@@ -259,7 +273,7 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
           <Button type="submit" disabled={busy} aria-disabled={busy} data-phase-confirm={kind}>
-            {busy ? t(kind === 'finish' ? 'specs.approvals.finish.busy' : 'specs.approvals.withdraw.busy') : t(kind === 'finish' ? 'specs.approvals.actions.finish' : 'specs.approvals.actions.withdraw')}
+            {t(busy ? words.busy : words.action)}
           </Button>
         </>
       }

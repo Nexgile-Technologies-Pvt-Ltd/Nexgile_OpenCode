@@ -770,6 +770,30 @@ function handoverFixture(make: (f: { projectId: string; from: string; requestId:
   }
 }
 
+/**
+ * SGN-8: somebody of A who stands in for A's member, in one project of A. No mixed ids where a deputy is set: people of
+ * another organisation have no role here, which is refused as for anyone without one (deputies.integration.ts).
+ */
+function deputyFixture(make: (d: { projectId: string; deputyId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const { owner, editor: member, admin } = ctx.members.A
+      const deputyId = Bun.randomUUIDv7()
+      const [from, until] = [new Date(ctx.world.clock.now - 86_400_000), new Date(ctx.world.clock.now + 7 * 86_400_000)]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('tests.deputy')`
+          insert into person_deputies (id, org_id, user_id, deputy_user_id, starts_on, ends_on, time_zone, starts_at, ends_at, project_ids, set_by)
+          values (${deputyId}, ${tx.orgId}, ${member.userId}, ${owner.userId}, ${from.toISOString().slice(0, 10)}, ${until.toISOString().slice(0, 10)}, 'UTC', ${from}, ${until}, array[${p.projectId}]::uuid[], ${admin.userId})`,
+        { userId: owner.userId },
+      )
+      const input = make({ projectId: p.projectId, deputyId }, ctx)
+      return { input, ids: [...p.ids, deputyId], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
 /** IMP-5: an urgent fix of A's project, whose pull request is merged, with words only A knows. */
 function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'done' = 'open'): IsolationFixture {
   return {
@@ -3124,6 +3148,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.overlaps.list': overlapFixture(null),
   'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),
   'specs.overlaps.withdraw': overlapFixture(),
+  // SGN-8: who stands in for whom in A, asked for a project of A
+  'specs.deputies.list': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx) }, query: { projectId: d.projectId } })),
+  'specs.deputies.set': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx) }, body: { userId: ctx.members.A.editor.userId, deputyUserId: ctx.members.A.admin.userId, from: '2030-01-01', until: '2030-01-02', timeZone: 'UTC', projectIds: [d.projectId] } }), { mixed: false }),
+  'specs.deputies.change': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx), deputyId: d.deputyId }, body: { projectIds: null } })),
+  'specs.deputies.end': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx), deputyId: d.deputyId } })),
   // SGN-5: another organisation's requests between projects answer not_found, on both sides
   'handover.org.people': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'handover.org.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, query: { left: 'true' } })),

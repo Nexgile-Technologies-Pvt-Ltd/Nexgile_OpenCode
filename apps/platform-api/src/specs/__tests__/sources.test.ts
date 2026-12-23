@@ -325,6 +325,11 @@ describe('the specs module sources', () => {
         'specs.projectRequests.targets specs.workItem.write spec_project',
         'specs.projectRequests.update specs.workItem.write spec_project',
         'specs.projectRequests.withdraw specs.workItem.write spec_project',
+        // SGN-8: deputies; the service decides whose deputy the caller may see, set, change and end
+        'specs.deputies.change org.read -',
+        'specs.deputies.end org.read -',
+        'specs.deputies.list org.read -',
+        'specs.deputies.set org.read -',
         // SGN-2: guests, for the Owners and Admins of a project, those of the organisation, and the guest
         'guest.documents.approve specs.document.read spec_document_shared',
         'guest.documents.get specs.document.read spec_document_shared',
