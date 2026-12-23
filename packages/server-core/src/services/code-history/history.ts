@@ -66,7 +66,9 @@ export interface CodeHistoryQuestion {
   /** The file's path in it. */
   file: string
   range: CodeRange
-  /** The file as the checkout has it now, whose lines `range` counts; null: as last committed. */
+  /** The commit whose file it is; the checkout's own one when absent. */
+  commit?: string
+  /** The file as the checkout has it now, whose lines `range` counts; null: as committed. */
   now: string | null
   /** Whether the agent may read this path. An old name and a file that lines came from are asked about too. */
   mayRead(path: string): boolean
@@ -100,10 +102,10 @@ interface Found {
 
 const outside = (range: CodeRange, lines: number) => !(range.from >= 1 && range.to >= range.from && range.to <= lines)
 
-async function follow(versions: Versions, { root, file, range, now, mayRead }: CodeHistoryQuestion): Promise<CodeHistory | CodeHistoryProblem> {
+async function follow(versions: Versions, { root, file, range, commit = 'HEAD', now, mayRead }: CodeHistoryQuestion): Promise<CodeHistory | CodeHistoryProblem> {
   const present = now === null ? null : fileVersion(now)
   if (present && outside(range, present.lines.length)) return { problem: 'lines_outside', lines: present.lines.length }
-  const head = (await versions.text(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']))?.trim()
+  const head = (await versions.text(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]))?.trim()
   if (!head) return { problem: 'no_history' }
   const [mode, , blob] = (await versions.text(['ls-tree', '-z', head, '--', file]))?.split('\t')[0]?.split(' ') ?? []
   if (!blob) return { problem: present ? 'not_committed' : 'not_found' }

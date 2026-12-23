@@ -1004,6 +1004,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   worked out from what is stored at the next look. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
 
+### specs.rule_why
+
+- **When**: **Why?** beside a rule (DBR-3.2) misbehaves: it gives reasons that are not in the text they name, somebody
+  reads of a repository they cannot open, or its questions use up a Git host's rate limit or the agent's budget.
+- **What people see**: **Why?** is gone from the Rules tab, and its routes (`.../documents/:id/rules/:ruleId/why`) answer 403
+  `feature_disabled`. A question at work ends without an answer (`feature_disabled`).
+  **Keeps working**: the rules, their evidence and states; reasons that were kept as sources stay and are shown.
+- **Command and back on**: `kill specs.rule_why`, then `set specs.rule_why --enabled true`: the stored answers are back
+  at once. `specs.rule_evidence` turns this off too. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is).
+
 ### specs.impact
 
 - **When**: the impact report of a spec (IMP-1) misbehaves: it names what a reader may not see, its job

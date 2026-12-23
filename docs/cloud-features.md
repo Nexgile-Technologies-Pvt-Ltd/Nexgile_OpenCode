@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-936 channels.
+937 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 733 | 0 |
+| Served by runner | 734 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1350,6 +1350,16 @@ Works in the cloud:
 | `codeReading:open` | Served by runner | platform services only | RPO-5.1: clones and indexes one of the project's repositories for a chat or a job of the Specs agent, from platform-api's specs-agent service (runner only). |
 | `codeReading:status` | Served by runner | platform services only | RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api's specs-agent service (runner only). |
 | `codeReading:search` | Served by runner | platform services only | RPO-5.2: finds words in the kept index of every one of the project's repositories, open or not, from platform-api's specs-agent service (runner only). |
+
+### codeHistory
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeHistory:lines` | Served by runner | platform services only | DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api's specs-agent service (runner only). |
 
 ### workbench
 

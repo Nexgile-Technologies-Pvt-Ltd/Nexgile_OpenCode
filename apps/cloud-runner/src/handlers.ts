@@ -12,6 +12,7 @@
 import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
+import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
 import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
 import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-core/handlers/rpc/code-reading'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
@@ -78,6 +79,8 @@ export interface RunnerHandlerOptions {
   codeUses?: CodeUsesSource | null
   /** RPO-5.1: the repositories a Specs agent opens on demand; without them every opening is `unknown_repository`. */
   codeReading?: CodeReading | null
+  /** DBR-3.2: which commits changed some lines, from the same repositories' clones, for the same service. */
+  codeHistory?: CodeHistorySource | null
   /**
    * AGT-8: a Specs agent workspace's web reader (`web-reader.ts`), for platform-api's `specs-agent` service; without
    * one (any other workspace, or no gateway) every `specs:agentWebOpen` answers `failed` / `no_browser`.
@@ -148,6 +151,8 @@ export function registerRunnerHandlers(
   registerCodeGraphHandlers(guarded, options.codeUses ?? null)
   // RPO-5.1: codeReading:open and status (platform-api's specs-agent service only)
   registerCodeReadingHandlers(guarded, options.codeReading ?? null)
+  // DBR-3.2: codeHistory:lines (the same service)
+  registerCodeHistoryHandlers(guarded, options.codeHistory ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools
   registerSpecAgentWebHandlers(guarded, options.webReader ?? null)
   // #793: specs:testAccountsFile (platform-api's specs-agent service only), the test agent's .nexgile/browser.json for

@@ -965,6 +965,31 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
+**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0265_rule_why.sql`, `0266_rule_why_index.sql`).** What
+people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-a-rule-is-as-it-is).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/rules/:ruleId/why` | `specs.ruleWhy.get` | `specs.document.read`, with a role on the project |
+| `POST /documents/:documentId/rules/:ruleId/why` | `specs.ruleWhy.ask` (202) | `specs.document.suggest` |
+| `POST /documents/:documentId/rules/:ruleId/why/source` | `specs.ruleWhy.keep` (201) | `specs.document.edit` |
+
+- **The job** `explain_rule` (`kind.ts`) is the first with a `collect` step (`AgentJobRequestPlan.collect` in
+  `agent-jobs/service.ts`): it runs once the agent workspace is up and before the turn, may ask the runner, and answers the prompt
+  or the job's end. `collect.ts` asks `codeHistory:lines` of the runner, then the Git host through `pullRequestsOf` and
+  `readIssue` of `GitHostClient` (GitHub with the permission set `change_reason`, GitLab with the project's token; an import has
+  neither), and `tracker_items` for Jira keys; at most 45 seconds and 4 calls at once. A host that failed is not asked again, and
+  the answer's `notRead` says so.
+- **The prompt and the check of the answer** are `packages/spec-model/src/change-reason.ts`. A reason whose quote is not in the
+  text it names becomes `no_reason` (`counts.refused` of the report). `withoutNames` takes the people out of the texts before
+  the agent reads them, and out of its answer.
+- **Stored** in `agent_jobs.result` with the ids of the repositories it was read from. Every read compares them with what the person
+  can open (BRN-4, `personScopeCheck`); `jobJson` answers only the counts of such a report. There is no table of its own.
+- **A kept reason** is a source of the kind `change` (`changeSource`, `attachSource` in `requirement-sources.ts`). Reading the
+  sources of a document asks the Git host only when BRN-4 is on and there is such a source.
+- **Logs** `specs.rule_why.host_silent` (warn): the repository's id and what was asked for. Kill switch `specs.rule_why`. Tests:
+  `rule-why/__tests__/`, `repo-sync/__tests__/change-texts.test.ts`, `packages/spec-model/src/__tests__/change-reason.test.ts`.
+
 **Rules sent to people who know them (RUL-3, `src/specs/rule-checks/`, migration `0233_rule_checks.sql`).** What people read
 about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All paths are under `/spec-projects/:projectId/rule-checks`.
 

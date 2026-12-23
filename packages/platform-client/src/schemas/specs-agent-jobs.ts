@@ -464,7 +464,15 @@ export const PointChangesJobReport = z.object({
 })
 export type PointChangesJobReport = z.infer<typeof PointChangesJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ClearedReport])
+/** DBR-3.2's `explain_rule` report ("Why?" beside a rule): counts only here. The answer is beside its rule (`specs.ruleWhy.get`). */
+export const ExplainRuleJobReport = z.object({
+  kind: z.literal('explain_rule'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

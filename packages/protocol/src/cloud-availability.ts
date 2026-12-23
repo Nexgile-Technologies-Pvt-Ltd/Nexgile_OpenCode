@@ -824,6 +824,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeReading:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.2: finds words in the kept index of every one of the project\'s repositories, open or not, from platform-api\'s specs-agent service (runner only).' },
 
+  // codeHistory (1): Which commits changed some lines (DBR-3.2), for platform-api only.
+  'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
+
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'workbench:writeTextFile': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },

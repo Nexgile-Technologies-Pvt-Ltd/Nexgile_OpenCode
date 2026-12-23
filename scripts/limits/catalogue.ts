@@ -135,10 +135,14 @@ import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
+import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
+import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
+import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
+import { CHANGE_REASON_LIMITS } from '@nexgile/spec-model/change-reason'
 import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -435,6 +439,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.overlaps.*', 'IMP-6'],
   ['specs.impact.*', 'IMP-1'],
   ['specs.ruleChecks.*', 'RUL-3'],
+  ['specs.ruleWhy.*', 'DBR-3'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
@@ -924,6 +929,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: "Reading files of a repository while a source's lines are compared", key: 'request or call', limit: duration(CODE_CHECK_BUDGET_MS / 1000), window: '—', over: 'the rest are stored as not checked yet, and compared later', owner: 'RUL-1' },
       { what: 'Comparing lines again while the repository does not answer', key: 'suggestion or document', limit: `${num(EVIDENCE_CHECK_MAX_ATTEMPTS)} tries`, window: '—', over: 'they stay not checked yet', owner: 'RUL-1' },
       { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
+      { what: '**Why?** of one rule while nothing of it changed', key: 'rule', limit: 'one job', window: `${WHY_FRESH_MS / 3_600_000} hours`, over: 'the stored answer', owner: 'DBR-3' },
+      { what: 'Places of code that **Why?** follows; commits of these it reads', key: 'question', limit: `${num(RULE_WHY_LIMITS.pieces)}; the ${num(RULE_WHY_LIMITS.newest)} newest and ${num(RULE_WHY_LIMITS.oldest)} oldest`, window: '—', over: 'the rest is not read', owner: 'DBR-3' },
+      { what: 'Tickets **Why?** looks up; comments it reads of a pull request', key: 'question', limit: `${num(CHANGE_REASON_LIMITS.tickets)}; ${num(CHANGE_COMMENTS_MAX)}`, window: '—', over: 'the rest is not read; a ticket is shown by its key', owner: 'DBR-3' },
+      { what: 'Asking the Git host for **Why?**', key: 'question', limit: `${num(RULE_WHY_LIMITS.callsAtOnce)} calls at once`, window: `${num(RULE_WHY_LIMITS.hostMs / 1000)} s in all`, over: 'the answer says that something may be missing', owner: 'DBR-3' },
       { what: 'Rules sent to one person that wait for their answer, in all projects', key: 'person and organisation', limit: num(RULE_CHECK_LIMITS.waitingPerPerson), window: '—', over: `${reached('rule_checks_waiting')}, with who has how many (\`details.people\`); nothing of the send is stored`, owner: 'RUL-3' },
       { what: 'Rules sent at once', key: 'request', limit: num(RULE_CHECK_LIMITS.rulesPerSend), window: '—', over: reached('rule_checks_send'), owner: 'RUL-3' },
       { what: 'Features one send names, and the people each goes to', key: 'request', limit: `${num(RULE_CHECK_LIMITS.areasPerSend)}; ${num(RULE_CHECK_LIMITS.peoplePerArea)}`, window: '—', over: '400 `validation_failed`', owner: 'RUL-3' },

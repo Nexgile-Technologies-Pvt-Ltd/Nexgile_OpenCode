@@ -829,6 +829,8 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
 let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 /** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
+/** Which commits changed some lines, for platform-api (DBR-3.2). */
+let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
 if (github) {
   const g = github
   const { createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
@@ -871,8 +873,10 @@ if (github) {
     dropCopy: path => index.indexes.dropCopy(path),
   })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
-  const { startRunnerCodeHistory } = await import('./code-history.ts')
-  startRunnerCodeHistory({ roots: () => index.roots(), gitTransportArgs: () => g.gitTransportArgs() })
+  const { runnerCodeHistorySource, startRunnerCodeHistory } = await import('./code-history.ts')
+  const history = { roots: () => index.roots(), gitTransportArgs: () => g.gitTransportArgs() }
+  startRunnerCodeHistory(history)
+  codeHistory = runnerCodeHistorySource({ ...history, reading: g.reading })
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()
@@ -1270,6 +1274,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     // RPO-5.1: codeReading:open and status, the repositories the agent opens on demand
     codeReading: github?.reading ?? null,
+    // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
+    codeHistory,
     webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,

@@ -96,7 +96,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
-      {source.kind === 'web' && source.url ? (
+      {(source.kind === 'web' || source.kind === 'change') && source.url ? (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>

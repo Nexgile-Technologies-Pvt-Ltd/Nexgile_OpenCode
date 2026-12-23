@@ -33,6 +33,8 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { GitHostClient } from '../repo-sync/git-host.ts'
+import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonScopeCheck } from './person-scope.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
@@ -79,11 +81,11 @@ export interface AgentJobsEnv {
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
    * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
-   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`, IMP-3 `specs.rule_states` and RUL-1 `specs.rule_evidence`;
+   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`, IMP-3 `specs.rule_states`, RUL-1 `specs.rule_evidence` and DBR-3.2 `specs.rule_why`;
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -116,6 +118,8 @@ export interface AgentJobsEnv {
    * (person-scope.ts). Absent: every connected repository, as before.
    */
   personScope?: PersonScopeCheck
+  /** DBR-3.2: a repository's host with its pull requests and issues read (`change_reason`); null for one without them. */
+  changeHost?: (orgId: string, repo: ConnectedRepository) => Pick<GitHostClient, 'pullRequestsOf' | 'readIssue'> | null
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
   /** GRN-6.2: SPC-05's comments (a draft's guesses become comment threads); without it no job comments. */
@@ -170,6 +174,8 @@ export interface CreateAgentJobInput {
   urgentFixId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
+  /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
+  ruleWhy?: { documentId: string; ruleId: string }
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -186,6 +192,11 @@ export interface AgentJobTargetInfo {
   baseVersions: AgentJobBaseVersion[]
   /** SAG-08: the job's report as it starts (the deterministic findings of an analysis), stored with the row. */
   result?: Record<string, unknown>
+}
+
+/** DBR-3.2: the runner of the job's agent workspace, asked before the turn; `payload` is the channel's own request. */
+export interface RunnerQuestions {
+  ask(channel: string, payload: unknown, timeoutMs: number): Promise<unknown>
 }
 
 /** The runner request of one job, and what its `onResult` needs from the time it was built (kept in memory). */
@@ -218,6 +229,12 @@ export interface AgentJobRequestPlan {
    * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
    */
   prepare?: () => Promise<string>
+  /**
+   * DBR-3.2: the prompt is made once the project's agent workspace runs, from what its runner and others answer, outside
+   * any transaction. An outcome in place of a prompt ends the job with it and without a turn: there was nothing to ask the
+   * agent. What it throws counts as `prepare`'s; a runner that is not reached is tried again.
+   */
+  collect?: (runner: RunnerQuestions) => Promise<string | AgentJobOutcome>
   /**
    * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
    * has repositories: the runner runs it in its temporary folder.

@@ -87,7 +87,7 @@ function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: B
 }
 
 export function authorJson(s: FakeState, login: string, b: Bases) {
-  return loginJson(s, login, b) ?? { login, id: 0, type: 'User' }
+  return loginJson(s, login, b) ?? { login, id: 0, type: login.endsWith('[bot]') ? 'Bot' : 'User' }
 }
 
 const FILE_STATUS: Record<string, string> = { A: 'added', D: 'removed', M: 'modified', R: 'renamed', C: 'copied', T: 'changed' }

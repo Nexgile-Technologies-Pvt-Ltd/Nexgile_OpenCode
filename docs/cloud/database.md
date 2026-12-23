@@ -1130,6 +1130,10 @@ The base tables:
   together, with its limit, its cost and the time until which somebody holds it. `recovery_documents`: the documents that the areas
   proposed; the two unique indexes keep each name and each title once in a run. `recovery_runs` gets how many tries failed one
   after another, `recovery_areas` how many questions were asked. Rows go with their run; a job outlives its chat. Expand only.
+- `0265_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+  `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0266_rule_why_index.sql` builds the index
+  that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
