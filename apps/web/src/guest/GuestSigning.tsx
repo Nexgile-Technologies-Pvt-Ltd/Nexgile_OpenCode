@@ -75,7 +75,7 @@ export function GuestSigning(props: GuestSigningProps) {
           </ul>
         </div>
       )}
-      {mine && blocked && <p className="text-label-sm text-destructive" data-guest-blocked="">{t(blocked, { count: signing.blockedBy.comments || signing.blockedBy.suggestions })}</p>}
+      {mine && blocked && <p className="text-label-sm text-destructive" data-guest-blocked="">{t(blocked, { count: signing.blockedBy.comments || signing.blockedBy.suggestions || signing.blockedBy.openPoints })}</p>}
       {signing.approvals.length > 0 && (
         <ul aria-label={t('web.guest.signing.list')} className="flex flex-col gap-1.5 text-label-sm" data-guest-approvals={signing.approvals.length}>
           {signing.approvals.map(approval => (

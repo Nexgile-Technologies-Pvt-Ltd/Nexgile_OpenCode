@@ -644,6 +644,9 @@ describe('reminders', () => {
 describe('policies stored before steps', () => {
   test('are read as one step without a row being rewritten, and answer as they did', async () => {
     const spec = await newSpec()
+    // REG-1.3: a new spec has open points block an approval, kept in the same column; one from before it has none
+    expect((await w.t.admin`select approval_steps as steps from specs where id = ${spec.id}`) as unknown[]).toEqual([{ steps: { blockOnOpenPoints: true } }])
+    await w.t.admin`update specs set approval_steps = null where id = ${spec.id}`
     const [row] = (await w.t.admin`select approval_steps as steps, approval_policy as policy, xmin::text as version from specs where id = ${spec.id}`) as Array<{ steps: unknown; policy: Record<string, unknown>; version: string }>
     expect(row!.steps).toBeNull()
     const page = await view(P.owner, spec)

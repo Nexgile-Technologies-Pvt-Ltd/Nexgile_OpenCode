@@ -2210,7 +2210,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(12),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(13),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,

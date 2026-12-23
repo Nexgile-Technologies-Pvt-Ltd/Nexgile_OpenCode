@@ -23,8 +23,9 @@ leads to the spec's work items.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
-  and its pending suggestions and open comments. It also says how many requirements rest on a draft, on a replaced file or on
-  one that looks like either ([knowledge.md](knowledge.md#draft-valid-or-replaced)); that does not block. When the phase has the approvals
+  its pending suggestions and open comments, and the [open points](open-points.md) that concern the spec. It also says
+  how many requirements rest on a draft, on a replaced file or on one that looks like either
+  ([knowledge.md](knowledge.md#draft-valid-or-replaced)); that does not block. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
@@ -34,6 +35,11 @@ leads to the spec's work items.
   the design, each at the version you saw.
 - By default, pending suggestions block an approval (decide them first); open comments do not, unless the spec's
   policy says so.
+- An open point that concerns the spec, one of its documents or a place in one blocks an approval too, of every phase.
+  The dialog names up to 20 of them, the next due date first, and links to all. A link opens in a new tab: once the
+  point is decided or dismissed there, the dialog shows it within seconds and **Approve** goes on, without a reload and
+  with your note still in it. Points that an agent proposed and nobody accepted, and points of other specs, block
+  nothing.
 - **Withdraw** takes back your approval while the phase still waits for more.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
@@ -52,6 +58,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Approvals needed | 1 | How many approvals a phase needs (1 to 5, and not more than the people who may approve). |
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
+| Open points block | on for new specs, off for older ones | No phase of a spec can be approved, nor finished, while an [open point](open-points.md) concerns it. Specs from before this setting (December 2026) keep it off until somebody turns it on. An approval template from before it starts its specs with it on. |
 | A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 

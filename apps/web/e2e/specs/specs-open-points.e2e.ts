@@ -12,6 +12,9 @@
  * - After a decision (REG-1.2): one press writes it to the decision log, whose document names the point; the agent is
  *   asked for the changes, and to find contradictions, with a request that nobody sent yet. While Ask the agent is off
  *   for the organisation, neither shows.
+ * - Before an approval (REG-1.3): the dialog names each open point about the spec and Approve is refused; a decision in
+ *   another tab makes it possible without a reload and the note is still there. Turned off in the approval policy, the
+ *   points are named and nothing waits for them.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -419,5 +422,86 @@ test('a decision goes to the decision log with one press; the agent is asked for
     } finally {
       await setFlag('specs.agent_chat', '--remove-deny-org', team.orgSlug)
     }
+  })
+})
+
+test('an approval waits for the open points about the spec: decided in another tab, it goes on without a reload; the policy can turn that off', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId, files } = await setUp(team, { [EDITOR]: 'editor' })
+  consoleGuard.allow(/status of 409/)
+  const other = 'Who signs the refund?'
+  await addPoint(team, target, files, { documentId })
+  await addPoint(team, target, files, { title: 'A point about nothing in particular' })
+  const phase = (name: string) => page.locator(`[data-workflow-phase="${name}"]`)
+  const approve = dialog(page, 'approve-phase')
+  const points = approve.locator('[data-approve-points]')
+  const blocks = en('specs.approvals.approve.blocks')
+  await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), phase('requirements').locator('[data-step-action="approve"]'))
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }))
+
+  await test.step('the dialog names the point, and only the one about this spec; Approve is refused and the note stays', async () => {
+    await phase('requirements').locator('[data-step-action="approve"]').click()
+    await expect(points.getByRole('status')).toHaveText(`${en('specs.approvals.approve.openPoints_one', { count: 1 })} ${blocks}`)
+    await expect(points.getByRole('list', { name: en('specs.approvals.approve.openPoints_one', { count: 1 }) }).getByRole('link')).toHaveAccessibleName(`OP-1 ${TITLE} ${en('specs.sources.newTab')}`)
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 320, height: 700 })
+    await noSideScroll(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await approve.locator('[data-approve-note]').fill('Read with Legal.')
+    await approve.locator('[data-approve-confirm]').click()
+    await expect(approve.getByRole('alert')).toHaveText(en('specs.approvals.errors.openPoints'))
+    await expect(approve.locator('[data-approve-note]')).toHaveValue('Read with Legal.')
+  })
+
+  await test.step('decided in the tab its link opened: the dialog follows, and Approve goes on', async () => {
+    const opened = page.context().waitForEvent('page')
+    await points.getByRole('link').click()
+    const tab = await opened
+    await action(tab, 'decide').click()
+    const form = dialog(tab, 'decide-open-point')
+    await form.locator('[data-decide-side="1"]').check()
+    await form.locator('[data-point-text="reason"]').fill('The policy is newer.')
+    await form.locator('[data-point-confirm="decide-open-point"]').click()
+    await expect(view(tab)).toHaveAttribute('data-open-point-state', 'decided')
+    await expect(points).toHaveAttribute('data-approve-points', '0', { timeout: 5_000 })
+    await tab.close()
+    await expect(points).not.toContainText(blocks)
+    await expect(approve.locator('[data-approve-note]')).toHaveValue('Read with Legal.')
+    await approve.locator('[data-approve-confirm]').click()
+    await expect(approve).toHaveCount(0)
+    await expect(phase('requirements')).toHaveAttribute('data-state', 'approved')
+  })
+
+  await test.step('one that somebody adds while the dialog is open shows there; turned off in the policy, it is named and nothing waits', async () => {
+    await phase('design').locator('[data-step-action="approve"]').click()
+    await expect(points).toHaveAttribute('data-approve-points', '0')
+    const { point } = await clientOf(team).call(
+      'specs.openPoints.create',
+      {
+        params: { orgId: team.orgId, projectId: target.project.id },
+        body: { title: other, sides: [{ target: { kind: 'statement', statement: 'Finance signs it.' } }, { target: { kind: 'statement', statement: 'Nobody signs it.' } }], links: [{ specId: target.spec.id }] },
+      },
+      { idempotencyKey: randomUUID() },
+    )
+    await expect(points.locator(`[data-approve-point="${point.number}"]`)).toContainText(other, { timeout: 5_000 })
+    await expect(points).toContainText(blocks)
+    await approve.getByRole('button', { name: en('specs.approvals.cancel') }).click()
+
+    await page.locator('[data-approval-policy-open]').click()
+    const policy = dialog(page, 'approval-policy')
+    const box = policy.getByLabel(en('specs.approvals.policy.blockPoints'))
+    await expect(box).toBeChecked()
+    await box.uncheck()
+    await expectNoSeriousViolations(page)
+    await policy.locator('[data-approval-policy-save]').click()
+    await expect(policy).toHaveCount(0)
+    await phase('design').locator('[data-step-action="approve"]').click()
+    await expect(points).toHaveAttribute('data-approve-points', '1')
+    await expect(points).not.toContainText(blocks)
+    await approve.locator('[data-approve-confirm]').click()
+    await expect(approve).toHaveCount(0)
+    await expect(phase('design')).toHaveAttribute('data-state', 'approved')
+    expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true)
   })
 })

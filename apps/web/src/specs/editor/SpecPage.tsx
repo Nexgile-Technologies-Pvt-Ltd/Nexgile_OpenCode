@@ -278,7 +278,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
               <SpecApprovalsBar
                 client={client}
                 orgId={org.orgId}
+                orgSlug={org.slug}
                 projectId={project.id}
+                projectKey={project.key}
                 specId={ready.id}
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}

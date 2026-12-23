@@ -2099,7 +2099,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
 | `GET /approval-candidates` | `specs.approvals.candidates` (the people a policy can name and count: Editors and up) | owners and admins |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, blockOnOpenPoints?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
 | `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
 | `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
@@ -2109,7 +2109,8 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 
 - **`GET /approvals`** is the web app's workflow bar and Approvals tab: per phase of the flow its state, open
   approvals and review requests, the document's `revision`, `pendingSuggestions` and `openComments` (the Approve
-  dialog), and what the caller may do (`mayApprove`, `mayFinish`, `mayReopen`, `approvedByMe`); the people who may
+  dialog), `openPoints` (REG-1.3: how many open points concern the spec and the first 20, absent while
+  `specs.open_points` is off), and what the caller may do (`mayApprove`, `mayFinish`, `mayReopen`, `approvedByMe`); the people who may
   approve (`approverCount`, and `approvers` by name for Request review, at most 500); the history, newest first.
 - **Who may approve.** The person's effective project role is in `approverRoles` (default owner and admin), or their
   id is in `approvers` and their role is at least editor. A person always may; an API token or MCP client only with
@@ -2117,11 +2118,15 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 - **Approve** locks the spec row and then the document row (`for no key update`), so two approvers are counted one
   after the other: with `required: 2` both are stored and the phase is approved once. Refusals, in order: 409
   `already_approved` (`details.approvalId`), 409 `not_current_phase` (`details.currentPhase`; a Quick spec has no
-  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 409
+  gates), 409 `pending_suggestions`, `open_comments` or `open_points` when the policy blocks on them
+  (`details.count`; the last for every phase and for Finish too, see `blockOnOpenPoints` below), 409
   `rehearsal_missing` for the last phase when the policy's `requireRehearsal` is on and the latest rehearsal did not
   hold (`details.reason`: `no_checks`, `none` or `failed`; [Rehearsals](#rehearsals-of-a-data-migration)), 422
   `limit_reached` when the version cannot be written, 409 `stale_revision` when the document changed after the
   revision the person looked at (`details.revision`: the one to look at again). Nothing is stored on a refusal.
+- **`blockOnOpenPoints`** (REG-1.3) is kept in `specs.approval_steps`, not in `approval_policy`: a release that does
+  not know a field there leaves it out, where one in `approval_policy` would make it read none of the policy. `createSpec`
+  writes it for every new spec; a spec without it has it off, a template without it starts its specs with it on.
 - **Withdraw** takes back one's own open approval (404 without one); after the phase is approved it is 409
   `phase_approved` (reopen instead). **Finish** completes a phase whose open approvals already reach a lowered
   `required` (409 `approvals_missing` otherwise); lowering `required` approves nothing by itself.

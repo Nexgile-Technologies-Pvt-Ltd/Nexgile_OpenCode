@@ -126,6 +126,8 @@ import { approvedContracts, contractsForApproval, lockContracts } from './contra
 import type { ContractsEnv } from './contracts/compare.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
+import { OPEN_POINTS_FLAG } from './open-points/service.ts'
+import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
 import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -644,6 +646,16 @@ async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentIds: st
   }
 }
 
+/**
+ * REG-1.3: 409 `open_points` with their number while the policy lets nobody approve a spec that open points concern. Not
+ * while open points are switched off: nobody could decide one then.
+ */
+async function requirePointsDecided(env: ApprovalsEnv, tx: OrgTx, actor: SpecsActor, spec: SpecLocked): Promise<void> {
+  if (!spec.approvalPolicy.blockOnOpenPoints || !(env.flagEnabled?.(OPEN_POINTS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ?? true)) return
+  const { n } = await openPointsOfSpec(tx, spec.id, 1)
+  if (n > 0) throw new ApiError('open_points', undefined, { details: { count: n } })
+}
+
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
 async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, contracts: ContractVersions): Promise<SpecWorkflowState> {
   const nowIso = new Date(env.now()).toISOString()
@@ -718,7 +730,7 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
 }
 
 /**
- * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`,
+ * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `open_points`, `already_approved`,
  * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal), and `conflict`
  * for a breaking change of an API contract without the reason the policy asks for; 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
@@ -746,6 +758,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         const approving = uuidArray([doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])])
         if (!stepped) {
           await requireDecided(tx, spec.approvalPolicy, approving)
+          await requirePointsDecided(env, tx, actor, spec)
           await requireRehearsalHeld(tx, spec, phase)
         }
         // the stored updates are materialized first: the version is the text at the revision compared, and what the
@@ -757,6 +770,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
         if (stepped) {
           await requireDecided(tx, spec.approvalPolicy, approving)
+          await requirePointsDecided(env, tx, actor, spec)
           await requireRehearsalHeld(tx, spec, phase)
         }
         if (version.materialized) after.push(version.materialized)
@@ -819,7 +833,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
 /**
  * Finish approval: after `required` was lowered to the open approvals, a person who may approve completes the phase
  * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, and
- * `rehearsal_missing` as Approve.
+ * `open_points` and `rehearsal_missing` as Approve.
  */
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
   try {
@@ -835,6 +849,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         let open = await standingOf(tx, spec, phase)
         const missing = () => new ApiError('approvals_missing', undefined, { details: { count: open.count, required: open.required } })
         if (!open.progress.complete) throw missing()
+        await requirePointsDecided(env, tx, actor, spec)
         await requireRehearsalHeld(tx, spec, phase)
         const last = open.rows[open.rows.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
@@ -1508,8 +1523,8 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
   return !hasOwnText(doc.markdown, starters)
 }
 
-/** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
-export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, opts: { sources?: boolean } = {}): Promise<SpecApprovals> {
+/** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction); `openPoints`: with the open points that concern it. */
+export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, { sources = false, openPoints = false }: { sources?: boolean; openPoints?: boolean } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const workflow = spec.workflow
   const gated = isGatedFlow(workflow.flow)
@@ -1532,7 +1547,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
   const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
   // REG-3: what rests on a draft or a replaced file
-  const restsOn = opts.sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
+  const restsOn = sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1608,6 +1623,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, id: s.stepId, name: s.name ?? '', people: s.people, required: s.required }))
       })
     : []
+  const points = openPoints && gated ? await openPointsOfSpec(tx, specId, APPROVAL_LIMITS.openPointsListed) : null
   const sendBacks = await readSendBacks(tx, specId)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; createdAt: Date }>`
     select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt"
@@ -1620,6 +1636,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     workflow: workflow as SpecApprovals['workflow'],
     currentPhase: (cur as SpecPhase | null) ?? null,
     rehearsal: gated ? await rehearsalState(tx, specId) : null,
+    ...(points ? { openPoints: { count: points.n, items: points.items } } : {}),
     phases,
     mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && RANK[role] >= RANK.editor,
@@ -1660,15 +1677,16 @@ export interface GuestSigning {
   approvals: SpecPhaseApproval[]
   count: number
   required: number
-  blockedBy: { comments: number; suggestions: number }
+  blockedBy: { comments: number; suggestions: number; openPoints: number }
 }
 
 /**
  * Where the approval of each document stands for a guest, by document id: only of documents that are the text of a
  * phase they are asked to approve. In the organisation's transaction, after the check of the guest; `documents` are
- * what `guestDocuments()` answered for them.
+ * what `guestDocuments()` answered for them. `openPoints`: with the number of the open points that keep them from
+ * approving (each spec is a query of its own, so the page of one document asks for it and the list does not).
  */
-export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[]): Promise<Map<string, GuestSigning>> {
+export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[], { openPoints = false }: { openPoints?: boolean } = {}): Promise<Map<string, GuestSigning>> {
   const out = new Map<string, GuestSigning>()
   const asked = documents.filter((d) => d.role === 'approver' && d.specId !== null && PHASE.test(d.kind))
   if (asked.length === 0 || !sourceMayApprove(actor)) return out
@@ -1723,6 +1741,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       blockedBy: {
         comments: spec.approvalPolicy.blockOnOpenComments ? total('comments') : 0,
         suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
+        openPoints: openPoints && spec.approvalPolicy.blockOnOpenPoints ? (await openPointsOfSpec(tx, spec.id, 1)).n : 0,
       },
     })
   }
@@ -1790,8 +1809,11 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId, { sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }) })
-        return out
+        const actor = approvalActorOf(ctx)
+        return readApprovals(orgScope(ctx).tx, actor, params.specId, {
+          sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }),
+          openPoints: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId: params.orgId, userId: actor.userId }),
+        })
       },
     },
 

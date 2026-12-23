@@ -43,6 +43,8 @@ export interface PolicyDraft {
   phases: Partial<Record<SpecPhase, RuleDraft>>
   blockOnOpenComments: boolean
   blockOnPendingSuggestions: boolean
+  /** REG-1.3: nobody approves while an open point concerns the spec. */
+  blockOnOpenPoints: boolean
   /** RPL-2: the last approval waits for a rehearsal in which every check held (a spec that moves data only). */
   requireRehearsal: boolean
   /** DSI-1: whoever approves the design gives a reason for each breaking change of an API contract. */
@@ -85,6 +87,7 @@ export function draftOf(policy: ApprovalPolicy): PolicyDraft {
     phases: Object.fromEntries(Object.entries(policy.phases ?? {}).flatMap(([phase, rule]) => (rule ? [[phase, ruleDraft(rule)]] : []))),
     blockOnOpenComments: policy.blockOnOpenComments,
     blockOnPendingSuggestions: policy.blockOnPendingSuggestions,
+    blockOnOpenPoints: policy.blockOnOpenPoints ?? false,
     requireRehearsal: policy.requireRehearsal,
     requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
     allowSamePerson: policy.allowSamePerson ?? false,
@@ -119,6 +122,8 @@ export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
     ...ruleOf(draft.rule),
     blockOnOpenComments: draft.blockOnOpenComments,
     blockOnPendingSuggestions: draft.blockOnPendingSuggestions,
+    // said when it is off too: a template that says nothing of open points has them block
+    blockOnOpenPoints: draft.blockOnOpenPoints,
     requireRehearsal: draft.requireRehearsal,
     ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
     ...(Object.keys(phases).length > 0 ? { phases } : {}),
@@ -145,6 +150,7 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   }
   if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
   if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
+  if ((before.blockOnOpenPoints ?? false) !== (after.blockOnOpenPoints ?? false)) out.blockOnOpenPoints = after.blockOnOpenPoints ?? false
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
   if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
   if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null

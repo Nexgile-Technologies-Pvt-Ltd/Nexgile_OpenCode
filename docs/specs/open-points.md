@@ -66,6 +66,15 @@ a document tells it (`propose_open_point`, [mcp.md](mcp.md#propose_open_point)).
 or document as the person may read it now, and one that is not there is refused by name. A project holds at most 100
 proposals that wait.
 
+## Before an approval
+
+A spec cannot be approved while an open point concerns it: the spec itself, one of its documents or a place in one. The
+Approve dialog says how many there are and links to each, and the approval goes on as soon as they are decided or
+dismissed. Points in the state Proposed do not count until somebody accepts them. The setting **Open points about the
+spec block an approval** in the [approval settings](approvals.md#who-may-approve) turns this off for a spec or for the
+specs a template starts; specs from before it have it off. A [guest](guests.md) who is asked to approve reads how many
+questions are open, never what they are about.
+
 ## After a decision
 
 A decided point has two more buttons, for people who may edit the project's documents:

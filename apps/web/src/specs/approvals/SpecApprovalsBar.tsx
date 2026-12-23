@@ -3,8 +3,8 @@
  * shared with the Approvals panel), opens Approve, Finish approval, Withdraw, Reopen, Request review or the approval
  * policy for the step chosen, and after an action reads the approvals and the spec again (the page's phase line, the
  * lock and the banner follow). Opening Approve reads the approvals again too, and the dialog follows that read: typing
- * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion or comment (SPC-02's project event stream)
- * reads the approvals again too. The review bar's Approve, once nothing is left to review, opens the same dialog
+ * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion, comment or open point (SPC-02's project
+ * event stream) reads the approvals again too. The review bar's Approve, once nothing is left to review, opens the same dialog
  * (`useApproveRequest`). An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry; the rest of the page works without it.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -28,7 +28,7 @@ import { WorkflowBar } from './WorkflowBar'
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
 
 /** The project events that change the bar: approvals and reopens, and the counts the Approve dialog shows. */
-const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed'])
+const WATCHED = new Set(['approval.changed', 'suggestion.changed', 'comment.changed', 'spec.changed', 'open_point.changed'])
 const SETTLE_MS = 300
 
 const OPEN_STATUSES = WORK_ITEM_STATUSES.filter(status => status !== 'done' && status !== 'canceled')
@@ -54,10 +54,12 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hrefOf, buildHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, buildHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
+  orgSlug: string
   projectId: string
+  projectKey: string
   specId: string
   userId: string
   hrefOf(phase: SpecPhase): string
@@ -161,7 +163,7 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={approved} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} onStale={() => void reload()} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, nameWords(t)), open.step)} contracts={contractsReopened(stepsOf(approvals, nameWords(t)), open.step)} onClose={() => setOpen(null)} onDone={done} />}

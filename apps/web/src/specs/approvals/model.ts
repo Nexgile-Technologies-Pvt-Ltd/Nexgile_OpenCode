@@ -317,6 +317,7 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   stale_revision: 'specs.approvals.errors.staleRevision',
   pending_suggestions: 'specs.approvals.errors.pendingSuggestions',
   open_comments: 'specs.approvals.errors.openComments',
+  open_points: 'specs.approvals.errors.openPoints',
   already_approved: 'specs.approvals.errors.alreadyApproved',
   phase_not_approved: 'specs.approvals.errors.phaseNotApproved',
   approvals_missing: 'specs.approvals.errors.approvalsMissing',

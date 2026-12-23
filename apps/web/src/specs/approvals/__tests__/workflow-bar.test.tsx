@@ -251,6 +251,39 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })
   })
 
+  test('REG-1.3: the open points about the spec, each a link that keeps the dialog open; blocking where the policy says so', () => {
+    const step = stepsOf(approvals(), WORDS)[0]!
+    const at = { orgSlug: 'acme-dev', projectKey: 'NEX', specId: SPEC }
+    const points = { count: 2, items: [{ number: 4, title: 'Which refund limit holds?' }, { number: 11, title: 'מי חותם?' }], at }
+    const html = (over: Partial<typeof points> = {}, blocks: boolean | null = true) =>
+      render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnOpenPoints: blocks }) }} revision={7} points={{ ...points, ...over }} />)
+    expect(textOf(html())).toContain('2 open points concern this spec Decide these before approving.')
+    expect(textOf(html())).toContain('OP-4 Which refund limit holds? (opens in a new tab)')
+    expect(textOf(html())).not.toContain('Your approval completes this phase')
+    expect(html()).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-4" target="_blank" rel="noopener"')
+    expect(html()).toContain('<span dir="auto">מי חותם?</span>')
+    // read out when it changes, and the list has a name
+    expect(html()).toContain('<p role="status">2 open points concern this spec')
+    expect(html()).toContain('<ul aria-label="2 open points concern this spec"')
+    expect(html()).not.toContain('data-approve-points-all')
+    // off, or a spec from before the setting: said, and nothing blocks
+    for (const off of [false, null]) {
+      expect(textOf(html({}, off))).toContain('2 open points concern this spec')
+      expect(textOf(html({}, off))).not.toContain('Decide these before approving.')
+      expect(textOf(html({}, off))).toContain('Your approval completes this phase')
+    }
+    const none = html({ count: 0, items: [] })
+    expect(textOf(none)).toContain('0 open points concern this spec')
+    expect(none).not.toContain('<a ')
+    expect(textOf(none)).toContain('Your approval completes this phase')
+    const many = html({ count: 40 })
+    expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)
+    // switched off: not a word
+    expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
+    expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
+  })
+
   test('RPL-2: a policy that asks for a rehearsal blocks the last phase only, and says why', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }
     const state = (rehearsal: SpecApprovals['rehearsal'], p: 'requirements' | 'design' | 'tasks' = 'tasks') => rehearsalOf(approvals({ policy, rehearsal }), p)
@@ -299,6 +332,11 @@ describe('reopen and the policy', () => {
     expect(policyChanges(before, { ...before, required: 2, approvers: [ANN], blockOnOpenComments: true })).toEqual({ required: 2, approvers: [ANN], blockOnOpenComments: true })
     expect(policyChanges(before, { ...before, requireRehearsal: true })).toEqual({ requireRehearsal: true })
     expect(policyChanges({ ...before, requireRehearsal: true }, before)).toEqual({ requireRehearsal: false })
+    // REG-1.3: a policy from before the setting does not have it, which is off
+    const { blockOnOpenPoints: _, ...older } = before
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: false })).toEqual({})
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: true })).toEqual({ blockOnOpenPoints: true })
+    expect(policyChanges(before, { ...before, blockOnOpenPoints: false })).toEqual({ blockOnOpenPoints: false })
   })
 })
 

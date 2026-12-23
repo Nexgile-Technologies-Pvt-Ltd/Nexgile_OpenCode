@@ -209,6 +209,16 @@ describe('the fields of a policy', () => {
     expect((html.match(/data-policy-person=/g) ?? []).length).toBe(2)
   })
 
+  test('REG-1.3: open points among what blocks an approval, as the policy has it, only while they are switched on', () => {
+    const box = (policy: ApprovalPolicy, openPoints: boolean) => /<input[^>]*data-policy-block="open-points"[^>]*>/.exec(fields(policy, { short: [], openPoints }))?.[0] ?? null
+    expect(box(DEFAULT_APPROVAL_POLICY, true)).toContain('checked')
+    expect(box({ ...DEFAULT_APPROVAL_POLICY, blockOnOpenPoints: false }, true)).not.toContain('checked')
+    const { blockOnOpenPoints: _, ...older } = DEFAULT_APPROVAL_POLICY
+    expect(box(older, true)).not.toContain('checked')
+    expect(box(DEFAULT_APPROVAL_POLICY, false)).toBeNull()
+    expect(textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], openPoints: true }))).toContain('Open points about the spec block an approval')
+  })
+
   test('a guest who may approve is named with their mail domain and the files they were invited for (SGN-2)', () => {
     const guest: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', role: 'guest', guest: { domain: 'client.test', phases: ['requirements', 'tasks'] } }
     const text = textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], candidates: [...people, guest] }))
