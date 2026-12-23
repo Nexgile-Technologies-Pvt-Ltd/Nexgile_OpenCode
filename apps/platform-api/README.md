@@ -4412,15 +4412,15 @@ anyone else gets 404, signed out 401.
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
-  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google
-  (SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
-  - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `confluence_cloud`,
+  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
+  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
+  - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
     `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
     credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
   - *Calls* (`session.ts`): `openSession(...).request(path)` signs in (client secret or certificate at Entra ID; a
-    statement signed with a service account's key at Google; a token at Atlassian's gateway or the customer's own address), names our version in `User-Agent` and nothing about
+    statement signed with a service account's key at Google; a token at Notion, at Atlassian's gateway or the customer's own address), names our version in `User-Agent` and nothing about
     the customer, and goes through `safeFetch` with the hosts of the kind (`mayCall` in `kinds.ts`); private addresses
     are refused. What fails is a `ConnectionProblem` with a word of `KNOWLEDGE_CONNECTION_PROBLEMS` and our own sentence.
   - *A connector* gets a session with `openConnection(deps, orgId, connectionId, signal)` and tells what a run came to
@@ -4437,10 +4437,11 @@ anyone else gets 404, signed out 401.
     fail finds a role or an account that could do more: an upload that is asked for and cancelled, a page without a title.
     An app or token that could write is stored only with `acceptExcessRights`; without it 409 `conflict` with
     `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
-    `places[].writable`. Google says itself what an account may do in a drive (`capabilities`), so nothing is tried there. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
+    `places[].writable`. Google says itself what an account may do in a drive (`capabilities`), so nothing is tried there. Notion says a token's capabilities to nobody: a page that is made, and one that is
+    changed, under an address where none is, answer 403 without the capability and 404 with it. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
     `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
-    `connect-google-drive.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connect-google-drive.md`, `connect-notion.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
@@ -4450,7 +4451,7 @@ anyone else gets 404, signed out 401.
     whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`:
     Confluence (`connectors/confluence-picker.ts`) and the systems whose places are opened from the top down (`connectors/folder-picker.ts`): SharePoint (SRC-3.2: the sites of
     the connection, their libraries and folders, and SRC-14 its lists and pages) and Google Drive (SRC-12: the shared drives of the
-    account and their folders). What differs between the two is each connector's `PlaceRules`. `find` answers one part of a list of spaces, of pages in one, or of what is
+    account and their folders) and Notion (SRC-12: the shared pages, what is in them, and its search by title). What differs between them is each connector's `PlaceRules`. `find` answers one part of a list of spaces, of pages in one, or of what is
     in a site, library or folder, with the document system's own cursor (never a path or an address), and says of a place that
     cannot be chosen why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
     it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
@@ -4637,6 +4638,25 @@ anyone else gets 404, signed out 401.
   - *Not done yet*: who may read a file at Google (SRC-6.3, #909). Until then a source that is read by the same people as at the source is
     read by nobody. Tests: `connections/connections-google.test.ts`, `__tests__/knowledge-google-drive.integration.ts`, on the
     made-up Google of `test/fakes/fake-google-drive.ts`.
+- **Notion as a source** (SRC-12, `connectors/notion.ts`). One page with everything below it, or one database. `settings` is
+  `{ kind, id }`. Comments, uploaded files and pictures are not read.
+  - *The connection* has the token of an internal connection. A person's own token is refused (`personal_token`): it opens what that
+    person can open. Notion has no list of what is shared, so `connections/notion-pages.ts` works the places at the top out of its search:
+    from each page it finds up to the last one that the connection sees.
+  - *Who reads it*: Notion's API tells no readers of a page, so the rule `source` is refused with 409 `readers_not_told`
+    (`readers/rules.ts`), and the web app does not offer it: a source of Notion always has a rule that a person chose.
+  - *Listing*: Notion has no list of a page's sub-pages or of what changed. Each run goes from the chosen page down
+    and keeps what it saw in `knowledge_source_nodes` (`asked_at`, `0284_knowledge_nodes_asked.sql`: which pages this listing asked for already).
+    A page's sub-pages are in its text. The rows of a database come 100 at a time with the time of their last edit, and one that did not
+    change is not asked for again.
+  - *Which version*: a page's is the digest of its text without the signed addresses in it; a row's is the time of its last edit, which Notion cuts
+    to the minute, with the digest of its values. An edit that is younger than two minutes gets a version that no later listing repeats.
+  - *What it becomes*: `notion-markdown.ts` turns Notion's own Markdown into plain Markdown, `notion-values.ts` a database into a table, and the values of
+    a row into the top of its file. More than 2,000 rows make several tables, and more than 20,000 are `too_many_rows`. What
+    is not copied is named in the text.
+  - *Waiting*: 429 and 529 with `retry-after`; four calls at a time.
+  - Tests: `connections/connections-notion.test.ts`, `connectors/notion-markdown.test.ts`, `connectors/notion-values.test.ts` and
+    `__tests__/knowledge-notion.integration.ts`, on the made-up Notion of `test/fakes/fake-notion.ts`. No test ran against a real workspace yet (#1104).
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
   - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and

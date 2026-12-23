@@ -1386,7 +1386,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connections
 
-- **When**: connections to SharePoint, Google Drive and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
+- **When**: connections to SharePoint, Google Drive, Notion and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
   finding or counting a space, page, library or folder through it (SRC-4.2, SRC-3), also a site by its address and with
@@ -1403,7 +1403,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
 its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
-or a folder of a connected Google Drive, see how many files would be copied, and start the copying; in SharePoint and Google
+or a folder of a connected Google Drive, or a page or a database of a connected Notion, see how many files would be copied, and start the copying; in SharePoint and Google
 Drive they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_PLACE_LIMITS, KnowledgeSourceFilters, PlatformApiError, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type KnowledgeSyncRun } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { browserWords, canLeaveOut, canOpen, choiceAgain, chooseProblem, chooseHereKey, countErrorKey, isBrowsed, placeKindKey, placeWords } from '../choose-model'
+import { becomesKey, browserWords, canLeaveOut, canOpen, choiceAgain, chooseProblem, chooseHereKey, countErrorKey, isBrowsed, nothingInKey, placeKindKey, placeWords } from '../choose-model'
 import { copiedByGroup, countSentence, leftOutWords, totalWords } from '../counted-model'
 import { CountedFiles } from '../CountedFiles'
 import { dayOf, EVERYTHING, filtersOf, formOf, formProblems, groupKey, groupState, sizeChoices, toggleFolder, toggleGroup, TYPE_GROUPS } from '../filters-model'
@@ -120,8 +120,24 @@ describe('what is copied', () => {
     expect(['site', 'library', 'folder', 'list', 'pages', 'constructor'].map((kind) => en(placeKindKey(kind)))).toEqual(['Site', 'Library', 'Folder', 'List', 'Pages', 'Place'])
   })
 
+  test('SRC-12: a page of Notion is opened and chosen, a database only chosen, and both are also found by their title', () => {
+    const place = (kind: 'page' | 'database'): KnowledgePlace => ({ kind, id: `${kind}/1`, name: 'X', url: null, reason: null })
+    expect([canOpen(place('page')), canOpen(place('database')), canLeaveOut('page'), canLeaveOut('database')]).toEqual([true, false, false, false])
+    expect(['page', 'database'].map((kind) => en(placeKindKey(kind)))).toEqual(['Page', 'Database'])
+    expect(en(chooseHereKey('page'))).toBe('Choose this page')
+    expect(['site', 'page', 'folder', 'constructor'].map((kind) => en(nothingInKey(kind)))).toEqual(['This site has no library, no list and no pages.', 'There is no page and no database in here.', 'There are no folders in here.', 'There are no folders in here.'])
+    const pages = browserWords('notion')
+    expect([en(pages.top), en(pages.required)]).toEqual(['Shared with the connection', 'Choose a page or a database.'])
+    expect(en(pages.none, { account: 'Wiki' })).toBe('Nothing is shared with Wiki yet. Your IT opens a page in Notion and adds the connection there, under “Connections”.')
+    for (const key of Object.values(pages.search!)) expect(en(key)).not.toBe(key)
+    for (const kind of ['sharepoint', 'google_drive'] as const) expect(browserWords(kind).search).toBeUndefined()
+    // what each place becomes that is copied as a whole; of a folder there is nothing to say
+    expect(['page', 'database', 'list', 'pages'].map((kind) => en(becomesKey(kind)!).split(' ').slice(0, 2).join(' '))).toEqual(['The page', 'The database', 'The list', 'Each published'])
+    expect(['library', 'folder', 'constructor'].map(becomesKey)).toEqual([null, null, null])
+  })
+
   test('SRC-12: the shared drives of Google are opened like libraries, and have words of their own', () => {
-    expect((['sharepoint', 'google_drive', 'confluence_cloud', 'jira_cloud', undefined] as const).filter(isBrowsed)).toEqual(['sharepoint', 'google_drive'])
+    expect((['sharepoint', 'google_drive', 'notion', 'confluence_cloud', 'jira_cloud', undefined] as const).filter(isBrowsed)).toEqual(['sharepoint', 'google_drive', 'notion'])
     const [sites, drives] = [browserWords('sharepoint'), browserWords('google_drive')]
     expect([en(sites.top), en(drives.top)]).toEqual(['Sites', 'Shared drives'])
     expect(en(drives.none, { account: 'reader@fabrikam.test' })).toBe('reader@fabrikam.test is in no shared drive yet. Ask a manager of the drive to add it with the role “Viewer”.')
@@ -165,7 +181,7 @@ describe('the numbers before anything is copied', () => {
     expect(left('unsupported_type', 'constructor')).toBe(left('unsupported_type', 'other'))
     expect(left('too_large')).toBe('2 that are too large')
     expect(left('empty_file', null, null, 1)).toBe('1 empty file')
-    expect(left('too_many_rows', null, null, 1)).toBe('1 list with more than 20,000 rows')
+    expect(left('too_many_rows', null, null, 1)).toBe('1 list or table with more than 20,000 rows')
   })
 
   test('what is copied is added up by group, the most files first', () => {
@@ -204,6 +220,14 @@ describe('the numbers before anything is copied', () => {
     expect(words('place_gone')).toContain('Check in SharePoint')
   })
 
+  test('SRC-12: of Notion the count has no size, and a page that is too large has another place, not a smaller folder', () => {
+    const page = { kind: 'notion' as const, choice: { place: { id: 'page/p', kind: 'page' as const, names: ['Handbook'], url: null } } }
+    const pages = shown({ ...page, files: [{ attached: false, contentType: 'text/markdown', files: 3, bytes: 0 }], leftOut: [{ reason: 'too_many_rows', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 3 })
+    for (const words of ['Notion gives no size before the files are copied.', '1 list or table with more than 20,000 rows']) expect(pages).toContain(words)
+    expect(shown({ ...page, wouldHold: { files: 60_000, bytes: 0 }, limits: { files: 50_000, bytes: 20 * GB, over: 'files' } })).toContain('Choose another place.')
+    expect(choiceAgain(page.choice)).toEqual({ place: 'page/p' })
+  })
+
   test('SRC-12: of Google Drive the words name Google Drive, and a shared drive that is too large has smaller folders', () => {
     const drive = { kind: 'google_drive' as const, choice: { place: { id: 'drive/d', kind: 'drive' as const, names: ['Handbook'], url: null } } }
     const docs = shown({ ...drive, files: [{ attached: false, contentType: DOCX, files: 3, bytes: 0 }], leftOut: [{ reason: 'export_too_large', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 3 })
@@ -224,7 +248,7 @@ describe('the numbers before anything is copied', () => {
     expect(shown({ ...pages, leftOut: [], files: [{ ...pages.files[0]!, files: 1 }], sizeUnknown: 1 })).toMatch(/^1 file 1 file will be copied/)
     const tooLong = shown({ ...pages, files: [], leftOut: [{ reason: 'too_many_rows', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 0 })
     expect(tooLong).toMatch(/^1 file, 1 left out 0 files will be copied There is nothing to copy now\./)
-    expect(tooLong).toContain('1 list with more than 20,000 rows')
+    expect(tooLong).toContain('1 list or table with more than 20,000 rows')
     const over = (which: 'files' | 'bytes') => shown({ ...pages, wouldHold: { files: 60_000, bytes: 31 * GB }, limits: { files: 50_000, bytes: 20 * GB, over: which } })
     expect(over('files')).toContain('One source can have 50,000 files here, and this has 60,000. Choose another place.')
     expect(over('bytes')).toContain('One source can take 20 GB here, and this has 31 GB. Choose another place.')

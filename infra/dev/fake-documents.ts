@@ -2,12 +2,12 @@
 /**
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
- * (DSI-5), and a Google with shared drives (SRC-12).
+ * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12).
  * Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1
  * and calls nothing.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
@@ -29,6 +29,7 @@ import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeServiceAcco
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
+import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -48,6 +49,7 @@ export const DEV_JIRA_WRITER = { email: 'nexgile-jira-writer@fabrikam.test', clo
 export const DEV_FIGMA = { account: 'nexgile-designs@fabrikam.test', token: 'made-up-figma-token', file: 'madeUpShop' } as const
 /** The name of the service account; its key is made at each start, so that none is in the repository (SRC-12). */
 export const DEV_GOOGLE = { account: 'nexgile-reader' } as const
+export const DEV_NOTION = { connection: 'Nexgile reader', token: 'made-up-notion-token' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -65,6 +67,11 @@ export interface FakeDocuments {
   /** Its shared drives and service accounts, by their name. */
   drives: Map<string, FakeSharedDrive>
   googleAccounts: Map<string, FakeServiceAccount>
+  notion: FakeNotion
+  /** Its pages and databases by title, and its connections by name. */
+  notionPages: Map<string, FakeNotionPage>
+  notionDatabases: Map<string, FakeNotionDatabase>
+  notionConnections: Map<string, FakeNotionConnection>
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -215,6 +222,29 @@ function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleA
   return { drives: new Map([handbook, team, finance, board].map(d => [d.name, d])), googleAccounts: new Map([[DEV_GOOGLE.account, reader]]) }
 }
 
+/** A handbook with pages in pages and a table, one page that is closed to the connection, and notes that were not shared with it. */
+function fillNotion(notion: FakeNotion): Pick<FakeDocuments, 'notionPages' | 'notionDatabases' | 'notionConnections'> {
+  const reader = notion.connection(DEV_NOTION.connection, ['read'], DEV_NOTION.token)
+  const olivia = notion.person('Olivia Owner')
+  const pages: FakeNotionPage[] = []
+  const page = (title: string, text: string, within?: FakeNotionPage, nested = false) => {
+    const made = notion.page(title, { text, in: within, nested })
+    pages.push(made)
+    return made
+  }
+  const handbook = page('Shop handbook', 'How the made-up shop works. Each chapter has an owner.')
+  handbook.share(reader)
+  const service = page('Customer service', 'What we promise to a customer.', handbook)
+  for (const [path, text] of RULES.filter(([path]) => path.startsWith('Customer service/'))) page(path.slice('Customer service/'.length, -'.md'.length), text.replace(/^# .*\n\n/, ''), service)
+  page('Free shipping', '<callout icon="📦">\n\tShipping is free from an order value of **50 euros**.\n</callout>\n\nBulky articles always cost 29 euros. <pdf source="{{file:Prices of carriers.pdf}}">Prices</pdf>', handbook, true)
+  page('Salaries', 'The connection does not see this page.', handbook).close()
+  const suppliers = notion.database('Suppliers', { Supplier: 'title', State: 'status', Country: 'select', 'Days to deliver': 'number', Since: 'date', Contact: 'people' }, { in: handbook })
+  suppliers.describe('Who we buy from.')
+  suppliers.fill(COUNTRIES.length, n => ({ Supplier: `Supplier ${String(n).padStart(2, '0')}`, State: n % 5 === 0 ? 'Paused' : 'Active', Country: COUNTRIES[n - 1]!, 'Days to deliver': 2 + (n % 6), Since: '2026-01-01', Contact: [olivia] }))
+  page('Private notes', 'Nobody shared this page with the connection.')
+  return { notionPages: new Map(pages.map(p => [p.title, p])), notionDatabases: new Map([['Suppliers', suppliers]]), notionConnections: new Map([[DEV_NOTION.connection, reader]]) }
+}
+
 function fillGraph(graph: FakeGraph): void {
   const { reader, wide } = DEV_SHAREPOINT
   graph.app({ clientId: reader.clientId, name: reader.name, secret: reader.secret, permissions: ['Sites.Selected'] })
@@ -296,6 +326,16 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     const made = docs.drives.get(name) ?? docs.google.drive(name)
     docs.drives.set(name, made)
     return made
+  }
+  const notionPage = (title: string): FakeNotionPage => {
+    const page = docs.notionPages.get(title)
+    if (!page) throw new BadCommand(`there is no page ${title}: make it with /_dev/notionpage`)
+    return page
+  }
+  const notionConnection = (name: string): FakeNotionConnection => {
+    const connection = docs.notionConnections.get(name)
+    if (!connection) throw new BadCommand(`there is no connection ${name}: make it with /_dev/notion`)
+    return connection
   }
   const grantOf = (g: Input): ItemGrant =>
     'person' in g ? { person: personOf(g.person), role: g.role } : 'group' in g ? { group: groupOf(g.group), role: g.role } : 'link' in g && g.people ? { link: g.link, type: g.type, people: (g.people as string[]).map(personOf) } : (g as ItemGrant)
@@ -524,6 +564,55 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         return { email: account.email, keyFile: account.keyFile }
       },
     },
+    notion: {
+      takes: '{ connection, capabilities?: ["read", "insert", "update", "users"], refresh? }: an internal connection of Notion, answered with its token; { person } answers with the token of a person',
+      run(i) {
+        if (i.person) return { token: docs.notion.personalToken(docs.notion.person(i.person)).token }
+        const name = need(i.connection, 'connection') as string
+        const made = docs.notionConnections.get(name) ?? docs.notion.connection(name, i.capabilities as NotionCapability[] | undefined)
+        docs.notionConnections.set(name, made)
+        if (i.refresh) docs.notion.refresh(made)
+        return { token: made.token }
+      },
+    },
+    notionpage: {
+      takes: '{ page, in?: page, nested?, text?, rename? | moveTo?: page | null | trash? | restore?, close?, share?: connection, unshare?: connection }: a page of Notion by its title (also the row of a table), made, changed, moved or shared',
+      run(i) {
+        const title = need(i.page, 'page') as string
+        const known = docs.notionPages.get(title)
+        const page = known ?? docs.notion.page(title, { text: i.text, nested: i.nested === true, ...(i.in ? { in: notionPage(i.in) } : {}) })
+        docs.notionPages.set(title, page)
+        if (known && i.text !== undefined) page.write(i.text)
+        if (i.close) page.close()
+        if (i.share) page.share(notionConnection(i.share))
+        if (i.unshare) page.unshare(notionConnection(i.unshare))
+        if (i.moveTo !== undefined) page.move(i.moveTo === null ? null : notionPage(i.moveTo))
+        else if (i.rename) {
+          page.rename(i.rename)
+          docs.notionPages.delete(title)
+          docs.notionPages.set(i.rename, page)
+        } else if (i.trash) page.trash()
+        else if (i.restore) page.restore()
+        return { id: page.id, address: page.url }
+      },
+    },
+    notiontable: {
+      takes: '{ table, in?: page, columns?: { <name>: type }, rows?, add?: { <column>: value }, change?: { row, <column>: value }, share?: connection }: a database of Notion by its title, thousands of made-up rows in it, and one row that is added or changed',
+      run(i) {
+        const title = need(i.table, 'table') as string
+        const table = docs.notionDatabases.get(title) ?? docs.notion.database(title, (i.columns ?? { Name: 'title' }) as Record<string, NotionColumn>, i.in ? { in: notionPage(i.in) } : {})
+        docs.notionDatabases.set(title, table)
+        const add = (row: FakeNotionPage) => docs.notionPages.set(row.title, row)
+        if (i.rows) table.fill(i.rows, n => ({ Name: `${title} ${n}` })).forEach(add)
+        if (i.add) add(table.row(i.add))
+        if (i.change) {
+          const { row, ...values } = i.change as Input
+          notionPage(need(row, 'change.row')).set(values)
+        }
+        if (i.share) table.share(notionConnection(i.share))
+        return { id: table.id, address: table.url }
+      },
+    },
     token: {
       takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
@@ -581,6 +670,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
             note: 'the key is made at each start: a connection that was made before says that Google refused its key, and takes this one under "Replace sign-in"',
             account: googleAccounts.get(DEV_GOOGLE.account)?.email, keyFile: googleAccounts.get(DEV_GOOGLE.account)?.keyFile, drives: [...drives.keys()],
           },
+          notion: { connection: DEV_NOTION.connection, token: DEV_NOTION.token, page: 'Shop handbook' },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -607,6 +697,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const jiraDataCenter = createFakeJira({ product: 'datacenter' })
   const figma = createFakeFigma()
   const google = createFakeGoogle()
+  const notion = createFakeNotion()
   fillGraph(graph)
   fillConfluence(cloud)
   fillConfluence(dataCenter)
@@ -614,15 +705,16 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   fillJira(jiraDataCenter)
   const figmaFiles = fillFigma(figma)
   const { drives, googleAccounts } = fillGoogle(google)
+  const ofNotion = fillNotion(notion)
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
-  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliver([jira, jiraDataCenter]), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts }
+  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, notion, ...ofNotion }
   return docs
 }
 
@@ -640,7 +732,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma and a Google (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma, a Google and a Notion (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)
