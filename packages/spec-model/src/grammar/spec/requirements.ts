@@ -16,6 +16,7 @@ import {
 	STABLE_REQUIREMENT_ID_SOURCE,
 } from "../../requirement-ids.ts"
 import { readQualityNote, type QualityNote } from "../../quality-note.ts"
+import { readVariantMark, readVariantValue } from "../../variant-marks.ts"
 
 /**
  * requirements.md and bugfix.md.
@@ -157,6 +158,8 @@ class CriterionReader {
 	}
 }
 
+const isVariantLine = (text: string): boolean => readVariantMark(text) !== undefined || readVariantValue(text) !== undefined
+
 function duplicate(code: "SPEC101", line: number, message: string): SpecDiagnostic {
 	return { code, severity: "error", line, message }
 }
@@ -259,6 +262,8 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 		}
 		if (!requirement) continue
 		requirement.endLine = line.number
+		// SCP-10: for whom it holds and what differs is no part of a criterion's text (`variant-view.ts` reads it)
+		if (isVariantLine(line.text)) continue
 		if (ACCEPTANCE_LABEL.test(line.text) || isTranslatedCriteriaLabel(line.text)) {
 			reader.finish()
 			inCriteria = true
@@ -398,7 +403,7 @@ export function parseBugfix(text: string, options: SpecParseOptions = {}): SpecB
 			reader.finish()
 			continue
 		}
-		if (!section) continue
+		if (!section || isVariantLine(line.text)) continue
 		const letter = LETTER_OF_SECTION[section]
 		const explicit = BUGFIX_ITEM.exec(line.text)
 		if (explicit) {

@@ -28,6 +28,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
+import { SpecVariantParam } from './specs-variant-codes.ts'
 import { SPEC_DOCUMENT_MAX_BYTES, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
 
 /** Limits of exports, imports and archives. */
@@ -70,6 +71,8 @@ export const CombinedDownloadQuery = z.strictObject({
     .transform((v) => (Array.isArray(v) ? v : [v]).flatMap((s) => s.split(',')).filter((s) => s !== ''))
     .pipe(z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer, { message: `must list at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs` }))
     .optional(),
+  /** SCP-10: the text of one variant (`DE`, or `DE,PRO`) in place of the common one with its marks. */
+  variant: SpecVariantParam.optional(),
 })
 export type CombinedDownloadQuery = z.input<typeof CombinedDownloadQuery>
 
