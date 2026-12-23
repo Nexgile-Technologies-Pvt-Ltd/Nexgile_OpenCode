@@ -167,6 +167,33 @@ describe.skipIf(!vector)('the search by meaning', () => {
     expect((await search('refund')).hits.map((h) => h.fileId)).toEqual([open])
   })
 
+  test('SRC-8: a file of a source for chosen projects is found in these alone, one by one and by the index, also in the way the release before asks', async () => {
+    const shared = await aFile('orgA', 'shared.md', '# Refund\n\nEvery refund is paid back.')
+    const inside = await aFile('orgA', 'annex.md', '# Refund\n\nA refund within a day.')
+    await aFile('orgA', 'open.md', '# A\n\nThe refund of an outage.')
+    const source = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_sources (id, org_id, kind, name, readers_rule, shared) values (${source}, ${orgOf('A')}, 'sharepoint', 'Finance library', 'everyone', true)`
+    await w.t.admin`insert into knowledge_source_projects (org_id, source_id, project_id) values (${orgOf('A')}, ${source}, ${projects.A})`
+    await w.t.admin`update knowledge_files set source_id = ${source}, external_id = 'shared' where id = ${shared}`
+    await w.t.admin`update knowledge_files set attached_to = ${shared} where id = ${inside}`
+    await fillMeaning(w, model)
+    const question = vectorLiteral(meaningOf('refund'))
+    const names = (projectId: string) =>
+      w.t.db.withOrg(orgOf('A'), (tx) =>
+        tx.readFilesAs({ userId: c.members.A.owner.userId }, async () => {
+          const now = (exact: number) => tx.sql<{ name: string }>`select name from knowledge_search_meaning(${model.model}, ${question}::real[], true, ${projectId}::uuid, 50, 0::real, '{}'::text[], null::text, ${exact})`
+          const before = tx.sql<{ name: string }>`select name from knowledge_search_meaning(${model.model}, ${question}::real[], true, ${projectId}::uuid, 50, 0::real, false)`
+          return [await now(10_000), await now(0), await before].map((rows) => rows.map((r) => r.name).sort())
+        }),
+      )
+    const all = ['annex.md', 'open.md', 'shared.md']
+    expect(await names(projects.A)).toEqual([all, all, all])
+    expect(await names(projects.other)).toEqual([['open.md'], ['open.md'], ['open.md']])
+    expect((await search('refund')).hits.map((h) => h.name).sort()).toEqual(all)
+    expect((await search('refund', { in: 'other' })).hits.map((h) => h.name)).toEqual(['open.md'])
+    await w.t.admin`delete from knowledge_sources where id = ${source}`
+  })
+
   test('a small organisation beside a large one, whose passages are all nearer, finds its own; so does a larger one by the index', async () => {
     const question = vectorLiteral(meaningOf('refund'))
     /** A file with `count` passages whose vectors speak of `about`, each a little different. */

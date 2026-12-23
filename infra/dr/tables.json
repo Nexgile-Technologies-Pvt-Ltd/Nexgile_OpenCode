@@ -360,10 +360,16 @@
   "knowledge_reads": {
     "optional": true
   },
+  "knowledge_source_asks": {
+    "optional": true
+  },
   "knowledge_source_folders": {
     "optional": true
   },
   "knowledge_source_nodes": {
+    "optional": true
+  },
+  "knowledge_source_projects": {
     "optional": true
   },
   "knowledge_sources": {

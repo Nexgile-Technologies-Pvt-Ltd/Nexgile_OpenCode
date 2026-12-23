@@ -18,6 +18,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type SuggestionSource, type SuggestionSourceRef } from '@nexgile/platform-client'
 import { citedPlaces, specAgentCitations } from '@nexgile/spec-model'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { ofProject } from '../knowledge/shared/rule.ts'
 import { recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { insertSources, type NewSource } from './requirement-sources.ts'
 import { lockSourceDocument } from './source-rows.ts'
@@ -66,7 +67,7 @@ async function linkNote(tx: OrgTx, events: SpecsEventContext, suggestionId: stri
   // the project's own file of a name before the organisation's, as it was when the agent read it
   const files = await tx.named('specs.sources.noted_files')<{ id: string; name: string; version: number }>`
     select f.id, f.name, max(v.version)::int as version from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.uploaded_at <= ${s.createdAt}
-    where f.org_id = ${tx.orgId} and (f.project_id = ${s.projectId} or f.project_id is null) and f.status <> 'deleted' and position(btrim(regexp_replace(f.name, '[[:space:]]+', ' ', 'g')) in ${s.note}) > 0
+    where f.org_id = ${tx.orgId} and ${ofProject(tx, s.projectId)} and f.status <> 'deleted' and position(btrim(regexp_replace(f.name, '[[:space:]]+', ' ', 'g')) in ${s.note}) > 0
     group by f.id, f.name, f.project_id order by f.project_id nulls last, f.id`
   const byName = new Map<string, { id: string; version: number }>()
   for (const f of files) if (!byName.has(spaced(f.name))) byName.set(spaced(f.name), f)

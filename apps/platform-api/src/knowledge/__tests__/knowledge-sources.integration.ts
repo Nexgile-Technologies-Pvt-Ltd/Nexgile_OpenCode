@@ -253,6 +253,7 @@ describe('the story', () => {
       state: 'current',
       deletesAt: null,
       connectionName: null,
+      connectionAt: null,
       disconnected: false,
       version: 'v7',
       modifiedAt: '2026-12-01T08:30:00.000Z',

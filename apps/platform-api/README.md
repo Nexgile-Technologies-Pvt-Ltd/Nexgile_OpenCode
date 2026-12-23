@@ -4648,6 +4648,24 @@ anyone else gets 404, signed out 401.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
     rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
+- **One source for several projects** (SRC-8, `shared/`, migration `0297_knowledge_shared_sources.sql`,
+  [share-a-source.md](../../docs/specs/share-a-source.md) for people). A source of the organisation with `shared` is for the projects of
+  `knowledge_source_projects`; its files are there once, without a project.
+  - *Two questions* (`rule.ts`). *May the person read it?* The database answers, with the policy `shared_with`: a role on one of the
+    projects, beside the source's own readers. *Does it count in this project?* A query answers, with `ofProject(tx, projectId)` for "the
+    project's files and the organisation's" (**never `project_id is null` alone**), with `countsIn` for what rests on a file already, and
+    with `filesInProject` or `readableKnowledgeFiles(…, { inProject })` for ids. Somebody with a role on two projects finds the file in the
+    one it is shared with. By its id a file opens for who may read it, also for an agent of another project, as a file of a project does.
+  - *Links* (`links.ts`, `../specs/work-items/context.ts`): `linksNotShared` gives those to a file that is not shared any more, with
+    their id and day and nothing of the file.
+  - *Who shares* (`store.ts`, `routes.ts`): Owners and Admins of the organisation, `specs.knowledgeShared.projects.{get,change}`, session
+    only, up to 200 projects. 409 `conflict` with a `reason` for a script's source, a source of a project and one that is not started. Audit:
+    `specs.knowledge.source_shared`. A new source takes `projects` when it is started (`connections/choose.ts`).
+  - *Who asks*: an Admin of a project, `specs.knowledgeShared.{ask,dropAsk}`, 500 characters, one a project; the notification
+    `specs.knowledge_source.asked` goes to the Owners and Admins once a day for a project, without the words.
+  - Switch `specs.knowledge_shared_sources` (default on). Tests: `__tests__/knowledge-shared.integration.ts`; and
+    `__tests__/knowledge-access.integration.ts` asks every route and tool once more about a source that is shared with another project.
+    How long a search takes among 200 shared sources: `scripts/knowledge-bench.ts --readers 2000 --shared 200`.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

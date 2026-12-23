@@ -135,7 +135,7 @@ async function wordsOfControls(tx: OrgTx, list: ListRow, projectId: string, toda
 export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, projectId: string, listId: string, controlsDay: string | null): Promise<{ csv: string; fileName: string }> {
   const list = await requireList(tx, projectId, listId)
   const demands = await allDemands(tx, list)
-  const files = await readableKnowledgeFiles(tx, actor.userId, demands.flatMap((d) => d.fileId ?? []))
+  const files = await readableKnowledgeFiles(tx, actor.userId, demands.flatMap((d) => d.fileId ?? []), { countingIn: projectId })
   await recordExport(tx, ctx, actor, list, 'csv', demands.length)
   const controlWords = list.kind === 'regulation' && controlsDay !== null ? await wordsOfControls(tx, list, projectId, controlsDay) : null
   return { csv: demandsCsv(demands, files, { isContract: list.kind === 'contract', controlWords }), fileName: `${list.name}.csv` }
@@ -163,7 +163,7 @@ async function customerFile(env: WorkbookEnv, orgId: string, userId: string, pro
     const list = await requireList(tx, projectId, listId)
     const demands = (await allDemands(tx, list)).filter((d) => d.fileId === fileId)
     const version = Math.max(...demands.map((d) => d.fileVersion ?? 0))
-    if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
+    if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId })).has(fileId)) throw new DemandsRefused('not_found')
     const object = await versionObject(tx, fileId, version)
     if (object.contentType !== DEMAND_WORKBOOK_MEDIA_TYPE) throw new DemandsRefused('not_excel')
     if (object.sizeBytes > DEMAND_LIMITS.workbookBytes) throw new DemandsRefused('too_large', { max: DEMAND_LIMITS.workbookBytes })

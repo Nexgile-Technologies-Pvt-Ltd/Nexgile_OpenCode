@@ -99,7 +99,7 @@ function section(extra: Partial<ItemContextViewProps> = {}): string {
     createElement(ItemContextView, {
       orgSlug: 'acme',
       projectKey: 'NEX',
-      context: { links: [HEADED, GONE_HEADING, STEERING, FILE, FEEDBACK, THEME], total: 6 },
+      context: { links: [HEADED, GONE_HEADING, STEERING, FILE, FEEDBACK, THEME], notShared: [], total: 6 },
       loadFailed: false,
       canWrite: true,
       busy: false,
@@ -149,13 +149,13 @@ describe('the Context section', () => {
     const failed = textOf(section({ loadFailed: true }))
     expect(failed).toContain('The context could not be loaded.')
     expect(failed).toContain('Retry')
-    const empty = section({ context: { links: [], total: 0 } })
+    const empty = section({ context: { links: [], notShared: [], total: 0 } })
     expect(empty).toContain('data-context-empty=""')
     expect(textOf(empty)).toContain('0 of 50')
   })
 
   test('a full Context disables Add and says why; a refusal is an alert', () => {
-    const html = section({ context: { links: [HEADED], total: CONTEXT_MAX }, problem: { key: 'specs.workItems.context.errors.limit', values: { max: CONTEXT_MAX } } })
+    const html = section({ context: { links: [HEADED], notShared: [], total: CONTEXT_MAX }, problem: { key: 'specs.workItems.context.errors.limit', values: { max: CONTEXT_MAX } } })
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-context-add=""/)
     expect(textOf(html)).toContain('The context is full (50 links).')
     expect(html).toContain('role="alert"')

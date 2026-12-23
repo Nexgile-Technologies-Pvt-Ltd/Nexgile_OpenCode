@@ -13,13 +13,15 @@ import { Choice } from '../../settings/components/form-fields'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { loadOrgPeople, personLabel } from '../org-people'
-import { isFull, readersFault, type ReadersDraft } from './readers-model'
+import { everyoneWords, isFull, readersFault, type ReadersDraft } from './readers-model'
 
 export interface ReadersChoiceProps {
   draft: ReadersDraft
   orgId: string
   /** Null: the files are the organisation's own. */
   projectId: string | null
+  /** SRC-8: the source is for some projects alone, so "everyone" is who can open one of them. */
+  shared?: boolean
   /** What the place is called that they come from. */
   system: string
   client: Pick<PlatformClient, 'call'>
@@ -33,7 +35,7 @@ export interface ReadersChoiceProps {
   onChange(draft: ReadersDraft): void
 }
 
-export function ReadersChoice({ draft, orgId, projectId, system, client, busy, asked, withoutSource = false, notTold = false, onChange }: ReadersChoiceProps) {
+export function ReadersChoice({ draft, orgId, projectId, shared = false, system, client, busy, asked, withoutSource = false, notTold = false, onChange }: ReadersChoiceProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   // Nobody else is in a personal space, so there is nobody to choose
@@ -63,11 +65,11 @@ export function ReadersChoice({ draft, orgId, projectId, system, client, busy, a
     const person = known.get(userId)
     return person ? personLabel(person, t('specs.members.unnamed')) : t(people.status === 'loading' ? 'specs.knowledge.loading' : 'specs.members.unnamed')
   }
-  const everyone = projectId === null ? 'specs.knowledge.readers.everyoneOrg' : 'specs.knowledge.readers.everyoneProject'
+  const everyone = everyoneWords(projectId, shared)
   const options: Array<{ value: KnowledgeReadersRule; label: string; hint: string }> = [
     ...(withoutSource || notTold ? [] : [{ value: 'source' as const, label: t('specs.knowledge.readers.source', { system }), hint: t('specs.knowledge.readers.sourceHint', { system }) }]),
-    ...(alone ? [] : [{ value: 'people' as const, label: t('specs.knowledge.readers.people'), hint: t('specs.knowledge.readers.peopleHint') }]),
-    { value: 'everyone', label: t(everyone), hint: t('specs.knowledge.readers.everyoneHint', { system }) },
+    ...(alone ? [] : [{ value: 'people' as const, label: t('specs.knowledge.readers.people'), hint: t(shared ? 'specs.knowledge.readers.peopleHintShared' : 'specs.knowledge.readers.peopleHint') }]),
+    { value: 'everyone', label: t(everyone.answer), hint: t('specs.knowledge.readers.everyoneHint', { system }) },
   ]
   return (
     <div className="flex min-w-0 flex-col gap-3" data-readers-choice={draft.rule}>
@@ -122,7 +124,7 @@ export function ReadersChoice({ draft, orgId, projectId, system, client, busy, a
       )}
       {draft.rule === 'everyone' && (
         <div className="flex min-w-0 flex-col gap-2" data-readers-everyone="">
-          <Notice>{t(projectId === null ? 'specs.knowledge.readers.everyoneOrgWarning' : 'specs.knowledge.readers.everyoneProjectWarning', { system })}</Notice>
+          <Notice>{t(everyone.warning, { system })}</Notice>
           <div className="flex items-start gap-2 text-label-sm">
             <input
               type="checkbox"

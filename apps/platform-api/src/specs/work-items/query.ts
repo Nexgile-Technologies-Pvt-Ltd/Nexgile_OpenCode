@@ -32,6 +32,7 @@ import {
   type WorkItemStatus,
   type WorkItemViewQuery,
 } from '@nexgile/platform-client'
+import { ofProject } from '../../knowledge/shared/rule.ts'
 import { viewableProjectCondition } from '../authz.ts'
 import { countOpenRequests, waitsForRequest } from '../project-requests/links.ts'
 import { resolvePhaseFilter } from './phase-filters.ts'
@@ -104,6 +105,8 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
   const and = (piece: SqlFragment) => {
     cond = tx.fragment`${cond} and ${piece}`
   }
+  // SRC-8: a link to a file that is not shared with the item's project is no link to a knowledge file there
+  const ofItsProject = ofProject(tx, scope.projectId ?? tx.fragment`w.project_id`)
   if (f.status) and(tx.fragment`w.status = any(${enumArray(f.status, WORK_ITEM_STATUSES)}::text[])`)
   if (f.statusId) and(tx.fragment`w.status_id = any(${uuidArray(f.statusId)}::uuid[])`)
   if (f.priority) and(tx.fragment`w.priority = any(${enumArray(f.priority, WORK_ITEM_PRIORITIES)}::text[])`)
@@ -146,8 +149,8 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
         where cl.org_id = w.org_id and cl.item_id = w.id and cl.kind = any(${kinds}::text[])
           and (cl.document_id is null or (cd.deleted_at is null and cs.deleted_at is null)))
       or (${f.linked.includes('knowledge_file')} and exists (
-        select 1 from knowledge_links kl join knowledge_files kf on kf.id = kl.file_id and kf.org_id = kl.org_id
-        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kf.status <> 'deleted')))`)
+        select 1 from knowledge_links kl join knowledge_files f on f.id = kl.file_id and f.org_id = kl.org_id
+        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and f.status <> 'deleted' and ${ofItsProject})))`)
   }
   if (f.linkedTo) {
     // WI-3: a document, feedback item, theme or knowledge file by id, or a spec's id for any of its documents
@@ -160,8 +163,8 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
           and (cl.target_id = any(${ids}::uuid[]) or cd.spec_id = any(${ids}::uuid[]))
           and (cl.document_id is null or (cd.deleted_at is null and cs.deleted_at is null)))
       or exists (
-        select 1 from knowledge_links kl join knowledge_files kf on kf.id = kl.file_id and kf.org_id = kl.org_id
-        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kl.file_id = any(${ids}::uuid[]) and kf.status <> 'deleted'))`)
+        select 1 from knowledge_links kl join knowledge_files f on f.id = kl.file_id and f.org_id = kl.org_id
+        where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kl.file_id = any(${ids}::uuid[]) and f.status <> 'deleted' and ${ofItsProject}))`)
   }
   if (f.blocked !== undefined) {
     and(tx.fragment`${f.blocked} = (w.status = 'blocked' or exists (
