@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, mergePath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -71,6 +71,9 @@ describe('matchSpecsRoute', () => {
     // DOC-1: the project's features, and one by its name
     ['NEX/features', { page: 'features', key: 'NEX' }],
     ['NEX/features/saved-cards', { page: 'feature', key: 'NEX', name: 'saved-cards' }],
+    // RUL-6: a second look at its code; a feature may have that name itself
+    ['NEX/features/saved-cards/second-look', { page: 'secondLook', key: 'NEX', name: 'saved-cards' }],
+    ['NEX/features/second-look', { page: 'feature', key: 'NEX', name: 'second-look' }],
     [`NEX/features/0${'a'.repeat(63)}`, { page: 'feature', key: 'NEX', name: `0${'a'.repeat(63)}` }],
     // SPC-06: the project's history
     ['NEX/history', { page: 'history', key: 'NEX' }],
@@ -165,7 +168,7 @@ describe('matchSpecsRoute', () => {
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
-    'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features',
+    'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features', 'NEX/features/checkout/second-look/x', 'NEX/features/Checkout/second-look',
     'NEX/skills/', 'NEX/skills/Write', 'NEX/skills/SKILL.md', 'NEX/skills/-x', 'NEX/skills/../x', `NEX/skills/${'a'.repeat(65)}`, 'NEX/skills/x/SKILL.md', 'nex/skills',
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
@@ -217,6 +220,7 @@ describe('paths', () => {
     expect(skillPath('acme-dev', 'NEX', 'write-api-errors')).toBe('/o/acme-dev/specs/NEX/skills/write-api-errors')
     expect(featuresPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/features')
     expect(featurePath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards')
+    expect(secondLookPath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards/second-look')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')

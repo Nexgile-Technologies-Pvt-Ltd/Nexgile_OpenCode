@@ -37,6 +37,7 @@
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
+ *   '<KEY>/features/<name>/second-look'  what an agent finds that reads the feature's code once more (RUL-6)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
@@ -158,6 +159,8 @@ export type SpecsRoute =
   /** DOC-1: the project's feature documents, and one feature by its name. */
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
+  /** RUL-6: the rules of a feature beside those of an agent that read its code once more. */
+  | { page: 'secondLook'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
@@ -369,7 +372,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'features') {
     if (third === undefined) return { page: 'features', key }
-    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    if (!isProjectDocName(third)) return NOT_FOUND
+    if (fourth === 'second-look') return { page: 'secondLook', key, name: third }
+    if (fourth !== undefined) return NOT_FOUND
     return { page: 'feature', key, name: third }
   }
   if (second === 'items') {
@@ -691,6 +696,11 @@ export function featuresPath(orgSlug: string, key: string): string {
 /** A feature document of the project (DOC-1). */
 export function featurePath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/features/${enc(name)}`
+}
+
+/** A second look at the code of a feature (RUL-6). */
+export function secondLookPath(orgSlug: string, key: string, name: string): string {
+  return `${featurePath(orgSlug, key, name)}/second-look`
 }
 
 /** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */

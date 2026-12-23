@@ -501,7 +501,15 @@ export const FeatureRecheckJobReport = z.object({
 })
 export type FeatureRecheckJobReport = z.infer<typeof FeatureRecheckJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
+/** RUL-6's `feature_second_look` report: counts only here. What was found is beside its feature (`specs.secondLook.get`). */
+export const SecondLookJobReport = z.object({
+  kind: z.literal('feature_second_look'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type SecondLookJobReport = z.infer<typeof SecondLookJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

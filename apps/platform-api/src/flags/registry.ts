@@ -1823,6 +1823,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
   },
   {
+    key: 'specs.second_look',
+    description:
+      'A second look at the code of a feature (RUL-6): while off, what was found can be read, nobody has the code read again and nothing of it is taken over (403 feature_disabled), and a look at work ends without a result (feature_disabled). Suggestions and open points that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.secondLook.start', 'specs.secondLook.take'] },
+    enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',

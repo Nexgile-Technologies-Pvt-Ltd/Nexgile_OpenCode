@@ -34,6 +34,7 @@ import type {
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_RULE_CHECK_ROUTES,
   SPECS_RULE_WHY_ROUTES,
+  SPECS_SECOND_LOOK_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -127,6 +128,7 @@ import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
+import { secondLookHandlers } from './second-look/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -176,6 +178,7 @@ export function specsHandlers(
     typeof SPECS_RULE_ID_ROUTES &
     typeof SPECS_RULE_CHECK_ROUTES &
     typeof SPECS_RULE_WHY_ROUTES &
+    typeof SPECS_SECOND_LOOK_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -244,6 +247,7 @@ export function specsHandlers(
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
+    ...secondLookHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),

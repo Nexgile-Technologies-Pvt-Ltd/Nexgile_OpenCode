@@ -3709,6 +3709,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // IMP-3: the rules of A's feature and what A's spec does to them
   'specs.ruleWhy.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),
   'specs.ruleWhy.ask': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId } })),
+  'specs.secondLook.get': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.secondLook.start': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.secondLook.take': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId }, body: { jobId: c.changeId, as: 'suggestion', rules: [0] } })),
   'specs.ruleWhy.keep': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId, ruleId: c.ruleId }, body: { jobId: c.changeId } })),
   'specs.featureRules.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // RUL-2: nobody of another organisation confirms one, or takes that back

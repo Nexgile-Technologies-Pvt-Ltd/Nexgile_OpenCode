@@ -83,6 +83,9 @@ Somebody who read the code themselves presses **The rules are right as they are*
 of this one. It can be pressed for a feature that may do something else, before or after the agent read it, and for one whose
 code is gone.
 
+To have an agent look for rules that were missed, in code that did not change, there is the
+[second look](second-look.md).
+
 ## Limits
 
 - One look or one reading at a time in a project (409 `conflict`, `details.reason` `recheck_active`).

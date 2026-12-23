@@ -1,0 +1,178 @@
+/** RUL-6: the rules of two runs over the same code: which are the same ones, and which say something else. */
+import { describe, expect, test } from 'bun:test';
+import { compareRules, compareRuns, COMPARED_RULES_MAX, runNumbers, type ComparedCode, type ComparedRule, type RulePair } from '../rule-comparison.ts';
+import { MORE_ONLY_FIRST, MORE_ONLY_SECOND, MORE_WORDINGS, ONLY_FIRST, ONLY_SECOND, RULE_WORDINGS } from './fixtures/rule-wordings.ts';
+
+const said = (text: string, ...code: ComparedCode[]): ComparedRule => ({ text, code });
+const at = (path: string, from: number, to = from, text: string | null = null): ComparedCode => ({ repository: 'acme/shop', path, from, to, text });
+const one = (first: ComparedRule, second: ComparedRule) => {
+  const pairs = compareRules([first], [second]);
+  return pairs.length === 1 ? pairs[0]! : null;
+};
+const difference = (first: string, second: string) => one(said(first), said(second))?.difference;
+
+describe('two wordings of a rule', () => {
+  test.each([
+    ['a shop and an office', RULE_WORDINGS, ONLY_FIRST, ONLY_SECOND],
+    ['other products', MORE_WORDINGS, MORE_ONLY_FIRST, MORE_ONLY_SECOND],
+  ] as const)('of %s are paired in at least 18 of 20, among others and in another order, and no two that are not the same', (_, wordings, onlyFirst, onlySecond) => {
+    expect(wordings).toHaveLength(20);
+    const pairs = compareRules([...wordings.map((w) => w[0]), ...onlyFirst].map((t) => said(t)), [...wordings.map((w) => w[1]).reverse(), ...onlySecond].map((t) => said(t)));
+    const isRight = (p: RulePair) => p.first !== null && p.first < 20 && p.second === 19 - p.first;
+    const paired = pairs.filter((p) => p.first !== null && p.second !== null);
+    expect(paired.filter(isRight).length).toBeGreaterThanOrEqual(18);
+    expect(paired.filter((p) => !isRight(p))).toEqual([]);
+    // the same rule in other words is not called a contradiction
+    expect(paired.filter((p) => p.difference !== null)).toEqual([]);
+  });
+
+  test('every rule is there once, those without a partner alone', () => {
+    const pairs = compareRules([said('An order can have at most 50 items.'), said('Tax is 19 %.')], [said('A discount code can be used once.'), said('The tax is 19 percent.')]);
+    expect(pairs).toEqual([
+      { first: 0, second: null, by: null, difference: null },
+      { first: 1, second: 1, by: 'words', difference: null },
+      { first: null, second: 0, by: null, difference: null },
+    ]);
+  });
+
+  test('nothing, one list only, and words that say nothing', () => {
+    expect(compareRules([], [])).toEqual([]);
+    expect(compareRules([], [said('A rule.')])).toEqual([{ first: null, second: 0, by: null, difference: null }]);
+    expect(compareRules([said('It is.')], [said('They are.')])).toHaveLength(2);
+    expect(compareRules([said('…')], [said('…')])).toEqual([{ first: 0, second: 0, by: 'words', difference: null }]);
+  });
+
+  test('other scripts and signs', () => {
+    expect(difference('注文は500円から送料無料です。', '注文は500円から送料無料です。')).toBeNull();
+    expect(difference('Заказ можно отменить до отправки.', 'Отменить заказ можно только до отправки.')).toBeNull();
+    expect(difference('The badge shows 🎉 for 10 sales.', 'For 10 sales the badge shows 🎉.')).toBeNull();
+  });
+});
+
+describe('a pair that says something else', () => {
+  test.each([
+    ['An order over 500 € needs an approval.', 'Orders above 1,000 € need to be approved.', 'number'],
+    ['Refunds are possible for 14 days.', 'Refunds are possible for 30 days after delivery.', 'number'],
+    ['Der Rabatt beträgt 5 %.', 'Der Rabatt beträgt 10 %.', 'number'],
+    ['The report runs at 6:00.', 'The report runs at 07:00.', 'number'],
+    ['A customer can cancel a paid order.', 'A customer cannot cancel a paid order.', 'negation'],
+    ['Ein Kunde kann eine bezahlte Bestellung stornieren.', 'Ein Kunde kann eine bezahlte Bestellung nicht stornieren.', 'negation'],
+    ['Only owners can invite people.', 'Only admins can invite people.', 'term'],
+    ['Orders above 500 € need approval.', 'Orders below 500 € need approval.', 'term'],
+  ] as const)('%s / %s: %s', (first, second, reason) => {
+    expect(difference(first, second)).toBe(reason);
+    expect(difference(second, first)).toBe(reason);
+  });
+
+  test.each([
+    ['The report runs at 6:00.', 'The report runs at 06:00.'],
+    ['The limit is 1,000 €.', 'The limit is 1.000 €.'],
+    ['The limit is 1 000 €.', 'The limit is 1000.00 €.'],
+    ['An account is locked after five wrong passwords.', 'An account is locked after 5 wrong passwords.'],
+    // one says more than the other
+    ['After 5 failed sign-ins the account is locked for 15 minutes.', 'The account is locked after 5 failed sign-ins.'],
+  ])('%s / %s: the same', (first, second) => {
+    expect(difference(first, second)).toBeNull();
+  });
+});
+
+describe('the lines of code', () => {
+  const LIMIT = 'if (order.total > 500 && !user.isManager) return needsApproval(order)';
+
+  test('pair two wordings that share little', () => {
+    const first = 'A purchase above 500 € has to be signed off.';
+    const second = 'Without a manager, orders of more than 500 € wait for approval.';
+    expect(one(said(first), said(second))).toBeNull();
+    expect(one(said(first, at('src/order.ts', 12)), said(second, at('src/order.ts', 10, 14)))).toMatchObject({ by: 'code', difference: null });
+  });
+
+  test('of the same lines, each rule finds the one that says the same', () => {
+    const code = at('src/order.ts', 12, 12, LIMIT);
+    const pairs = compareRules(
+      [said('An order over 500 € needs an approval.', code), said('What a manager orders needs no approval.', code)],
+      [said('A manager orders without an approval.', code), said('Orders of more than 500 € have to be approved.', code)],
+    );
+    expect(pairs.map((p) => [p.first, p.second, p.by])).toEqual([[0, 1, 'code'], [1, 0, 'code']]);
+  });
+
+  test('what shares the lines and hardly a word is shown beside each other as something else', () => {
+    const code = at('src/order.ts', 12, 12, LIMIT);
+    expect(one(said('Expensive baskets are reviewed.', code), said('Users with a role buy at once.', code))).toMatchObject({ first: 0, second: 0, by: 'code', difference: 'words' });
+  });
+
+  test('a rule the other run does not have is not hidden behind one of the same lines that has its partner', () => {
+    const code = at('src/order.ts', 12, 12, LIMIT);
+    const pairs = compareRules([said('An order over 500 € needs an approval.', code)], [said('Orders above 500 € need approval.', code), said('A manager is asked by email.', code)]);
+    expect(pairs).toEqual([
+      { first: 0, second: 0, by: 'code', difference: null },
+      { first: null, second: 1, by: null, difference: null },
+    ]);
+  });
+
+  test('are the same ones when a push moved them, and others when only their numbers are', () => {
+    const [first, second] = ['Expensive baskets are reviewed.', 'Users with a role buy at once.'];
+    expect(one(said(first, at('src/order.ts', 12, 12, LIMIT)), said(second, at('src/order.ts', 40, 40, `  ${LIMIT}`)))).toMatchObject({ by: 'code' });
+    expect(one(said(first, at('src/order.ts', 12, 12, LIMIT)), said(second, at('src/order.ts', 12, 12, 'const shipping = total > 50 ? 0 : 4.9')))).toBeNull();
+    // a brace alone says nothing
+    expect(one(said(first, at('src/order.ts', 12, 12, '}')), said(second, at('src/order.ts', 80, 80, '}')))).toBeNull();
+  });
+
+  test('of another file, or another repository, are others', () => {
+    const [first, second] = ['Expensive baskets are reviewed.', 'Users with a role buy at once.'];
+    expect(one(said(first, at('src/order.ts', 12)), said(second, at('src/orders.ts', 12)))).toBeNull();
+    expect(one(said(first, at('src/order.ts', 12)), said(second, { ...at('src/order.ts', 12), repository: 'acme/pay' }))).toBeNull();
+    expect(one(said(first, at('src/order.ts', 12)), said(second, { ...at('src/order.ts', 12), repository: 'Acme/Shop' }))).not.toBeNull();
+  });
+});
+
+describe('one rule in two', () => {
+  const both = said('Tax is 19 %, and 7 % for food and books.');
+  const parts = [said('Tax is 19 %.'), said('Food and books have a tax of 7 %.')];
+
+  test('is the same rule, whichever run cut it', () => {
+    expect(compareRules([both], parts)).toEqual([
+      { first: 0, second: 0, by: 'words', difference: null },
+      { first: 0, second: 1, by: 'words', difference: null },
+    ]);
+    expect(compareRules(parts, [both])).toEqual([
+      { first: 0, second: 0, by: 'words', difference: null },
+      { first: 1, second: 0, by: 'words', difference: null },
+    ]);
+  });
+
+  test('is not when the part names another number', () => {
+    const pairs = compareRules([both], [parts[0]!, said('Food and books have a tax of 5 %.')]);
+    expect(pairs.some((p) => p.second === 1 && p.first !== null && p.difference === null)).toBe(false);
+  });
+});
+
+test('long lists are compared up to a limit, and what is after it stands alone', () => {
+  const many = Array.from({ length: COMPARED_RULES_MAX + 1 }, (_, i) => said(`Rule ${i + 2} of the shop.`));
+  const pairs = compareRules(many, many);
+  expect(pairs).toHaveLength(COMPARED_RULES_MAX + 2);
+  expect(pairs.filter((p) => p.first === p.second && p.difference === null)).toHaveLength(COMPARED_RULES_MAX);
+});
+
+describe('several runs', () => {
+  const runs = [
+    [said('An order over 500 € needs an approval.'), said('A discount code can be used once per customer.'), said('Shipping is free from 50 €.')],
+    [said('Orders above 500 € have to be approved.'), said('Shipping is free from 60 €.')],
+    [said('Orders of more than 500 € need approval.'), said('Every customer can use a discount code a single time.'), said('Shipping is free from 50 €.'), said('Tax is 19 %.')],
+  ];
+
+  test('count what all have, what some have and what they contradict each other about', () => {
+    const found = compareRuns(runs);
+    expect(found).toEqual([
+      { rules: [[0], [0], [0]], verdict: 'all', difference: null },
+      { rules: [[1], [], [1]], verdict: 'some', difference: null },
+      { rules: [[2], [1], [2]], verdict: 'different', difference: 'number' },
+      { rules: [[], [], [3]], verdict: 'some', difference: null },
+    ]);
+    expect(runNumbers(found)).toEqual({ rules: 4, all: 1, some: 2, different: 1 });
+  });
+
+  test('one run, and none', () => {
+    expect(runNumbers(compareRuns([runs[0]!]))).toEqual({ rules: 3, all: 3, some: 0, different: 0 });
+    expect(compareRuns([])).toEqual([]);
+  });
+});

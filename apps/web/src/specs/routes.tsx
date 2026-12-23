@@ -88,6 +88,7 @@ const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
+const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
@@ -186,6 +187,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <FeaturesPage key={`${route.key}/features`} projectKey={route.key} />
     case 'feature':
       return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
+    case 'secondLook':
+      return <Suspense fallback={null}><SecondLookPage key={`${route.key}/features/${route.name}/second-look`} projectKey={route.key} name={route.name} /></Suspense>
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'databaseImport':

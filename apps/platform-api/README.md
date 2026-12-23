@@ -1044,6 +1044,25 @@ people read about it: [docs/specs/feature-rechecks.md](../../docs/specs/feature-
 - **Events** `specs.feature_recheck.changed`: ids, counts and what happened. Kill switch `specs.feature_rechecks`. Tests:
   `feature-rechecks/__tests__/`.
 
+**A second look at the code of a feature (RUL-6, `src/specs/second-look/`, migration `0288_second_look_index.sql`).** What people
+read about it: [docs/specs/second-look.md](../../docs/specs/second-look.md). All paths are under `/documents/:documentId/second-look`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.secondLook.get` | `specs.document.read`, with a role on the project |
+| `POST …` | `specs.secondLook.start` | `specs.document.suggest` |
+| `POST …/take` | `specs.secondLook.take` | `specs.document.suggest` |
+
+- **The reading** is the agent job `feature_second_look` (`kind.ts`), one for a document at a time, as the person who started it. The
+  prompt (`packages/spec-model/src/second-look.ts`) names files to begin with (`places.ts`) and not that there are rules. The
+  answer's lines are compared with the files before anything is kept.
+- **The result** is the job's report (`agent_jobs.result`, cleared after 90 days): pairs of rules from `compareRules`
+  (`packages/spec-model/src/rule-comparison.ts`). The job routes answer its counts only, for the report can hold what a person
+  may not have the agent read (BRN-4); `service.ts` reads it after that check.
+- **Taking over** claims the pairs under the job's row lock, then writes suggestions with `feature-rechecks/findings.ts`
+  `writeFindings`. A contradiction with a confirmed rule becomes a proposed open point at once (`points.ts`).
+- Kill switch `specs.second_look`. Tests: `second-look/__tests__/`, `packages/spec-model/src/__tests__/rule-comparison.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and

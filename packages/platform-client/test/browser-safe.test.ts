@@ -819,6 +819,11 @@
  * RPL-8 (2026-12-23): the schemas and routes for products that become one (schemas/specs-product-merges.ts: a merge with
  * its sides and sums, its rows with the choices, and the target's tree) and the flag `specs.product_merge` add 8,613
  * minified, 2,078 gzip bytes: 812,579 minified, 189,925 gzip. The budget is 795 KiB minified, 186 KiB gzip (from 786 and 184).
+ *
+ * RUL-6 (2026-12-23): a second look at the code of a feature (schemas/specs-second-look.ts: three routes, the pairs of rules
+ * with what became of each), which the page Second look reads, adds 2,865 bytes minified and 706 gzip (812,579 and 189,925 on
+ * Linux before them, with RPL-8; 815,444 and 190,631 with them). The budget is now 798 KB minified and 188 KB gzip (795 and
+ * 186 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -834,7 +839,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 795 * 1024, gzipBytes: 186 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 798 * 1024, gzipBytes: 188 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

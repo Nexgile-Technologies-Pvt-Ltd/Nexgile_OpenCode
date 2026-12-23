@@ -369,6 +369,9 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)). Before the agent is asked, the agent machine and the Git host are asked for the
   commits, pull requests and tickets. Where they have nothing to say the job ends without a turn and costs nothing. It has
   no tools and no repository. This page's routes answer its numbers only.
+- Nor is `feature_second_look` (RUL-6): **Read the code again** on the page [Second look](second-look.md) starts it. It reads
+  one repository of the project and writes the feature's rules without knowing of those in the document. Its result, the two
+  beside each other, is kept with the job for 90 days, and these routes answer its counts only.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

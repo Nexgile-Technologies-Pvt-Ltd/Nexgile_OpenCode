@@ -495,6 +495,8 @@ describe('the registry', () => {
       'specs.rechecks.stop': 'specs.feature_rechecks',
       'specs.rechecks.settle': 'specs.feature_rechecks',
       'specs.rechecks.takeLines': 'specs.feature_rechecks',
+      'specs.secondLook.start': 'specs.second_look',
+      'specs.secondLook.take': 'specs.second_look',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

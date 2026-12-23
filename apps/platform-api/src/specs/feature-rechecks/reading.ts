@@ -29,13 +29,12 @@ import { projectRepositories, unreadable, type CoverageEnv } from '../design-doc
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
-import { RULES } from '../rule-certainty.ts'
 import { hostFailure } from '../rule-evidence/check.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import { commitsOf, writeCommits } from './commits.ts'
 import { differencesOf, type Difference } from './differences.ts'
 import { FEATURE_RECHECKS_FLAG, said, type RecheckEvents } from './events.ts'
-import { cutText, ruleInText, sourcesOf, writeFindings, type FindingsEnv, type KnownRule, type RulePiece } from './findings.ts'
+import { cutText, knownRules, sourcesOf, writeFindings, type FindingsEnv, type KnownRule, type RulePiece } from './findings.ts'
 import { readPairs } from './look.ts'
 import { itemOfJob, readItems, readRecheck, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow } from './store.ts'
 
@@ -177,19 +176,6 @@ interface RecheckContext {
   cut: boolean
 }
 
-interface PieceRow extends RulePiece {
-  ruleId: string
-}
-
-/** The evidence of the rules in a feature's text, as RUL-2 counts it. */
-const piecesOf = (tx: OrgTx, documentId: string) => tx.named('specs.feature_rechecks.pieces')<PieceRow>`
-  select r.id as "ruleId", s.id as "sourceId", x.state, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", coalesce(x.lines, '') as lines,
-         x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowLines", x.changed_at as "changedAt"
-  from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
-    join requirement_sources s on s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-    join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state in ('checked', 'changed', 'gone')
-  order by r.position, s.created_at, s.id`
-
 const evidenceOf = (p: RulePiece): RecheckEvidence => ({
   path: p.path,
   from: p.lineFrom,
@@ -260,12 +246,8 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       const [doc] = await tx.named('specs.feature_rechecks.document_text')<{ name: string; title: string; markdown: string; approved: boolean }>`
         select coalesce(name, 'feature') as name, title, markdown, lock = 'approved' as approved from spec_documents where org_id = ${tx.orgId} and id = ${item.documentId} and deleted_at is null`
       if (!synced || !doc) throw new AgentJobTargetGone('document_deleted')
-      const rows = await tx.named('specs.feature_rechecks.rules')<{ id: string; ref: string | null; text: string }>`
-        select id, ref, text from feature_rules where org_id = ${tx.orgId} and document_id = ${item.documentId} and gone_at is null order by position, id`
-      const byRule = new Map<string, RulePiece[]>()
-      for (const { ruleId, ...p } of await piecesOf(tx, item.documentId)) byRule.set(ruleId, [...(byRule.get(ruleId) ?? []), p])
       const { rules, left } = recheckRulesOf(doc.markdown)
-      const known = new Map(rules.map((r, i): [number, KnownRule] => [r.line, { ...ruleInText(rows, i), ruleId: rows[i]!.id, pieces: byRule.get(rows[i]!.id) ?? [] }]))
+      const known = await knownRules(tx, item.documentId, rules)
       const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
       const context: RecheckContext = { itemId: item.id, document: { id: item.documentId, title: doc.title, markdown: doc.markdown, approved: doc.approved }, commits: item.commits, rules: [], known, files: [], cut: false }
       return {

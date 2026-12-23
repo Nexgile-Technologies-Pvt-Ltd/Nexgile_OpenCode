@@ -338,6 +338,27 @@ Evidence (version 11) makes the skill's text 8 % longer and adds an id and about
 70 tokens. Set against the runs above that is 3 to 10 % of the cost, for 40 to 100 rules: an estimate from the scripted
 runs, not measured with a real model yet. The nightly test prints the numbers of a run with it.
 
+## How alike two runs are
+
+The same agent on the same code does not write the same rules twice. `scripts/rule-runs.ts` measures by how much: it runs
+the nightly test with a real model several times over the same repository, pairs the rules of the runs, and counts those that
+every run has, those that only some have, and those where two runs say something else (RUL-6):
+
+```sh
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> bun scripts/rule-runs.ts run --runs 3 [--repository <folder>]
+bun scripts/rule-runs.ts compare <run.json> <run.json> <run.json>
+```
+
+It prints a table in Markdown for this place, and below it every rule that is not in all runs or not the same, to be read
+by hand. Without `--repository` it takes the test's own fixture projects. Three runs cost three times what one does ([above](#cost-and-limits)).
+
+**Not measured yet**: this needs a model key and the local stack with runner containers. Until then, count on it that a run
+misses rules, and use the two ways to find them: [**Second look**](second-look.md) for one feature, and the people who
+know the software ([rule-checks.md](rule-checks.md)).
+
+A rule that a person confirmed is not touched by any run: it is changed by a person, or by a suggestion that a person
+accepts.
+
 ## How it is tested
 
 - **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the

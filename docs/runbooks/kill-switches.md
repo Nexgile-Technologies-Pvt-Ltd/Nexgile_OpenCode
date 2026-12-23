@@ -620,6 +620,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   again: each feature is still compared from the same commit. A stopped reading goes on when a person starts it. Guide:
   [../specs/feature-rechecks.md](../specs/feature-rechecks.md).
 
+### specs.second_look
+
+- **When**: **Second look** (RUL-6) misbehaves: the agent's second reading costs more than it should, rules are paired wrongly
+  so that people take wrong suggestions over, or open points about confirmed rules are proposed that nobody needs.
+- **What stops**: nobody has the code of a feature read again, takes a rule over or asks which one is right (403
+  `feature_disabled`); the Rules tab has no link to the page. A look at work ends without a result, with the reason `feature_disabled`.
+- **What stays**: the newest result can be read at its address. Suggestions and open points that were made wait as any
+  others. Turning off `specs.agent_drafting` stops the reading only; turning off `specs.open_points` stops the questions only.
+- **Command and back on**: `kill specs.second_look`, then `set specs.second_look --enabled true`. A look that ended has to be
+  started again. Guide: [../specs/second-look.md](../specs/second-look.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread

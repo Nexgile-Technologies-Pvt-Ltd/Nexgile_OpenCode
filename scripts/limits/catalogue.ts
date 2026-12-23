@@ -100,6 +100,7 @@ import {
   PARITY_LIMITS,
   CUTOVER_LIMITS,
   RECHECK_LIMITS,
+  SECOND_LOOK_LIMITS,
   RECOVERY_LIMITS,
   CLOSING_LIMITS,
   PARITY_RUN_LIMITS,
@@ -157,6 +158,7 @@ import { CHANGE_REASON_LIMITS } from '@nexgile/spec-model/change-reason'
 import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { COMPARED_RULES_MAX } from '@nexgile/spec-model/rule-comparison'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
@@ -470,6 +472,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
   ['specs.ruleWhy.*', 'DBR-3'],
+  ['specs.secondLook.*', 'RUL-6'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
@@ -1039,6 +1042,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Old products of a merge', key: 'merge', limit: num(PRODUCT_MERGE_LIMITS.sides), window: '—', over: 'refused (400 `validation_failed`)', owner: 'RPL-8' },
       { what: 'Rows of a merge that are chosen for, and rows that become one', key: 'request', limit: `${num(PRODUCT_MERGE_LIMITS.rowsPerChange)} and ${num(PRODUCT_MERGE_LIMITS.rowsPerJoin)}`, window: '—', over: 'refused (400 `validation_failed`)', owner: 'RPL-8' },
       { what: 'Rows of a merge that the agent proposes for, and the sentences of a difference', key: 'call', limit: `${num(SPECS_MCP_LIMITS.mergeRows)} and ${num(PRODUCT_MERGE_LIMITS.differenceSentences)}`, window: '—', over: 'refused (`invalid_input`)', owner: 'RPL-8' },
+      { what: 'Rules of each side that a second look compares', key: 'feature document', limit: num(COMPARED_RULES_MAX), window: '—', over: 'those after them are counted on the page', owner: 'RUL-6' },
+      { what: 'Rules of a second look that one press takes over', key: 'request', limit: num(SECOND_LOOK_LIMITS.take), window: '—', over: '400 `validation_failed`', owner: 'RUL-6' },
       { what: 'Places of a project (countries, customers or sites)', key: 'project', limit: num(PLACE_LIMITS.places), window: '—', over: reached('places'), owner: 'RPL-7' },
       { what: 'Changes of the states in places that can be taken back', key: 'project', limit: num(PLACE_LIMITS.changes), window: '—', over: 'the oldest one is no longer kept', owner: 'RPL-7' },
       { what: 'Transition steps of a parity plan', key: 'plan', limit: num(TRANSITION_LIMITS.steps), window: '—', over: reached('transition_steps'), owner: 'RPL-3' },
