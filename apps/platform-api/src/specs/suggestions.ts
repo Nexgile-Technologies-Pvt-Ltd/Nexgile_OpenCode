@@ -120,9 +120,10 @@ export const PAUSE_WINDOW_MS = 60 * 60_000
 /** `specs.suggestion.proposed` is sent at most once per document in this window. */
 export const PROPOSED_WINDOW_MS = 10 * 60_000
 
-export type LockedDecision = 'reopen_then_decide' | 'refuse'
-/** SPC-07's rule for deciding on an approved document. */
-export type LockedDecisionCheck = (tx: OrgTx, actor: SuggestionActor, suggestion: SuggestionRow) => Promise<LockedDecision>
+/** `decide_locked`: the decision leaves the approved text as it is (a rejected suggestion goes), so nothing is reopened (SCP-3). */
+export type LockedDecision = 'reopen_then_decide' | 'decide_locked' | 'refuse'
+/** SPC-07's rule for deciding on an approved document: `suggestion` is the first one, `about` all that the decision is about. */
+export type LockedDecisionCheck = (tx: OrgTx, actor: SuggestionActor, suggestion: SuggestionRow, about: { decision: SuggestionDecisionName; ids: readonly string[] }) => Promise<LockedDecision>
 
 let lockedCheck: LockedDecisionCheck | null = null
 
@@ -1007,7 +1008,7 @@ export type SuggestionDecisionName = 'accept' | 'reject'
  * `suggestion_outdated` or `document_locked`; 503 `unavailable` when the change cannot be stored (nothing changed).
  */
 export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string, decision: SuggestionDecisionName, note?: string): Promise<SuggestionRow> {
-  await checkLocked(env, actor, orgId, id)
+  await checkLocked(env, actor, orgId, id, decision)
   const out = await env.db.withOrg(
     orgId,
     async (tx): Promise<{ row: SuggestionRow } | { outdated: true }> => {
@@ -1062,7 +1063,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
 }
 
 /** On an approved document: the registered check, in its own transaction (it may reopen the document); else 409 `document_locked`. */
-async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string): Promise<void> {
+async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string, decision: SuggestionDecisionName): Promise<void> {
   await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -1071,8 +1072,8 @@ async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
       const doc = await readDocument(tx, row.documentId)
       if (!doc) throw new ApiError('not_found')
       if (doc.lock !== 'approved' || row.status !== 'pending') return
-      const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
-      if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
+      const verdict = lockedCheck ? await lockedCheck(tx, actor, row, { decision, ids: [id] }) : 'refuse'
+      if (verdict === 'refuse') throw new ApiError('document_locked')
     },
     { userId: actor.userId, name: 'specs.suggestions.locked_check' },
   )
@@ -1270,7 +1271,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
   return { decided: out.decided, skipped: out.skipped }
 }
 
-/** A bulk decision on an approved document asks the registered check once, with the first suggestion it is about. */
+/** A bulk decision on an approved document asks the registered check once, with the suggestions it is about. */
 async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision): Promise<void> {
   await env.db.withOrg(
     orgId,
@@ -1279,18 +1280,18 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
       if (!doc) throw new ApiError('not_found')
       if (doc.lock !== 'approved') return
       const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
-      const first = await tx.named('specs.suggestions.bulk_first')<{ id: string }>`
+      const about = await tx.named('specs.suggestions.bulk_locked')<{ id: string }>`
         select id from spec_suggestions
         where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'
           and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
           and (${input.authorUserId ?? null}::uuid is null or author_user_id = ${input.authorUserId ?? null}::uuid)
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
           and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
-        order by created_at, id limit 1`
-      const row = first[0] ? await readRow(tx, first[0].id) : null
+        order by created_at, id limit ${SUGGESTION_LIMITS.bulkMax + 1}`
+      const row = about[0] ? await readRow(tx, about[0].id) : null
       if (!row) return
-      const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
-      if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
+      const verdict = lockedCheck ? await lockedCheck(tx, actor, row, { decision: input.decision, ids: about.map((s) => s.id) }) : 'refuse'
+      if (verdict === 'refuse') throw new ApiError('document_locked')
     },
     { userId: actor.userId, name: 'specs.suggestions.locked_check' },
   )
