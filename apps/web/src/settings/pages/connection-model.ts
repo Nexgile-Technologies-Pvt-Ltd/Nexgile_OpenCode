@@ -7,6 +7,8 @@
  * (`../../guides/__tests__/guides.test.ts` compares the three).
  */
 import {
+  type ChatConnectionKind,
+  isChatKind,
   isTrackerKind,
   KNOWLEDGE_CONNECTION_LIMITS,
   type KnowledgeCompanyRight,
@@ -44,10 +46,11 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
+  teams: 'web.settings.connections.kind.teams',
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'figma' | 'slack'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'figma' | 'slack' | 'teams'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
@@ -60,13 +63,14 @@ const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   azure_devops: 'azure_devops',
   figma: 'figma',
   slack: 'slack',
+  teams: 'teams',
 }
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
-/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, Microsoft a tenant, a relay knows its own, and Slack's token names its workspace. */
-type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'slack'>
+/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, Microsoft (also in Teams) a tenant, a relay knows its own, and Slack's token names its workspace. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | ChatConnectionKind>
 export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && hasPlaces(kind)
-/** Whether its places are typed in. What Google's account and Notion's connection see is found, a relay's own file names its sources, each project chooses its files of Figma, and people send in the threads of Slack. */
-export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'slack'
+/** Whether its places are typed in. What Google's account and Notion's connection see is found, a relay's own file names its sources, each project chooses its files of Figma, and people send in the threads of a chat. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && !isChatKind(kind)
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -189,6 +193,17 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     ...COPIED_FILES,
     editHelp: 'web.settings.connections.slack.sentIn',
   },
+  teams: {
+    places: 'web.settings.connections.slack.threads',
+    noPlaces: 'web.settings.connections.teams.sentIn',
+    // as in Slack, nobody types a thread in, and each right that is too much is said by its name
+    placesHint: 'web.settings.connections.teams.sentIn',
+    noAccess: 'web.settings.connections.teams.sentIn',
+    placeInvalid: 'web.settings.connections.teams.sentIn',
+    writes: 'web.settings.connections.teams.sentIn',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.teams.sentIn',
+  },
 }
 
 /** The hint under the address and an example of it. */
@@ -245,6 +260,9 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'groups:history': 'web.settings.connections.right.slackPrivate',
   'users:read': 'web.settings.connections.right.slackPeople',
   'users:read.email': 'web.settings.connections.right.slackEmail',
+  'ChannelMessage.Read.Group': 'web.settings.connections.right.teamsMessages',
+  'ChannelMember.Read.Group': 'web.settings.connections.right.teamsMembers',
+  'ChannelSettings.Read.Group': 'web.settings.connections.right.teamsSettings',
 }
 /** The same for the right on each chosen site, space, project or file. */
 export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
@@ -258,6 +276,7 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   Readers: 'web.settings.connections.right.azureReaders',
   'can view': 'web.settings.connections.right.figmaView',
   'Agents & apps': 'web.settings.connections.right.slackChannel',
+  Apps: 'web.settings.connections.right.teamsApps',
 }
 
 /** SRC-6.3: the same for the rights that tell who may open each file. */
@@ -366,6 +385,7 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     personal_token: 'web.settings.connections.slack.personalToken',
     policy_blocked: 'web.settings.connections.slack.blocked',
   },
+  teams: { app_unknown: 'web.settings.connections.teams.appUnknown' },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
     credential_refused: 'web.settings.connections.azureDevOps.refused',
@@ -438,6 +458,7 @@ export type Proof = 'secret' | 'certificate' | 'token'
 /** What can be chosen from, the first beforehand; the other kinds sign in with one thing only. */
 export const PROOFS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, readonly Proof[]>>> = {
   sharepoint: ['secret', 'certificate'],
+  teams: ['secret', 'certificate'],
   azure_devops: ['certificate', 'secret', 'token'],
 }
 
@@ -599,10 +620,13 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
   }
 }
 
+/** Another app may take the place of the one that reads. In Teams it stays: the app that people added there names it. */
+export const changesApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => isApp(form) && form.kind !== 'teams'
+
 /** What is wrong with a new credential of a connection that exists; an empty app id keeps the app. */
 export function credentialFormProblems(form: ConnectionForm, now: Date): FormProblems {
   return {
-    ...(isApp(form) && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
+    ...(changesApp(form) && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
     ...credentialProblems(form, now),
   }
 }
@@ -633,6 +657,7 @@ export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeCo
   if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
   if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'azure_devops') return { kind: form.kind, ...common, places, address, ...(isApp(form) ? { ...appOf(form), credential: appCredential(form) } : { credential: tokenOf(form) }) }
+  if (form.kind === 'teams') return { kind: form.kind, ...common, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'slack') return { kind: form.kind, ...common, credential: slackCredential(form) }
   return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: tokenOf(form) } : { kind: form.kind, ...common, places, address, credential: tokenOf(form) }
 }
@@ -640,7 +665,7 @@ export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeCo
 export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {
   return {
     credential: credentialOf(form),
-    ...(isApp(form) && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
+    ...(changesApp(form) && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
     credentialExpiresAt: endOf(form),
     ...(accepted ? { acceptExcessRights: true } : {}),
   }

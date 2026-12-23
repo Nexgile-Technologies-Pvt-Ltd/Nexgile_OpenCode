@@ -4669,7 +4669,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.thread_refused': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ kind: Code, reason: z.enum(['invalid']) }),
-    description: 'SRC-13: a message that named the workspace of a connection was refused with 401, because the signing secret of the connection did not sign it (at most one row per connection a minute).',
+    description: 'SRC-13: a message that named the workspace or tenant of a connection was refused with 401, because it was not signed with the signing secret of the Slack app, or its token was not one of Microsoft (at most one row per connection a minute).',
     sample: { kind: 'slack', reason: 'invalid' },
   },
   // SRC-13: the address of a project for forwarded emails (never the address).

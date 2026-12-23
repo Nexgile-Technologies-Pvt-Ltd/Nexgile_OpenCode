@@ -454,14 +454,14 @@ them** first.
 
 A script says nothing about readers, so everyone who sees the project's files sees what it pushed. A
 [connected source](knowledge.md#who-reads-the-copies) with **The same people as in SharePoint** (or Google Drive, or Confluence) asks there who can open each
-file, and so does a thread that was saved from Slack. This table is what each kind of permission does here (SRC-7). The code has the same table, and a test compares both.
+file, and so does a thread that was saved from Slack or Microsoft Teams. This table is what each kind of permission does here (SRC-7). The code has the same table, and a test compares both.
 
 | What the source says | Where | Who reads the copy here |
 | --- | --- | --- |
 | A person | All | The person who has the same address here and has confirmed it. |
-| A guest | SharePoint, Google Drive, Confluence, Slack | The guest, once they have an account here with the same address. |
-| A group | All but Slack | The people in it. They are read once for all files of a source, and again at least every 24 hours. |
-| A group in a group | All but Confluence Cloud and Slack | The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file. |
+| A guest | SharePoint, Google Drive, Confluence, Slack, Microsoft Teams | The guest, once they have an account here with the same address. |
+| A group | All but Slack and Microsoft Teams | The people in it. They are read once for all files of a source, and again at least every 24 hours. |
+| A group in a group | All but Confluence Cloud, Slack and Microsoft Teams | The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file. |
 | A group that a rule fills (dynamic group) | SharePoint, Google Drive | Who is in it today. It is read again at least every 24 hours. |
 | The owners of a group | SharePoint | Nobody by this alone. An owner who is also a member comes in with the members. |
 | A link for certain people | SharePoint | These people. |
@@ -480,9 +480,9 @@ file, and so does a thread that was saved from Slack. This table is what each ki
 | "Everyone", "Authenticated Users" and "Domain Users" of Windows | SharePoint Server, file share | Every account of the company in Active Directory that is not turned off and has an account here with the same address. |
 | A group or an account of the server itself, such as Administrators, Users or SYSTEM | SharePoint Server, file share | Nobody by this alone, because Active Directory does not say who is in it. |
 | A denial | File share | The people it names do not come in by the entries after it, as in Windows. When we cannot tell who they are, nobody comes in by those. |
-| The members of a channel | Slack | The people in the channel of the thread, guests too. They are read once for all threads of the channel, and again at least every 24 hours. |
+| The members of a channel | Slack, Microsoft Teams | The people in the channel of the thread, guests too. They are read once for all threads of the channel, and again at least every 24 hours. |
 | A public channel | Slack | Also every full member of the workspace who has an account here, because each of them may open the channel. Guests come in only as members of it. |
-| A person of another company in a shared channel | Slack | Nobody by this alone, because their workspace is not the one that is connected. |
+| A person of another company in a shared channel | Slack, Microsoft Teams | Nobody by this alone, because their workspace or tenant is not the one that is connected. |
 | Anything else | All | Nobody reads the file. An Admin finds it under "Files nobody can read". |
 
 Some things that this table means in practice:

@@ -17,7 +17,7 @@ export interface ReadersDraft {
 
 export const NEW_READERS: ReadersDraft = { rule: 'source', people: [], sure: false }
 
-const SYSTEMS: Readonly<Record<string, string>> = { confluence_cloud: 'Confluence', confluence_datacenter: 'Confluence', sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', slack: 'Slack' }
+const SYSTEMS: Readonly<Record<string, string>> = { confluence_cloud: 'Confluence', confluence_datacenter: 'Confluence', sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', slack: 'Slack', teams: 'Microsoft Teams' }
 /** What people call the place a source reads; null for a kind this page does not know. */
 export const systemOf = (kind: string): string | null => (Object.hasOwn(SYSTEMS, kind) ? SYSTEMS[kind]! : null)
 

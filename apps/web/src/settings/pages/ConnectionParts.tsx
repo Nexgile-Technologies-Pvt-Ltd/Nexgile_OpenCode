@@ -6,17 +6,20 @@
  */
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeRelay } from '@nexgile/platform-client'
+import { Cable, Check, CircleAlert, CircleHelp, Copy, Download, ExternalLink, TriangleAlert } from 'lucide-react'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, TEAMS_WEBHOOK_PATH, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeRelay } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
+import { ToldValue, ToldValues } from '../components/ToldValues'
+import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 import { slackManifest } from './slack-manifest'
+import { TEAMS_APP_FILE, teamsApp } from './teams-app'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
 
@@ -277,7 +280,7 @@ function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: 
   const { t } = useTranslation()
   return (
     <>
-      {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
+      {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' || kind === 'teams' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
       {excess.places.length > 0 && <p>{t(FAMILY_KEYS[familyOf(kind)].writes, { places: excess.places.join(', ') })}</p>}
     </>
   )
@@ -447,6 +450,52 @@ export function SlackAppText({ origin }: { origin: string }) {
   )
 }
 
+/**
+ * What a company's IT needs from here for Teams: the address that its bot sends to, and the app that it uploads. The app names the
+ * bot by the application's ID (`clientId`), so there is none to download before that is known.
+ */
+export function TeamsAppParts({ origin, clientId }: { origin: string; clientId: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [told, setTold] = useState<'downloaded' | 'failed' | 'noId' | null>(null)
+  const known = isAppId(clientId)
+  async function download() {
+    if (!known) return setTold('noId')
+    try {
+      saveBlobAs(new Blob([(await teamsApp(origin, clientId)) as BlobPart], { type: 'application/zip' }), TEAMS_APP_FILE)
+      setTold('downloaded')
+    } catch {
+      setTold('failed')
+    }
+  }
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-teams-app="">
+      <h3 id={id} className="font-semibold">{t('web.settings.connections.teams.app')}</h3>
+      <p className="text-secondary">{t('web.settings.connections.teams.appHelp')}</p>
+      <div className="w-full min-w-0">
+        <ToldValues>
+          <ToldValue name="endpoint" label={t('web.settings.connections.teams.endpoint')} value={`${origin}${TEAMS_WEBHOOK_PATH}`} copy />
+        </ToldValues>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SecondaryButton className="gap-1.5 !px-3 !text-label-sm" onClick={() => void download()} data-teams-download="">
+          <Download aria-hidden="true" className="size-4 shrink-0" />
+          {t('web.settings.connections.teams.download')}
+        </SecondaryButton>
+        <span role="status">
+          {told === 'downloaded'
+            ? t('web.settings.connections.teams.downloaded', { file: TEAMS_APP_FILE })
+            : told === 'failed'
+              ? t('web.settings.connections.teams.downloadFailed')
+              : told === 'noId' && !known
+                ? t('web.settings.connections.teams.downloadNoId')
+                : ''}
+        </span>
+      </div>
+    </section>
+  )
+}
+
 // ── the form ─────────────────────────────────────────────────────────────────
 
 /** The form's state, as `useCheckedForm` gives it. */
@@ -464,7 +513,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
+/** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -477,7 +526,7 @@ export function AddressFields(props: FormFieldsProps) {
       maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
     })
   }
-  return props.form.kind === 'sharepoint' ? <AppFields {...props} /> : null
+  return props.form.kind === 'sharepoint' || props.form.kind === 'teams' ? <AppFields {...props} /> : null
 }
 
 /** The tenant of an app of Microsoft Entra ID, and its id there. */

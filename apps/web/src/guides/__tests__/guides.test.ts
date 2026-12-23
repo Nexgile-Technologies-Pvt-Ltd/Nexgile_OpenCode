@@ -33,7 +33,7 @@ describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table, but for the relay's: its file says what it reads (SRC-10)
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 6])
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3, 6, 4])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -114,7 +114,7 @@ describe('the rights in the code, the form and the guides', () => {
     const named = new Set<string>(
       readdirSync(folder)
         .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
-        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b|\b(?:read|write|manage):jira-[a-z-]+\b|\b(?:file_[a-z_]+|webhooks|projects|files|library_[a-z_]+|team_[a-z_]+):(?:read|write)\b|\b(?:channels|groups|im|mpim|users|chat|team|search):(?:read|write|history)(?:\.\w+)?\b/g) ?? [])]),
+        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory|Channel[A-Za-z]*|Chat[A-Za-z]*)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b|\b(?:read|write|manage):jira-[a-z-]+\b|\b(?:file_[a-z_]+|webhooks|projects|files|library_[a-z_]+|team_[a-z_]+):(?:read|write)\b|\b(?:channels|groups|im|mpim|users|chat|team|search):(?:read|write|history)(?:\.\w+)?\b/g) ?? [])]),
     )
     // the scopes that the check tries because a token must not have them
     for (const tried of ['write:page:confluence', 'write:jira-work', 'file_comments:write', 'file_dev_resources:write']) expect(named.delete(tried)).toBe(true)
@@ -134,7 +134,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|Slack|your own network) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
@@ -155,7 +155,7 @@ describe('the texts', () => {
   })
 
   test("have only addresses of the systems' makers and PnP, our releases, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|api\.slack\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|api\.slack\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

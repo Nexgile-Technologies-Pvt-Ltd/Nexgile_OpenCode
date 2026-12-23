@@ -31,6 +31,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
+  teams: 'web.settings.connections.kind.teams',
 }
 
 const enc = encodeURIComponent

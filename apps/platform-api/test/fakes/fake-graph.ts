@@ -38,6 +38,8 @@ const LOGIN_HOST = 'login.microsoftonline.com'
 const READS_PEOPLE = ['User.ReadBasic.All', 'User.Read.All', 'Directory.Read.All'] as const
 const GRAPH_HOST = 'graph.microsoft.com'
 const GRAPH = `https://${GRAPH_HOST}/v1.0`
+/** What an app of a bot asks Microsoft's Bot Connector with (`fake-teams.ts`). */
+export const BOT_CONNECTOR_AUDIENCE = 'api.botframework.com'
 const PAGE = 200
 /** "The URLs are valid for a limited time and may expire within minutes." */
 const DOWNLOAD_LIFETIME_MS = 5 * 60_000
@@ -233,6 +235,8 @@ export interface FakeGraph extends SourceFake {
   group(name: string, members: Array<FakePerson | FakeGroup>, options?: { dynamic?: boolean }): FakeGroup
   /** Tokens given so far stop working. */
   revokeTokens(): void
+  /** The app that signed in for this request, or the documented refusal; `audience`: another host than Graph's. */
+  signedIn(request: SourceRequest, audience?: string): FakeGraphApp | SourceAnswer
   /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
   answersListItems: boolean
   /** Names of columns that no library has: a request that asks for one of them gets 400. */
@@ -263,7 +267,7 @@ export const bytesOf = (content: FileContent): Uint8Array => (typeof content ===
 const sizeOf = (content: FileContent): number => (typeof content === 'object' && !(content instanceof Uint8Array) && content.size !== undefined ? content.size : bytesOf(content).byteLength)
 
 /** `https://learn.microsoft.com/en-us/graph/errors`: `code`, `message`, `innerError` with the request's id and date. */
-function graphError(status: number, code: string, message: string, at: number, headers: Record<string, string> = {}): SourceAnswer {
+export function graphError(status: number, code: string, message: string, at: number, headers: Record<string, string> = {}): SourceAnswer {
   return { status, headers, body: { error: { code, message, innerError: { date: iso(at).slice(0, 19), 'request-id': guidOf(`request:${at}:${code}`), 'client-request-id': guidOf(`request:${at}:${code}`) } } } }
 }
 
@@ -565,7 +569,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     if (form.get('grant_type') !== 'client_credentials') return tokenError(400, 'unsupported_grant_type', 70003, 'The app requested an unsupported grant type.')
     const app = apps.get((form.get('client_id') ?? '').toLowerCase())
     if (!app) return tokenError(400, 'unauthorized_client', 700016, `Application with identifier '${form.get('client_id')}' was not found in the directory '${tenantName}'.`)
-    const audience = [GRAPH_HOST, host, personalHost].find((h) => form.get('scope') === `https://${h}/.default`)
+    const audience = [GRAPH_HOST, host, personalHost, BOT_CONNECTOR_AUDIENCE].find((h) => form.get('scope') === `https://${h}/.default`)
     if (!audience) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
     if (form.has('client_assertion')) {
       if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !app.certificate || !assertionHolds(app.certificate, app.clientId, form.get('client_assertion')!, now())) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
@@ -574,7 +578,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       if (app.secretExpiresAt !== undefined && app.secretExpiresAt <= now()) return tokenError(401, 'invalid_client', 7000222, 'The provided client secret keys for app are expired.')
     }
     const issued = Math.floor(now() / 1000)
-    const payload = `${b64({ typ: 'JWT', alg: 'RS256' })}.${b64({ aud: `https://${audience}`, appidacr: form.has('client_assertion') ? '2' : '1', iss: `https://sts.windows.net/${tenantId}/`, iat: issued, nbf: issued, exp: issued + 3599, appid: app.clientId, app_displayname: app.name ?? 'Test app', idtyp: 'app', roles: audience === GRAPH_HOST ? app.permissions : (app.sharePointPermissions ?? []), tid: tenantId, uti: String(++tokenCount) })}`
+    const payload = `${b64({ typ: 'JWT', alg: 'RS256' })}.${b64({ aud: `https://${audience}`, appidacr: form.has('client_assertion') ? '2' : '1', iss: `https://sts.windows.net/${tenantId}/`, iat: issued, nbf: issued, exp: issued + 3599, appid: app.clientId, app_displayname: app.name ?? 'Test app', idtyp: 'app', roles: audience === GRAPH_HOST ? app.permissions : audience === BOT_CONNECTOR_AUDIENCE ? [] : (app.sharePointPermissions ?? []), tid: tenantId, uti: String(++tokenCount) })}`
     return { status: 200, headers: { 'cache-control': 'no-store' }, body: { token_type: 'Bearer', expires_in: 3599, ext_expires_in: 3599, access_token: `${payload}.${sign(payload)}` } }
   }
 
@@ -1101,6 +1105,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     removeApp(clientId) {
       apps.delete(clientId.toLowerCase())
     },
+    signedIn: (request, audience) => signedIn(request, audience),
     site: makeSite,
     removeSite(path) {
       const key = `/${path.replace(/^\/+|\/+$/g, '')}`.toLowerCase()

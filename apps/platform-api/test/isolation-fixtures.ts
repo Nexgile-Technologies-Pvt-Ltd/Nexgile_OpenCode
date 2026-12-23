@@ -3608,6 +3608,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'webhooks.slack': {
     exempt: "Slack's messages: signed with the secret of the connection to the workspace they name and take no organisation id; an unknown workspace, a wrong signature and none all answer 401, and a person reaches only projects of an organisation where their address is a member (threads/__tests__/knowledge-threads.integration.ts)",
   },
+  'webhooks.teams': {
+    exempt: "Teams' messages: signed by Microsoft for the app of a connection, in the tenant they name, and take no organisation id; an app that is not connected, another tenant, a wrong token and none all answer 401, and a person reaches only projects of an organisation where their address is a member (threads/__tests__/knowledge-threads-teams.integration.ts)",
+  },
   'webhooks.mail': {
     exempt: "Emails to the addresses of projects: our mail service hands them in with a secret of the deployment and names no organisation; without the secret it answers 401, and who sent an email decides whether it is taken (knowledge/mail/__tests__/knowledge-mail.integration.ts)",
   },
