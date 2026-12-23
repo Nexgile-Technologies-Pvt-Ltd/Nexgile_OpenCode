@@ -59,6 +59,7 @@ export function questionSetHandlers(deps: AppDeps): Handlers<typeof SPECS_QUESTI
           items: await listSets(tx, params.projectId, now(), QUESTION_SET_LIMITS.perProject),
           outside: guestsOff ? 'off' : mayInvite ? 'yes' : 'not_you',
           toSettle: items.filter(toSettle).length,
+          documents: [...(await requirementDocuments(tx, params.projectId))],
         }
       },
     },

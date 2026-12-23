@@ -65,6 +65,7 @@ export async function recordSet<V extends SetVerb>(tx: OrgTx, env: Pick<Question
     verb: `specs.question_set.${verb}`,
     objectType: 'question_set',
     objectId: set.id,
+    eventType: 'question_set.changed',
     ...(actor ? { ...eventActor(actor), meta: actor.meta } : { source: 'system', actorUserId: null }),
     data: { project_id: set.projectId, ...data } as never,
   })
