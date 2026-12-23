@@ -816,6 +816,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   press **Try again** on the files that failed meanwhile. Runbook:
   [specs-knowledge.md](specs-knowledge.md#very-long-files).
 
+### specs.knowledge_copies
+
+- **When**: near-copies of knowledge files (REG-2) misbehave: files are listed together that have nothing in common, an agent
+  misses a file that should count, or the comparison takes the database's time.
+- **What people see**: the line about similar files and the words "Replaced by …" are gone, and every file is searched and
+  quoted like every other, also those that a person said another one replaces. The groups answer 403 `feature_disabled`, and no file is
+  compared. **Keeps working**: the files, their search, and everything else of Knowledge. What people decided stays stored.
+- **Command and back on**: `kill specs.knowledge_copies`, then `set specs.knowledge_copies --enabled true`; the decisions hold again
+  at once, and files that came meanwhile are compared. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#copies-that-say-nearly-the-same).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -870,9 +881,13 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What people see**: **Number the rules** is gone and its route (`POST .../documents/:id/rule-ids`) answers 403
   `feature_disabled`; a source of the kind `code` is refused. Agents are not asked for evidence, and what they name is
   left out, which their answer says. The update of a feature after a finished spec takes the agent's ids as they are.
+  Pushes are not followed: lines of code that a push changes are not marked, **Still right** and the count of files with
+  evidence are gone (`POST .../sources/:sourceId/confirm`, `GET .../documents/:id/code-files` answer 403), and Detect
+  code drift finds documents by their links alone.
   **Keeps working**: every other source; ids and evidence that are there are shown, follow their rules and are exported.
 - **Command and back on**: `kill specs.rule_evidence`, then `set specs.rule_evidence --enabled true`. Evidence that was
-  waiting for a host when it was turned off stays not checked yet. Per organisation with a rule. Guide:
+  waiting for a host when it was turned off stays not checked yet. Pushes that arrived while it was off are caught up
+  with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
 ### specs.urgent_fixes
@@ -900,6 +915,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.project_requests`, then `set specs.project_requests --enabled true`. Notices of
   requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
   **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
+
+### specs.guests
+
+- **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
+  invitations go out in numbers.
+- **What people see**: **Invite a guest** answers 403 `feature_disabled`, an invitation link says it does not work, and a
+  guest is answered like anyone who is not a member: their page and every document of it say they do not exist. A
+  document a guest has open right now stays open until its connection breaks (a deploy, a laptop that sleeps). To close
+  open documents within seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
+  accesses there. **Keeps working**: the lists of guests, ending an access,
+  withdrawing an invitation, the settings, and everything guests wrote or approved.
+- **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
+  an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
+  [../specs/guests.md](../specs/guests.md).
 
 ### specs.knowledge_previews
 
@@ -1255,6 +1284,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   calls to Jira too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+
+### specs.agent_tracker_items
+
+- **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
+  (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
+- **What people see**: no client lists `list_tracker_items`; a call answers `feature_disabled`, which tells the agent to
+  import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
+- **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
+  (**What the tickets become**), work items that were imported, and the import from a file.
+- **Command and back on**: `kill specs.agent_tracker_items`, then `set specs.agent_tracker_items --enabled true`. Nothing is
+  stored, so nothing is lost meanwhile. Guide: [../specs/jira.md](../specs/jira.md).
 
 ### specs.quality_targets
 

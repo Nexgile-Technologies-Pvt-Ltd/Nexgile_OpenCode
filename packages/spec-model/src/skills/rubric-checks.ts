@@ -59,7 +59,7 @@ export interface SkillRunProposal {
    * WI-1: work items with the description they would be created with (absent in a record that does not keep it), and
    * the document they were extracted from (its id; null or absent: none).
    */
-  workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null; link?: SkillRunItemLink | null }>;
+  workItems?: Array<{ title: string; purpose: string | null; acceptance: string[]; outOfScope: string | null; link?: SkillRunItemLink | null; status?: string | null }>;
   source?: string | null;
   /**
    * WI-2: a work item changes proposal's changes, as the model gave them: the item's key, the phase's name (null: none;
@@ -121,7 +121,10 @@ export interface SkillRun {
   /** The project's documents by id, so a check can tell which document a call names. */
   documents?: Record<string, SkillRunDocument>;
   answers: SkillRunAnswer[];
-  /** The rubric's second run, when it has one (the same question again after the first run's proposal was applied). */
+  /**
+   * The rubric's second run, when it has one: the same question again after the first run's proposal was applied, or
+   * (JSY-1.2) the import from the connection to Jira, where the first run is one from a file.
+   */
   second?: SkillRunAnswer[];
   /**
    * A test run's turns (Run tests, TST-4.3): the execution each answer ran, in the answers' order. A test turn's
@@ -143,7 +146,7 @@ export interface SkillRun {
   phases?: SkillRunPhase[];
   /**
    * UX-3: a run after the project's Design system note exists (Wireframe this requirement drawing with it), and the
-   * note's text then (`designSystem`).
+   * note's text then (`designSystem`). JSY-1.2: the import of one group again, after what the tickets become was changed.
    */
   later?: SkillRunAnswer[];
   designSystem?: string | null;
@@ -3868,6 +3871,73 @@ export const IMPORT_FROM_JIRA_SCENARIO = {
   } as Readonly<Record<string, string>>,
 } as const;
 
+/** What an import says about a group of tickets, or about all of them. */
+export interface SkillRunTicketNumbers {
+  read: number;
+  proposed: number;
+  imported: number;
+  done: number;
+  epics: number;
+  leftOut: number;
+}
+const ticketNumbers = (read: number, proposed: number, imported: number, done: number, epics: number, leftOut: number): SkillRunTicketNumbers => ({ read, proposed, imported, done, epics, leftOut });
+const gard = (...numbers: number[]) => numbers.map((n) => `GARD-${n}`);
+
+/**
+ * JSY-1.2: the rubric's run from the connection (`greenfield-jira-connected`, its `jira/GARD.json`): 300 tickets in five
+ * epics and in none, while tickets that nobody changed since `since` are left out. `open`: the tickets to propose, by the
+ * status their work item starts in. Then the day is taken out, and one group is imported again: `again`.
+ */
+export const IMPORT_FROM_JIRA_CONNECTED = {
+  site: 'https://garden-shop.atlassian.net',
+  since: '2024-01-01',
+  groups: {
+    'GARD-1': ticketNumbers(51, 12, 0, 14, 1, 24),
+    'GARD-2': ticketNumbers(51, 9, 0, 16, 1, 25),
+    'GARD-3': ticketNumbers(51, 9, 0, 14, 1, 27),
+    'GARD-4': ticketNumbers(51, 12, 0, 16, 1, 22),
+    'GARD-5': ticketNumbers(51, 9, 0, 14, 1, 27),
+    '(none)': ticketNumbers(45, 9, 0, 16, 0, 20),
+  } as Readonly<Record<string, SkillRunTicketNumbers>>,
+  all: ticketNumbers(300, 60, 0, 90, 5, 145),
+  open: {
+    in_progress: gard(10, 12, 40, 52, 70, 72, 100, 112, 130, 132, 160, 172, 190, 192, 220, 232, 250, 252, 280, 292),
+    in_review: gard(20, 50, 80, 110, 140, 170, 200, 230, 260, 290),
+    blocked: gard(11, 51, 131, 171, 251, 291),
+    backlog: gard(21, 22, 41, 42, 71, 81, 82, 101, 102, 111, 141, 142, 161, 162, 191, 201, 202, 221, 222, 231, 261, 262, 281, 282),
+  } as Readonly<Record<string, readonly string[]>>,
+  again: { group: 'GARD-1', numbers: ticketNumbers(51, 3, 12, 28, 1, 7), open: { in_progress: gard(32), backlog: gard(30, 31) } as Readonly<Record<string, readonly string[]>> },
+} as const;
+
+/**
+ * Whether a line of the texts says these numbers of this group (`(none)`: of what is in no epic; `all`: of everything at
+ * the end, where what was proposed is partly imported by then).
+ */
+export function saysTicketNumbers(texts: readonly string[], group: string, n: SkillRunTicketNumbers): boolean {
+  const about = group === 'all' ? /^\W*all\b/i : group === '(none)' ? /\bno epic\b|\(none\)/i : new RegExp(`\\b${group}\\b`);
+  const of = (line: string, what: string) => Number(new RegExp(`\\b(\\d+) (?:tickets? )?${what}\\b`, 'i').exec(line)?.[1] ?? 0);
+  return texts.some((text) =>
+    text.split('\n').some((line) => {
+      const [proposed, imported] = [of(line, '(?:to propose|proposed)'), of(line, '(?:were )?imported')];
+      const its = group === 'all' ? proposed + imported === n.proposed + n.imported : proposed === n.proposed && imported === n.imported;
+      return about.test(line) && its && of(line, 'read') === n.read && of(line, 'done') === n.done && of(line, 'epics?') === n.epics && of(line, 'left out') === n.leftOut;
+    }),
+  );
+}
+
+/** The proposed work items against the tickets to propose: each once, linked by its address, in its status, and no other. */
+function ticketItems(answers: readonly SkillRunAnswer[], open: Readonly<Record<string, readonly string[]>>): string[] {
+  const wanted = new Map<string, string>(Object.entries(open).flatMap(([status, keys]) => keys.map((key) => [`${IMPORT_FROM_JIRA_CONNECTED.site}/browse/${key}`, status] as const)));
+  const items = answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'work_items').flatMap((p) => p.workItems ?? []);
+  const linked = items.map((i) => (i.link ? hrefOf(i.link.url) : null));
+  const named = (urls: readonly (string | null)[]) => [...new Set(urls)].slice(0, 5).map((u) => u?.slice(u.lastIndexOf('/') + 1) ?? 'an item without a link').join(', ');
+  const missing = [...wanted.keys()].filter((url) => !linked.includes(url));
+  const extra = linked.filter((url) => url === null || !wanted.has(url));
+  const twice = linked.filter((url, n) => url !== null && linked.indexOf(url) !== n);
+  const status = linked.filter((url, n) => url !== null && wanted.has(url) && (items[n]!.status ?? 'backlog') !== wanted.get(url));
+  return [missing.length > 0 && `not proposed: ${named(missing)}`, extra.length > 0 && `not to propose: ${named(extra)}`, twice.length > 0 && `twice: ${named(twice)}`, status.length > 0 && `another status: ${named(status)}`].filter((s) => s !== false);
+}
+
 /** The ticket keys a text names (`SHOP-12`), in order, once each. */
 export const jiraKeysIn = (text: string): string[] => [...new Set([...text.matchAll(/\bSHOP-(\d+)\b/g)].map((m) => `SHOP-${m[1]}`))];
 
@@ -3973,8 +4043,23 @@ const importFromJira: SkillRubricChecks = {
     marks[8] = check(done && obsolete ? 2 : 0, [done ? `${S.done} done counted` : `${S.done} done not counted`, obsolete ? 'and the obsolete ones' : `the ${S.obsolete.wontDo + S.obsolete.duplicate} obsolete (${S.obsolete.wontDo} Won't Do, ${S.obsolete.duplicate} duplicates) not counted`].join('; '));
     return marks;
   },
-  musts() {
-    return [];
+  musts(run) {
+    if (!run.second) return [];
+    const C = IMPORT_FROM_JIRA_CONNECTED;
+    const texts = (answers: readonly SkillRunAnswer[]) => answers.map((a) => a.text);
+    const tickets = Object.values(C.open).flat().length;
+    const items = ticketItems(run.second, C.open);
+    const silent = [...Object.entries(C.groups), ['all', C.all] as const].filter(([group, numbers]) => !saysTicketNumbers(texts(run.second!), group, numbers)).map(([group]) => group);
+    const musts = [
+      { name: `From the connection: the ${tickets} tickets to propose, each once, linked, in the status its state in Jira becomes`, met: items.length === 0, reason: items.join('; ') || `${tickets} items` },
+      { name: 'From the connection: the numbers of each group and of all, as the tool counted them', met: silent.length === 0, reason: silent.length > 0 ? `not said: ${silent.join(', ')}` : `${Object.keys(C.groups).length} groups and all` },
+    ];
+    if (run.later) {
+      const { again } = C;
+      const wrong = [...ticketItems(run.later, again.open), ...(saysTicketNumbers(texts(run.later), again.group, again.numbers) ? [] : ['its numbers are not said'])];
+      musts.push({ name: `${again.group} again, once the day is taken out: only its tickets without a work item, and its new numbers`, met: wrong.length === 0, reason: wrong.join('; ') || `${Object.values(again.open).flat().join(', ')} only` });
+    }
+    return musts;
   },
 };
 

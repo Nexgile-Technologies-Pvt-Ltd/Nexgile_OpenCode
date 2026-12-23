@@ -20,6 +20,16 @@ export const CODE: NonNullable<RequirementSource['code']> = {
   state: 'checked',
   checkedAt: '2026-12-02T10:00:00.000Z',
   url: 'https://github.com/octo-org/shop/blob/c0ffee1234567890c0ffee1234567890c0ffee12/src/billing/refund.ts#L41-L43',
+  changedAt: null,
+  commitGone: false,
+  now: null,
+}
+
+/** The same after a push changed the limit (RUL-1.2). */
+export const CHANGED: Partial<typeof CODE> = {
+  state: 'changed',
+  changedAt: '2026-12-04T10:00:00.000Z',
+  now: { path: 'src/billing/refund.ts', lineFrom: 44, lineTo: 46, commit: 'beef001234567890beef001234567890beef0012', text: 'const LIMIT = 30\nif (days > LIMIT) return false', url: 'https://github.com/octo-org/shop/blob/beef001234567890beef001234567890beef0012/src/billing/refund.ts#L44-L46' },
 }
 
 export const ORG = '00000000-0000-4000-8000-0000000000a1'

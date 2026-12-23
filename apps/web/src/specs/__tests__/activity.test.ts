@@ -98,6 +98,18 @@ describe('activityWords', () => {
     ])
   })
 
+  test('guests (SGN-2), without an address', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.guest.${verb}`, objectType: 'guest', objectId: 'g', data: { project_id: 'p', role: 'commenter' }, ...over }))
+    expect(['invited', 'invitation_resent', 'invitation_revoked', 'access_changed', 'access_ended'].map(v => about(v))).toEqual([
+      'Alice invited a guest',
+      'Alice sent the invitation of a guest again',
+      'Alice withdrew the invitation of a guest',
+      'Alice changed what a guest may do',
+      "Alice ended a guest's access",
+    ])
+    expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
+  })
+
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')

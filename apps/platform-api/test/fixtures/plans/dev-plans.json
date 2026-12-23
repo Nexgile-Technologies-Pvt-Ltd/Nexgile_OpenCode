@@ -4,6 +4,7 @@
     "name": "Team (test values)",
     "limits": {
       "members.max": 10,
+      "guests.max": 100,
       "workspaces.max": 3,
       "runners.running.max": 2,
       "runner.seconds.monthly": 360000,
@@ -23,6 +24,7 @@
     "name": "Team with single sign-on (test values)",
     "limits": {
       "members.max": 10,
+      "guests.max": 100,
       "workspaces.max": 3,
       "runners.running.max": 2,
       "runner.seconds.monthly": 360000,

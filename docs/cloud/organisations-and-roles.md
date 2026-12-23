@@ -20,6 +20,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `org.update` (name, slug, egress settings) | ✓ | ✓ | | |
 | `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
+| `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -201,7 +202,7 @@ is the same.
 - **In the answers.** `personal: true` on the organisation in `GET /api/v1/me` (`memberships`), `GET /api/v1/orgs`
   and `GET /api/v1/orgs/:orgId`; a team's organisation has no such field.
 - **What it refuses.** `decide()` refuses the actions of `PERSONAL_SPACE_BLOCKED_ACTIONS`
-  (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `member.invite`,
+  (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `guest.manage`, `member.invite`,
   `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage` and `org.delete`. The answer is 403
   `forbidden` with `details.reason: 'personal_space'`, and the audit row is `authz.denied` with that reason. Its one
   member cannot leave either (409 `last_owner`).

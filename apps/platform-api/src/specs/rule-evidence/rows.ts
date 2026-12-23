@@ -29,9 +29,14 @@ export interface CheckedCode {
   text: string | null
   state: CodeSourceState
   checkedAt: Date | null
+  /** RUL-1.2: `commit` was the head of the default branch: a push is followed from there. */
+  seen?: boolean
 }
 
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+
+/** Lines as `requirement_source_code` holds them. */
+export const storedLines = (text: string): string => cut(text, CODE_LINES_MAX_CHARS)
 
 /** `src/billing/refund.ts:84-97`: what a list shows of it; a long path loses its start. */
 export function codeLabel(code: Pick<CheckedCode, 'path' | 'lineFrom' | 'lineTo'>): string {
@@ -51,9 +56,9 @@ export function codeIdentity(code: Pick<CheckedCode, 'repository' | 'path' | 'li
 
 export async function insertCode(tx: OrgTx, sourceId: string, projectId: string, code: CheckedCode, now: Date): Promise<void> {
   await tx.named('specs.rule_evidence.insert')`
-    insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, blob_sha, routine, part, lines, state, checked_at, created_at, updated_at)
+    insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, seen_commit_sha, blob_sha, routine, part, lines, state, checked_at, created_at, updated_at)
     values (${sourceId}, ${tx.orgId}, ${projectId}, (select id from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${code.repositoryId}::uuid),
-            ${code.repository}, ${code.path}, ${code.lineFrom}, ${code.lineTo}, ${code.commit}, ${code.blob}, ${code.routine}, ${code.part}, ${code.text === null ? null : cut(code.text, CODE_LINES_MAX_CHARS)},
+            ${code.repository}, ${code.path}, ${code.lineFrom}, ${code.lineTo}, ${code.commit}, ${code.seen ? code.commit : null}, ${code.blob}, ${code.routine}, ${code.part}, ${code.text === null ? null : storedLines(code.text)},
             ${code.state}, ${code.checkedAt}, ${now}, ${now})`
 }
 
@@ -70,6 +75,13 @@ interface CodeRow {
   text: string | null
   state: CodeSourceState
   checkedAt: Date | null
+  changedAt: Date | null
+  commitGone: boolean
+  nowPath: string | null
+  nowFrom: number | null
+  nowTo: number | null
+  nowCommit: string | null
+  nowText: string | null
   provider: string | null
   htmlUrl: string | null
 }
@@ -94,7 +106,8 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
   if (sourceIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_evidence.rows')<CodeRow>`
     select x.source_id as "sourceId", x.repository, x.repository_id as "repositoryId", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine, x.part,
-           x.lines as text, x.state, x.checked_at as "checkedAt", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
+           x.lines as text, x.state, x.checked_at as "checkedAt", x.changed_at as "changedAt", x.commit_gone as "commitGone",
+           x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_commit_sha as "nowCommit", x.now_lines as "nowText", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from requirement_source_code x
       left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
@@ -114,8 +127,38 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
         text: r.text,
         state: r.state,
         checkedAt: r.checkedAt?.toISOString() ?? null,
-        url: codeLinesUrl(r, r),
+        url: r.commitGone ? null : codeLinesUrl(r, r),
+        changedAt: r.changedAt?.toISOString() ?? null,
+        commitGone: r.commitGone,
+        now: nowOf(r),
       },
     ]),
   )
+}
+
+function nowOf(r: CodeRow): RequirementSourceCode['now'] {
+  if (r.nowPath === null || r.nowFrom === null || r.nowTo === null || r.nowCommit === null || r.nowText === null) return null
+  const place = { path: r.nowPath, lineFrom: r.nowFrom, lineTo: r.nowTo, commit: r.nowCommit }
+  return { ...place, text: r.nowText, url: codeLinesUrl(r, place) }
+}
+
+/**
+ * RUL-1.2, "still right": what stands in the place of the lines takes it. `changedAt`: the change the person looked at.
+ * `again`: a push changed them once more since; `as_it_was`: nothing is changed (any more).
+ */
+export async function takeLinesOfNow(tx: OrgTx, sourceId: string, changedAt: Date, at: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
+  const rows = await tx.named('specs.rule_evidence.now_lock')<{ state: CodeSourceState; changedAt: Date | null; repository: string; path: string | null; lineFrom: number | null; lineTo: number | null; text: string | null }>`
+    select state, changed_at as "changedAt", repository, now_path as path, now_line_from as "lineFrom", now_line_to as "lineTo", now_lines as text
+    from requirement_source_code where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
+  const row = rows[0]
+  if (!row || row.state === 'gone') return 'gone'
+  if (row.state !== 'changed') return 'as_it_was'
+  if (row.changedAt?.getTime() !== changedAt.getTime()) return 'again'
+  const code = { repository: row.repository, path: row.path!, lineFrom: row.lineFrom!, lineTo: row.lineTo!, text: row.text }
+  await tx.named('specs.rule_evidence.take_now')`
+    update requirement_source_code set state = 'checked', path = now_path, line_from = now_line_from, line_to = now_line_to, commit_sha = now_commit_sha, lines = now_lines, blob_sha = null, commit_gone = false,
+      now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, checked_at = ${at}, updated_at = ${at}
+    where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  await tx.named('specs.rule_evidence.take_now_label')`update requirement_sources set label = ${codeLabel(code)}, quote_sha256 = ${codeIdentity(code)} where org_id = ${tx.orgId} and id = ${sourceId}`
+  return 'taken'
 }

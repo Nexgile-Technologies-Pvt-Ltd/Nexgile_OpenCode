@@ -5,8 +5,8 @@ import { CreateRequirementSourceBody, ERROR_CODES, ListRequirementSourcesQuery, 
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('the routes of requirement sources', () => {
-  test('four organisation routes of a session; create answers 201 and takes an Idempotency-Key, remove answers 204', () => {
-    expect(Object.keys(SPECS_SOURCES_ROUTES)).toEqual(['specs.sources.list', 'specs.sources.create', 'specs.sources.remove', 'specs.sources.version'])
+  test('six organisation routes of a session; create answers 201 and takes an Idempotency-Key, remove answers 204', () => {
+    expect(Object.keys(SPECS_SOURCES_ROUTES)).toEqual(['specs.sources.list', 'specs.sources.create', 'specs.sources.remove', 'specs.sources.confirm', 'specs.sources.codeFiles', 'specs.sources.version'])
     for (const r of Object.values(SPECS_SOURCES_ROUTES)) {
       expect(ROUTES[r.id]).toBe(r as never)
       expect({ id: r.id, auth: r.auth, scope: r.scope, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, auth: 'session', scope: 'org', org: true })
@@ -85,7 +85,7 @@ describe('a new source', () => {
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)
     expect(RequirementSource.safeParse({ ...hidden, fileName: 'Refund policy.md' }).success).toBe(false)
-    const code = { repository: 'octo-org/shop', repositoryId: null, path: 'src/refund.ts', lineFrom: 4, lineTo: 4, commit: null, routine: null, part: null, text: null, state: 'unchecked', checkedAt: null, url: null }
+    const code = { repository: 'octo-org/shop', repositoryId: null, path: 'src/refund.ts', lineFrom: 4, lineTo: 4, commit: null, routine: null, part: null, text: null, state: 'unchecked', checkedAt: null, url: null, changedAt: null, commitGone: false, now: null }
     expect(RequirementSource.parse({ ...hidden, kind: 'code', readable: true, code }).code).toEqual(code as never)
     expect(RequirementSource.safeParse({ ...hidden, kind: 'code', readable: true, code: { ...code, state: 'lost' } }).success).toBe(false)
   })

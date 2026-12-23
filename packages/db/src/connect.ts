@@ -89,7 +89,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, orgId: string, userId: string, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  async function run<T>(pool: SQL, gate: PoolGate, name: string, orgId: string, userId: string, fn: (raw: SQL) => Promise<T>, guest?: { orgId: string; userId: string }): Promise<T> {
     if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -98,6 +98,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
         await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`
+        if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
         return { value: await fn(raw) }
       })) as { value: T }
       return box.value
@@ -114,6 +115,12 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       if (opts.userId !== undefined) assertUuid('userId', opts.userId)
       const name = opts.name ?? 'tx'
       return run(appSql, appGate, name, orgId, opts.userId ?? '', (raw) => fn({ ...makeTx(raw, name), orgId } satisfies OrgTx))
+    },
+    withGuest(orgId, userId, fn, opts: TxOptions = {}) {
+      assertUuid('orgId', orgId)
+      assertUuid('userId', userId)
+      const name = opts.name ?? 'tx'
+      return run(appSql, appGate, name, '', '', (raw) => fn({ ...makeTx(raw, name), orgId, guestUserId: userId } satisfies OrgTx), { orgId, userId })
     },
     withUser(userId, fn, opts: TxOptions = {}) {
       assertUuid('userId', userId)

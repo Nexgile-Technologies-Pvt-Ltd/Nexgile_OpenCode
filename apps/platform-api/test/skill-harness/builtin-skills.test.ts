@@ -3247,6 +3247,12 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'list_document_comments', 'comment_on_document', 'suggest_spec_change']))
     // `system_design` is a kind of document, not a tool
     expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // RUL-1.2: the rules whose code the push touched come first, by name; each field the text speaks of is one the tool answers
+    const answer = SPECS_MCP_TOOLS.list_linked_documents.output.shape.documents.element.shape
+    const rule = answer.rules.element.shape
+    const fields = [...Object.keys(answer), ...Object.keys(rule), ...Object.keys(rule.code.element.shape)]
+    for (const field of ['rules', 'ruleCount', 'id', 'text', 'code', 'state', 'now']) expect([field, fields.includes(field), driftSkill.markdown.includes(`\`${field}\``)]).toEqual([field, true, true])
+    expect(driftSkill.markdown.indexOf('Look at the `rules` of each document first')).toBeLessThan(driftSkill.markdown.indexOf('For each document it lists, call `read_spec_document`'))
     // the skill's text fits the run's first message whole
     expect(bodyOfMarkdown(driftSkill.markdown).length).toBeLessThan(AUTOMATION_LIMITS.agentSkillChars)
     expect([drift.key, drift.repository, drift.pushes.map((p) => p.name)]).toEqual(['GRT', 'acme-dev/hello-world', ['raise-rate-limit', 'readme-only']])
@@ -6503,8 +6509,9 @@ function scoreImport(chat: SkillChat) {
 describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
   test("is in the catalogue as a general skill; every tool its text names is offered; the export is Jira's CSV: 60 rows, 3 epics, 57 tickets in four capabilities, 16 open", () => {
     expect(importSkill).toMatchObject({ skillSource: IMPORT_FROM_JIRA_SOURCE, title: 'Import from Jira or old documents', category: 'general', rules: [] })
-    const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_chat_attachment', 'read_knowledge_file', 'ask_questions', 'propose_document', 'read_skill', 'propose_work_items'])
+    // JSY-1.2: `left_out` is a word of list_tracker_items' answer
+    const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((n) => n !== 'left_out')
+    expect(named).toEqual(['list_tracker_items', 'ask_questions', 'read_chat_attachment', 'read_knowledge_file', 'propose_document', 'read_skill', 'propose_work_items', 'suggest_spec_change'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([jira.key, jira.kind, jira.repository, jira.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)]).toEqual(['WEB', 'greenfield', null, ['product']])
     expect(jiraExport).toMatchObject({ contentType: 'text/csv' })

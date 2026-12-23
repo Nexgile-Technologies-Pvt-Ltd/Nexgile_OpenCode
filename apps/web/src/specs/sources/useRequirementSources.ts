@@ -16,7 +16,7 @@ import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { groupSources, placeName, SOURCED_KINDS, type SourceGroup } from './model'
+import { groupSources, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -52,7 +52,9 @@ export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedA
     const place = at.get(group.anchor)
     if (!place) return []
     const count = group.sources.length
-    return [{ anchor: group.anchor, pos: place.to, count, label: t('specs.sources.mark', { count, place: placeName(place.anchor, t) }) }]
+    const checks = group.sources.filter(toCheck).length
+    const label = t('specs.sources.mark', { count, place: placeName(place.anchor, t) })
+    return [{ anchor: group.anchor, pos: place.to, count, toCheck: checks, label: checks > 0 ? `${label}. ${t('specs.sources.markToCheck', { count: checks })}` : label }]
   })
 }
 

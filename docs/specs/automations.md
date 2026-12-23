@@ -104,11 +104,12 @@ not noticed. The editor says so under **Branches** ([pushes](../cloud/git-hosts.
 ### Pushes that change a linked file
 
 A code push trigger with **Only pushes that change a linked file** (SYNC-1.1, `linkedFilesOnly`) runs its action only
-for a push that changes a file a document's code links point at, or a file in a folder one points at
-([design documents](design-documents.md)): a link to `src/api` covers `src/api/limits.ts`. Only live documents of the
-automation's project count, and only those whose links point into the pushed repository. Any other push is recorded
-as **Skipped** with "the push changed no file that a document's code links point at", before the action starts: no
-agent job, cloud task, webhook or agent turn, and no cost. A skipped run counts towards no limit.
+for a push that changes a file a document's code links point at, or a file in a folder one points at ([design
+documents](design-documents.md)): a link to `src/api` covers `src/api/limits.ts`. A file that a rule's code is in counts
+too, also when no link covers it ([rule-evidence.md](rule-evidence.md)). Only live documents of the automation's project
+count, and only those whose links point into the pushed repository. Any other push is recorded as **Skipped** with "the
+push changed no file that a document's code links point at", before the action starts: no agent job, cloud task, webhook
+or agent turn, and no cost. A skipped run counts towards no limit.
 
 - The changed files are the ones GitHub's push lists for each commit (a renamed file counts with its old and its new
   path). When the push may not list every file, the action runs as it would without the setting: a new branch, a

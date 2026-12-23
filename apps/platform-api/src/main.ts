@@ -99,6 +99,7 @@ import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { codeCheckEnv } from './specs/rule-evidence/env.ts'
 import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
+import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -125,6 +126,7 @@ import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
+import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -162,6 +164,7 @@ import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
+import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -663,6 +666,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
     registerRequestReminders(registry, () => requestRemindersEnv(deps))
+    // SGN-2: guests whose last day is over, every minute, and the daily tidying up
+    registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
@@ -740,6 +745,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       fillPercent: config.knowledge.embedFillPercent,
       metrics: { passages: metrics.knowledgeEmbedPassages, seconds: metrics.knowledgeEmbedSeconds },
     })
+    // REG-2: files whose texts say nearly the same, every 15 seconds
+    registerCompareJob(registry)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {
@@ -842,6 +849,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
     // RUL-1: evidence from code that the host could not confirm when it was named
     registerEvidenceJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    // RUL-1.2: a push to a connected repository's default branch is followed by the evidence that rests on its lines
+    registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))

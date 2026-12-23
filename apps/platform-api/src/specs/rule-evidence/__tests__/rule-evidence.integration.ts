@@ -231,6 +231,9 @@ describe('lines of code named by a person', () => {
       state: 'checked',
       checkedAt: expect.any(String),
       url: `${gh.webUrl}/${ALPHA}/blob/${head}/src/billing/refund.ts#L2-L3`,
+      changedAt: null,
+      commitGone: false,
+      now: null,
     })
     for (const who of [P.owner, P.admin, P.editor, P.commenter, P.viewer]) expect((await list(who, documentId))[0]!.code?.text).toContain(SECRET_LINE)
 

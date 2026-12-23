@@ -159,7 +159,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
-| Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
+| Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
 | Compare old specs | BRN-7 (#718) | Yes, version 1 |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
@@ -1144,7 +1144,8 @@ these documents against the code"). The agent:
    (and the old paths of renamed ones) with `list_linked_documents`, and stops with "No document links the files this
    push changed." when there is none; for the first run, lists every document with code links (`list_linked_documents`
    without paths) and keeps the design documents, at most 30;
-3. reads each document and its open comments, and decides for each passage its links point at whether the code now
+3. compares first the rules whose own code lies in the changed files, which the same answer names by their ids with the
+   lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document and its open comments, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
    added, or only tests, comments or formatting changed; unsure is no comment;
 4. leaves one `comment_on_document` per passage that drifted, quoting it: what no longer matches, what the document
@@ -1325,7 +1326,10 @@ agent:
 
 `import-from-jira` (category General, BRN-6, issue #717) brings a team's Jira project (or old documents such as a PRD)
 into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
-work items, each linked to its ticket. The person attaches the export to a question (Jira's CSV export, or its JSON;
+work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
+tickets that are copied from the organisation's Jira ([below](#from-the-connection-to-jira)).
+
+For a file, the person attaches the export to a question (Jira's CSV export, or its JSON;
 [ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
 Jira. The agent:
 
@@ -1360,12 +1364,34 @@ Jira. The agent:
   Viewer), it writes the features and the items in its answer. While `specs.agent_extract_work_items` is off, it
   proposes the items without `source`: they go to the backlog linked to their tickets but not to the features. A
   second import of the same export proposes no item a feature already has (WI-1's duplicate rule).
-- A live sync with Jira is not part of it.
+- With no file and no copied Jira project it says how to attach an export and who can connect Jira, and stops.
+
+#### From the connection to Jira
+
+JSY-1 (#1088, [jira.md](jira.md#the-import)): the tickets are in the project already, and its people said what each type and
+status becomes. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
+each one what it is and gives the numbers. The agent goes through the groups (epics or components), and for each one:
+
+1. reads its tickets, and proposes the feature documents that are missing (`propose_document`), or suggests what the group
+   adds to a feature that is there (`suggest_spec_change`);
+2. ends with one card: "Create work items for the N open tickets of <group>, once you have created the feature documents?"
+   (**Create them, then go on**, recommended, or **Stop here**);
+3. after the yes, proposes one item for each ticket to propose, with the type and status the tool gave (`blocked` with why)
+   and its link, 20 at most in a proposal;
+4. says the group's numbers as the tool gave them, and goes on with the next group.
+
+The last answer has a line that starts with "All", with the numbers of the whole Jira project. Asked for one group again,
+after a mapping changed, it proposes only the tickets that have no work item yet; `propose_work_items` refuses a second item
+for a ticket.
+
 - Its rubric is
   [`import-from-jira.rubric.md`](../../packages/spec-model/src/skills/rubrics/import-from-jira.rubric.md), on the
   fixture `greenfield-jira` (60 rows: 3 epics and 57 tickets of four capabilities, 16 open); its checks are
-  `RUBRIC_CHECKS['builtin/import-from-jira']`. The browser test is `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts`;
-  the nightly run with a real model is not written yet.
+  `RUBRIC_CHECKS['builtin/import-from-jira']`. Its second run is on `greenfield-jira-connected` (300 copied tickets in six
+  groups, 60 to propose; `IMPORT_FROM_JIRA_CONNECTED`), scripted in
+  `apps/platform-api/test/skill-harness/import-jira-connected.test.ts`. The browser tests are
+  `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts` for a file and `specs-jira-mapping.e2e.ts` for the connection; the
+  nightly run with a real model is not written yet.
 
 ### Compare old specs
 
@@ -1440,7 +1466,8 @@ and nightly with a real model scored by a rubric.
   none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
   `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
   used by Link design to code, `greenfield-jira` (**Online shop**, `WEB`: a product document and the attachment
-  `jira-export.csv`, a 60-row Jira export), used by Import from Jira, `brownfield-payments` (**Payments**, `PAY`: the same repository and the spec
+  `jira-export.csv`, a 60-row Jira export) and `greenfield-jira-connected` (**Garden shop**, `GRN`: a product document and
+  300 tickets copied from a Jira kept in German, `jira/GARD.json`), used by Import from Jira, `brownfield-payments` (**Payments**, `PAY`: the same repository and the spec
   `monthly-billing`, whose design has five parts, two of which the code builds), used by What is left to build, and
   `greenfield-reports` (**Reports**, `REP`: the spec `csv-export`, whose design
   disagrees with its requirements in three places, and a teammate's open thread on the design), used by Requirements

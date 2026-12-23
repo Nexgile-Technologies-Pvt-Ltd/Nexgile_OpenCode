@@ -1,8 +1,8 @@
 # Tickets from Jira
 
 A company that has worked for years has its requirements, bugs and decisions in Jira. This page is how Nexgile Specs reads
-them from there: a Jira project is copied into a Specs project, and the copy follows what changes in Jira. Nexgile **only
-reads**. Nothing is ever written to Jira.
+them from there: a Jira project is copied into a Specs project, the copy follows what changes in Jira, and the agent makes
+features, requirements and work items from it, group by group. Nexgile **only reads**. Nothing is ever written to Jira.
 
 The service is the "Tickets from Jira" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#tickets-from-jira). Importing a Jira **file** (CSV, XML
@@ -57,6 +57,77 @@ Comments, attached files and logged work are not copied.
 that your organisation refuses ([personal data](personal-data.md)), the ticket is copied with its key, type and status but
 without its text, and the card says how many these are.
 
+## What the tickets become
+
+Each Jira names its types and statuses its own way. **What the tickets become**, on the project's card, says what each of them
+is in Nexgile. The import follows it. Everybody who can open the Specs project reads it; who manages the project (its Owner and
+Admins, and the organisation's) changes it.
+
+| In Jira | What you choose |
+|---|---|
+| **Types** | **Feature, with the tickets in it** (an epic), **Work item: feature**, **Work item: chore**, **Work item: bug**, or **Left out** |
+| **Statuses** | The status the work item starts in: Backlog, Ready, In progress, In review or Blocked. **Done: no work item** is for what is built already: the agent reads it to learn what the product does. **Left out** is for what was dropped |
+| **How tickets were closed** (only when tickets have a resolution) | **Built**, or **Not built: left out**, such as "Won't do" or "Duplicate" |
+| **Own fields** | Which of the copied own fields holds the acceptance criteria, the estimate and the requirement |
+| **Leave out tickets that nobody changed since** | A day, or nothing for tickets of any age |
+| **The agent goes through them** | **Epic by epic**, or **Component by component** |
+
+**Nexgile suggests all of it first.** The suggestion goes by what Jira says a status means (to do, in progress, done) and
+whether a type holds other tickets, not by the words alone, so it works for a Jira in another language: the type
+"Anforderung" becomes a feature, "Fehler" a bug, and the status "Erledigt" means done. Look at it and press **Save**. Until
+somebody saves it, the import follows the suggestion. A type or status that Jira gets later appears as **New since this was
+saved**, with a suggestion too.
+
+**What happens to the tickets** counts them with what is saved. Each ticket is in exactly one row, so the rows always add up to
+the tickets that are copied:
+
+| Row | Which tickets |
+|---|---|
+| **To propose as work items** | open ones |
+| **Have a work item already** | a work item of this project links the ticket, and is not canceled. Whatever you change later, it stays here |
+| **Done** | built already, no work item |
+| **Features** | epics, no work item |
+| **Left out** | by their type, not changed since the chosen day, or closed without being built. Each reason has its own row |
+
+**Sets.** Under **Also save it as a set named** you keep all of it by a name. Other projects of the organisation start from it:
+**Sets**, **Fill in**, look, **Save**. Types, statuses and fields are found by their names there, so a set also fits another
+Jira. A set is a copy: changing it later changes no project. A set of yours with the same name is replaced; the set of somebody
+else can only be replaced or deleted by them and by the organisation's Owner and Admins. An organisation has at most 50 sets.
+
+## The import
+
+An Editor, Admin or Owner of the project presses **Import with the agent**, on the card or on the page **What the tickets
+become**. Ask the agent opens with the request filled in and the skill
+[Import from Jira or old documents](skills.md#import-from-jira-or-old-documents) chosen. Read it and send it. The agent then
+goes through the copied tickets, one epic (or component) after the other, and the tickets that are in none at the end:
+
+1. It reads the group: the open tickets, and the done ones for what the product does already.
+2. It proposes the **features** that the group describes and that the project does not have yet, with their requirements. For a
+   feature that is there already it suggests what the group adds.
+3. It asks on a card whether to make the work items. You press **Create** under each feature first, then answer **Create them,
+   then go on**, or **Stop here**.
+4. It proposes the **work items**, 20 at most in one proposal, each with its type, the status it starts in, its acceptance
+   criteria and a link to its ticket. A blocked one says why. **Create work items** makes them.
+5. It says the numbers of the group, such as "Payments (SHOP-1): 42 read = 18 proposed + 3 imported before + 12 done + 1 epic
+   + 8 left out (5 not changed since 2024-01-01, 3 closed without being built)." At the end it says the same for all of them.
+   Nexgile counts these numbers; the agent only repeats them.
+
+**Nothing exists until you press Create**, and nothing changes in Jira. You can stop after any group and ask for the next one
+later.
+
+**A group again.** Change what a type becomes, or the day, save, and ask: "Import the group SHOP-1 again." Only the tickets that
+have no work item yet are proposed. A ticket never gets a second work item: when two chats propose the same one, the second
+**Create work items** leaves it out and names the item that is there. A work item that was **canceled** does not count, so its
+ticket is proposed again.
+
+**A ticket whose text was not copied** ([above](#what-is-copied)) is proposed with its title, and the agent says so.
+
+**Without a connection** the same skill imports a file, as before: attach the CSV or JSON export to the question.
+
+An operator can turn the import from the copy off (`specs.agent_tracker_items`,
+[kill switches](../runbooks/kill-switches.md#specsagent_tracker_items)). The button is gone then, and importing a file still
+works.
+
 ## Is it complete?
 
 The card of each project says two numbers: the tickets that are copied here, and **"The account sees 38,412 tickets. Compare
@@ -98,6 +169,8 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 | **Not read**, "This project is not in Jira any more, or the account cannot see it" | Ask whether the account is still in the project. |
 | **Not read**, "more than 100,000 tickets" | One Jira project can have at most 100,000 tickets. |
 | Fewer tickets than in Jira | The account does not see all of them; ask about security levels. |
+| No button **Import with the agent** | You need to be an Editor, Admin or Owner of the project, and tickets must be copied. |
+| "This project has no copy of the skill" | Somebody deleted it. Add **Import from Jira or old documents** on the project's **Skills** page. |
 
 An operator can turn the reading off (`specs.trackers`, [kill switches](../runbooks/kill-switches.md#specstrackers)). The tab
 is gone then, nothing is read, and the copies stay.

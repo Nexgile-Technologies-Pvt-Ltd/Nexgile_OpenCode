@@ -68,7 +68,7 @@ export function importHost(db: Db, orgId: string, gitRepositoryId: string): GitH
         const after = await filesOf(tx, id, to.treeSha)
         const paths = [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort()
         const file = (path: string) => ({ path, status: !before.has(path) ? ('added' as const) : !after.has(path) ? ('removed' as const) : ('modified' as const), previousPath: null, additions: 0, deletions: 0, patch: null })
-        return { status: 'ahead', files: paths.slice(0, MAX_CHANGED).map(file), truncated: paths.length > MAX_CHANGED, totalCommits: Math.max(0, to.number - from.number) }
+        return { status: to.number > from.number ? 'ahead' : to.number < from.number ? 'behind' : 'identical', files: paths.slice(0, MAX_CHANGED).map(file), truncated: paths.length > MAX_CHANGED, totalCommits: Math.max(0, to.number - from.number) }
       }),
     lastChangeOf: (_repo, ref, path) =>
       inImport(async (tx, id) => {

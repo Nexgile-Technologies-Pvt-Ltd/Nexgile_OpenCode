@@ -896,11 +896,13 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_states`.
 
 **Ids of rules and evidence from code (RUL-1, `src/specs/rule-ids.ts`, `src/specs/rule-evidence/`, migration
-`0196_rule_evidence.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
+`0196_rule_evidence.sql`, `0212_rule_evidence_pushes.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
+| `POST /documents/:documentId/sources/:sourceId/confirm` | `specs.sources.confirm` | `specs.document.edit` |
+| `GET /documents/:documentId/code-files` | `specs.sources.codeFiles` | `specs.document.read` and a role on the project |
 
 - **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;
   `noteRuleIds` raises the counters to ids people wrote, after each revision of a feature. Whatever an agent writes goes
@@ -912,7 +914,16 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
 - **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
   the repository connected to the project and, for an agent, the person's own access to it (BRN-4).
-- **Logs** say counts and ids (`specs.rule_evidence.checked`), never a path or a line. Kill switch
+- **Pushes** (`rule-evidence/pushes.ts`, worker role). The subscriber `specs.rule_evidence.pushes` of the Git event bus
+  queues `specs.evidence.push` (one per connection and commit, 12 attempts) for a push to a default branch. The job
+  compares the commit each piece was last right at (`seen_commit_sha`) with the branch's head in one call per commit,
+  reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
+  `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
+  lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
+  do not undo each other.
+- **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
+  `coverage.ts` counts a document's linked files with evidence.
+- **Logs** say counts and ids (`specs.rule_evidence.checked`, `specs.rule_evidence.followed`), never a path or a line. Kill switch
   `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
   `repo-sync/__tests__/sources-file.integration.ts`.
 
@@ -963,6 +974,50 @@ same moment, one side archived or deleted, a moved clock), `src/specs/work-items
 `src/specs/repo-sync/__tests__/apply.integration.ts` (the line through an export and an import),
 `test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
 `e2e/specs/specs-project-requests.e2e.ts`.
+
+**Guests (SGN-2, `src/specs/guests/`, `src/authz/guest.ts`, migration `0211_guests.sql`).** Somebody outside the
+organisation reads, comments on or approves chosen documents or one spec, and gets 404 for everything else. People read
+about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
+[ADR 0025](../../docs/adr/0025-guests.md).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/guests` `?specId=&documentId=` | `specs.guests.list` | `specs.members.manage` (the project's Owners and Admins) |
+| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
+| `POST /spec-projects/:projectId/guest-invitations/:invitationId/resend`, `DELETE …/:invitationId` | `specs.guests.resend`, `specs.guests.revoke` (204) | the same |
+| `PATCH`, `DELETE /spec-projects/:projectId/guest-grants/:grantId` `{ role?, endsOn? }` | `specs.guests.updateGrant`, `specs.guests.endGrant` (204) | the same |
+| `GET /guests` `?state=current\|ended&domain=&cursor=&limit=` | `guests.list` | `guest.manage` (the organisation's owners and admins) |
+| `POST /guests/end` `{ guestIds or domain }` | `guests.end` | the same |
+| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso }` | `guests.settings`, `guests.updateSettings` | the same |
+| `POST /api/v1/guest-invitations/lookup`, `…/accept` `{ token }` | `guest.invitations.lookup`, `guest.invitations.accept` | the signed-in person |
+| `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
+| `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
+| `POST /guest/documents/:documentId/approve` `{ revision, note?, stepId?, contracts? }`, `…/withdraw-approval`, `…/send-back` `{ reason }` | `guest.documents.approve`, `.withdrawApproval`, `.sendBack` | a guest who is an Approver of the document |
+
+- **Default deny.** `authorize()` looks for a guest only when the route's `authz` says `guests: true`: besides the routes above
+  the live document's ticket, the comments and the pictures of a document. An API token, an OAuth client and a service are
+  never a guest. `test/guest-routes.integration.ts` calls every other route with something to find and expects 404.
+- **Two transactions.** A guest's GET runs in `Db.withGuest`, where row-level security shows the rows of their own documents
+  and no others, whatever a query forgets. A change runs in the organisation's transaction after the check, through the
+  functions members' changes use.
+- **Who is a guest now** is one rule, `guest_stays_of()` and `guest_documents_of()` in the database: a stay that has not
+  ended, of a live account that is no member, in a live organisation whose settings let them in; a grant whose last day is
+  not over, on a live document of a live spec in a project that is not archived.
+- **Closing open pages.** Each change calls `notifyRightsChanged` (a project) or `notifyOrgRightsChanged` (the organisation);
+  the live connection asks for the right again and closes with 4403 or 4404.
+- **Approvals.** `spec_phase_approvals` keeps `signed_name` and `guest_domain`. `guestApprovers` names the guests who may
+  approve; for the Design phase only those who may read every API contract. 409 `name_missing` without a display name.
+- **Limits.** 50 guests on a document or spec (422 `limit_reached`, `guests_per_document`), `guests.max` of the plan (402),
+  20 invitations an hour for a person, 50 an hour and 100 a day for an organisation (429).
+- **Audit.** `specs.guest.invited|invitation_resent|invitation_revoked|access_changed|access_ended`, `guest.accepted|ended|
+  invitation_withdrawn|settings_changed`, and `guest.document_read` once a guest, document and day; ids and counts, never an
+  address, a title or a message.
+- **Jobs.** `guests.expire`, every minute, ends what is over and closes open pages; `guests.cleanup`, daily, deletes
+  invitations 7 days after their link stopped working. Kill switch `specs.guests`.
+
+Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security, approving, the live connection, the
+organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
+`test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
@@ -2696,7 +2751,7 @@ Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contrac
 
 `src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
 wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
-behind the kill switch `specs.code_imports`. Migration `0209_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+behind the kill switch `specs.code_imports`. Migration `0214_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
 row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
 
 - `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
@@ -3387,6 +3442,13 @@ anyone else gets 404, signed out 401.
   until then. A PDF and a `.docx` file may have `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (the object class's `limitOf`), and one file
   above 50 MiB is read at a time per instance. The jobs that read a stored file again (`reconvert.ts`, `pictures/apply.ts`,
   `personal-data/jobs.ts`) read a long one at once, for at most 4 minutes (`readAgain`). Kill switch: `specs.knowledge_long_files`.
+- **Near-copies** (`copies/`, REG-2, migrations `0209_knowledge_copies.sql` and `0210_knowledge_copies_indexes.sql`). The job
+  `knowledge.compare` makes a fingerprint of each ready text (`fingerprint.ts`: MinHash over groups of five words, 128 numbers, so
+  that the share of equal numbers is how far two texts agree), finds the others through a GIN index over 64 pairs of them, and keeps the
+  pairs of 40 % and more. `groups.ts` makes the groups: from 60 %, or from 40 % with alike names (`names.ts`).
+  `KnowledgeRetriever.search` puts the files that a person said others replace last (people), and `searchCounting` leaves them out and counts
+  them (agents: `search_knowledge` and the passages of a prompt). A mark holds only while the file it names can be found. The comparison of
+  two files is the one of document versions (`specs/versions/compare.ts`). Kill switch: `specs.knowledge_copies`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3887,21 +3949,36 @@ project and kept up to date. Nothing is written to Jira. For people: [docs/specs
 - **A ticket** (`items.ts`) is known by Jira's id, so a new key is a change and no second ticket. Its text goes through the
   secret check and the organisation's policy on personal data before it is stored: such a text is left out (`left_out`) and
   the ticket stays. A digest keeps an unchanged ticket from being written.
-- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}`. Reading them needs
+- **What the tickets become** (JSY-1.2, `mapping.ts`, `mappings.ts`, table `tracker_mappings`, migration
+  `0213_tracker_mappings.sql`): `mapping.ts` proposes what each type, status, resolution and own field is, by the status's
+  category and the type's level first and by words of a few languages second, and `outcomeOf` puts each ticket into exactly one
+  of the numbers. A row of `tracker_mappings` is a project's own mapping (`tracker_id`), or a set of the organisation (`name`).
+  Ids and names are both kept, so a set fits another Jira. What is not decided yet is answered as a proposal (`decided: false`).
+- **Groups** (`groups.ts`): the tickets by epic (sub-tasks go with their ticket's epic) or by component. The database counts
+  tickets that are alike and `outcomeOf` sorts the counts, so 40,000 tickets are counted without being read here. A ticket is
+  *imported* when a work item of the project, not Canceled, links its address, with its key of now or an earlier one.
+- **For agents**: `list_tracker_items` (`src/mcp/tools/list-tracker-items.ts`, kill switch `specs.agent_tracker_items`) gives the
+  groups, a group's tickets and the numbers. `propose_work_items` refuses a second item for a ticket, and Create checks it again
+  under the project's lock (`linkedTickets`).
+- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}` and
+  `specs.trackers.{mapping,saveMapping,removeMappingSet}`. Keeping a mapping needs `specs.project.manage`; removing a set is for
+  who made it and for Owners and Admins of the organisation. Reading them needs
   `specs.project.view` on the project; everything else `knowledge.connect` (Owners and Admins of the organisation) with a
   session. 409 `conflict` names the reason (`already_there`, `paused`, `connection_paused`, `disconnected`, or a word of the
   connection's problems), 422 `limit_reached` at 20 Jira projects, 429 when **Read now** comes within 5 minutes.
 - **Removing** (`removal.ts`, `of-connection.ts`): `copy=keep` leaves the tickets as they are; `copy=delete` hides them at once
   and the job `trackers.remove` deletes them 2,000 at a time. Pausing or removing the connection does the same to all its
   projects.
-- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` with ids, kinds and
-  counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
+- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` and those of a
+  mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
 - **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),
-  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts`.
+  `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
+  the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
+  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
 
 ## Search
 

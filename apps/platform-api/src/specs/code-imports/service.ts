@@ -19,6 +19,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { recordSpecsEvent } from '../activity.ts'
 import { enqueueLinkCheck } from '../design-docs/jobs.ts'
 import { LINK_RECHECK_JOB, LINK_RECHECK_MAX_ATTEMPTS, recheckDedupeKey } from '../design-docs/push-rechecks.ts'
+import { EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS, evidencePushDedupeKey } from '../rule-evidence/pushes.ts'
 import { repositoryConnected, repositoryLeft } from '../design-docs/store.ts'
 import { connectRepository, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { askForComparison } from './comparison.ts'
@@ -208,13 +209,13 @@ async function keep(tx: OrgTx, env: CodeImportsEnv, importId: string, versionId:
     actorUserId: version.createdBy,
     data: { project_id: row.projectId, version: version.number, database: result.facts.database, objects: result.facts.objects, unreadable: result.facts.unreadable.total, masked: result.masked.total, bytes: version.sizeBytes },
   })
-  await tellReaders(tx, env, row.projectId, gitRepositoryId, connectionId, result.commitSha)
+  await tellReaders(tx, env, row.projectId, gitRepositoryId, connectionId, result.commitSha, before?.commitSha ?? null)
   await askForComparison(tx, env.db, importId, at)
   return true
 }
 
-/** What a push does for a repository of a Git host (`code-index/push-events.ts`, `design-docs/push-rechecks.ts`). */
-async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gitRepositoryId: string, connectionId: string, commit: string): Promise<void> {
+/** What a push does for a repository of a Git host (`code-index/push-events.ts`, `design-docs/push-rechecks.ts`, `rule-evidence/pushes.ts`). */
+async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gitRepositoryId: string, connectionId: string, commit: string, before: string | null): Promise<void> {
   const queue = queueOf(env.db)
   for (const { workspaceId } of await workspacesOfRepository(tx, gitRepositoryId)) {
     await queue.enqueue(
@@ -224,6 +225,10 @@ async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gi
   }
   await queue.enqueue(
     { kind: LINK_RECHECK_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit }, dedupeKey: recheckDedupeKey(projectId, connectionId, commit), maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
+    tx,
+  )
+  await queue.enqueue(
+    { kind: EVIDENCE_PUSH_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: evidencePushDedupeKey(connectionId, commit), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
     tx,
   )
 }

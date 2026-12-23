@@ -8,11 +8,13 @@
  * and suggests in it (the built-in skill Decision log appends to its log this way); null for an uploaded file. DRD-1: a
  * file whose reading left something out says so (`readingNotes`), on its first page's text too. SRC-1: a file with a
  * source answers the source's name, the original's address and state (`sourceName`, `sourceUrl`, `sourceState`), on its
- * first page's text too.
+ * first page's text too. REG-2: a file that another one replaces says which one counts (`replacedBy`), on its first
+ * page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine } from '@nexgile/spec-model'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { replacementsOf } from '../../knowledge/copies/store.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
 import { originFields } from '../../knowledge/origins.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
@@ -35,13 +37,13 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
       select f.project_id as "projectId", f.folder_id as "folderId", d.id as "documentId"
       from knowledge_files f left join spec_documents d on d.id = f.document_id and d.org_id = f.org_id and d.deleted_at is null
       where f.id = ${input.fileId} and f.org_id = ${tx.orgId}`
-    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null }
+    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null, replacedBy: (await replacementsOf(tx, [input.fileId])).get(input.fileId) }
   })
   const file = found.hit
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...originFields(file.origin) }
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...originFields(file.origin) }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -59,6 +61,8 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   if (page.offset === 0 && file.readingNotes.length > 0) text = `_Found while this file was read: ${flat(file.readingNotes.join(' '))}_\n\n${text}`
   // KB-2: where the file is kept, on its first page
   if (page.offset === 0 && file.folderPath.length > 0) text = `_${flat(file.name)} is in the folder ${flat(file.folderPath.join(' / '))}._\n\n${text}`
+  // REG-2: another file counts instead, on its first page
+  if (page.offset === 0 && file.replacedBy) text = `_This is an older copy: a person said that ${flat(file.replacedBy.name)} (file ${file.replacedBy.id}) counts instead._\n\n${text}`
   // KB-4: a note written in the editor is a document: what reads it as it is now and what changes it
   if (page.offset === 0 && file.documentId) text = `_This note is the document ${file.documentId}: read_spec_document reads its text as it is now, and suggest_spec_change and comment_on_document change it._\n\n${text}`
   return { result, text }

@@ -7,6 +7,7 @@
  * | Limit | Used |
  * |---|---|
  * | `members.max` | members plus open invitations (PLT-04's `seatsUsed`) |
+ * | `guests.max` | guests plus addresses with an open invitation (SGN-2, `specs/guests/routes.ts`) |
  * | `workspaces.max` | workspaces not deleted |
  * | `runners.running.max` | workspaces running or about to |
  * | `runner.resource_classes` | (an allowed list: `adding` is the class asked for) |

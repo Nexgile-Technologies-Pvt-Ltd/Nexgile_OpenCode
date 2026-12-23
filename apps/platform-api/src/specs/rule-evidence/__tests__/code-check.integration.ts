@@ -113,14 +113,14 @@ describe('evidence that is right', () => {
   test("without a repository the first connected one, without a commit the head of its default branch; the file's own lines are kept", async () => {
     const head = hosts[ALPHA]!.branches.get('main')!
     const out = await one({ routine: 'refund', part: 'the limit' })
-    expect(out).toEqual({ code: { repositoryId: connected.alpha, repository: ALPHA, path: 'src/refund.ts', lineFrom: 3, lineTo: 4, commit: head, blob: expect.stringMatching(/^[0-9a-f]{40}$/), routine: 'refund', part: 'the limit', text: "  if (amount > 500) {\n    return 'approval'", state: 'checked', checkedAt: new Date(w.clock.now) } })
+    expect(out).toEqual({ code: { repositoryId: connected.alpha, repository: ALPHA, path: 'src/refund.ts', lineFrom: 3, lineTo: 4, commit: head, blob: expect.stringMatching(/^[0-9a-f]{40}$/), routine: 'refund', part: 'the limit', text: "  if (amount > 500) {\n    return 'approval'", state: 'checked', checkedAt: new Date(w.clock.now), seen: true } })
   })
   test('another repository by name, whatever its case; an older commit after the file changed', async () => {
     expect(await one({ repository: 'Octo-Org/BETA', path: 'cobol/REFUND.cbl', lineFrom: 1, lineTo: 2, quote: 'IF WS-AMOUNT > 750 PERFORM ASK-MANAGER' })).toMatchObject({ code: { repository: BETA, repositoryId: connected.beta, state: 'checked' } })
     const old = hosts[ALPHA]!.branches.get('main')!
     hosts[ALPHA]!.push('main', { 'src/refund.ts': REFUND.replace('500', '700') })
     expect(short(await one({}))).toBe('quote_not_found')
-    expect(await one({ commit: old })).toMatchObject({ code: { commit: old, state: 'checked' } })
+    expect(await one({ commit: old })).toMatchObject({ code: { commit: old, state: 'checked', seen: false } })
   })
   test('lines without a quote are taken as they are; lines given the wrong way round too', async () => {
     expect(await one({ quote: null })).toMatchObject({ code: { text: "  if (amount > 500) {\n    return 'approval'", state: 'checked' } })

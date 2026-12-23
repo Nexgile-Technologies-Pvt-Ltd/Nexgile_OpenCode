@@ -200,8 +200,9 @@ to such a file opens it in the web app, at the version and the lines it names.
   a secret stays: look for such values yourself.
 - **Not readable** lists the routines whose text the database keeps encrypted, and what the login had no right to.
 - **A newer export** of the same database, with **Import a newer export**, is a new version. The page lists what is new, what
-  changed and what is gone, and shows the changed lines of a file. Links and evidence are checked against the new version as
-  after a push. A file of another kind of database is refused.
+  changed and what is gone, and shows the changed lines of a file. Links are checked against the new version as
+  after a push, and [evidence follows its lines](../specs/rule-evidence.md#after-a-push). A file of another kind of database is
+  refused.
 - **Delete** removes the files, all versions, the uploads, the comparison and, on the runners, the copy and its index. Links and
   evidence that name it stay in the documents and are marked as missing.
 

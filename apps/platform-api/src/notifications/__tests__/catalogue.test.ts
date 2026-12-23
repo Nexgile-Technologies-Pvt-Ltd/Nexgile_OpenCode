@@ -134,7 +134,13 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', requestId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.')) {
+      if (type === 'guest.invitation_accepted') {
+        // SGN-2: the project its inviter gave access to
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type.startsWith('specs.') || type === 'guest.document_added') {
         // SPC-04: the document the payload names
         const documentId = Bun.randomUUIDv7()
         expect(spec.resource.of({ documentId, projectKey: 'NEX', specSlug: null, documentKind: 'design' } as never, 'org-1')).toEqual({ type: 'spec_document', id: documentId, orgId: 'org-1' })

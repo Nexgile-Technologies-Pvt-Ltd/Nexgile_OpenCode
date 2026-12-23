@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { OPEN_POINT_KEY_PATTERN, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -42,6 +42,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   sentForDeletedOrg?: true
   /** Recipients must be allowed `action` on this resource (`{ resource }` recipients: everyone who is). */
   resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
+  /** SGN-2: also sent to a guest of the organisation, while this document is given to them (guests.ts). */
+  guests?(payload: z.infer<P>): string
 }
 
 const Id = z.uuid()
@@ -202,6 +204,42 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ memberId: Id, memberName: Display.nullable(), role: Role }),
     defaults: { inApp: true, email: false },
     batch: true,
+  },
+  // SGN-2: guests. `invitation_received`: the link, to an address that may have no account yet; never a document's title,
+  // nor the words of who invites (the page behind the link shows both to the invited person). `document_added`: a guest
+  // was given another document or spec (`documents` of them, `documentId` the first). `invitation_accepted`: to who
+  // invited them.
+  'guest.invitation_received': {
+    category: 'specs',
+    owner: 'SGN-2',
+    payload: z.strictObject({
+      invitationId: Id,
+      orgName: Display,
+      inviterName: Display.nullable(),
+      role: z.enum(GUEST_ROLES),
+      endsOn: z.iso.date(),
+      acceptUrl: z.url().max(2048),
+      expiresAt: z.iso.datetime(),
+    }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+    sensitive: true,
+  },
+  'guest.document_added': {
+    category: 'specs',
+    owner: 'SGN-2',
+    payload: z.strictObject({ documentId: Id, documents: z.number().int().min(1).max(10_000), role: z.enum(GUEST_ROLES), inviterName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
+  },
+  'guest.invitation_accepted': {
+    category: 'specs',
+    owner: 'SGN-2',
+    payload: z.strictObject({ guestId: Id, guestName: Display.nullable(), domain: z.string().max(255), projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }),
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // PLT-15 / RUN-08: the runner's thread notices (ThreadNoticeKind).
   'thread.needs_you': threadType({ inApp: true, email: true }),
@@ -381,6 +419,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.comment.replied': {
     category: 'specs',
@@ -390,6 +429,7 @@ export const NOTIFICATION_TYPES = {
     // replies come in bursts: one digest email (PLT-12's table)
     batch: true,
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.comment.resolved': {
     category: 'specs',
@@ -397,6 +437,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   // SPC-07: approvals of a spec's phases. The payload names the phase's document (`documentKind` is the phase) and the
   // person who acted, never a note or a reason. `review.requested`: someone asked the recipient to review a phase (one
@@ -408,6 +449,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.approved': {
     category: 'specs',
@@ -415,6 +457,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.reopened': {
     category: 'specs',
@@ -422,6 +465,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   // SGN-1: approval steps. The payload names the phase's document and the step (its name, which the people who set the
   // policy wrote for these people). `step_opened`: the steps before the recipient's are done; `step_reminder`: it is
@@ -434,6 +478,7 @@ export const NOTIFICATION_TYPES = {
     payload: ApprovalStepPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.step_reminder': {
     category: 'specs',
@@ -441,6 +486,7 @@ export const NOTIFICATION_TYPES = {
     payload: ApprovalStepPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.sent_back': {
     category: 'specs',
@@ -448,6 +494,7 @@ export const NOTIFICATION_TYPES = {
     payload: ApprovalStepPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   'specs.phase.approval_outdated': {
     category: 'specs',
@@ -455,6 +502,7 @@ export const NOTIFICATION_TYPES = {
     payload: ApprovalStepPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    guests: (p: { documentId: string }) => p.documentId,
   },
   // SCP-8: the business case of a feedback theme. `returned`: the date of the decision Later came, so it waits for a
   // decision again; `value_check`: its theme shipped 30 days ago, and somebody should say, once, whether the promised

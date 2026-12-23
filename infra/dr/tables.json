@@ -206,6 +206,9 @@
   "knowledge_files": {
     "optional": true
   },
+  "knowledge_fingerprints": {
+    "optional": true
+  },
   "knowledge_folders": {
     "optional": true
   },
@@ -220,6 +223,9 @@
     "counts": false
   },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_similar_files": {
     "optional": true
   },
   "knowledge_source_folders": {
@@ -339,6 +345,21 @@
     "optional": true
   },
   "project_requests": {
+    "optional": true
+  },
+  "guest_invitations": {
+    "optional": true
+  },
+  "org_guests": {
+    "optional": true
+  },
+  "org_guest_grants": {
+    "optional": true
+  },
+  "org_guest_settings": {
+    "optional": true
+  },
+  "org_guest_reads": {
     "optional": true
   },
   "quality_entries": {
@@ -655,6 +676,9 @@
     "optional": true
   },
   "tracker_items": {
+    "optional": true
+  },
+  "tracker_mappings": {
     "optional": true
   },
   "tracker_projects": {

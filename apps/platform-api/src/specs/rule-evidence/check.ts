@@ -126,7 +126,7 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
 type FileRead = { lines: string[]; sha: string | null } | { refused: CodeRefusal } | { silent: TryLater }
 
 /** Runs `fn` at most `size` at a time. */
-function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
+export function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
   let running = 0
   const waiting: Array<() => void> = []
   return async (fn) => {
@@ -289,7 +289,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const found = checkCode(file.lines, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()) } }
+    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit } }
   }
 
   try {

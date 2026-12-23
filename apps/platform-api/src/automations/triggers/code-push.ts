@@ -8,8 +8,8 @@
  * path or the commit messages: an agent reads the changes with `get_push_changes`.
  *
  * SYNC-1.1, a trigger with `linkedFilesOnly`: when no live document of the automation's project links a file the push
- * changed or a folder above it (specs/design-docs/linking.ts, documents whose links are resolved against this repository),
- * the run is recorded skipped `no_linked_documents`: no action, no model turn, no cost. The files are read from the host's
+ * changed or a folder above it (specs/design-docs/linking.ts, documents whose links are resolved against this repository)
+ * nor has a rule whose evidence lies in one (RUL-1.2), the run is recorded skipped `no_linked_documents`: no action, no model turn, no cost. The files are read from the host's
  * message when the push arrives, in the transaction that queues the job. A message that may not list every changed file
  * (push.ts says when: on GitHub 20 commits or more, a new branch and a forced push; on GitLab always) settles it only when a
  * file it lists is linked. Else a push to GitHub runs as without the setting; for one to GitLab, whose messages are never

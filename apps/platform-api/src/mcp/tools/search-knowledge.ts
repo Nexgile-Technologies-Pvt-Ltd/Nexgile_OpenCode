@@ -8,6 +8,8 @@
  * `sourceUrl`, `sourceState`, in the text too).
  * DRD-1: a hit in a file whose reading left something out says so (`readingNotes`, in the text too).
  * LNG-1.3: a hit says what found it (`match`); the text marks those found by meaning alone, and says to read them first.
+ * REG-2: files that another one replaces are left out, and `replacedLeftOut` says how many would have been there; with
+ * `includeReplaced` they come after all the others, each with the file that counts (`replacedBy`).
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine } from '@nexgile/spec-model'
@@ -45,20 +47,25 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   const limit = input.limit ?? SPECS_MCP_LIMITS.knowledgeHitsDefault
   const retriever = retrieverOf(deps)
   const hits = []
+  let replacedLeftOut = 0
   for (const org of orgs) {
     if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: org.id, userId: ctx.principal.userId })) continue
-    const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) =>
-      retriever.search(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit }),
-    )
-    for (const { readingReport, ...h } of found) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
+    const found = await inOrg(deps, ctx, org, 'search_knowledge', async (tx) => {
+      const ask = { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit }
+      return input.includeReplaced ? { hits: await retriever.search(tx, ask), leftOut: 0 } : retriever.searchCounting(tx, ask)
+    })
+    replacedLeftOut += found.leftOut
+    for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
-  hits.sort((a, b) => b.score - a.score)
+  hits.sort((a, b) => Number(Boolean(a.replacedBy)) - Number(Boolean(b.replacedBy)) || b.score - a.score)
   const kept = hits.slice(0, limit)
   const text =
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}`)
+          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
-  return { result: { hits: kept }, text }
+  if (replacedLeftOut === 0) return { result: { hits: kept }, text }
+  const copies = replacedLeftOut === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replacedLeftOut} replaced copies left out: a person said that other files count instead of them.`
+  return { result: { hits: kept, replacedLeftOut }, text: `${text}\n\n${copies}` }
 })

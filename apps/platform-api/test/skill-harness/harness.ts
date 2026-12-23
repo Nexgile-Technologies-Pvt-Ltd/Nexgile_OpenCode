@@ -42,7 +42,9 @@
  *   A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like any document (KB-4's
  *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
  *   checked as propose.ts does (`agentChatProposalLinkProblem`). `report_security_finding` (IMP-10) keeps a report on
- *   the store (`findings`), one that says what another said once (`sameFinding`), and answers each the same. The writes are recorded
+ *   the store (`findings`), one that says what another said once (`sameFinding`), and answers each the same.
+ *   `list_tracker_items` (JSY-1.2) reads the tickets of the fixture's `jira/` under the mapping of the store, with the
+ *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused. The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -58,7 +60,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -92,7 +94,7 @@ import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
-import { nameTaken } from '../../src/mcp/tools/propose.ts'
+import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { FORBIDDEN as DEMANDS_FORBIDDEN, namedDemands, NO_LIST as NO_DEMAND_LIST, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
@@ -139,7 +141,10 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { ticketKeyOf, type LinkedTicket } from '../../src/trackers/groups.ts'
+import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
+import { copiedTicketsAnswer, linkedWorkItems } from './copied-tickets.ts'
 import { sameFinding as sameSecurityFinding } from '../../src/specs/finding-match.ts'
 
 // ── what a test gives and gets ──────────────────────────────────────────────
@@ -178,9 +183,11 @@ export interface SkillChatSwitches {
   feedback: boolean
   /** IMP-10: `specs.security_findings`, `report_security_finding` (absent: on). */
   security?: boolean
+  /** JSY-1.2: `specs.agent_tracker_items`, `list_tracker_items` (absent: on). */
+  trackerItems?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -209,6 +216,8 @@ export interface SkillProjectStore {
   codeDriftOn?: readonly string[]
   /** SCP-1: the project's list of demands (`skillDemandList`); null: none. */
   demands: SkillDemandList | null
+  /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
+  mapping: TrackerMapping | null
 }
 
 /** SCP-1: a list of demands and what the chats found in the sections of its source. */
@@ -276,7 +285,7 @@ export interface SkillStoreThread {
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
-  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], demands: null }
+  return { workflows: new Map(), documents: [], approved: new Set(), threads: [], notes: [], proposals: [], findings: [], demands: null, mapping: null }
 }
 
 /** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
@@ -606,11 +615,12 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       const described =
         p.tool === 'propose_work_items'
           ? {
-              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown; link?: { url?: unknown; title?: unknown } }>).map((i) => ({
+              workItems: (listed as Array<{ title?: unknown; purpose?: unknown; acceptance?: unknown; outOfScope?: unknown; status?: unknown; link?: { url?: unknown; title?: unknown } }>).map((i) => ({
                 title: String(i.title ?? ''),
                 purpose: typeof i.purpose === 'string' ? i.purpose : null,
                 acceptance: Array.isArray(i.acceptance) ? i.acceptance.map(String) : [],
                 outOfScope: typeof i.outOfScope === 'string' ? i.outOfScope : null,
+                ...(typeof i.status === 'string' ? { status: i.status } : {}),
                 // BRN-6: the ticket it links, as given
                 ...(i.link && typeof i.link.url === 'string' ? { link: { url: i.link.url, title: typeof i.link.title === 'string' ? i.link.title : null } } : {}),
               })),
@@ -741,6 +751,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const out = new Map<string, string>()
     for (const i of allItems()) if (i.status !== 'canceled' && i.documentIds.includes(documentId) && !out.has(titleKey(i.title))) out.set(titleKey(i.title), i.key)
     return out
+  }
+  /** JSY-1.2: as `ticketsAt`: which links are tickets of the copied Jira project, with the work item each has. */
+  const ticketsLinked = (items: ReadonlyArray<{ link?: { url: string } }>): Map<string, LinkedTicket> => {
+    const { tracker } = fixture
+    if (!tracker) return new Map()
+    const linked = linkedWorkItems(tracker, allItems())
+    return new Map(
+      items.flatMap(({ link }) => {
+        const key = link && ticketKeyOf(tracker.address, link.url)
+        return key ? [[link.url, { id: key, workItem: linked.get(key) ?? null }] as const] : []
+      }),
+    )
   }
   const projectTerms = options.terms ?? []
   const specOf = (ref: string) => docs().find((d) => d.spec && (d.spec.slug === ref || d.spec.id === ref))?.spec ?? null
@@ -1359,7 +1381,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const spec = str('spec')
         if (spec !== undefined && !specOf(spec)) throw new Refusal('not_found', `The spec ${spec} was not found in the project of this chat, or you cannot open it.`)
         // WI-1, as propose.ts: one title once a proposal, the source a document items come from, no item linked to it with the title
-        const items = input.items as Array<{ title: string }>
+        const items = input.items as Array<{ title: string; link?: { url: string } }>
         const seen = new Map<string, number>()
         for (const [n, item] of items.entries()) {
           const before = seen.get(titleKey(item.title))
@@ -1382,8 +1404,19 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             throw new Refusal('invalid_input', `${taken.join(', ')}: an item linked to this document has this title already. Leave ${taken.length === 1 ? 'it' : 'them'} out and propose the rest, or give an item a title of its own if it is other work.`)
           }
         }
+        // JSY-1.2: one work item for a ticket of the copied Jira project
+        const twice = ticketTwice(items, ticketsLinked(items))
+        if (twice) throw new Refusal('invalid_input', twice)
         requireRulesRead(turn, 'work_items.write')
         return propose(turn, 'propose_work_items', input, 'work_items')
+      }
+      case 'list_tracker_items': {
+        project(str('project'))
+        try {
+          return copiedTicketsAnswer(fixture, store.mapping, allItems(), input as z.output<(typeof SPECS_MCP_TOOLS)['list_tracker_items']['input']>)
+        } catch (err) {
+          throw err instanceof McpToolFailure ? new Refusal(err.code, err.message) : err
+        }
       }
       case 'get_push_changes': {
         // SYNC-1.2: a push of the fixture's `pushes.json`, by its repository (id or owner/name) and its two commits
@@ -1420,6 +1453,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
             url: `https://app.test/documents/${link.documentId}`,
             links: out,
+            // RUL-1.2: no fixture names the code behind a rule
+            rules: [],
+            ruleCount: 0,
           })),
           unlinkedPaths: grouped.unlinkedPaths,
           truncated: grouped.truncated,
@@ -2286,8 +2322,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const linked = source ? linkedTitlesOf(source) : new Map<string, string>()
       const created: ExtractedWorkItem[] = []
       const duplicates: string[] = []
-      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string; link?: { url: string; title?: string } }>) {
-        const duplicate = linked.get(titleKey(given.title))
+      for (const given of proposal.input.items as Array<{ title: string; purpose?: string; acceptance?: string[]; outOfScope?: string; type?: ExtractedWorkItem['type']; status?: ExtractedWorkItem['status']; link?: { url: string; title?: string } }>) {
+        const duplicate = linked.get(titleKey(given.title)) ?? (given.link && ticketsLinked([{ link: given.link }]).get(given.link.url)?.workItem)
         if (duplicate) {
           duplicates.push(duplicate)
           continue
@@ -2297,7 +2333,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           id: fixtureId(fixture.folder, 'applied-item', String(turn!.index), proposalId, String(n)),
           key: `${fixture.key}-${n}`,
           title: given.title.trim(),
-          status: 'backlog',
+          status: given.status ?? 'backlog',
+          ...(given.type ? { type: given.type } : {}),
           spec,
           documentIds: source ? [source] : [],
           purpose: given.purpose?.trim() || null,
@@ -2405,7 +2442,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.demands !== false || (t !== 'read_demand_section' && t !== 'propose_demands')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
-      (switches.security !== false || t !== 'report_security_finding'),
+      (switches.security !== false || t !== 'report_security_finding') &&
+      (switches.trackerItems !== false || t !== 'list_tracker_items'),
   )
 }
 

@@ -111,12 +111,12 @@ export function everyRuleOf(policy: ApprovalPolicy): ApprovalStepRule[][] {
 }
 
 /** 422 `not_org_member` for people who are not in the organisation. */
-export async function requireOrgMembers(tx: OrgTx, userIds: readonly string[]): Promise<void> {
+export async function requireOrgMembers(tx: OrgTx, userIds: readonly string[], guests: ReadonlySet<string> = new Set()): Promise<void> {
   if (userIds.length === 0) return
   const members = await tx.named('specs.approvals.org_members')<{ userId: string }>`
     select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and user_id = any(${`{${userIds.join(',')}}`}::uuid[])`
   const known = new Set(members.map((m) => m.userId))
-  const missing = userIds.filter((id) => !known.has(id))
+  const missing = userIds.filter((id) => !known.has(id) && !guests.has(id))
   if (missing.length > 0) throw new ApiError('not_org_member', undefined, { details: { userIds: missing } })
 }
 

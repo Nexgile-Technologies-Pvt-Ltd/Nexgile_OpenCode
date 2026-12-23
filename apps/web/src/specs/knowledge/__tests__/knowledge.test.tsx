@@ -52,7 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [], pictures: 0,
     languages: [],
     language: null,
-    personalData: null, reading: null, attachedTo: null, attachedFiles: 0,
+    personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
     ...overrides,
   }
 }

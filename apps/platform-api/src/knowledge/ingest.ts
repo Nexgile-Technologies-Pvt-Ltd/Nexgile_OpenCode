@@ -55,6 +55,7 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
 import { isMessageType } from './convert/file-types.ts'
+import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
@@ -218,7 +219,8 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number, s
 /**
  * Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in and
  * each read in its language (LNG-2, languages.ts); the file keeps the languages found. A passage whose text did not
- * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others.
+ * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others. The job
+ * `knowledge.compare` looks for files that say nearly the same (REG-2).
  */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
@@ -243,6 +245,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   }
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
   await keepVectors(tx, input.fileId, vectors)
+  await compareAgain(tx, input.fileId)
 }
 
 /** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
@@ -726,6 +729,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         async (tx) => {
           if (!(await settle(tx))) return false
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+          await forgetCopies(tx, fileId)
           if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.failed')`
             update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`

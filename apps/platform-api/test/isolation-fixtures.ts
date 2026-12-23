@@ -60,6 +60,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
+import { guestInvitationRows, guestRows } from './helpers/guests.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -690,6 +691,26 @@ function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoO
       const id = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => anUrgentFix(tx, { projectId: p.projectId, ownerId: owner, text, now: ctx.world.clock.now, merged: true, state }), { userId: owner })
       const input = make({ id, projectId: p.projectId }, ctx)
       return { input, ids: [...p.ids, id, text], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SGN-2: a guest of A and an open invitation, both for the design of a new spec, with ids and words only A knows. */
+function guestFixture(
+  make: (g: ASpecProject & { documentId: string; guestId: string; grantId: string; invitationId: string; token: string }, ctx: TwoOrgContext) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown },
+  opts: { mixed?: boolean; expect?: number } = {},
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const documentId = p.documentIds[1] as string
+      const [guest, invited] = [uniqueEmail('guest', 'guests.test'), uniqueEmail('invited-guest', 'guests.test')]
+      const row = { orgId: ctx.orgA.id, projectId: p.projectId, by: ctx.members.A.owner.userId, documentId, role: 'approver' as const, now: ctx.world.clock.now }
+      const { userId, guestId, grantId } = await guestRows(ctx.world.t.admin, { ...row, email: guest })
+      const { invitationId, token } = await guestInvitationRows(ctx.world.t.admin, { ...row, email: invited })
+      const input = make({ ...p, documentId, guestId, grantId, invitationId, token }, ctx)
+      const ids = [...p.ids, userId, guestId, grantId, invitationId, guest, invited]
+      return { input, ids, ...(opts.expect ? { expect: opts.expect } : {}), ...(input.params && opts.mixed !== false ? { mixed: underB(ctx, { ...input, params: input.params }) } : {}) }
     },
   }
 }
@@ -1950,6 +1971,17 @@ async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: st
   return { id, projectId: f.projectId, connectionId, ids: [id, f.projectId, connectionId, ticketId, ...Object.values(made)] }
 }
 
+const trackerMapping = (type: string) => ({ types: [{ id: '1', name: type, to: 'story' }], statuses: [], resolutions: [], fields: { acceptance: null, estimate: null, requirement: null }, notChangedSince: null, groupBy: 'epic' })
+
+/** JSY-1.2: a mapping that A keeps as a set. */
+async function aMappingSet(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const [id, name, type] = [Bun.randomUUIDv7(), `A secret set ${++n}`, `A secret type ${n}`]
+  await ctx.world.t.db.withOrg(A(ctx), (tx) => tx.named('test.trackers.mapping_set')`
+    insert into tracker_mappings (id, org_id, name, mapping, saved_by, saved_at)
+    values (${id}, ${tx.orgId}, ${name}, ${JSON.stringify(trackerMapping(type))}::text::jsonb, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`)
+  return { id, ids: [id, name, type] }
+}
+
 /** A fixture of a route that names A's Jira project. */
 function trackerFixture(more: { query?: Record<string, string>; body?: unknown } = {}, make: (t: { id: string; projectId: string; connectionId: string }) => Record<string, string> = (t) => ({ trackerId: t.id })): IsolationFixture {
   return {
@@ -2806,6 +2838,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
+  'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
+  'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
   'specs.openPoints.list': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { state: 'all' } })),
@@ -2895,6 +2929,28 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectRequests.accept': projectRequestFixture('received', () => ({ version: 1, date: '2099-01-01' })),
   'specs.projectRequests.refuse': projectRequestFixture('received', () => ({ version: 1, reason: 'Refused by B' })),
   'specs.projectRequests.move': projectRequestFixture('received', () => ({ version: 1, date: '2099-01-01' })),
+  // SGN-2: another organisation's guests, their invitations and what they may see; an invitation in the wrong hands says who it is from
+  'specs.guests.list': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId } })),
+  'specs.guests.invite': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId }, body: { email: uniqueEmail('taken', 'guests.test'), documentIds: [g.documentId], role: 'viewer' } })),
+  'specs.guests.resend': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
+  'specs.guests.revoke': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
+  'specs.guests.updateGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId }, body: { role: 'viewer' } })),
+  'specs.guests.endGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId } })),
+  'guests.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
+  // under B's organisation A's guests are none: 200 with nobody ended (guests.integration.ts)
+  'guests.end': guestFixture((g, ctx) => ({ params: { orgId: A(ctx) }, body: { guestIds: [g.guestId, g.invitationId] } }), { mixed: false }),
+  'guests.settings': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'guests.updateSettings': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, body: { enabled: false, allowedDomains: [], allowWithSso: false } }), { mixed: false }),
+  'guest.invitations.lookup': {
+    exempt: 'authorised by the invitation token, a secret only the invited person gets; the titles are for the invited address alone (guests.integration.ts)',
+  },
+  'guest.invitations.accept': guestFixture((g) => ({ body: { token: g.token } }), { expect: 403 }),
+  'guest.orgs': guestFixture(() => ({}), { expect: 200 }),
+  'guest.documents.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'guest.documents.get': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
+  'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
+  'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
+  'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),
@@ -3131,6 +3187,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.pages.list': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.pages.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, page: '1' } })),
   'specs.knowledge.pages.correct': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, page: '1' }, body: { version: 1, revision: 0, text: 'Written by B' } })),
+  // REG-2: the near-copies of A's files, and which of them counts
+  'specs.knowledge.org.copies.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeFile(ctx)).ids }) },
+  'specs.knowledge.project.copies.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
+  'specs.knowledge.copies.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, otherId: f.fileId } })),
+  'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.unlock': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { version: 1, password: 'tried-by-b' } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
@@ -3399,6 +3460,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackers.update': trackerFixture({ body: { paused: true } }),
   'specs.trackers.read': trackerFixture(),
   'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
+  'specs.trackers.mapping': trackerFixture(),
+  'specs.trackers.saveMapping': trackerFixture({ body: { mapping: trackerMapping('Story'), saveAs: 'Another set' } }),
+  'specs.trackers.removeMappingSet': {
+    setup: async (ctx) => {
+      const set = await aMappingSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId: set.id } }, ids: set.ids, mixed: { params: { orgId: B(ctx), setId: set.id } } }
+    },
+  },
   'specs.pastVersions.list': pastVersionFixture((v, orgId) => ({ params: { orgId, documentId: v.documentId } })),
   'specs.pastVersions.add': pastVersionFixture((v, orgId) => ({
     params: { orgId, documentId: v.documentId },

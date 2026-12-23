@@ -271,4 +271,18 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.inviteTitle': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
+  // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
+  'specs.guests.errors.notAllowed': 'team',
+  'web.notifications.types.guest.document_added.description': 'team',
+  'web.notifications.types.guest.invitation_received.description': 'team',
+  'web.notifications.email.guest.document_added.body_approver': 'otherSpace',
+  'web.notifications.email.guest.document_added.body_commenter': 'otherSpace',
+  'web.notifications.email.guest.document_added.body_viewer': 'otherSpace',
+  'web.notifications.email.guest.document_added.subject_anonymous_one': 'otherSpace',
+  'web.notifications.email.guest.document_added.subject_anonymous_other': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_approver': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_commenter': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_viewer': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.subject_anonymous': 'otherSpace',
+  'web.notifications.email.layout.reason_guest': 'otherSpace',
 }

@@ -37,6 +37,8 @@
  *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
  *   and take away an earlier version nobody decided about. A note with personal data is saved with the values hidden or
  *   with a reason.
+ * - REG-2: files whose texts say nearly the same are listed in groups, where a person says which of them counts
+ *   (SimilarFiles.tsx); a file that another one replaced says so here and in the search's results.
  *
  * Upload progress and each result are read out in a `polite` live region. Names, notes and snippets are text, never
  * HTML. The page never decides access: the server answers every request, and its error is worded with
@@ -46,7 +48,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -69,6 +71,8 @@ import { foundOf, foundWords } from '../personal-data/model'
 import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
+import { olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
+import { CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
@@ -154,6 +158,12 @@ export interface FileRowProps {
   onCorrected?(): void
   /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
   onDiscardVersion?(version: number): void
+  /** REG-2: a file replaced by another counts again; without it the row only says what replaced it. */
+  onCountAgain?(): void
+  /** REG-2: whether it replaces the one a person chose before it came. */
+  question?: CopyQuestion
+  onAnswer?(replaces: boolean): void
+  onCompareCopies?(): void
 }
 
 /** KB-3's Open as a link: the look of a primary button. */
@@ -258,6 +268,8 @@ export function FileRow(p: FileRowProps) {
       </p>
       <FileSource name={p.file.name} source={p.file.source} canManage={p.canManage} locale={p.locale} />
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
+      <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
+      {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
       {reason && (
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
           {t(reason.key, reason.values)}
@@ -432,6 +444,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <span className="break-all font-medium">{h.name}</span>
             {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
+            {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.match === 'meaning' && <span className="text-label-xs text-foreground/60" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
           {h.folderPath.length > 0 && (
@@ -524,6 +537,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [deciding, setDeciding] = useState<KnowledgeFile | null>(null)
   // DRD-8: the file whose pictures are open
   const [looking, setLooking] = useState<KnowledgeFile | null>(null)
+  // REG-2: the groups of near-copies are open, with the two files to compare when a row's question asked for that
+  const [copiesOpen, setCopiesOpen] = useState<{ comparing: { from: KnowledgeCopy; to: KnowledgeCopy } | null } | null>(null)
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
   const [undecidedOnly, setUndecidedOnly] = useState(false)
   // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
@@ -646,6 +661,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
   const working = stillWorking(files)
+  // REG-2: read again when a file came, went, was read again or stopped counting
+  const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId)
+  const filesKey = files.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
+  const filesRead = useRef<string | null>(null)
+  useEffect(() => {
+    if (list.status !== 'ready') return
+    if (filesRead.current !== null && filesRead.current !== filesKey) void reloadCopies()
+    filesRead.current = filesKey
+  }, [list.status, filesKey, reloadCopies])
+  const questions = useMemo(() => (canManage ? questionsOf(copies) : new Map<string, CopyQuestion>()), [copies, canManage])
 
   const shownIsHere = shown !== null && files.some((f) => f.id === shown.fileId)
   useEffect(() => {
@@ -925,6 +950,36 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     }
   }
 
+  /** REG-2: says which near-copy counts, and shows it on the rows of the files it is about. */
+  async function decideCopy(file: Pick<KnowledgeFile, 'id'>, body: KnowledgeCopiesBody) {
+    const group = copies?.groups.find((g) => g.files.some((f) => f.id === file.id))
+    await decideCopies(file, body)
+    const about = new Set([file.id, ...(group?.files.map((f) => f.id) ?? [])])
+    const listed = filesRef.current.filter((f) => about.has(f.id)).slice(0, KNOWLEDGE_COPY_FILES_MAX)
+    if (listed.length > 0) await rereadFiles(listed)
+  }
+
+  /** The same from a file's own row, which says what became of it. */
+  async function decideOnRow(file: KnowledgeFile, body: KnowledgeCopiesBody, words: string) {
+    if (busyFile) return
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      await decideCopy(file, body)
+      setAnnouncement(t(words, { name: file.name }))
+    } catch (error) {
+      setActionProblem(knowledgeProblem(error))
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  function answerCopy(file: KnowledgeFile, { group, file: copy }: CopyQuestion, replaces: boolean) {
+    void (replaces
+      ? decideOnRow(file, { decision: 'only_this', others: replacedIf(group, copy) }, 'specs.knowledge.copies.done.chosen')
+      : decideOnRow(file, { decision: 'this_too', others: othersOf(group, copy) }, 'specs.knowledge.copies.done.both'))
+  }
+
   function closeNote() {
     setNoteOpen(false)
     setNoteName('')
@@ -1097,6 +1152,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     } catch (error) {
       setSearch({ status: 'error', query: q, problem: knowledgeProblem(error) })
     }
+  }
+
+  const openComparison = (question: CopyQuestion) => {
+    const [from, to] = olderFirst(question.file, question.chosen)
+    setCopiesOpen({ comparing: { from, to } })
+  }
+  const rowQuestion = (file: KnowledgeFile) => {
+    const question = questions.get(file.id)
+    if (!question) return {}
+    return { question, onAnswer: (replaces: boolean) => answerCopy(file, question, replaces), onCompareCopies: () => openComparison(question) }
   }
 
   const addedBy = useMemo(() => (file: KnowledgeFile) => addedByWords(file, names, t), [names, t])
@@ -1312,6 +1377,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                 </SecondaryButton>
               </div>
             )}
+            <SimilarFilesLine copies={copies} onOpen={() => setCopiesOpen({ comparing: null })} />
             {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
             {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
             {list.status === 'ready' && files.length === 0 && (
@@ -1372,6 +1438,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onDecide={() => setDeciding(file)}
                     {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}
                     onDiscardVersion={(version) => void discardVersion(file, version)}
+                    onCountAgain={() => void decideOnRow(file, { decision: 'counts' }, 'specs.knowledge.copies.done.counts')}
+                    {...rowQuestion(file)}
                   />
                 ))}
               </ul>
@@ -1402,6 +1470,19 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
             setActionProblem(problem)
             refreshQuietly()
           }}
+        />
+      )}
+      {copiesOpen && copies && (
+        <SimilarFilesDialog
+          client={client}
+          orgId={orgId}
+          projectId={projectId}
+          copies={copies}
+          locale={locale}
+          decide={decideCopy}
+          problemOf={knowledgeProblem}
+          comparing={copiesOpen.comparing}
+          onClose={() => setCopiesOpen(null)}
         />
       )}
       {deciding && (

@@ -142,6 +142,12 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_request.done': 'specs.project.activity.requestDone',
   'specs.project_request.reopened': 'specs.project.activity.requestReopened',
   'specs.project_request.settings_changed': 'specs.project.activity.requestSettingsChanged',
+  // SGN-2: guests (named by nothing: the entry holds no address)
+  'specs.guest.invited': 'specs.project.activity.guestInvited',
+  'specs.guest.invitation_resent': 'specs.project.activity.guestInvitationResent',
+  'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
+  'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
+  'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
@@ -196,6 +202,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (!key || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
+  if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }

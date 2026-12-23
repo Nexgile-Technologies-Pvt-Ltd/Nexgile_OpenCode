@@ -52,6 +52,8 @@ import { READ_JOB } from '../object-class.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from '../routes.ts'
 import { readVersion, sweepImports } from '../service.ts'
 import { signImportToken } from '../token.ts'
+import { codeCheckEnv } from '../../rule-evidence/env.ts'
+import { EVIDENCE_PUSH_JOB, registerEvidencePushJobs } from '../../rule-evidence/pushes.ts'
 
 setDefaultTimeout(60_000)
 
@@ -156,6 +158,7 @@ beforeAll(async () => {
     flags: w.deps.flags,
   })
   await ensureInternalAgentClient(w.t.db)
+  registerEvidencePushJobs(registry, { env: () => codeCheckEnv(w.deps), enabled: () => true })
   registerCodeImportJobs(registry, () => codeImportsEnv(w.deps), () => comparisonEnv(w.deps))
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -216,13 +219,13 @@ async function aProject(repositories: string[] = []): Promise<{ projectId: strin
   )
 }
 
-const jobCtx = (over: Partial<JobContext> = {}): JobContext => ({ attempt: 1, maxAttempts: 3, log: log.logger, now: () => new Date(w.clock.now), signal: new AbortController().signal, ...over }) as JobContext
+const jobCtx = (over: Partial<JobContext> = {}): JobContext => ({ orgId: A, attempt: 1, maxAttempts: 3, log: log.logger, now: () => new Date(w.clock.now), signal: new AbortController().signal, ...over }) as JobContext
 
 /** Runs the queued jobs of these kinds of an import, oldest first. */
 async function runJobs(kinds: string[], ids: string[]): Promise<number> {
   const jobs = (await w.t.admin`
     select id, kind, payload from jobs where kind = any(${`{${kinds.join(',')}}`}::text[]) and status = 'queued'
-      and (payload->>'versionId' = any(${`{${ids.join(',')}}`}::text[]) or payload->>'importId' = any(${`{${ids.join(',')}}`}::text[])) order by created_at, id`) as Array<{ id: string; kind: string; payload: Record<string, unknown> }>
+      and (payload->>'versionId' = any(${`{${ids.join(',')}}`}::text[]) or payload->>'importId' = any(${`{${ids.join(',')}}`}::text[]) or payload->>'projectId' = any(${`{${ids.join(',')}}`}::text[])) order by created_at, id`) as Array<{ id: string; kind: string; payload: Record<string, unknown> }>
   for (const job of jobs) {
     await registry.get(job.kind)!.handler(job.payload, jobCtx())
     await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
@@ -466,6 +469,34 @@ describe('links into the database', () => {
     expect((await source({ commit: '0'.repeat(40) })).body.error.details).toMatchObject({ problem: 'commit_not_found' })
     // no repository named: the first one is the one of the Git host, never the import
     expect((await source({ repository: undefined })).body.error.details).toMatchObject({ problem: 'file_not_found' })
+  })
+
+  test('a newer export is followed by the evidence as a push is: moved lines, other lines, none, and the old ones again', async () => {
+    const { projectId } = await aProject([alpha])
+    const { importId } = await imported(projectId)
+    const name = (await detail(importId)).fullName!
+    const documentId = await aDesign(projectId, `followed-${n}`, '# Orders\n\n## Behaviour and rules\n\n- REQ-ORD-001: No order is taken at the weekend.\n', { kind: 'feature' })
+    const made = await w.call(P.owner, 'POST', `${org()}/documents/${documentId}/sources`, { anchor: 'REQ-ORD-001', target: { kind: 'code', repository: name, path: 'sales/triggers/no_weekend.sql', lineFrom: 1, lineTo: 2, quote: NO_WEEKEND } })
+    expect(made.status).toBe(201)
+    const next = async (trigger: string | null) => {
+      const objects = SHOP.flatMap((o) => (o.name !== 'no_weekend' ? [o] : trigger === null ? [] : [{ ...o, text: trigger }]))
+      await imported(projectId, objects, { importId })
+      expect(await runJobs([EVIDENCE_PUSH_JOB], [projectId])).toBe(1)
+      return (await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/sources`)).body.items[0].code
+    }
+    const commit = async () => (await detail(importId)).current!.ready!.commitSha
+    // the first version had a job too, with nothing to follow
+    await runJobs([EVIDENCE_PUSH_JOB], [projectId])
+
+    const note = '-- asked for by the shops'
+    const moved = await next(`${note}\n${NO_WEEKEND}`)
+    expect(moved).toMatchObject({ state: 'checked', lineFrom: 2, lineTo: 3, text: NO_WEEKEND, commit: await commit(), now: null })
+    const other = NO_WEEKEND.replace('insert on', 'insert or update on')
+    const changed = await next(`${note}\n${other}`)
+    expect(changed).toMatchObject({ state: 'changed', text: NO_WEEKEND, commitGone: false, now: { path: 'sales/triggers/no_weekend.sql', lineFrom: 2, lineTo: 3, text: other, commit: await commit() } })
+    expect(changed.now.url).toContain(`/database/${importId}?file=sales%2Ftriggers%2Fno_weekend.sql&commit=${await commit()}#L2-L3`)
+    expect(await next(null)).toMatchObject({ state: 'gone', text: NO_WEEKEND, commitGone: false, now: null })
+    expect(await next(NO_WEEKEND)).toMatchObject({ state: 'checked', lineFrom: 1, lineTo: 2, commit: await commit(), now: null })
   })
 })
 

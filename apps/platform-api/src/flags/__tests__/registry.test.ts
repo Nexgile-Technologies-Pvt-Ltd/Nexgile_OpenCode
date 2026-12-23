@@ -61,6 +61,10 @@ describe('the registry', () => {
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',
       'specs.knowledge.unlock': 'specs.knowledge_passwords',
+      'specs.knowledge.org.copies.list': 'specs.knowledge_copies',
+      'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
+      'specs.knowledge.copies.compare': 'specs.knowledge_copies',
+      'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)
@@ -79,6 +83,8 @@ describe('the registry', () => {
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
       'specs.ruleIds.create': 'specs.rule_evidence',
+      'specs.sources.confirm': 'specs.rule_evidence',
+      'specs.sources.codeFiles': 'specs.rule_evidence',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',
@@ -100,6 +106,14 @@ describe('the registry', () => {
       'specs.projectRequests.accept': 'specs.project_requests',
       'specs.projectRequests.refuse': 'specs.project_requests',
       'specs.projectRequests.move': 'specs.project_requests',
+      // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
+      'specs.guests.invite': 'specs.guests',
+      'specs.guests.resend': 'specs.guests',
+      'guest.documents.list': 'specs.guests',
+      'guest.documents.get': 'specs.guests',
+      'guest.documents.approve': 'specs.guests',
+      'guest.documents.withdrawApproval': 'specs.guests',
+      'guest.documents.sendBack': 'specs.guests',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -293,6 +307,12 @@ describe('the registry', () => {
     }
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual([
       'fileTransfers.create',
+      // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
+      'guest.documents.approve',
+      'guest.documents.get',
+      'guest.documents.list',
+      'guest.documents.sendBack',
+      'guest.documents.withdrawApproval',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
