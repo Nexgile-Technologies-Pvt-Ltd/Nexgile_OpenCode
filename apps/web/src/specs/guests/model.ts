@@ -120,7 +120,8 @@ export function grantsFor(entry: GuestEntry, document: { documentId: string; spe
 }
 
 /** What an access is to. */
-export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea'>): string {
+export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea' | 'questions'>): string {
+  if (grant.questions) return t('specs.guests.grant.questions', { title: grant.questions.title })
   if (grant.spec) return t('specs.guests.grant.spec', { title: grant.spec.title })
   const document = grant.document
   if (!document) return ''

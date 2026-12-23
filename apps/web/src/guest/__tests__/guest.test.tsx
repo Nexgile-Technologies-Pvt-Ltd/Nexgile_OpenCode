@@ -14,7 +14,7 @@ import { GuestSigning } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
 import { guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
-import { GUEST_INVITE_PATH, guestChangePath, guestDocumentPath, guestHomePath, guestSlugOfPath, isGuestDocumentId } from '../paths'
+import { GUEST_INVITE_PATH, guestChangePath, guestDocumentPath, guestHomePath, guestQuestionsPath, guestSlugOfPath, isGuestDocumentId, memberQuestionsPath } from '../paths'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-23T10:00:00.000Z'
@@ -39,6 +39,9 @@ describe('addresses', () => {
   test('outside /o/…, and each is a route of the shell', () => {
     expect([guestHomePath('acme'), guestDocumentPath('acme', id(3)), guestDocumentPath('acme', id(3), 'th 1')]).toEqual(['/shared/acme', `/shared/acme/${id(3)}`, `/shared/acme/${id(3)}?thread=th%201`])
     expect(guestChangePath('acme', id(4))).toBe(`/shared/acme/changes/${id(4)}`)
+    expect([guestQuestionsPath('a b', id(5)), memberQuestionsPath('a b', id(5))]).toEqual([`/shared/a%20b/questions/${id(5)}`, `/answer/a%20b/${id(5)}`])
+    expect([guestQuestionsPath('acme', id(5)), memberQuestionsPath('acme', id(5))].map(shellRouteOf)).toEqual(['guestQuestions', 'answerQuestions'])
+    expect([guestQuestionsPath('acme', id(5)), memberQuestionsPath('acme', id(5))].map(guestSlugOfPath)).toEqual(['acme', null])
     expect([GUEST_INVITE_PATH, guestHomePath('acme'), guestDocumentPath('acme', id(3)), guestChangePath('acme', id(4))].map(shellRouteOf)).toEqual(['guestInvite', 'guestHome', 'guestDocument', 'guestChangeRequest'])
   })
 
@@ -227,6 +230,9 @@ test("a guest's notification leads to the document on their own page, a comment'
   expect(link('specs.comment.mention', { documentId: id(3), threadId: id(5) })).toBe(`/shared/acme/${id(3)}?thread=${id(5)}`)
   expect(link('specs.comment.mention', { documentId: id(3), threadId: '../x' })).toBe(`/shared/acme/${id(3)}`)
   for (const payload of [null, {}, { documentId: 'javascript:alert(1)' }, { documentId: 7 }]) expect(link('specs.review.requested', payload)).toBe('/shared/acme')
+  // SCP-6: questions they were asked
+  expect(link('specs.question_set.reminder', { setId: id(5) })).toBe(`/shared/acme/questions/${id(5)}`)
+  expect(link('specs.question_set.reminder', { setId: '../x', documentId: id(3) })).toBe('/shared/acme')
   // SCP-3: a change request they are to decide
   expect(link('specs.change_request.waiting', { requestId: id(4), documentId: id(3), projectKey: 'NEX' })).toBe(`/shared/acme/changes/${id(4)}`)
   expect(link('specs.change_request.waiting', { requestId: '../x', documentId: id(3) })).toBe('/shared/acme')

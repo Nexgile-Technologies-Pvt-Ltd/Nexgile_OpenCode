@@ -24,16 +24,13 @@ import { IMPACT_FLAG } from '../impact/job.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { areasOn } from '../areas/reach.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
+import { countInvitation } from './invitation-quota.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
 import { acceptInvitation, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
 import { grantJson, guestBlockOf, guestDomains, guestEntriesJson, guestEntry, guestsUsed, listGuestEntries, readGrant, readGuestSettings } from './store.ts'
 
 // PLT-11 counts `guests.max` apart from the members: a guest is not a seat.
 registerQuotaCounter('guests.max', (tx, { now }) => guestsUsed(tx, now))
-
-/** Invitations of guests (made or sent again) of one organisation in an hour and in a day, apart from its members'. */
-export const GUEST_INVITATIONS_PER_ORG_HOUR = 50
-export const GUEST_INVITATIONS_PER_ORG_DAY = 100
 
 const INVITES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 const TOKEN_USE: RateLimitRule[] = [
@@ -46,20 +43,6 @@ const PROJECT_LIST = 500
 export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
   const notices = { notifier: deps.notifier, publicUrl: deps.config.publicUrl }
   const env = (ctx: RequestContext): GuestsEnv => ({ db: deps.db, now: deps.now, specs: specsContext(deps, ctx), audit: deps.auditSink, quotas: deps.usage.quotas, notices })
-
-  /** 429 past the invitations an organisation may send, counted after the check of the caller's rights. */
-  const invitationQuota = async (orgId: string) => {
-    for (const [key, limit, windowSeconds] of [
-      [`guests.invitations:${orgId}`, GUEST_INVITATIONS_PER_ORG_HOUR, 3600],
-      [`guests.invitations.day:${orgId}`, GUEST_INVITATIONS_PER_ORG_DAY, 86_400],
-    ] as const) {
-      const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
-      if (result.allowed) continue
-      const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
-      deps.metrics.rateLimitRefusals.inc({ route: 'specs.guests' })
-      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
-    }
-  }
 
   /** The answer of an invitation, and its email in the same transaction. */
   const answer = async (ctx: RequestContext, projectId: string, made: Invited): Promise<InviteGuestResult> => {
@@ -123,7 +106,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     'specs.guests.invite': {
       ...invites,
       async handle(ctx, { params, body }) {
-        await invitationQuota(params.orgId)
+        await countInvitation(deps, params.orgId)
         if (body.withArea && !areasOn(params.orgId, actorOf(ctx).userId)) throw new ApiError('feature_disabled')
         return answer(ctx, params.projectId, await inviteGuest(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body))
       },
@@ -132,7 +115,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
     'specs.guests.resend': {
       ...invites,
       async handle(ctx, { params }) {
-        await invitationQuota(params.orgId)
+        await countInvitation(deps, params.orgId)
         return answer(ctx, params.projectId, await resendInvitation(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.invitationId))
       },
     },

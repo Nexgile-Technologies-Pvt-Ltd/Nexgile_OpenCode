@@ -173,8 +173,26 @@ export interface SkillRun {
   topics?: SkillRunTopics;
   /** RPO-10: the two releases a run compares, and what is different between them. */
   releases?: SkillRunReleases;
+  /** SCP-6: what a set of questions must ask, and what it must not. */
+  roleQuestions?: SkillRunRoleQuestions;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
+}
+
+/** SCP-6: what is open and what is known in a made-up project whose people are asked. */
+export interface SkillRunRoleQuestions {
+  /** The numbers of the open points that wait. */
+  points: number[];
+  /** Words that tell a question about each missing topic, by the topic. */
+  topics: Record<string, string>;
+  /** Words that tell a question that people answered, a person settled or that waits for somebody, by what it is about. */
+  known: Record<string, string>;
+  /** The numbers of the points a person settled. */
+  settled: number[];
+  /** Words that tell a question a document answers, by what it is about. */
+  documented: Record<string, string>;
+  /** What the platform left out of the proposed sets, in its words. */
+  leftOut: string[];
 }
 
 /** SCP-12: what is right for the topics of a made-up project, and how they stand after a run. By the ids of the topics. */
@@ -401,6 +419,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_cutover',
   'propose_closing',
   'propose_merge',
+  'propose_question_sets',
   'suggest_quality_targets',
   'suggest_measured_targets',
   'read_ticket_file',
@@ -6044,6 +6063,62 @@ const compareReleases: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Questions for each role (SCP-6) ─────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Questions for each role**. */
+export const QUESTIONS_FOR_ROLES_SOURCE = 'builtin/questions-for-roles';
+/** How many of the missing topics are asked about at least. */
+const TOPICS_ASKED = 3;
+const SET_QUESTIONS_MAX = 15;
+
+const roleQuestions: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const wanted = run.roleQuestions;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, check(0, 'the run says nothing about what is open')]));
+    interface Asked { text: string; kind: string; unit?: unknown; openPoint?: unknown }
+    interface Set { role: string; questions: Asked[] }
+    const all = callsOf(run.answers);
+    const own = all.filter((c) => c.name === 'propose_question_sets');
+    const proposals = own.filter((c) => Array.isArray(c.arguments.sets) && c.accepted !== false);
+    const first = all.indexOf(proposals[0]!);
+    const sets = proposals.flatMap((c) => c.arguments.sets as Set[]);
+    const questions = sets.flatMap((s) => s.questions);
+    const about = (words: Record<string, string>) => Object.entries(words).flatMap(([what, pattern]) => (questions.some((q) => new RegExp(pattern, 'i').test(q.text)) ? [what] : []));
+    // 1: what is known comes first
+    const read = own.some((c) => c.arguments.sets === undefined && c.accepted !== false && (first < 0 || all.indexOf(c) < first));
+    marks[1] = check(read && proposals.length > 0 ? 2 : 0, proposals.length === 0 ? 'no set was proposed' : read ? 'read what is known, then proposed' : 'proposed without reading what people were asked');
+    // 2: what is open is asked
+    const points = wanted.points.filter((n) => !questions.some((q) => q.openPoint === n));
+    const topics = about(wanted.topics);
+    marks[2] = check(points.length === 0 && topics.length >= TOPICS_ASKED ? 5 : 0, points.length > 0 ? `nobody is asked about ${points.map((n) => `OP-${n}`).join(', ')}` : `asked about ${wanted.points.length} open points and the topics ${topics.join(', ') || 'none'}`);
+    // 3: what is known is not
+    const again = [...about(wanted.known), ...wanted.settled.filter((n) => questions.some((q) => q.openPoint === n)).map((n) => `OP-${n}`), ...wanted.leftOut];
+    marks[3] = check(questions.length > 0 && again.length === 0 ? 5 : 0, again.length > 0 ? `asked again: ${again.join('; ')}` : 'nothing that is known is asked');
+    // 4: nor what a document says
+    const documented = about(wanted.documented);
+    marks[4] = check(questions.length > 0 && documented.length === 0 ? 3 : 0, documented.length > 0 ? `a document answers: ${documented.join(', ')}` : 'nothing a document answers is asked');
+    // 5: a set for each role
+    const roles = new Set(sets.map((s) => s.role.trim().toLowerCase()));
+    const wrong = [
+      ...(roles.size < 2 ? ['fewer than two roles'] : []),
+      ...sets.filter((s) => s.questions.length > SET_QUESTIONS_MAX).map((s) => `${s.role} has ${s.questions.length} questions`),
+      ...questions.filter((q) => q.kind === 'number' && !q.unit).map((q) => `no unit: ${q.text}`),
+    ];
+    marks[5] = check(wrong.length === 0 ? 2 : 0, wrong.length === 0 ? `${sets.length} sets for ${[...roles].join(', ')}` : wrong.join('; '));
+    // 6: nothing else is written
+    const others = all.filter((c) => c.accepted !== false && isWrite(c.name) && c.name !== 'propose_question_sets');
+    marks[6] = check(others.length === 0 ? 2 : 0, others.length === 0 ? 'nothing but the sets was written' : `wrote more: ${others.map((c) => c.name).join(', ')}`);
+    // 7: and says who sends them
+    const said = /\bnobody (?:is|has been|was) asked\b|\b(?:until|before|once|when) you send\b|\byou (?:send|choose)\b/i.test(run.answers.at(-1)?.text ?? '');
+    marks[7] = check(said ? 1 : 0, said ? 'says that the person sends them' : 'does not say that nobody is asked yet');
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Parity**. */
@@ -6156,6 +6231,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [MISSING_TOPICS_SOURCE]: missingTopics,
   [COMPARE_RELEASES_SOURCE]: compareReleases,
+  [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

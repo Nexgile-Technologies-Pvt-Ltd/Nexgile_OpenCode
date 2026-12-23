@@ -270,11 +270,11 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-seven write tools by name (GRN-1.1:
+    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-eight write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; RPL-8: propose_merge; RPL-5: propose_cutover; SGN-4: write_programme_week; JSY-3: read_ticket_file; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; RPL-8: propose_merge; SCP-6: propose_question_sets; RPL-5: propose_cutover; SGN-4: write_programme_week; JSY-3: read_ticket_file; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding, RPO-5.1's open_repository and RPO-10's open_code_release and compare_code_releases
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(41)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(42)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)

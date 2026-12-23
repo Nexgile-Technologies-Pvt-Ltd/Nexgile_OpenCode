@@ -93,6 +93,10 @@ interface GrantRow {
   documentKind: SpecDocumentKind | null
   /** SGN-7: the feature with everything of its area. */
   withArea: boolean
+  /** SCP-6: the person of a question set whose questions were given, and that set. */
+  questionPersonId: string | null
+  setId: string | null
+  setTitle: string | null
   role: GuestRole
   endsAt: Date
 }
@@ -100,11 +104,13 @@ interface GrantRow {
 const GRANTS = (tx: OrgTx) => tx.fragment`
   select gr.id, gr.guest_id as "guestId", gr.invitation_id as "invitationId", gr.project_id as "projectId", p.name as "projectName",
     coalesce(gr.spec_id, d.spec_id) as "specId", s.title as "specTitle", gr.document_id as "documentId", d.title as "documentTitle", d.kind as "documentKind",
-    gr.with_area as "withArea", gr.role, gr.ends_at as "endsAt"
+    gr.with_area as "withArea", gr.question_person_id as "questionPersonId", q.id as "setId", q.title as "setTitle", gr.role, gr.ends_at as "endsAt"
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
-  left join specs s on s.org_id = gr.org_id and s.id = coalesce(gr.spec_id, d.spec_id)`
+  left join specs s on s.org_id = gr.org_id and s.id = coalesce(gr.spec_id, d.spec_id)
+  left join question_set_people qp on qp.org_id = gr.org_id and qp.id = gr.question_person_id
+  left join question_sets q on q.org_id = qp.org_id and q.id = qp.set_id`
 
 const cut = (text: string | null, max: number) => (text ?? '').slice(0, max)
 
@@ -113,9 +119,10 @@ export function grantJson(g: GrantRow, now: number): GuestGrant {
     id: g.id,
     projectId: g.projectId,
     projectName: cut(g.projectName, 200),
-    spec: g.documentId ? null : { id: g.specId!, title: cut(g.specTitle, 800) },
+    spec: g.documentId || g.setId ? null : { id: g.specId!, title: cut(g.specTitle, 800) },
     document: g.documentId ? { id: g.documentId, title: cut(g.documentTitle, 800), kind: g.documentKind!, specTitle: g.specTitle === null ? null : cut(g.specTitle, 800) } : null,
     ...(g.withArea ? { withArea: true as const } : {}),
+    questions: g.setId ? { setId: g.setId, title: cut(g.setTitle, 200) } : null,
     role: g.role,
     endsOn: lastDayOf(g.endsAt),
     over: new Date(g.endsAt).getTime() <= now,

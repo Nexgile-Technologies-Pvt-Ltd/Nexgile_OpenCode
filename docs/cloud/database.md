@@ -903,7 +903,7 @@ The base tables:
   the ones from before stay and answer as they did. Rows go with their files. Expand only.
 - `0211_guests.sql` (SGN-2, [../specs/guests.md](../specs/guests.md), [ADR 0025](../adr/0025-guests.md)) adds five tables
   on the tenant convention. `org_guests`: one row for each stay of a person as a guest of an organisation, which is no
-  membership; `org_guest_grants`: the documents and specs given to them, with a role and an end; `guest_invitations`: like
+  membership; `org_guest_grants`: the documents, specs and questions given to them, with a role and an end; `guest_invitations`: like
   `invitations`; `org_guest_settings`: the organisation's rules for guests; `org_guest_reads`: that a guest read a document on
   a day, so the audit log gets one entry. `spec_phase_approvals` keeps the mail domain and the signed name of a guest's
   approval. **A guest's transaction** (`Db.withGuest`) sets `app.guest_org_id` and `app.guest_user_id` and not `app.org_id`,
@@ -1265,6 +1265,14 @@ The base tables:
   worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
   since. Rows go with their project, import or source; the person who imported is set to null. The check of
   `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
+- `0298_question_sets.sql` (SCP-6, [../specs/question-sets.md](../specs/question-sets.md)) adds five tables on the tenant
+  convention. `question_sets`: what one role is asked, with the last day of an answer. `question_set_questions`: its questions;
+  `same_key` makes the same question in two sets one when the answers are compared. `question_set_people`: who is asked, a
+  member of the organisation or an address outside it. `question_asks`: a row for each question and person with the newest
+  answer; `value_key` is the same for two answers that say the same. `question_outcomes`: what became of the answers.
+  They go with their project; people, documents, suggestions and open points are set to null. `org_guest_grants` gets
+  `question_person_id`, a third kind of thing a guest may see; its check is written again (`not valid`, then validated).
+  `0299_question_sets_index.sql` builds the index of that column concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

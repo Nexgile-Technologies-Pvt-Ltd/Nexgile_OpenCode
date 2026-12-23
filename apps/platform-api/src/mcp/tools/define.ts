@@ -18,7 +18,6 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
-import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { asReader, isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
@@ -352,13 +351,15 @@ export function installToolCalls(
 
 /** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
 const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+/** The description shows a key as the pattern wants it (`OP-12`), or names the answer the value is copied from. */
+const showsOne = (pattern: string, description: string): boolean =>
+  /^next(?:Cursor)? of /.test(description) || (/\[1-9\]\[0-9\]/.test(pattern) && description.split(/[\s(),]+/).some((word) => new RegExp(pattern, 'u').test(word)))
 const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
-  // a work item's key or id: only where the description shows such a key
-  typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || (pattern === WORK_ITEM_REF_PATTERN.source && description.includes('NEX-12')))
+  typeof pattern === 'string' && typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || showsOne(pattern, description))
 
 /**
  * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
- * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words or shows a key of, and `"minLength": 1`,
  * which says that a text is not empty. The last two were 1,600 of the 32,000 tokens that the tools of one chat may take.
  * The arguments are checked by the tool's own schema all the same.
  */
