@@ -28,8 +28,9 @@ const NOW = new Date(2026, 11, 22, 12, 0)
 const APP = '7c1d5f0e-0000-4000-a000-000000000001'
 const CERTIFICATE = '-----BEGIN CERTIFICATE-----\nmade up\n-----END CERTIFICATE-----'
 const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
+const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'figma', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'figma' | 'google', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -37,6 +38,7 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   jira: { ...emptyForm('jira_cloud'), name: 'Tickets', address: 'https://fabrikam.atlassian.net', token: 'made-up-token' },
   ownJira: { ...emptyForm('jira_datacenter'), name: 'Tickets', address: 'https://jira.fabrikam.test/jira', token: 'made-up-token', places: 'SHOP\nhr' },
   figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
+  google: { ...emptyForm('google_drive'), name: 'Drives', keyFile: `\n${KEY_FILE}\n` },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
 /** `[field, sentence]` of each problem, in English. */
@@ -65,6 +67,8 @@ describe('what is sent', () => {
     expect(createBody(forms.ownJira, false)).toMatchObject({ kind: 'jira_datacenter', places: ['SHOP', 'hr'] })
     // DSI-5: Figma has one address, and each project chooses its files
     expect(createBody({ ...forms.figma, address: 'https://left.over.test', places: 'left over' }, false)).toEqual({ kind: 'figma', name: 'Designs', credential: { token: 'made-up-token' }, credentialExpiresAt: new Date(2027, 0, 30).toISOString() })
+    // SRC-12: Google finds the drives itself, and its key is one file
+    expect(createBody({ ...forms.google, address: 'https://left.over.test', places: 'left over', token: 'left-over' }, false)).toEqual({ kind: 'google_drive', name: 'Drives', credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
   })
 
   test('the yes to a credential that could do more is sent only when it was given', () => {
@@ -78,6 +82,7 @@ describe('what is sent', () => {
     for (const form of Object.values(forms)) expect(KnowledgeConnectionCredentialBody.safeParse(credentialBody(form, true)).success).toBe(true)
     expect(credentialBody({ ...forms.secret, clientId: '  ' }, false)).toEqual({ credential: { secret: 'made-up-secret' }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
     expect(credentialBody(forms.cloud, false)).toEqual({ credential: { token: 'made-up-token' }, credentialExpiresAt: null })
+    expect(credentialBody(forms.google, false)).toEqual({ credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
     expect(credentialFormProblems({ ...forms.secret, clientId: '' }, NOW)).toEqual({})
     expect(Object.keys(credentialFormProblems({ ...forms.secret, clientId: 'x', secret: '' }, NOW)).sort()).toEqual(['clientId', 'secret'])
   })
@@ -90,6 +95,7 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('sharepoint', { proof: 'certificate' })).toEqual(['certificate', 'clientId', 'name', 'places', 'privateKey', 'tenant'])
     for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'places', 'token'])
     for (const kind of ['jira_cloud', 'jira_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
+    expect(fields('google_drive')).toEqual(['keyFile', 'name'])
     // each has a sentence, not a key
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) for (const [field, sentence] of words(wrong(emptyForm(kind), {}))) expect([field, /^[A-Z].*\.$/.test(sentence!)]).toEqual([field, true])
   })
@@ -110,6 +116,15 @@ describe('what is wrong before anything is sent', () => {
     expect(wrong(forms.certificate, { privateKey: '-----BEGIN RSA PRIVATE KEY-----\nx' })).toEqual({})
   })
 
+  test('SRC-12: the file of a key: another file of Google, a key alone, and what is no JSON are named', () => {
+    const said = (keyFile: string) => words(wrong(forms.google, { keyFile }))
+    expect(said(' ')).toEqual([['keyFile', 'Choose the key file, or paste its text.']])
+    const secrets = JSON.stringify({ installed: { client_id: 'x', client_secret: 'y' } })
+    for (const other of [KEY, 'key.p12', '[]', 'null', '"text"', secrets, KEY_FILE.replace('private_key"', 'other"'), KEY_FILE.replace('service_account', 'authorized_user'), KEY_FILE.replace('}', `,"x":"${'x'.repeat(KNOWLEDGE_CONNECTION_LIMITS.keyFileChars)}"}`)]) {
+      expect([other.slice(0, 60), said(other)]).toEqual([other.slice(0, 60), [['keyFile', 'This is not the key file of a service account. It is a JSON file, and it says "type": "service_account".']]])
+    }
+  })
+
   test('the end: a day that has come is refused, the next one is fine, and none is fine', () => {
     for (const ends of ['2026-12-22', '2020-01-01', '2026-02-31', 'tomorrow']) expect([ends, Object.keys(wrong(forms.secret, { ends }))]).toEqual([ends, ['ends']])
     for (const ends of ['2026-12-23', '']) expect([ends, wrong(forms.secret, { ends })]).toEqual([ends, {}])
@@ -125,7 +140,7 @@ describe('what is wrong before anything is sent', () => {
   })
 
   test('nothing of a credential is left when a dialog closes', () => {
-    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud].map(withoutCredential))).not.toMatch(/made-up|made up|BEGIN/)
+    expect(JSON.stringify([forms.secret, forms.certificate, forms.cloud, forms.google].map(withoutCredential))).not.toMatch(/made-up|made up|BEGIN|service_account/)
     expect(withoutCredential(forms.secret)).toMatchObject({ name: ' Handbook ', places: forms.secret.places })
   })
 })
@@ -154,11 +169,16 @@ describe('what the server refuses', () => {
       [forms.ownJira, 'address', 'not_jira', 'address'],
       [forms.secret, 'credentialExpiresAt', 'credential_expired', 'ends'],
       [forms.secret, 'body.places', 'places_closed', 'places'],
+      [forms.google, 'credential.serviceAccountKey', 'api_disabled', 'keyFile'],
+      [forms.google, 'credential.serviceAccountKey', 'key_invalid', 'keyFile'],
     ]
     for (const [form, path, reason, field] of cases) {
       const { found } = await refused(invalid(path, reason), form)
-      expect([path, Object.entries(found.fieldProblems ?? {}).map(([f, p]) => [f, p!.key])]).toEqual([path, [[field, problemKey(reason)]]])
+      expect([path, Object.entries(found.fieldProblems ?? {}).map(([f, p]) => [f, p!.key])]).toEqual([path, [[field, problemKey(reason, form.kind)]]])
     }
+    // what a wrong key is called where the key is a file
+    expect(problemKey('key_invalid', 'google_drive')).not.toBe(problemKey('key_invalid', 'sharepoint'))
+    expect(problemKey('constructor', 'google_drive')).toBe(problemKey('constructor'))
   })
 
   test('every reason of the contract has its own sentence, and an unknown one a general one', () => {

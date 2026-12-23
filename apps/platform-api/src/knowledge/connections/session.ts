@@ -11,17 +11,20 @@
  * - Confluence Cloud and Jira Cloud: the service account's token, at `api.atlassian.com/ex/<product>/<cloudId>`, the only
  *   address where a token with scopes works. The site's id is read from the site once.
  * - Confluence and Jira Data Center: a personal access token, at the base address.
+ * - Google Drive (SRC-12): a service account signs a statement with its key, which Google changes for an access token that may
+ *   read and nothing else. The token is kept and renewed as Microsoft's. The key file names an address to sign in at; ours is
+ *   fixed. Google says with a 403 that we ask too often, and that its interface is turned off: the answer's `reason` tells.
  * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
  *   scope is a 403 there, told apart by its words.
  *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
  */
-import { createHash, createPrivateKey, X509Certificate, type KeyObject } from 'node:crypto'
-import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { createHash, X509Certificate, type KeyObject } from 'node:crypto'
+import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
-import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GRAPH_HOST, GRAPH_SCOPE, isCloud, mayCall, MICROSOFT_LOGIN_HOST, productOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -46,11 +49,11 @@ export interface ConnectionSession {
   signIn(): Promise<void>
   /**
    * SharePoint, once it signed in: the app's permissions, which Entra ID writes into the token (`roles`). Null when the
-   * token does not say, and for Atlassian, whose tokens do not tell.
+   * token does not say, and for the others, whose tokens do not tell.
    */
   granted(): string[] | null
   /**
-   * The answer to a path below Graph's `/v1.0`, Figma's API or the base address of Confluence or Jira, or to a full address on a host of the
+   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's API or the base address of Confluence or Jira, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
    * caller's to read.
    */
@@ -104,13 +107,7 @@ export function readCertificate(credential: { certificate: string; privateKey: s
   } catch {
     throw new ConnectionProblem('certificate_invalid', 'The certificate cannot be read. Give it as text that starts with -----BEGIN CERTIFICATE-----.')
   }
-  let key: KeyObject
-  try {
-    key = createPrivateKey(credential.privateKey)
-  } catch {
-    throw new ConnectionProblem('key_invalid', /ENCRYPTED/.test(credential.privateKey) ? 'The private key has a password. Give it without one.' : 'The private key cannot be read. Give it as text that starts with -----BEGIN PRIVATE KEY-----.')
-  }
-  if (key.asymmetricKeyType !== 'rsa') throw new ConnectionProblem('key_invalid', 'The private key is not an RSA key.')
+  const key = rsaKeyOf(credential.privateKey)
   if (!certificate.checkPrivateKey(key)) throw new ConnectionProblem('key_mismatch', 'The private key does not belong to the certificate.')
   return { thumbprint: createHash('sha256').update(certificate.raw).digest('base64url'), key, expiresAt: new Date(certificate.validTo) }
 }
@@ -129,6 +126,53 @@ export async function assertionOf(credential: { certificate: string; privateKey:
     .setNotBefore(at)
     .setExpirationTime(at + ASSERTION_SECONDS)
     .sign(await importPKCS8(key.export({ type: 'pkcs8', format: 'pem' }) as string, 'PS256'))
+}
+
+// ── Google ───────────────────────────────────────────────────────────────────
+
+const GOOGLE_TOKEN = `https://${GOOGLE_LOGIN_HOST}/token`
+
+/** What a service account signs to get a token, as Google describes it (RS256; an hour at most). */
+async function googleStatement({ account, keyId, privateKey }: ServiceAccount, now: number): Promise<string> {
+  const at = Math.floor(now / 1000)
+  return new SignJWT({ scope: KNOWLEDGE_CONNECTION_RIGHTS.google_drive.join(' ') })
+    .setProtectedHeader({ alg: 'RS256', typ: 'JWT', ...(keyId ? { kid: keyId } : {}) })
+    .setIssuer(account)
+    .setAudience(GOOGLE_TOKEN)
+    .setIssuedAt(at)
+    .setExpirationTime(at + ASSERTION_SECONDS)
+    .sign(await importPKCS8(rsaKeyOf(privateKey).export({ type: 'pkcs8', format: 'pem' }) as string, 'RS256'))
+}
+
+/** Google's words for a refused sign-in (https://developers.google.com/identity/protocols/oauth2/service-account#error-codes). */
+export function googleSignInProblem(res: SafeResponse): ConnectionProblem {
+  if (res.status === 429) return new BusyProblem('too_many_requests', 'Google asks us to wait before we sign in again.', retryAfterOf(res))
+  if (res.status === 503) return new BusyProblem('unreachable', 'Google could not answer the sign-in.', retryAfterOf(res))
+  if (res.status >= 500) return new ConnectionProblem('unreachable', 'Google could not answer the sign-in.')
+  const { error } = jsonOf(res)
+  if (error === 'admin_policy_enforced' || error === 'org_internal' || error === 'access_denied') return new ConnectionProblem('policy_blocked', "A rule of the customer's Google administrator refuses the service account.")
+  return new ConnectionProblem('credential_refused', 'Google refused the key. It was deleted or turned off, or its service account was.')
+}
+
+/** The one word Google's answers say an error with: `error.errors[].reason`, or in newer ones `error.details[].reason`. */
+export function googleReasonOf(res: SafeResponse): string | null {
+  const error = jsonOf(res).error as { errors?: unknown; details?: unknown } | null | undefined
+  for (const list of [error?.errors, error?.details]) {
+    for (const entry of Array.isArray(list) ? (list as Array<{ reason?: unknown } | null>) : []) if (typeof entry?.reason === 'string' && entry.reason !== '') return entry.reason.slice(0, 100)
+  }
+  return null
+}
+
+const GOOGLE_BUSY = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'quotaExceeded', 'RATE_LIMIT_EXCEEDED'])
+
+/** What a 403 of Drive says of the connection; null when it is about a drive or a file. */
+function googleRefusal(res: SafeResponse): ConnectionProblem | null {
+  const reason = googleReasonOf(res) ?? ''
+  if (GOOGLE_BUSY.has(reason)) return new BusyProblem('too_many_requests', 'Google asks us to wait.', retryAfterOf(res))
+  if (reason === 'accessNotConfigured' || reason === 'SERVICE_DISABLED') return new ConnectionProblem('api_disabled', "The Google Drive API is not turned on in the service account's project.")
+  if (reason === 'domainPolicy') return new ConnectionProblem('policy_blocked', "A rule of the customer's Google administrator keeps programs out of Drive.")
+  if (reason === 'insufficientPermissions' || reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT') return new ConnectionProblem('rights_missing', 'The sign-in lacks the right to read Drive.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.google_drive)
+  return null
 }
 
 // ── the sign-in of Entra ID ──────────────────────────────────────────────────
@@ -180,7 +224,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = kind === 'sharepoint' ? 'SharePoint' : kind === 'figma' ? 'Figma' : productOf(kind)
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', figma: 'Figma' }[kind]
 
   async function microsoftToken(again: boolean): Promise<string> {
     if (token && !again && token.until > opts.now()) return token.value
@@ -194,10 +238,26 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     const res = await send(address, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
     const answer = jsonOf(res)
     if (res.status !== 200 || typeof answer.access_token !== 'string') throw signInProblem(res)
-    const seconds = typeof answer.expires_in === 'number' ? answer.expires_in : 3600
-    token = { value: answer.access_token, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) }
-    return token.value
+    return keepToken(answer.access_token, answer.expires_in)
   }
+
+  async function googleToken(again: boolean): Promise<string> {
+    if (token && !again && token.until > opts.now()) return token.value
+    if (!('account' in credential)) throw new ConnectionProblem('credential_refused', 'This is not the key of a service account.')
+    const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: await googleStatement(credential, opts.now()) })
+    const res = await send(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
+    const answer = jsonOf(res)
+    if (res.status !== 200 || typeof answer.access_token !== 'string') throw googleSignInProblem(res)
+    return keepToken(answer.access_token, answer.expires_in)
+  }
+
+  function keepToken(value: string, expiresIn: unknown): string {
+    const seconds = typeof expiresIn === 'number' ? expiresIn : 3600
+    token = { value, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) }
+    return value
+  }
+  /** For the two that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
+  const signsIn = kind === 'sharepoint' ? microsoftToken : kind === 'google_drive' ? googleToken : null
 
   /** The id of a Cloud site, which anybody may ask the site for. */
   async function findGateway(): Promise<string> {
@@ -238,18 +298,18 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     kind,
     config,
     async signIn() {
-      if (kind === 'sharepoint') await microsoftToken(true)
+      if (signsIn) await signsIn(true)
       else if (isCloud(kind)) await findGateway()
     },
-    granted: tokenSays,
+    granted: () => (kind === 'sharepoint' ? tokenSays() : null),
     async request(path, { unsigned = false, ...init } = {}) {
-      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : kind === 'figma' ? `https://${FIGMA_API_HOST}` : config.address!
+      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : kind === 'google_drive' ? `https://${GOOGLE_API_HOST}/drive/v3` : kind === 'figma' ? `https://${FIGMA_API_HOST}` : config.address!
       const address = path.startsWith('/') ? `${base}${path}` : path
-      let res = await send(address, init, unsigned ? null : kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : tokenHeader())
+      let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
-      if (kind === 'sharepoint' && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)
-      if (res.status === 401 && !unsigned) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : tokenRefused(res)
-      const refused = kind === 'figma' && res.status === 403 && !unsigned ? figmaRefusal(res) : null
+      if (signsIn && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await signsIn(true)}`)
+      if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', kind === 'sharepoint' ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
+      const refused = res.status === 403 && !unsigned ? (kind === 'figma' ? figmaRefusal(res) : kind === 'google_drive' ? googleRefusal(res) : null) : null
       if (refused) throw refused
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)
       return res

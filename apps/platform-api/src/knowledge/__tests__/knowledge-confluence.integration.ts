@@ -24,7 +24,8 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/stor
 import { FAKE_DOCUMENT_HOSTS } from '../connections/development.ts'
 import { noteConnection, type ConnectionDeps } from '../connections/service.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
-import { attachedFile, type ConfluenceKind, type ConfluenceSettings } from '../connectors/confluence.ts'
+import type { ConfluenceKind, ConfluenceSettings } from '../connectors/confluence.ts'
+import { namedFile } from '../connectors/connection-reader.ts'
 import { ConnectorError } from '../connectors/connector.ts'
 import { connectorsFor } from '../connectors/registry.ts'
 import { chooseNodes, chosenPages, storeNodes } from '../connectors/source-nodes.ts'
@@ -709,11 +710,11 @@ describe('the table of a source', () => {
   })
 
   test('the type of an attached file', () => {
-    expect(attachedFile('a.PDF', 'application/octet-stream')).toEqual({ name: 'a.PDF', contentType: 'application/pdf' })
-    expect(attachedFile('Contract v1.2', 'application/pdf; charset=binary')).toEqual({ name: 'Contract v1.2.pdf', contentType: 'application/pdf' })
-    expect(attachedFile('page', 'text/html')).toEqual({ name: 'page.html', contentType: 'text/html' })
-    expect(attachedFile('x.zip', 'application/zip')).toEqual({ name: 'x.zip', contentType: 'application/zip' })
-    expect(attachedFile('nothing', null)).toEqual({ name: 'nothing', contentType: 'application/octet-stream' })
+    expect(namedFile('a.PDF', 'application/octet-stream')).toEqual({ name: 'a.PDF', contentType: 'application/pdf' })
+    expect(namedFile('Contract v1.2', 'application/pdf; charset=binary')).toEqual({ name: 'Contract v1.2.pdf', contentType: 'application/pdf' })
+    expect(namedFile('page', 'text/html')).toEqual({ name: 'page.html', contentType: 'text/html' })
+    expect(namedFile('x.zip', 'application/zip')).toEqual({ name: 'x.zip', contentType: 'application/zip' })
+    expect(namedFile('nothing', null)).toEqual({ name: 'nothing', contentType: 'application/octet-stream' })
   })
 })
 

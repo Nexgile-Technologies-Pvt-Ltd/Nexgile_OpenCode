@@ -23,12 +23,11 @@
  * Titles, addresses and labels are the customer's: none is in a log line, an audit row or an error.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_EXTENSIONS, knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { z } from 'zod'
 import { linkedPages, storageDocument, withPageAddresses, type LinkedPage } from '../convert/confluence-pages.ts'
 import { PAGE_STATE } from '../connections/check.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
-import { listOf, momentOf, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
+import { listOf, momentOf, namedFile, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
 import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
 import { confluenceVersions } from './versions.ts'
@@ -346,23 +345,11 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
 
 // ── the connector ────────────────────────────────────────────────────────────
 
-const EXTENSION_OF = new Map(Object.entries(KNOWLEDGE_EXTENSIONS).map(([extension, type]) => [type as string, extension]).reverse() as Array<[string, string]>)
-
-/** The name and type of an attached file: the end of its name says more than the browser that sent it did. */
-export function attachedFile(name: string, mediaType: string | null): { name: string; contentType: string } {
-  const known = knowledgeTypeOfName(name)
-  if (known) return { name, contentType: known }
-  const type = mediaType?.split(';')[0]!.trim().toLowerCase() || 'application/octet-stream'
-  // draw.io's unsaved copy of a drawing is one, too, by its type
-  const extension = /\.tmp$/i.test(name) ? undefined : EXTENSION_OF.get(type)
-  return extension ? { name: `${name}.${extension}`, contentType: type } : { name, contentType: /\.tmp$/i.test(name) ? 'application/octet-stream' : type }
-}
-
 function itemOf(node: ChosenNode, owners: boolean): SourceItem {
   const owner = node.ownerRef || node.ownerName ? { ref: node.ownerRef, name: node.ownerName } : null
   const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt, ...(owners ? { owner } : {}) }
   if (node.kind === 'page' || !node.page) return { ...common, name: `${node.name}.html`, contentType: 'text/html', sizeBytes: null, ...(node.stateWords ? { stateWords: node.stateWords } : {}) }
-  const file = attachedFile(node.name, node.mediaType)
+  const file = namedFile(node.name, node.mediaType)
   return { ...common, name: `${node.page.name} - ${file.name}`, contentType: file.contentType, sizeBytes: node.sizeBytes, attachedTo: node.page.id }
 }
 

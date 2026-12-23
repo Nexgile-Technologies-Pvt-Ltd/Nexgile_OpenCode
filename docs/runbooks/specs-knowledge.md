@@ -574,7 +574,7 @@ for an incident.
 
 ### A connection to a document system does not work
 
-The connection of an organisation to SharePoint, Confluence or Jira (SRC-2, JSY-1) says itself what is wrong: its state and
+The connection of an organisation to SharePoint, Google Drive, Confluence or Jira (SRC-2, SRC-12, JSY-1) says itself what is wrong: its state and
 `last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
 from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
 lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
@@ -583,8 +583,13 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
   guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
+  [Google Drive](../specs/connect-google-drive.md),
   [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md). The app shows them without an account at
-  `/guides/connect-sharepoint`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
+  `/guides/connect-sharepoint`, `/guides/connect-google-drive`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
+- **`api_disabled`** (Google Drive): the Google Drive API is off in the customer's project of Google Cloud. **`policy_blocked`**: a
+  rule of their Google administrator refuses the account. Both are theirs to change; the guide names where.
+- **A shared drive is missing in the list**: the account is not a member of it. The drives are read from Google each time and
+  are not entered by anybody; `config` holds only the first 50 for the card.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
 - **`knowledge.connection_looked_at`**: a sync was refused, or let in again, and the connection looked at its sites once

@@ -1,16 +1,18 @@
-/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4), and how a person chooses in them. */
+/** The connectors of this process: the document systems whose sources the sync copies (SRC-3, SRC-4, SRC-12), and how a person chooses in them. */
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import type { PickerCalls, SourcePicker } from '../connections/picker.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { confluencePicker } from './confluence-picker.ts'
 import { ConfluenceConnector } from './confluence.ts'
 import { ConnectorRegistry } from './connector.ts'
-import { sharepointPicker } from './sharepoint-picker.ts'
-import { SharePointConnector } from './sharepoint.ts'
+import { folderPicker, type PlaceRules } from './folder-picker.ts'
+import { drivePlaces, GoogleDriveConnector } from './google-drive.ts'
+import { SharePointConnector, sharepointPlaces } from './sharepoint.ts'
 
 export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
   const registry = new ConnectorRegistry()
   registry.register(new SharePointConnector(connections))
+  registry.register(new GoogleDriveConnector(connections))
   registry.register(new ConfluenceConnector('confluence_cloud', connections))
   registry.register(new ConfluenceConnector('confluence_datacenter', connections))
   return registry
@@ -18,6 +20,10 @@ export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
 
 /** Null for a kind whose places cannot be chosen yet (`KNOWLEDGE_CHOOSABLE_KINDS`). */
 export function pickerOf(kind: KnowledgeConnectionKind, calls: PickerCalls): SourcePicker | null {
-  if (kind === 'sharepoint') return sharepointPicker(calls)
+  if (kind === 'sharepoint') return folderPicker(calls, new SharePointConnector(calls.connections))
+  if (kind === 'google_drive') return folderPicker(calls, new GoogleDriveConnector(calls.connections))
   return kind === 'confluence_cloud' || kind === 'confluence_datacenter' ? confluencePicker(kind, calls) : null
 }
+
+/** How a kind whose places are browsed writes them down; null for one whose places are not. `kind`: of a source. */
+export const placeRulesOf = (kind: string): PlaceRules | null => (kind === 'sharepoint' ? sharepointPlaces : kind === 'google_drive' ? drivePlaces : null)

@@ -4410,15 +4410,15 @@ anyone else gets 404, signed out 401.
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
-  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence,
-  and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
-  - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `confluence_cloud`,
+  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google
+  (SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
+  - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `confluence_cloud`,
     `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
     credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
   - *Calls* (`session.ts`): `openSession(...).request(path)` signs in (client secret or certificate at Entra ID; a
-    token at Atlassian's gateway or the customer's own address), names our version in `User-Agent` and nothing about
+    statement signed with a service account's key at Google; a token at Atlassian's gateway or the customer's own address), names our version in `User-Agent` and nothing about
     the customer, and goes through `safeFetch` with the hosts of the kind (`mayCall` in `kinds.ts`); private addresses
     are refused. What fails is a `ConnectionProblem` with a word of `KNOWLEDGE_CONNECTION_PROBLEMS` and our own sentence.
   - *A connector* gets a session with `openConnection(deps, orgId, connectionId, signal)` and tells what a run came to
@@ -4435,10 +4435,10 @@ anyone else gets 404, signed out 401.
     fail finds a role or an account that could do more: an upload that is asked for and cancelled, a page without a title.
     An app or token that could write is stored only with `acceptExcessRights`; without it 409 `conflict` with
     `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
-    `places[].writable`. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
+    `places[].writable`. Google says itself what an account may do in a drive (`capabilities`), so nothing is tried there. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
     `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
-    `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connect-google-drive.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
@@ -4446,8 +4446,9 @@ anyone else gets 404, signed out 401.
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
   - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
     whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`:
-    Confluence (`connectors/confluence-picker.ts`) and SharePoint (SRC-3.2, `connectors/sharepoint-picker.ts`: the sites of
-    the connection, their libraries and folders, and SRC-14 its lists and pages). `find` answers one part of a list of spaces, of pages in one, or of what is
+    Confluence (`connectors/confluence-picker.ts`) and the systems whose places are opened from the top down (`connectors/folder-picker.ts`): SharePoint (SRC-3.2: the sites of
+    the connection, their libraries and folders, and SRC-14 its lists and pages) and Google Drive (SRC-12: the shared drives of the
+    account and their folders). What differs between the two is each connector's `PlaceRules`. `find` answers one part of a list of spaces, of pages in one, or of what is
     in a site, library or folder, with the document system's own cursor (never a path or an address), and says of a place that
     cannot be chosen why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
     it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
@@ -4455,7 +4456,7 @@ anyone else gets 404, signed out 401.
       Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
       limit they are over (`sync-preview.ts`); each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
       run copy what it listed. A count that nobody started is deleted after 24 hours.
-    - *What is left out* (SRC-3.2, only of a library or a folder in SharePoint; `filterable` on the source): `filters` with types, a largest size, a day of the last change and folders.
+    - *What is left out* (SRC-3.2, only of a library, a shared drive or a folder; `filterable` on the source): `filters` with types, a largest size, a day of the last change and folders.
       `recount` counts a source in use with other filters, beside the ones in force (`knowledge_sync_runs.filters`, `0229_knowledge_source_preview.sql`), which it keeps
       until `start`; `discard` drops the count. While one is open nothing of the source is synced. `start` names the numbers the
       person read (`countId`; 409 `count_changed` for others), so what was counted is what is copied.
@@ -4614,6 +4615,26 @@ anyone else gets 404, signed out 401.
     (<https://learn.microsoft.com/en-us/graph/integrate-with-onenote>), so OneNote is not offered.
   - *A right that is missing* hides the lists or the pages of a site, and never the libraries. Tests:
     `__tests__/knowledge-sharepoint-lists.integration.ts`, `__tests__/sharepoint-list-text.test.ts`, `__tests__/sharepoint-pages.test.ts`.
+- **Google Drive as a source** (SRC-12, `connectors/google-drive.ts`). One shared drive, or one folder of it. `settings` is
+  `{ driveId }`; the chosen folder is `top_folder`. My Drive of single people is not read, and comments are read only as part of an
+  exported Doc, Sheet or Slides.
+  - *The connection* has a service account's key file. We keep its address, the number of the key and the private key, and nothing
+    else of the file: the address for tokens is ours and never the file's. Its places are not typed in. `drives.list` tells them at
+    each check (`connections/google-drives.ts`), the first 50 are kept for the card, and the choice asks Google anew.
+  - *What changed* is `changes.list` of the drive, from the place that `changes.getStartPageToken` gave before the first `files.list`
+    began. A folder that the source does not know and that is named now can bring files that no change names (it came from another
+    drive, out of the bin, or was opened to us): everything is listed once more then. A list with `incompleteSearch` is not
+    believed, so nothing counts as gone after it.
+  - *Which version*: the digest of the bytes; for Docs, Sheets and Slides, which have none, the time of the last change.
+  - *Docs, Sheets and Slides* come through `files.export` as Office files and take the way of DRD-2 and DRD-3. Google writes 10 MB
+    at most: a larger one is `export_too_large`. Drive names no size that would tell it before, so the count says that the size
+    is not known, and the reason stands at the file after the first sync.
+  - *A drive that keeps its viewers from downloading* (`capabilities.canDownload`) has no file for us and counts as closed. A
+    folder with limited access is seen and cannot be opened: what is in it is gone for the source.
+  - *Waiting*: 429, and 403 with a word about the rate (`rateLimitExceeded`, `userRateLimitExceeded`).
+  - *Not done yet*: who may read a file at Google (SRC-6.3, #909). Until then a source that is read by the same people as at the source is
+    read by nobody. Tests: `connections/connections-google.test.ts`, `__tests__/knowledge-google-drive.integration.ts`, on the
+    made-up Google of `test/fakes/fake-google-drive.ts`.
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
   - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and

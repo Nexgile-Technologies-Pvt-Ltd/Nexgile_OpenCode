@@ -400,7 +400,7 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
     await choose('Countries')
     await enter(page, '[data-choose-count]')
     await expect(total(page)).toHaveText('1 file', { timeout: JOBS_MS })
-    await expect(dialog(page)).toContainText(p('count.noSize'))
+    await expect(dialog(page)).toContainText(p('count.noSize', { system: 'SharePoint' }))
     await expect(dialog(page).locator('[data-choose-filters]')).toHaveCount(0)
     expect(await filesOf(team, project.id)).toEqual([])
     await fits320(page)

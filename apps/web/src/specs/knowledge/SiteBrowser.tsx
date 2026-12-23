@@ -1,12 +1,13 @@
 /**
  * Choosing where files are copied from in SharePoint (SRC-3.2, #899): the sites of a connection, their libraries and
- * folders, each a button that opens it. A library or a folder is chosen as a whole; what is left out of it comes after
- * (`FiltersFields`). A list of a site, or its pages, is chosen too (SRC-14, #917): there is nothing in it to open, so its
+ * folders, each a button that opens it; in Google Drive (SRC-12, #915) the shared drives of the account and their folders.
+ * A library, a drive or a folder is chosen as a whole; what is left out of it comes after (`FiltersFields`). A list of a site, or its pages, is chosen too (SRC-14, #917): there is nothing in it to open, so its
  * name is text, with how many rows or pages there are.
  *
  * A site the app may not read is in the list and cannot be opened: it says which right is missing, what the customer's
  * administrator does about it, with the guide, and **Check again**. A site that is not in the list is looked up by its
- * address; one that can be read joins the list.
+ * address; one that can be read joins the list. A shared drive has no address to look up: Google lists every drive that
+ * the account is a member of, and a closed one says what its manager does.
  *
  * Everything is a button or a field in the order it is read, so the keyboard needs no keys of its own. The focus moves to
  * the heading of what was opened, and back to its button on the way up; how many places are there is read out.
@@ -19,7 +20,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { canOpen, chooseProblem, placeWords, type ChooseProblem, type Trail } from './choose-model'
+import { browserWords, canOpen, chooseHereKey, chooseProblem, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
 
 /** Parts of a list that are read one after the other until one has a folder in it. */
@@ -55,6 +56,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
     const words = placeWords(place, number)
     return t(words.key, words.values)
   }
+  const top = browserWords(connection.kind)
   const [trail, setTrail] = useState<Trail>(start)
   const here = trail[trail.length - 1] ?? null
   const inHere = here?.id
@@ -110,7 +112,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
                 {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-foreground/60" />}
                 {i < trail.length ? (
                   <button type="button" className={`${LINK} min-w-0 text-left wrap-anywhere`} onClick={() => go(trail.slice(0, i))} data-place-up={i}>
-                    {place?.name ?? t('specs.knowledge.places.top')}
+                    {place?.name ?? t(top.top)}
                   </button>
                 ) : (
                   <span aria-current="true" className="min-w-0 font-medium wrap-anywhere">
@@ -124,11 +126,11 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
       )}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 id={id} ref={heading} tabIndex={-1} className="min-w-0 rounded text-label font-semibold outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-place-here="">
-          {here ? here.name : t('specs.knowledge.places.top')}
+          {here ? here.name : t(top.top)}
         </h3>
         {here && canChoose(here) && (
           <SecondaryButton className="min-h-9 !px-3 !text-label-sm" aria-label={t('specs.knowledge.places.chooseOf', { name: here.name })} onClick={() => onChoose(trail)} data-place-choose-here="">
-            {t(here.kind === 'library' ? 'specs.knowledge.places.chooseLibrary' : 'specs.knowledge.places.chooseFolder')}
+            {t(chooseHereKey(here.kind))}
           </SecondaryButton>
         )}
       </div>
@@ -143,13 +145,15 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
       {!isListed && <SkeletonRows rows={4} label={t('specs.knowledge.places.loading')} />}
       {(state === 'done' || state === 'more') && places.length === 0 && (
         <p className="text-label-sm" data-place-none="">
-          {t(state === 'more' ? 'specs.knowledge.places.noneYet' : here === null ? 'specs.knowledge.places.noSites' : here.kind === 'site' ? 'specs.knowledge.places.noLibraries' : 'specs.knowledge.places.noFolders')}
+          {t(state === 'more' ? 'specs.knowledge.places.noneYet' : here === null ? top.none : here.kind === 'site' ? 'specs.knowledge.places.noLibraries' : 'specs.knowledge.places.noFolders', { account: connection.account ?? connection.name })}
         </p>
       )}
       {places.length > 0 && (
         <ul ref={list} aria-labelledby={id} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-place-list="">
           {places.map((place) =>
-            place.reason !== null ? (
+            place.reason !== null && place.kind !== 'site' ? (
+              <ClosedInDrive key={place.id} connection={connection} place={place} />
+            ) : place.reason !== null ? (
               <ClosedPlace key={place.id} orgId={orgId} connection={connection} place={place} client={client} onChecked={onChecked} />
             ) : (
               <li key={place.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-label-sm" data-place={place.kind}>
@@ -175,7 +179,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
         </ul>
       )}
       <MorePlaces places={read} />
-      {here === null && isListed && <OtherSite orgId={orgId} connection={connection} client={client} onFound={put} />}
+      {here === null && isListed && connection.kind === 'sharepoint' && <OtherSite orgId={orgId} connection={connection} client={client} onFound={put} />}
     </div>
   )
 }
@@ -202,17 +206,45 @@ export function MorePlaces({ places }: { places: PlacesAnswer | null }) {
   )
 }
 
+function GuideLink({ kind }: { kind: KnowledgeConnectionKind }) {
+  const { t } = useTranslation()
+  return (
+    <a href={guidePath(CONNECTION_GUIDES[kind])} target="_blank" rel="noopener" className={`${LINK} text-accent`} data-place-guide="">
+      {t('specs.knowledge.places.closed.guide')}
+      <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+    </a>
+  )
+}
+
 /** What the customer's administrator does so that the app may read a site, by what is missing. */
 export function AccessHelp({ kind, missing }: { kind: KnowledgeConnectionKind; missing: readonly string[] }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col items-start gap-1" data-place-help={missing.length > 0 ? 'rights' : 'role'}>
       <p>{missing.length > 0 ? t('specs.knowledge.places.closed.rights', { rights: missing.join(', ') }) : t('specs.knowledge.places.closed.role')}</p>
-      <a href={guidePath(CONNECTION_GUIDES[kind])} target="_blank" rel="noopener" className={`${LINK} text-accent`} data-place-guide="">
-        {t('specs.knowledge.places.closed.guide')}
-        <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-      </a>
+      <GuideLink kind={kind} />
     </div>
+  )
+}
+
+function ClosedName({ words }: { words: string }) {
+  return (
+    <p className="flex min-w-0 items-start gap-1.5 font-medium text-destructive">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">{words}</span>
+    </p>
+  )
+}
+
+/** A shared drive, or a folder of one, whose files the account may not have: a manager of the drive changes that. */
+function ClosedInDrive({ connection, place }: { connection: KnowledgeConnection; place: KnowledgePlace }) {
+  const { t } = useTranslation()
+  return (
+    <li className="flex min-w-0 flex-col items-start gap-2 px-3 py-2 text-label-sm" data-place={place.kind} data-place-closed="">
+      <ClosedName words={t('specs.knowledge.places.drives.closed', { name: place.name })} />
+      <p>{t(place.kind === 'drive' ? 'specs.knowledge.places.drives.closedDrive' : 'specs.knowledge.places.drives.closedFolder', { account: connection.account ?? connection.name })}</p>
+      <GuideLink kind={connection.kind} />
+    </li>
   )
 }
 
@@ -249,10 +281,7 @@ function ClosedPlace({ orgId, connection, place, client, onChecked }: CheckProps
 
   return (
     <li className="flex min-w-0 flex-col gap-2 px-3 py-2 text-label-sm" data-place={place.kind} data-place-closed="">
-      <p className="flex min-w-0 items-start gap-1.5 font-medium text-destructive">
-        <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{t('specs.knowledge.places.closed.title', { name: place.name })}</span>
-      </p>
+      <ClosedName words={t('specs.knowledge.places.closed.title', { name: place.name })} />
       <AccessHelp kind={connection.kind} missing={missing} />
       {place.url && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -1,12 +1,13 @@
 /**
- * What the connectors of document systems (SharePoint SRC-3, Confluence SRC-4) share: a source's connection with its
- * settings, and calls whose problems are the sync's codes.
+ * What the connectors of document systems (SharePoint SRC-3, Confluence SRC-4, Google Drive SRC-12) share: a source's
+ * connection with its settings, and calls whose problems are the sync's codes.
  *
  * A problem that stays until somebody does something (a token that was revoked, a right that is missing) is written on the
  * connection, where an Owner or Admin sees it, and ends the run as `unauthorized`. One that may pass (a wait that is asked
  * for: `throttled`; no answer: `unavailable`) is tried again by the sync, and leaves the connection alone.
  */
 import type { KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeValidityColumns } from '@nexgile/platform-client'
+import { KNOWLEDGE_EXTENSIONS, knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../connections/service.ts'
@@ -29,6 +30,18 @@ export const textOf = (value: unknown): string | null => (typeof value === 'stri
 export const momentOf = (value: unknown): Date | null => {
   const at = typeof value === 'string' ? new Date(value) : null
   return at && Number.isFinite(at.getTime()) ? at : null
+}
+
+const EXTENSION_OF = new Map(Object.entries(KNOWLEDGE_EXTENSIONS).map(([extension, type]) => [type as string, extension]).reverse() as Array<[string, string]>)
+
+/** The name and type of a file as it is copied: the end of its name says more than the browser that sent it did. */
+export function namedFile(name: string, mediaType: string | null): { name: string; contentType: string } {
+  const known = knowledgeTypeOfName(name)
+  if (known) return { name, contentType: known }
+  const type = mediaType?.split(';')[0]!.trim().toLowerCase() || 'application/octet-stream'
+  // draw.io's unsaved copy of a drawing is one, too, by its type
+  const extension = /\.tmp$/i.test(name) ? undefined : EXTENSION_OF.get(type)
+  return extension ? { name: `${name}.${extension}`, contentType: type } : { name, contentType: /\.tmp$/i.test(name) ? 'application/octet-stream' : type }
 }
 
 type ReadOptions = Pick<SessionRequest, 'maxRedirects'> & { signal: AbortSignal }

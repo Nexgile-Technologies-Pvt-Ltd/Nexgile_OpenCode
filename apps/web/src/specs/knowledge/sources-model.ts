@@ -143,6 +143,7 @@ const REASONS: Readonly<Record<string, string>> = {
   being_edited: 'specs.knowledge.sources.reasons.beingEdited',
   too_many_rows: 'specs.knowledge.sources.reasons.tooManyRows',
   blocked: 'specs.knowledge.sources.reasons.blocked',
+  export_too_large: 'specs.knowledge.sources.reasons.exportTooLarge',
   filter_type: 'specs.knowledge.sources.reasons.filterType',
   filter_size: 'specs.knowledge.sources.reasons.filterSize',
   filter_date: 'specs.knowledge.sources.reasons.filterDate',

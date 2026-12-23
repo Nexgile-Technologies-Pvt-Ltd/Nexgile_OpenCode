@@ -802,6 +802,10 @@
  * person, which the page What changed? and the rule checks read, add 3,916 bytes minified and 1,022 gzip (787,514 and 183,601
  * on Linux before them, with IMP-2; 791,430 and 184,623 with them). The budget is now 774 KB minified and 182 KB gzip (770
  * and 180 before).
+ *
+ * SRC-12 (2026-12-23): Google Drive as a kind of connection, with the key file it signs in with and its own reasons,
+ * and shared drives among the places, add 504 bytes minified and 159 gzip (791,430 and 184,623 on Linux before them,
+ * with RUL-7; 791,934 and 184,782 with them), within the 774 KB minified and 182 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

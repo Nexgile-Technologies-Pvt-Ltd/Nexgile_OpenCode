@@ -1,12 +1,15 @@
 /**
- * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087) and the fake
- * Figma (DSI-5, #1099) has the shape its documentation gives it (SRC-2.2, #895). `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
+ * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
+ * Figma (DSI-5, #1099) and the fake Google (SRC-12, #915) has the shape its documentation gives it (SRC-2.2, #895).
+ * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
+import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
+import { createFakeGoogle } from './fakes/fake-google-drive.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
 import { shapeProblems } from './fakes/shape.ts'
@@ -319,11 +322,54 @@ describe('Figma', () => {
   })
 })
 
+describe('Google', () => {
+  test('a token, shared drives, files, what changed, and errors', async () => {
+    const google = createFakeGoogle()
+    const reader = google.account('reader')
+    const [handbook, team] = [google.drive('Handbook'), google.drive('Team')]
+    for (const drive of [handbook, team]) drive.member(reader, 'reader')
+    handbook.addFile('Rules/Refunds.docx', 'one', { by: 'Mia Member' })
+    handbook.addFile('Rules/Rates.xlsx', 'two', { by: 'Mia Member' })
+    const server = await serveSources([google])
+    const show = (name: keyof typeof GOOGLE_ANSWERS, answer: unknown) => same('google', name, GOOGLE_ANSWERS[name], answer)
+    const signIn = async (scope: string): Promise<any> => {
+      const now = Math.floor(Date.now() / 1000)
+      const text = [{ alg: 'RS256', typ: 'JWT' }, { iss: reader.email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }].map((x) => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')
+      const assertion = `${text}.${createSign('sha256').update(text).sign(JSON.parse(reader.keyFile).private_key).toString('base64url')}`
+      return (await server.ask('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })).json()
+    }
+    try {
+      show('tokenError', await signIn(''))
+      const { access_token: token } = show('token', await signIn('https://www.googleapis.com/auth/drive.readonly'))
+      const get = async (path: string, query: Record<string, string>): Promise<any> => (await server.ask(`https://www.googleapis.com/drive/v3${path}?${new URLSearchParams(query)}`, { headers: { authorization: `Bearer ${token}` } })).json()
+      const capabilities = 'capabilities(canListChildren,canDownload,canComment,canEdit,canAddChildren,canDeleteChildren,canManageMembers)'
+      const file = 'kind,id,name,mimeType,driveId,parents,trashed,modifiedTime,webViewLink,size,md5Checksum,lastModifyingUser,capabilities(canDownload,canListChildren)'
+      const change = `kind,changeType,time,removed,fileId,driveId,file(${file})`
+      const inDrive = { driveId: handbook.id, supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' }
+      show('drives', await get('/drives', { pageSize: '1', fields: `kind,nextPageToken,drives(kind,id,name,${capabilities})` }))
+      show('drive', await get(`/drives/${handbook.id}`, { fields: `kind,id,name,${capabilities}` }))
+      show('files', await get('/files', { ...inDrive, corpora: 'drive', q: `trashed=false and '${handbook.idOf('Rules')}' in parents`, pageSize: '1', fields: `kind,nextPageToken,incompleteSearch,files(${file})` }))
+      show('file', await get(`/files/${handbook.idOf('Rules/Refunds.docx')}`, { supportsAllDrives: 'true', fields: file }))
+      const { startPageToken } = show('startPageToken', await get('/changes/startPageToken', inDrive))
+      handbook.change('Rules/Refunds.docx', 'one and a half', 'Mia Member')
+      handbook.remove('Rules/Rates.xlsx')
+      const fields = `kind,nextPageToken,newStartPageToken,changes(${change})`
+      const { nextPageToken } = show('changes', await get('/changes', { ...inDrive, pageToken: startPageToken, pageSize: '1', fields }))
+      show('changesEnd', await get('/changes', { ...inDrive, pageToken: nextPageToken, fields }))
+      show('error', await get('/files/nothing', { supportsAllDrives: 'true' }))
+      server.fail({ path: '/drives' }, { kind: 'status', status: 429 })
+      show('tooMany', await get('/drives', {}))
+    } finally {
+      await server.stop()
+    }
+  })
+})
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
-  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
 })
 
 test('a missing field, another kind of value and an undocumented field are found', () => {

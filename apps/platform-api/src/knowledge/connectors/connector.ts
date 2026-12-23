@@ -1,7 +1,7 @@
 /**
  * What the sync (SRC-5, sync.ts) needs to know of a document system, and all it knows of one: a connector lists what
- * changed at the source, page by page, and reads one original's bytes. SharePoint (SRC-3) and Confluence (SRC-4) are
- * connectors; their settings, addresses and credentials stay behind this interface.
+ * changed at the source, page by page, and reads one original's bytes. SharePoint (SRC-3), Confluence (SRC-4) and Google
+ * Drive (SRC-12) are connectors; their settings, addresses and credentials stay behind this interface.
  *
  * Everything a connector answers comes from outside: the sync cleans names, addresses and ids before it stores them
  * (sync-rules.ts), and never logs one. A connector says what went wrong with a `ConnectorError`, whose code is all that
@@ -176,9 +176,10 @@ export interface ConnectorConnection {
  * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
  * reason, and the run goes on. `not_published`: the source has a draft of it only. `blocked`: the source keeps it back,
  * for its rights or for what is in it, while it gives the others. `being_edited`: the source gives only the draft of what
- * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied.
+ * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied. `export_too_large`: the source makes a file
+ * of it only up to a size of its own (SRC-12).
  */
-export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked'] as const
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'export_too_large', 'blocked'] as const
 export type ItemErrorCode = (typeof ITEM_ERRORS)[number]
 /**
  * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or
