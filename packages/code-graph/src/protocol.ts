@@ -85,9 +85,47 @@ export interface AskRequest {
   database: string
   /** The folder the asker works in: source is read from here. */
   view: string
-  /** `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see. */
-  tool: CodeGraphTool | 'files'
+  /**
+   * `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see.
+   * `uses`: what uses a thing, as data for people (`UsesArguments` → `UsesOfThing` as JSON, `../host/uses.cjs`).
+   */
+  tool: CodeGraphTool | 'files' | 'uses'
   args: Record<string, unknown>
+}
+
+export interface UsesArguments {
+  symbol: string
+  /** One of an answer's `matches`. */
+  match?: string
+  /** Only code whose own lines hold this word. */
+  column?: string
+  steps?: number
+  /** Positions in the answer to `files`: neither answered nor followed. */
+  hidden?: number[]
+}
+
+/** A thing that a name names. */
+export interface UsesThing {
+  match: string
+  name: string
+  what: string
+  file: string | null
+  line: number | null
+  in: string | null
+  places: number
+  uses?: number
+}
+
+export interface UsesOfThing {
+  name: string
+  target: UsesThing | null
+  column: { name: string; without: number; cut: boolean } | null
+  matches: UsesThing[]
+  matchesTotal: number
+  similar: UsesThing[]
+  /** Nearest first, at most 5,000 (`more`: there are others). */
+  rows: Array<{ name: string; what: string; file: string; line: number; how: 'writes' | 'reads' | 'calls' | 'runs' | 'uses'; steps: number; through: string | null; in: string | null; test: boolean }>
+  more: boolean
 }
 
 export type ServeMessage =

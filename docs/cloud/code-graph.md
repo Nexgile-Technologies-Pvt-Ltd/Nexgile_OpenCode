@@ -36,6 +36,27 @@ the search and read tools instead: an error would teach the model to stop using 
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
 secrets, are left out of every answer.
 
+### Uses, for people
+
+A project's people ask the same graph what uses a table, a column or a routine (DBR-4). `packages/code-graph/host/uses.cjs`
+answers with data instead of text: each piece of code with its kind (`procedure`, `step`), file and line, how it uses the
+thing (`writes`, `reads`, `calls`, `runs`, or `uses` for any other mention), through how many steps and what, and whether
+it is in a test. It finds at most 5,000 and lists 200 at a time. A name that several things have answers with those things,
+to choose one. No source is in an answer, and the files that are hidden from the agent are left out here too: nothing is
+followed through them.
+
+In the cloud platform-api asks the runner of the project's agent (`codeGraph:uses`), so the machine must run: a question
+never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute.
+
+**Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
+has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
+lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It
+misses `select *`, `%ROWTYPE` and SQL that is put together at run time, and it also finds another table's column of that
+name in the same statement. The answer says how many uses of the table do not name the column.
+
+**What has links.** SQL and PL/SQL files, SQL embedded in COBOL and Python, and the programs and datasets of JCL steps. SQL
+inside a string of a TypeScript program has none.
+
 ### Endings the engine does not know
 
 The engine reads files by their ending. The build tells it more of them (`endings` of the request, `graphEndings()` of the

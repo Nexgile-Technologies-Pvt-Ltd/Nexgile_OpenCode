@@ -326,10 +326,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         try {
           changed = await services.requestRunning(tx, ws, reason)
         } catch (err) {
-          if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
-          if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message)
-          if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message)
-          if (err instanceof ApiError && (err.code === 'workspace_suspended' || err.code === 'org_suspended')) throw new WorkspaceUnavailableError('suspended', err.message)
+          if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message, { cause: err })
+          if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message, { cause: err })
+          if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message, { cause: err })
+          if (err instanceof ApiError && (err.code === 'workspace_suspended' || err.code === 'org_suspended')) throw new WorkspaceUnavailableError('suspended', err.message, { cause: err })
           throw err
         }
         if (changed) {

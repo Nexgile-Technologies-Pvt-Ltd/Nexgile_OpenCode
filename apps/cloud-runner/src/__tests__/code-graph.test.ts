@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
+import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphs } from '../code-graph.ts'
 import { codeIndexPath } from '../code-index.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
@@ -235,7 +236,19 @@ END payroll_api;
       expect(table).toContain('- FIRE (function) - hr/fire.prc:3 — via writes')
       expect(table).toContain('EMPLOYEES_BI')
       expect(await callers('audit_log')).toContain('- EMPLOYEES_BI (function) - hr/employees_bi.trg:3 — via writes')
+
+      // DBR-4: the same for people, as data, without what `.nexgileignore` hides
+      const uses = (more = {}) => runner.uses({ repository: 'acme-dev/ledger', symbol: 'employees', steps: 3, tests: true, offset: 0, limit: 200, ...more }, workspace)
+      const named = (answer: CodeUsesAnswer) => (answer.state === 'answered' ? answer.uses.map(use => `${use.how} ${use.in ?? '-'}.${use.name} ${use.file}:${use.line}`) : answer)
+      expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4', 'reads PAYROLL_API.NET_SALARY hr/payroll_api.pkb:9', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
+      expect(await uses()).toMatchObject({ graph: { commit: 'c1', newer: false }, target: { what: 'table', match: 'hr/employees.tab:1' } })
+      expect(named(await uses({ column: 'salary', kind: 'writes' }))).toEqual(['writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4'])
+      writeFileSync(join(root.mountPath, '.nexgileignore'), 'hr/payroll_api.*\n')
+      expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
+      setDisabledFeatures([CODE_GRAPH_FEATURE])
+      expect(await uses()).toEqual({ state: 'failed', code: 'off' })
     } finally {
+      resetDisabledFeatures()
       await runner.dispose()
       quiet()
       rmSync(workspace, { recursive: true, force: true })

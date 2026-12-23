@@ -1235,6 +1235,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    // DBR-4: codeGraph:uses, from the same repositories' graphs (an image without the engine says so)
+    codeUses: codeIndex
+      ? {
+        repositories: () => codeIndex?.indexes.repositories() ?? [],
+        uses: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.uses(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
+      }
+      : null,
     webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,

@@ -556,6 +556,11 @@
  * repository is indexed in the coverage and the workspace's status add 1,919 bytes minified and 404 gzip (612,859 and
  * 142,499 on Linux before them; 614,778 and 142,903 with them), past 600 KB by 378 bytes. The budget is now 601 KB
  * minified; 141 KB gzip holds.
+ *
+ * DBR-4 (2026-12-23): what uses a table, a column or a routine (the two `specs.codeUses` routes, the question and its
+ * answers with `CODE_USES_LIMITS`, the kinds of use and the reasons there is no graph), which a project's Uses page and
+ * the panel of a rule read, adds 3,009 bytes minified and 779 gzip (614,778 and 142,903 on Linux before them, with RPO-6;
+ * 617,787 and 143,682 with them), past 601 KB by 2,363 bytes. The budget is now 604 KB minified; 141 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -571,7 +576,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 601 * 1024, gzipBytes: 141 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 604 * 1024, gzipBytes: 141 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

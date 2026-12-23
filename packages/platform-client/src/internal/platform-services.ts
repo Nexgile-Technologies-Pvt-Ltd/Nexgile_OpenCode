@@ -62,9 +62,9 @@ export const PLATFORM_SERVICES = {
   /**
    * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each
    * repository's index status, refreshes it after a push to the default branch (or rebuilds it) and searches it for
-   * agent jobs. Nothing is pushed back.
+   * agent jobs. DBR-4 adds `codeGraph:uses`: what uses a table or a routine, for people. Nothing is pushed back.
    */
-  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codeGraph:uses'], pushes: [] },
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an

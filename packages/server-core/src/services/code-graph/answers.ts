@@ -104,7 +104,7 @@ function footer(manifest: GraphManifest, updating: boolean, folder: string, view
  */
 const hiddenLists = new WeakMap<AgentIgnoreChecker, Map<string, readonly string[]>>()
 
-function hiddenFiles(files: readonly string[], database: string, view: string, question: CodeGraphQuestion): readonly string[] {
+export function hiddenFiles(files: readonly string[], database: string, view: string, question: Pick<CodeGraphQuestion, 'folder' | 'workspaceRootPath'>): readonly string[] {
   const checkerOf = (workingDirectory: string | undefined) => getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory })
   const hidden = hiddenBy(checkerOf(question.folder), files, database, view)
   if (isPathInside(view, question.folder ?? view)) return hidden

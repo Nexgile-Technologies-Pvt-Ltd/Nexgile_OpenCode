@@ -160,10 +160,10 @@ describe('the Specs agent web channel (AGT-8)', () => {
 
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
-  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]
+  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH, RPC_CHANNELS.codeGraph.USES]
 
-  test('the three channels have the names platform-api calls', () => {
-    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'])
+  test('the channels have the names platform-api calls', () => {
+    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codeGraph:uses'])
   })
 
   test('each is remote-eligible and not local-only', () => {

@@ -1,0 +1,87 @@
+/**
+ * What uses a piece of code or data, for people (DBR-4, `@nexgile/protocol`'s code-uses.ts): the same graph the agent's
+ * `nxgraph_*` tools answer from, as names, files and lines instead of Markdown with source.
+ *
+ * The files the agent may not see (`.nexgileignore`, files that may hold secrets) are left out here by the same rules, and
+ * nothing is followed through them. Columns are looked for in the folder the graph was built from.
+ */
+import type { UsesArguments, UsesOfThing } from '@nexgile/code-graph'
+import { CODE_USE_KINDS, type CodeUse, type CodeUseKind, type CodeUsesAnswer, type CodeUsesFailure, type CodeUsesRequest } from '@nexgile/shared/protocol'
+import { hiddenFiles, type CodeGraphAccess } from './answers.ts'
+import type { CodeGraphFailure } from './code-graphs.ts'
+
+export interface CodeUsesQuestion {
+  request: CodeUsesRequest & Required<Pick<CodeUsesRequest, 'steps' | 'tests' | 'offset' | 'limit'>>
+  /** The folder above the repositories, where questions of Specs work. */
+  folder: string
+  /** The workspace's folder, for its ignore rules. */
+  workspaceRootPath: string
+}
+
+/** A person waits for this answer: it says that a first graph is being built instead of waiting for it. */
+const WAIT_MS = 1_000
+
+/** A repository's failure in the words of the protocol, which has none for a fault in the request of a build. */
+function failureOf(code: CodeGraphFailure): CodeUsesFailure {
+  if (code === 'bad_request') return 'engine_error'
+  return code === 'not_started' ? 'not_available' : code
+}
+
+export async function answerCodeUses(access: CodeGraphAccess, { request, folder, workspaceRootPath }: CodeUsesQuestion): Promise<CodeUsesAnswer> {
+  const place = access.locate(folder, request.repository)
+  if (place === 'preparing') return { state: 'building', phase: 'waiting', current: 0, total: 0 }
+  if (!place || 'choose' in place) return { state: 'failed', code: 'not_available' }
+  const { root, view } = place
+  const args: UsesArguments = {
+    symbol: request.symbol,
+    steps: request.steps,
+    ...(request.match !== undefined ? { match: request.match } : {}),
+    ...(request.column !== undefined ? { column: request.column } : {}),
+  }
+
+  // Twice: a newer graph may take the place of the one whose files were listed
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const manifest = access.graphs.status(root).manifest
+    const files = manifest ? await access.graphs.files(root, root.path, manifest) : null
+    const hidden = manifest && files ? hiddenFiles(files, manifest.file, view, { folder, workspaceRootPath }) : []
+    const at = new Map(hidden.length > 0 ? files!.map((file, index) => [file, index]) : [])
+    const reply = await access.graphs.ask(root, root.path, 'uses', { ...args, hidden: hidden.map(file => at.get(file)!) }, { waitMs: WAIT_MS })
+    if (reply.state === 'building') return { state: 'building', phase: reply.progress.phase, current: reply.progress.current, total: reply.progress.total }
+    if (reply.state === 'failed') return { state: 'failed', code: failureOf(reply.code) }
+    if (reply.state === 'error') return { state: 'error', code: reply.code }
+    // Answered from another graph than the one the hidden files were looked up in: they could be in it
+    if (!files || reply.manifest.file !== manifest!.file) continue
+    let found: UsesOfThing
+    try {
+      found = JSON.parse(reply.text) as UsesOfThing
+    } catch {
+      return { state: 'error', code: 'engine_error' }
+    }
+    const { rows, ...thing } = found
+    return {
+      state: 'answered',
+      graph: {
+        commit: reply.manifest.commit,
+        builtAt: reply.manifest.builtAt,
+        files: reply.manifest.files,
+        newer: root.commit !== undefined && root.commit !== reply.manifest.commit,
+      },
+      ...thing,
+      ...pageOf(rows, request),
+    }
+  }
+  return { state: 'error', code: 'engine_error' }
+}
+
+const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The uses a request asks for, in the order they are read: by kind, then folder, file and line. */
+export function pageOf(rows: readonly CodeUse[], request: Pick<CodeUsesQuestion['request'], 'tests' | 'kind' | 'offset' | 'limit'>): { uses: CodeUse[]; total: number; counts: Record<CodeUseKind, number>; inTests: number } {
+  const counted = request.tests ? rows : rows.filter(row => !row.test)
+  const counts = Object.fromEntries(CODE_USE_KINDS.map(kind => [kind, 0])) as Record<CodeUseKind, number>
+  for (const row of counted) counts[row.how]++
+  const wanted = request.kind ? counted.filter(row => row.how === request.kind) : [...counted]
+  wanted.sort((a, b) => CODE_USE_KINDS.indexOf(a.how) - CODE_USE_KINDS.indexOf(b.how) || compare(folderOf(a.file), folderOf(b.file)) || compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name))
+  return { uses: wanted.slice(request.offset, request.offset + request.limit), total: wanted.length, counts, inTests: rows.reduce((sum, row) => sum + Number(row.test), 0) }
+}

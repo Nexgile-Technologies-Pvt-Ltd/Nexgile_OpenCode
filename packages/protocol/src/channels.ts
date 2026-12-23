@@ -900,6 +900,14 @@ export const RPC_CHANNELS = {
     // (workspaceId, CodeIndexSearchRequest) → CodeIndexSearchResult
     SEARCH: 'codebaseIndex:search',
   },
+  /**
+   * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts), answered only by a cloud runner and
+   * called only by platform-api's code-index service; the agent asks them with its `nxgraph_*` tools.
+   */
+  codeGraph: {
+    // (workspaceId, CodeUsesRequest) → CodeUsesAnswer
+    USES: 'codeGraph:uses',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

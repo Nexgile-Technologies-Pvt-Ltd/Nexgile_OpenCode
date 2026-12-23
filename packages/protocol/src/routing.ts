@@ -1107,6 +1107,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.STATUS,
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
+  // codeGraph — DBR-4: what uses a piece of code or data, on the cloud runner, for the same service
+  RPC_CHANNELS.codeGraph.USES,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
