@@ -584,6 +584,13 @@
  * the notes under an answer, an audit action and the kill switch's key), which the chat and a project's settings read,
  * add 2,470 bytes minified and 617 gzip (629,734 and 146,631 on Linux before them, with JSY-2.1; 632,204 and 147,248
  * with them). The budget is now 620 KB minified and 144 KB gzip (616 and 144 before).
+ *
+ * SCP-3 (2026-12-23): change requests (the fifteen `specs.changeRequests` routes and the three of a guest with their
+ * bodies and answers, the effect, `CHANGE_REQUEST_LIMITS`, what a phase is reopened for, the audit actions, two error
+ * codes and the kill switch's key), which a project's Changes pages, the dialog that reopens a phase and a guest's page
+ * read, add 14,216 bytes minified and 2,994 gzip (632,204 and 147,248 on Linux before them, with RPO-5.1; 646,420 and
+ * 150,242 with them), past 620 KB by 11,540 bytes and past 144 KB gzip by 2,786. The budget is now 632 KB minified and
+ * 147 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -599,7 +606,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 620 * 1024, gzipBytes: 144 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 632 * 1024, gzipBytes: 147 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

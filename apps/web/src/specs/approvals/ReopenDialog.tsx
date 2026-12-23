@@ -4,8 +4,8 @@
  * approved are told. The reason is shown in the Approvals panel's history only.
  *
  * After a frozen version a project can ask for an accepted change request (SCP-3): the dialog offers those that name the
- * phase, and the open urgent fixes, which are never stopped. Without either it leads to the form of a new request. One
- * that is named says why, so a reason of its own is not needed.
+ * phase, and the open urgent fixes, which are never stopped. Without either it leads to the form of a new request, after
+ * the requests that already wait for a decision. One that is named says why, so a reason of its own is not needed.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,10 +15,12 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { needsChangeRequest } from '../change-requests/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { newChangePath, projectOfPath } from '../paths'
+import { changePath, newChangePath, projectOfPath } from '../paths'
 import { shortened } from '../sources/model'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
+
+const LINK = 'w-fit rounded-sm text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** The files a reopen of `step` reopens with it: every later step that is approved. */
 export function alsoReopened(steps: readonly StepView[], step: StepView): string[] {
@@ -109,7 +111,7 @@ export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDon
   }
 
   const shownFault = touched && fault && !(required && !chosen) ? t(fault, { max: APPROVAL_LIMITS.reasonChars }) : null
-  const formLink = form && <ShellLink href={form} className="w-fit rounded-sm text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-reopen-new-request="">{t('specs.changes.reopen.write')}</ShellLink>
+  const formLink = form && <ShellLink href={form} className={LINK} data-reopen-new-request="">{t('specs.changes.reopen.write')}</ShellLink>
   return (
     <SettingsDialog
       name="reopen-phase"
@@ -139,6 +141,18 @@ export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDon
       {required && (
         <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-3 text-label-sm" data-reopen-required={stopped ? 'none' : 'choose'}>
           <p className="min-w-0 wrap-anywhere">{t(stopped ? 'specs.changes.reopen.none' : 'specs.changes.reopen.required', { release: known.release ?? '' })}</p>
+          {known.waiting.length > 0 && (
+            <>
+              <p id={`${id}-waiting`}>{t('specs.changes.reopen.waiting')}</p>
+              <ul className="flex min-w-0 flex-col gap-1" aria-labelledby={`${id}-waiting`} data-reopen-waiting={known.waiting.length}>
+                {known.waiting.map((r) => (
+                  <li key={r.number} dir="auto" className="min-w-0 wrap-anywhere">
+                    {at ? <ShellLink href={changePath(at.orgSlug, at.key, r.number)} className={LINK}>{r.key}: {r.title}</ShellLink> : `${r.key}: ${r.title}`}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {formLink}
         </div>
       )}
