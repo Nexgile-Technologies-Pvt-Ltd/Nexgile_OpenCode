@@ -1390,6 +1390,9 @@ The base tables:
   sum of its text. `nexgile_app` and `nexgile_system` may insert and read them, not change or delete them, and the trigger
   `approval_signatures_keep` refuses it to everybody else. Two things pass it: `user_id` becomes null with the account, and the
   rows go with a deleted organisation. Expand only.
+- `0329_knowledge_recordings_area_limit.sql` (SGN-7, DRD-14) gives `knowledge_recordings` and `knowledge_recording_parts` the
+  restrictive policy `area_limit`, as the other tables of a file have it: somebody with a role on a part of a project, or a guest
+  of a project, has the rows of the files they are shown. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
