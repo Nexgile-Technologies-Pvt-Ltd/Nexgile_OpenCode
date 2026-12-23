@@ -79,7 +79,7 @@ interface Target {
 const secret = {} as Record<Secret, Target>
 /** An open file of the project, near the restricted one, and one of the organisation. */
 const open = { twin: '', orgTwin: '' }
-const place = { source: '', orgSource: '', connection: '', item: '', requirements: '', slug: '', picture: '', object: '', chat: '', openPoint: 0 }
+const place = { source: '', orgSource: '', connection: '', item: '', requirements: '', slug: '', picture: '', object: '', chat: '', openPoint: 0, upgrade: '', component: '' }
 
 const org = () => `/api/v1/orgs/${A}`
 const inProject = (path: string) => `${org()}/spec-projects/${project}${path}`
@@ -253,6 +253,8 @@ const TOOLS: Record<string, Entry<Args>> = {
     ask: (t) => ({ title: 'When does the depot move?', sides: [{ fileId: t.id, quote: SAID }, { fileId: open.twin, quote: SHARED[0] }], requestId: requestId() }),
     reader: 'ok',
   },
+  // IMP-9: a finding needs words of the vendor's notes, which are this file
+  check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'ok', names: true },
   propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
 
   whoami: { none: NO_KNOWLEDGE },
@@ -364,6 +366,8 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   'what a work item could link to': { ask: () => ['GET', inProject('/context-targets?kind=knowledge_file&q=Falkensee')], reader: true },
   'the work items that link to the file': { ask: () => ['GET', inProject(`/work-items?linkedTo=${secret.plan.id}`)], reader: false },
   'the demands of a list': { ask: () => ['GET', inProject('/demand-lists')], reader: true },
+  'an upgrade of a platform with the file as its notes': { ask: () => ['GET', inProject(`/platform/upgrades/${place.upgrade}`)], reader: true },
+  'what the notes of an upgrade name': { ask: () => ['GET', inProject(`/platform/objects?upgradeId=${place.upgrade}&limit=50`)], reader: true },
   'a chat about the file': { ask: () => ['GET', `${org()}/agent-chats/${place.chat}`], reader: false },
   'the stored object': { ask: () => ['GET', `${org()}/objects/${place.object}`], reader: true },
   'the address of the stored object': { ask: () => ['GET', `${org()}/objects/${place.object}/download-url`], reader: true },
@@ -524,6 +528,25 @@ beforeAll(async () => {
     select id, org_id, project_id, file_id, ${SAID}, ${sha(text('before'))}, 'changed', now(), ${SAID}, file_id, 1, '{}', ${`${SAID} No, in July.`}, ${sha(text('after'))}, ${`${SAID} No, in July.`} from requirement_sources where org_id = ${A} and file_id = ${planId}
     on conflict (source_id) do update set state = excluded.state, changed_at = excluded.changed_at, was = excluded.was, now_file_id = excluded.now_file_id, now_version = excluded.now_version,
       now_heading_path = excluded.now_heading_path, now_passage = excluded.now_passage, now_key = excluded.now_key, now_quote = excluded.now_quote`
+
+  // IMP-9: the notes of an upgrade that was compared, and what they name of a component
+  place.upgrade = Bun.randomUUIDv7()
+  place.component = Bun.randomUUIDv7()
+  const inventory = Bun.randomUUIDv7()
+  const repository = Bun.randomUUIDv7()
+  await w.t.admin`
+    insert into vendor_inventories (id, org_id, project_id, state, asked_at, taken_at, object_count, summary, repositories)
+    values (${inventory}, ${A}, ${project}, 'ready', now(), now(), 1, ${JSON.stringify({ ways: { salesforce: { apex: 1 } }, versions: [] })}::text::jsonb, ${JSON.stringify([{ repositoryId: repository, gitRepositoryId: repository, fullName: 'acme/crm', commitSha: null, files: 1, others: 0, note: null, listed: true }])}::text::jsonb)`
+  await w.t.admin`
+    insert into vendor_objects (id, org_id, project_id, inventory_id, repository_id, key, platform, type, name, class, way, files, file_count, uses, print)
+    values (${place.component}, ${A}, ${project}, ${inventory}, ${repository}, 'ApexClass Depot', 'salesforce', 'ApexClass', 'Depot', 'custom', 'apex', '{classes/Depot.cls}', 1, ${`{${WORD}}`}, 'p')`
+  await w.t.admin`
+    insert into vendor_upgrades (id, org_id, project_id, platform, name, state, inventory_id, asked_at, compared_at, created_at, updated_at)
+    values (${place.upgrade}, ${A}, ${project}, 'salesforce', 'Spring', 'ready', ${inventory}, now(), now(), now(), now())`
+  await w.t.admin`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place, state, version, passages) values (${A}, ${project}, ${place.upgrade}, ${planId}, 0, 'read', 1, 3)`
+  await w.t.admin`
+    insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
+    values (${A}, ${project}, ${place.upgrade}, ${repository}, 'ApexClass Depot', 'touched', 'touched', ${JSON.stringify([{ name: 'Falkensee', goes: true, file: planId, passage: 0 }])}::text::jsonb)`
 
   // from now on the editor alone may open them there
   await readBy()

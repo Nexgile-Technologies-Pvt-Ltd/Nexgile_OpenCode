@@ -80,6 +80,7 @@ import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
+import { platformEnv, registerPlatformUpgradeJobs } from './specs/platform-upgrades/routes.ts'
 import { registerCodeImportResolver } from './specs/code-imports/store.ts'
 import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
@@ -732,6 +733,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
     const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
+    // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
+    registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
     registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly

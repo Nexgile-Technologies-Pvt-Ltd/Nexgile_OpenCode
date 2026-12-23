@@ -28,8 +28,9 @@ import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
 import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
+import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
-import { compareSystemsPath, cutoverPath, featurePath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
+import { compareSystemsPath, cutoverPath, featurePath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -186,6 +187,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const measurementsOn = useFlag(MEASUREMENTS_FLAG, org.orgId)
   const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, org.orgId)
   const lostOn = useFlag(LOST_PROGRAMS_FLAG, org.orgId)
+  const upgradesOn = useFlag(PLATFORM_UPGRADES_FLAG, org.orgId)
   // RUL-3: one's own rules to check, and how far those that were sent are
   const checksOn = useFlag('specs.rule_checks', org.orgId)
   // RUL-7: while the switch is off nobody can look, and what was found before is not offered
@@ -230,6 +232,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     ...(measurementsOn ? [{ id: 'measurements', href: measurementsPath(org.slug, project.key), label: t('specs.measurements.link') }] : []),
     ...(sharedOn ? [{ id: 'shared-requirements', href: sharedRequirementsPath(org.slug, project.key), label: t('specs.shared.title') }] : []),
     ...(lostOn ? [{ id: 'lost-programs', href: lostProgramsPath(org.slug, project.key), label: t('specs.lostPrograms.title') }] : []),
+    ...(upgradesOn ? [{ id: 'upgrades', href: platformUpgradesPath(org.slug, project.key), label: t('specs.upgrades.link') }] : []),
     ...(rechecksOn ? [{ id: 'what-changed', href: whatChangedPath(org.slug, project.key), label: t('specs.whatChanged.link') }] : []),
     ...(compareOn ? [{ id: 'compare-systems', href: compareSystemsPath(org.slug, [project.key]), label: t('specs.compareSystems.linkFromFeatures') }] : []),
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),

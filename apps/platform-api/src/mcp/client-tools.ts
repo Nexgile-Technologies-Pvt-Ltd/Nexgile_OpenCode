@@ -91,6 +91,7 @@
  * SGN-4 adds `read_programme_state` (the numbers of a programme's projects) and `write_programme_week` (the page about the
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
+ * IMP-9 adds the chat's `check_platform_upgrade` (what an upgrade of SAP or Salesforce touches, shown as the agent's), chat-only.
  * RPL-8 adds the chat's `propose_merge` (how products that become one differ, which waits on their page for a person), chat-only.
  * SCP-6 adds the chat's `propose_question_sets` (questions for the roles that know, which a person sends), chat-only.
  * RPL-6 adds the chat's `propose_difference_reasons` (why both systems of a parity plan answer differently: a person decides), chat-only.
@@ -211,6 +212,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_difference_reasons',
   'propose_cutover',
   'propose_closing',
+  'check_platform_upgrade',
   'propose_merge',
   'propose_question_sets',
   'read_ticket_file',

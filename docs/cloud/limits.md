@@ -766,6 +766,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.places.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/places/states) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/changes/:changeId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.platform.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/platform) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.objects` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/platform/objects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/read) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.risk` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/platform/risks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.compare` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId/compare) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.say` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId/findings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.testPlan` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId/test-plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
+| `specs.platform.upgrades.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/platform/upgrades/:upgradeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-9 |
 | `specs.productMerges.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.productMerges.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/choices) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.productMerges.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
@@ -1665,6 +1679,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Characters of a shared requirement | requirement | 20,000 | — | 422 `requirement_not_shareable` (`details.problem`: `too_long`) | SGN-6 |
 | Versions of a shared requirement | requirement | 200 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_versions`) | SGN-6 |
 | Places that use a shared requirement | requirement | 500 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_places`) | SGN-6 |
+| Components of an inventory of SAP or Salesforce | project | 20,000 | — | the rest is left out, and the page says so | IMP-9 |
+| Files whose text an inventory reads | repository | 10,000 | — | the others count by their name, and the page says so | IMP-9 |
+| Vendor upgrades | project | 50 | — | 422 `limit_reached` (`details.limit`: `platform_upgrades`) | IMP-9 |
+| Files with the vendor's notes | upgrade | 20 | — | 400 `validation_failed` | IMP-9 |
+| Cases, rules, features and components that a test plan lists | upgrade | 500 each | — | the rest is counted | IMP-9 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |

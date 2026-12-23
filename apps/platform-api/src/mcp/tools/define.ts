@@ -352,8 +352,8 @@ export function installToolCalls(
   })
 }
 
-/** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
-const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+/** Patterns that the description of their argument says in words: of an organisation's slug, of a request id and of a commit. */
+const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$', '^(?:[0-9a-f]{40}|[0-9a-f]{64})$', '^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$']
 /** The description shows a key as the pattern wants it (`OP-12`), or names the answer the value is copied from. */
 const showsOne = (pattern: string, description: string): boolean =>
   /^next(?:Cursor)? of /.test(description) || (/\[1-9\]\[0-9\]/.test(pattern) && description.split(/[\s(),]+/).some((word) => new RegExp(pattern, 'u').test(word)))
@@ -386,8 +386,8 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
-/** Arguments that mean the same in every tool, thirty times each: what they are stands in the first tool of a turn's list that takes them. */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+/** Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's list that takes them. */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary'])
 
 /** Whether a tool before this one takes the very same argument; noted for the ones after it. */
 function sameAsBefore(name: string, definition: unknown, inList: Set<string>): boolean {

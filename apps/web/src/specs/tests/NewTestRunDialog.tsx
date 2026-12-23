@@ -109,14 +109,16 @@ export interface NewTestRunDialogProps {
   client: SpecsClient
   /** Members who may test (editors and up). */
   people: People
+  /** IMP-9: what is filled in already; the person changes it. */
+  start?: Partial<Pick<RunValues, 'name' | 'cases'>>
   onClose(): void
   onCreated(answer: CreateTestRunAnswer): void
 }
 
-export function NewTestRunDialog({ orgId, projectId, client, people, onClose, onCreated }: NewTestRunDialogProps) {
+export function NewTestRunDialog({ orgId, projectId, client, people, start, onClose, onCreated }: NewTestRunDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<RunValues>(emptyRun)
+  const [values, setValues] = useState<RunValues>(() => ({ ...emptyRun(), ...start }))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)

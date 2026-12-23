@@ -63,6 +63,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.shared_requirement.published': 'specs.project.activity.sharedRequirementPublished',
   'specs.shared_requirement.withdrawn': 'specs.project.activity.sharedRequirementWithdrawn',
   'specs.source.different': 'specs.project.activity.sourceDifferent',
+  // IMP-9: upgrades of SAP and Salesforce
+  'specs.platform_upgrade.created': 'specs.project.activity.platformUpgradeCreated',
+  'specs.platform_upgrade.changed': 'specs.project.activity.platformUpgradeChanged',
+  'specs.platform_upgrade.deleted': 'specs.project.activity.platformUpgradeDeleted',
+  'specs.platform_upgrade.checked': 'specs.project.activity.platformUpgradeChecked',
+  'specs.platform_inventory.asked': 'specs.project.activity.platformInventoryAsked',
+  'specs.platform_risk.changed': 'specs.project.activity.platformRiskChanged',
   // IMP-8: what was measured of the system that runs today
   'specs.measurement.imported': 'specs.project.activity.measurementsImported',
   'specs.measurement.deleted': 'specs.project.activity.measurementsDeleted',

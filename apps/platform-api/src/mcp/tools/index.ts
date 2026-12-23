@@ -46,6 +46,7 @@
  * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
  * RPL-6 adds the turn's `propose_difference_reasons` (chat-only), not listed while `specs.parity_runs` is off.
  * RPL-9 adds the turn's `propose_closing` (chat-only), not listed while `specs.closing` is off.
+ * IMP-9 adds the turn's `check_platform_upgrade` (chat-only), not listed while `specs.platform_upgrades` is off.
  * RPL-8 adds the turn's `propose_merge` (chat-only), not listed while `specs.product_merge` is off.
  * SCP-6 adds the turn's `propose_question_sets` (chat-only), not listed while `specs.question_sets` is off.
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
@@ -107,6 +108,7 @@ import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
+import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
 import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
@@ -250,6 +252,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeDifferenceReasonsTool,
   proposeCutoverTool,
   proposeClosingTool,
+  checkPlatformUpgradeTool,
   proposeMergeTool,
   proposeQuestionSetsTool,
   suggestQualityTargetsTool,
@@ -365,6 +368,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-9: what the agent proposes for closing an old system only while its kill switch is on
   const isClosingOff = (name: string) => name === 'propose_closing' && !closingToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // IMP-9: what the agent says of an upgrade only while its kill switch is on
+  const platformUpgradesOff = (name: string) => name === 'check_platform_upgrade' && !platformUpgradeToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-8: what the agent says of products that become one only while the kill switch is on
   const mergeOff = (name: string) => name === 'propose_merge' && !mergeToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-6: the questions it proposes for people only while the kill switch is on
@@ -375,7 +380,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -438,6 +443,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? CUTOVER_OFF
                                 : isClosingOff(name)
                                 ? CLOSING_OFF
+                                : platformUpgradesOff(name)
+                                ? PLATFORM_UPGRADES_OFF
                                 : mergeOff(name)
                                 ? MERGE_OFF
                                 : programmesOff(name)

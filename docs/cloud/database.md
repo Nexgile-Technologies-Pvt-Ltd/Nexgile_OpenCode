@@ -1362,6 +1362,13 @@ The base tables:
   looked at next) and the state `edited`. Specs that are published already are looked at in the course of a day. Expand only.
 - `0323_published_page_looks_index.sql` (SRC-18) builds the index over `look_at`, and the one over the specs that wait for a decision,
   concurrently.
+- `0324_vendor_upgrades.sql` (IMP-9, [../specs/platform-upgrades.md](../specs/platform-upgrades.md)) adds seven tables on the tenant
+  convention for projects on SAP or Salesforce. `vendor_inventories`: one row for each list of components, at most one that is not
+  ready (a partial unique index). `vendor_objects`: its components with their class, the way they were made, their files, and the
+  names they use. `vendor_files`: what one text of a file said, so that it is read once. `vendor_risks`: where a project sees a risk
+  otherwise. `vendor_upgrades` with its list, `vendor_upgrade_notes` (the knowledge files with the vendor's notes) and
+  `vendor_upgrade_findings` (what the notes and people say of a component). A list goes when a later one is there and no upgrade
+  uses it; everything goes with its project. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

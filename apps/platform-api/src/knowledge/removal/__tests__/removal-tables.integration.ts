@@ -51,11 +51,13 @@ const GOES = [
   'design_standards',
   'design_standard_rules',
   'design_standard_results',
+  // which files of the vendor's notes an upgrade was compared with
+  'vendor_upgrade_notes',
   'objects',
 ]
 
 /** What others quote of it: the row stays, its words go. */
-const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes']
+const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings']
 
 /** Made from texts that the report reads: they change when a person changes those. */
 const FROM_REPORTED = [
@@ -98,6 +100,7 @@ const HOLDS_NONE: Record<string, string> = {
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
   'where test cases of another tool came from, out of a file that a person sends to the project': `test_case_origins test_case_import_tools`,
+  'the components of an SAP or Salesforce project, by the names in its repositories': `vendor_inventories vendor_objects vendor_files`,
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
@@ -139,7 +142,7 @@ test('every table that can hold words is in one of the lists, once', async () =>
   expect(listed.filter((t) => !tables.includes(t) && t !== 'knowledge_fingerprints')).toEqual([])
   // the quotes of sources, open points and histories are cleared, and what a person wrote beside them is read
   const twice = listed.filter((t, i) => listed.indexOf(t) !== i)
-  expect(twice.sort()).toEqual(['open_point_sides', 'requirement_source_files', 'requirement_sources', 'spec_past_versions'])
+  expect(twice.sort()).toEqual(['open_point_sides', 'requirement_source_files', 'requirement_sources', 'spec_past_versions', 'vendor_upgrade_findings'])
 })
 
 const MARK = 'zanzibarfalke'
@@ -204,9 +207,16 @@ describe('a file whose words stand everywhere', () => {
     await sql`insert into design_standards (id, org_id, file_id, created_at) values (${standard}, ${org}, ${file}, now())`
     await sql`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${rule}, ${org}, ${standard}, '1', 0, ${SENTENCE}, 'must', now(), now())`
 
+    const upgrade = Bun.randomUUIDv7()
+    await sql`insert into vendor_upgrades (id, org_id, project_id, platform, name, state, asked_at, created_at, updated_at) values (${upgrade}, ${org}, ${project}, 'salesforce', 'Winter', 'waiting', now(), now(), now())`
+    await sql`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place) values (${org}, ${project}, ${upgrade}, ${file}, 0)`
+    const kept = { name: 'ConnectApi.Other', goes: false, file: Bun.randomUUIDv7(), passage: 2 }
+    await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
+      values (${org}, ${project}, ${upgrade}, gen_random_uuid(), 'k', 'touched', 'touched', ${[{ name: `${MARK}.method`, goes: true, file, passage: 1 }, kept]}::jsonb)`
+
     const before = await tablesWith(MARK)
     // each table of the lists has the words now (or a row of the file, where it keeps no words)
-    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'design_standards', 'design_standard_results']
+    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
     expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
     for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
     const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -220,6 +230,9 @@ describe('a file whose words stand everywhere', () => {
     })
     expect(removals.map((r) => r.fileId)).toEqual([file])
     expect(await createRemovalHandler({ objects: w.deps.objects })({}, { orgId: A, db: w.t.db, log: log.logger, now, signal: new AbortController().signal })).toEqual({ files: 1, places: 1 })
+
+    // of an upgrade it stays that a name was there
+    expect(((await sql`select names from vendor_upgrade_findings where upgrade_id = ${upgrade}`) as Array<{ names: unknown }>)[0]!.names).toEqual([{ name: '-', goes: true, file: null, passage: 0 }, kept])
 
     // what is left is the document, and the report names it
     expect(await tablesWith(MARK)).toEqual(['spec_documents'])
@@ -322,6 +335,10 @@ describe('what the report reads', () => {
     lost_program_notes: 'kind item_key',
     product_merge_rows: 'choice side difference_rules difference_from',
     product_merge_features: 'side risk',
+    vendor_upgrades: 'platform state',
+    // the names of the notes: cleared with their file
+    vendor_upgrade_findings: 'object_key verdict found names said said_about',
+    vendor_risks: 'platform way risk',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',

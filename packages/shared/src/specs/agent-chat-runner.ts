@@ -327,6 +327,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'read_ticket_file',
   // RPL-9: what has to be done to close the old system, on the parity page
   'propose_closing',
+  // IMP-9: what an upgrade of SAP or Salesforce touches, on its page
+  'check_platform_upgrade',
   // RPL-8: how products that become one differ, on their page
   'propose_merge',
   // SCP-6: questions for the roles that know, which a person sends

@@ -114,6 +114,8 @@ export type SpecsLimitName =
   | 'lost_program_screens'
   | 'lost_program_tries'
   | 'lost_program_notes'
+  // IMP-9: the upgrades of SAP or Salesforce of a project (`PLATFORM_LIMITS`)
+  | 'platform_upgrades'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)

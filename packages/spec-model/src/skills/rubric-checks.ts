@@ -419,6 +419,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_difference_reasons',
   'propose_cutover',
   'propose_closing',
+  'check_platform_upgrade',
   'propose_merge',
   'propose_question_sets',
   'suggest_quality_targets',

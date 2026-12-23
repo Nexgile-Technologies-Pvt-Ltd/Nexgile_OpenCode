@@ -1096,6 +1096,27 @@
   "users": {
     "optional": false
   },
+  "vendor_files": {
+    "optional": true
+  },
+  "vendor_inventories": {
+    "optional": true
+  },
+  "vendor_objects": {
+    "optional": true
+  },
+  "vendor_risks": {
+    "optional": true
+  },
+  "vendor_upgrade_findings": {
+    "optional": true
+  },
+  "vendor_upgrade_notes": {
+    "optional": true
+  },
+  "vendor_upgrades": {
+    "optional": true
+  },
   "waitlist": {
     "optional": true
   },

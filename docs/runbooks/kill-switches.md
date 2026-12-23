@@ -2238,6 +2238,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
   shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
 
+### specs.platform_upgrades
+
+- **When**: the inventory of SAP and Salesforce projects or their upgrades (IMP-9) misbehave: the job
+  `specs.platform_upgrades.read` keeps a Git host or the workers busy, or components are listed or matched wrongly.
+- **What stops**: no repository is read and nothing is compared. A job that waits ends, and its inventory and upgrades show as
+  failed. Every change answers 403 `feature_disabled`. The MCP tool `check_platform_upgrade` is
+  not listed.
+- **What people see**: the page **Platform upgrades** by its address with everything that was read and said, and that it is
+  turned off; **Features** has no link to it.
+- **What stays**: inventories, upgrades and what people said of components.
+- **Command and back on**: `kill specs.platform_upgrades`, then `set specs.platform_upgrades --enabled true`. Somebody presses
+  **Read again** or **Compare again** afterwards. Guide: [../specs/platform-upgrades.md](../specs/platform-upgrades.md).
+
 ### specs.question_sets
 
 - **When**: the questions for each role (SCP-6) misbehave: sets go to the wrong people, reminders come too often, answers are

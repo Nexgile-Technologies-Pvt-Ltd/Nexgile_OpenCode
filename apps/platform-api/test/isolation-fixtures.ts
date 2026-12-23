@@ -1643,6 +1643,32 @@ function measurementFixture(make: (p: { projectId: string; documentId: string; i
   }
 }
 
+/** IMP-9: a component of A's Salesforce project, the vendor's notes for an upgrade, and what they and a person said of it. */
+function platformFixture(make: (p: { projectId: string; upgradeId: string; objectId: string; fileId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { projectId, ids } = await aSpecProject(ctx)
+      const [org, owner, sql, at] = [ctx.orgA.id, ctx.members.A.owner.userId, ctx.world.t.admin, new Date(ctx.world.clock.now)]
+      const [inventoryId, objectId, upgradeId, fileId, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await sql`insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by) values (${fileId}, ${org}, ${projectId}, 'A secret release note.pdf', 'file', 1, 'ready', ${owner})`
+      await sql`insert into vendor_inventories (id, org_id, project_id, state, asked_by, asked_at, taken_at, object_count, repositories, summary)
+        values (${inventoryId}, ${org}, ${projectId}, 'ready', ${owner}, ${at}, ${at}, 1, ${[{ repositoryId: repository, gitRepositoryId: repository, fullName: 'a-secret-org/crm', commitSha: 'a'.repeat(40), files: 1, others: 0, note: null, listed: true }]}::jsonb, '{}')`
+      await sql`insert into vendor_objects (id, org_id, project_id, inventory_id, repository_id, key, platform, type, name, class, way, files, file_count, print)
+        values (${objectId}, ${org}, ${projectId}, ${inventoryId}, ${repository}, 'k', 'salesforce', 'ApexClass', 'A_secret_component', 'custom', 'apex', '{secret/A_secret_component.cls}', 1, 'x')`
+      await sql`insert into vendor_files (org_id, project_id, repository_id, blob_sha, kind, version, facts) values (${org}, ${projectId}, ${repository}, ${'b'.repeat(40)}, 'cls', 1, '{}')`
+      await sql`insert into vendor_risks (org_id, project_id, platform, way, risk, reason, changed_by, changed_at) values (${org}, ${projectId}, 'salesforce', 'trigger', 'high', 'A secret reason for the risk', ${owner}, ${at})`
+      await sql`insert into vendor_upgrades (id, org_id, project_id, platform, name, state, inventory_id, asked_by, asked_at, compared_at, created_by, created_at, updated_at)
+        values (${upgradeId}, ${org}, ${projectId}, 'salesforce', 'A secret upgrade', 'ready', ${inventoryId}, ${owner}, ${at}, ${at}, ${owner}, ${at}, ${at})`
+      await sql`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place, state, version, passages) values (${org}, ${projectId}, ${upgradeId}, ${fileId}, 0, 'read', 1, 1)`
+      await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names, said, reason, said_by, said_at, said_about)
+        values (${org}, ${projectId}, ${upgradeId}, ${repository}, 'k', 'touched', 'touched', ${[{ name: 'A.secret.method', goes: true, file: fileId, passage: 1 }]}::jsonb, 'touched', 'A secret reason to look at it', ${owner}, ${at}, 'x')`
+      const input = make({ projectId, upgradeId, objectId, fileId }, ctx)
+      const secrets = [inventoryId, objectId, upgradeId, fileId, 'A_secret_component', 'A secret upgrade', 'A.secret.method', 'A secret release note', 'A secret reason', 'a-secret-org/crm']
+      return { input, ids: [...ids, ...secrets], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** RPL-7: two places of A's project in a group, a feature that is live in one of them, and the change that set it. */
 function placesFixture(make: (p: { projectId: string; documentId: string; placeId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3702,6 +3728,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shared.available': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! } })),
   'specs.shared.insert': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! }, body: { sharedId: p.sharedId, version: 1 } })),
   'specs.shared.answer': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]!, sourceId: p.sourceId }, body: { answer: 'suggest', changedAt: '2026-01-01T00:00:00.000Z' } })),
+  'specs.platform.get': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.platform.objects': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { upgradeId: p.upgradeId, limit: '50' } })),
+  'specs.platform.read': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.platform.risk': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { platform: 'salesforce', way: 'apex', change: { risk: 'high', reason: 'A reason' } } })),
+  'specs.platform.upgrades.create': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { platform: 'salesforce', name: 'Spring', fileIds: [p.fileId] } })),
+  'specs.platform.upgrades.get': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.update': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId }, body: { name: 'Another name' } })),
+  'specs.platform.upgrades.delete': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.compare': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
+  'specs.platform.upgrades.say': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId }, body: { objectId: p.objectId, say: { verdict: 'maybe', reason: 'A reason' } } })),
+  'specs.platform.upgrades.testPlan': platformFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, upgradeId: p.upgradeId } })),
   'specs.measurements.list': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
   'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

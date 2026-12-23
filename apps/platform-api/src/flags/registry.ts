@@ -1578,6 +1578,19 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/shared-requirements/routes.ts (the answers say that nothing may be changed), specs/shared-requirements/job.ts and specs/source-changes/switch.ts (the marks)',
   },
   {
+    key: 'specs.platform_upgrades',
+    description:
+      'What a project has on SAP or Salesforce, and its upgrades (IMP-9): while off, everything there is can be read, no repository is read for it, no upgrade is compared, and nothing is changed (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.platform.read', 'specs.platform.risk', 'specs.platform.upgrades.create', 'specs.platform.upgrades.update', 'specs.platform.upgrades.delete', 'specs.platform.upgrades.compare', 'specs.platform.upgrades.say'],
+    },
+    enforcedIn: 'the route gates above, specs/platform-upgrades/routes.ts (the answers say that nothing may be changed), specs/platform-upgrades/read.ts (the job) and mcp/tools/index.ts',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',

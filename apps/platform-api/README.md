@@ -4198,6 +4198,36 @@ The routes are in that guide.
 - **Events**: eight audit actions `specs.lost_program.*` with ids and counts, never a name, a text or a value; all are sent as
   `lost_program.changed`.
 
+## Platform upgrades
+
+`src/specs/platform-upgrades/` (IMP-9, #1032; migration `0324_vendor_upgrades.sql`): what a project has on SAP or Salesforce, and what
+an upgrade of the vendor does to it ([docs/specs/platform-upgrades.md](../../docs/specs/platform-upgrades.md)). Which component a
+file belongs to, how it was made, the names in a text and the comparison are `@nexgile/shared/platform-inventory`, without a
+database, which the skill harness uses too. Kill switch `specs.platform_upgrades`.
+
+| Route, below `/api/v1/orgs/:orgId/spec-projects/:projectId/platform` | Right | Notes |
+|---|---|---|
+| `GET` it, `…/objects`, `…/upgrades/:upgradeId` and `…/test-plan` | `specs.document.read`, session only | Also with the switch off |
+| `POST …/read` | `specs.document.edit` | 20 an hour a person, together with the comparisons |
+| `PUT …/risks` | `specs.document.edit` | The risk of a way, with a reason; null gives the usual one back |
+| `POST …/upgrades`, `PATCH` and `DELETE …/upgrades/:upgradeId`, `POST …/compare` | `specs.document.edit` | Only the newest upgrade of a platform changes: 409 `upgrade_closed` |
+| `PUT …/findings` | `specs.document.edit` | What a person says of a component, with a reason |
+
+- `read.ts` is the job `specs.platform_upgrades.read`: it lists the default branches through `repo-sync/files-once.ts`, reads each
+  text once (`vendor_files` keeps what it said under its digest, never the text), and writes the components. A thread
+  (`worker.ts`) reads the files and the notes, since both come from outside and can be large.
+- `compare.ts` runs at the end of that job for the upgrades that wait: by name, without a model, with the notes as the person who
+  asked may read them. What somebody said stays; when the component or its names in the notes change it is `outdated`.
+- A component without a finding is **not named**, never safe: no field, text or tool says otherwise. `nothing_to_do` comes only
+  from a person, with a reason.
+- `test-plan.ts` works out what to test when it is asked for: a component belongs to a feature through the lines of its rules
+  (`feature_rules`) or a linked file.
+- `src/mcp/tools/check-platform-upgrade.ts` is the agent's side: it only adds, each time with a passage that is really there.
+- **The table of API versions** (`packages/shared/src/platform-inventory/api-versions.ts`) is changed by hand when Salesforce's page
+  changes; `checkedOn` is the day of the last look.
+- **Events**: `specs.platform_upgrade.*`, `specs.platform_inventory.asked` and `specs.platform_risk.changed` with ids and counts, sent
+  as `platform_upgrades.changed`. The end of a job sends none: a page that sees a job at work asks every few seconds.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of

@@ -80,7 +80,7 @@
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
 import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
-import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolInput, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_WRITE_LIMITS,
@@ -192,6 +192,7 @@ import { checkSaid, mergePage, type CheckedSaying, type ComparedRow, type SaidOf
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
+import { checkUpgrade, type SkillPlatformUpgrade } from './platform-upgrade.ts'
 import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
@@ -255,6 +256,8 @@ export interface SkillChatSwitches {
   questionSets?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
+  /** IMP-9: `specs.platform_upgrades`, `check_platform_upgrade`. Absent: off, as in a project without an upgrade (`SkillProjectStore.platformUpgrade`). */
+  platformUpgrades?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
   closing?: boolean
   /** RPL-8: `specs.product_merge`, `propose_merge`. Absent: off, as in a project where no products become one (`SkillProjectStore.merge`). */
@@ -343,6 +346,8 @@ export interface SkillProjectStore {
   parity?: SkillParityPlan
   /** RPL-8: absent, no products become one here. */
   merge?: SkillMerge
+  /** IMP-9: an upgrade of Salesforce or SAP that was compared by name. */
+  platformUpgrade?: SkillPlatformUpgrade
   /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
   places?: SkillPlaces
   /** IMP-8: what was measured of the system that runs today (a test sets it), as an import keeps it. */
@@ -1179,6 +1184,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
+        ...(switches.tools && switches.platformUpgrades === true && store.platformUpgrade ? { platformUpgradeAvailable: true } : {}),
         ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
         // IMP-8: a project with measured values (turns.ts)
         ...(switches.tools && switches.measurements !== false && store.measured?.length ? { measurementsAvailable: true } : {}),
@@ -2801,6 +2807,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
       }
+      case 'check_platform_upgrade': {
+        // IMP-9 (mcp/tools/check-platform-upgrade.ts): the words of the notes are looked for as the tool does it
+        if (!may('document.edit')) throw new Refusal('forbidden', 'Only a person who may edit the documents of this project checks its upgrades.')
+        if (!store.platformUpgrade) throw new Refusal('not_found', 'The project has no such upgrade.')
+        const answer = checkUpgrade(store.platformUpgrade, input as SpecsMcpToolInput<'check_platform_upgrade'>, `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}`)
+        if ('refused' in answer) throw new Refusal('invalid_input', answer.refused)
+        return answer.result
+      }
       case 'propose_question_sets': {
         // SCP-6 (mcp/tools/question-sets.ts): what is known, what is left out and the answers are the tool's own
         if (!may('document.edit')) throw new Refusal('forbidden', QUESTION_SETS_FORBIDDEN)
@@ -3439,6 +3453,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&
+      (switches.platformUpgrades === true || t !== 'check_platform_upgrade') &&
       (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
@@ -3510,7 +3525,7 @@ interface NoteSection {
 }
 
 /** A note's sections by heading (the text before the first heading is its own section). */
-function noteSections(markdown: string): NoteSection[] {
+export function noteSections(markdown: string): NoteSection[] {
   const out: NoteSection[] = []
   const path: string[] = []
   let current: NoteSection = { headingPath: [], text: '' }

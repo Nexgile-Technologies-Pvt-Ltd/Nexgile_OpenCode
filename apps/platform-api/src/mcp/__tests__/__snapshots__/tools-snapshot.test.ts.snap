@@ -14840,7 +14840,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "commit": {
           "description": "The whole id of the commit to read it at; without it, the newest of the default branch",
-          "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
           "type": "string",
         },
         "cursor": {
@@ -16329,12 +16328,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "after": {
           "description": "The commit the push left the branch at (commit of a code push run)",
-          "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
           "type": "string",
         },
         "before": {
           "description": "The commit the branch was at before the push (before of a code push run)",
-          "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
           "type": "string",
         },
         "organisation": {
@@ -17802,7 +17799,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "commit": {
                 "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
-                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
                 "type": "string",
               },
               "lineFrom": {
@@ -18226,7 +18222,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "properties": {
               "commit": {
                 "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
-                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
                 "type": "string",
               },
               "lineFrom": {
@@ -18695,8 +18690,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -18782,8 +18775,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "title": {
@@ -18871,9 +18862,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "item": {
-          "description": "The work item to move",
+          "description": "The work item to move (NEX-12)",
           "maxLength": 100,
-          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "type": "string",
         },
         "knowledgeFile": {
@@ -18902,8 +18892,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -18994,8 +18982,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -19070,9 +19056,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "boolean",
               },
               "duplicateOf": {
-                "description": "With cancel: the item it duplicates, which is kept. The item is merged into it: canceled as its duplicate, and each discussion names the other",
+                "description": "With cancel: the item it duplicates (NEX-12), which is kept. The item is merged into it: canceled as its duplicate, and each discussion names the other",
                 "maxLength": 100,
-                "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
                 "type": "string",
               },
               "item": {
@@ -19112,8 +19097,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
       },
@@ -19401,8 +19384,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "text": {
@@ -19591,8 +19572,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
-          "description": "One line the person reads on the proposal: what it does and why",
-          "maxLength": 300,
           "type": "string",
         },
         "update": {
@@ -21719,6 +21698,398 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose what closing the old system needs",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Check an upgrade of SAP or Salesforce",
+    },
+    "description": "Without findings: components of the project, a page at a time, with the vendor's notes to read and what they name already. With findings: components that the notes touch in other words, each with the notes' file and exact words. Never call one safe: what the notes do not name is not named.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 512,
+          "type": "string",
+        },
+        "findings": {
+          "items": {
+            "properties": {
+              "component": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "fileId": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "quote": {
+                "maxLength": 500,
+                "type": "string",
+              },
+              "reason": {
+                "maxLength": 500,
+                "type": "string",
+              },
+              "verdict": {
+                "enum": [
+                  "touched",
+                  "maybe",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "component",
+              "verdict",
+              "reason",
+              "fileId",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array",
+        },
+        "list": {
+          "enum": [
+            "touched",
+            "maybe",
+            "nothing_to_do",
+            "not_named",
+          ],
+          "type": "string",
+        },
+        "requestId": {
+          "type": "string",
+        },
+        "search": {
+          "description": "Part of the name of a component, or of something it uses",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "upgrade": {
+          "description": "Its id or name; without it the newest",
+          "maxLength": 80,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "check_platform_upgrade",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "calls": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "retired",
+                        "ending",
+                        "supported",
+                        "unknown",
+                      ],
+                      "type": "string",
+                    },
+                    "version": {
+                      "type": "number",
+                    },
+                  },
+                  "required": [
+                    "version",
+                    "state",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "component": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "files": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "name": {
+                "type": "string",
+              },
+              "named": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "repository": {
+                "type": "string",
+              },
+              "risk": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                ],
+                "type": "string",
+              },
+              "said": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "type": {
+                "type": "string",
+              },
+              "uses": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "usesMore": {
+                "minimum": 0,
+                "type": "integer",
+              },
+              "verdict": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "touched",
+                      "maybe",
+                      "nothing_to_do",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "way": {
+                "enum": [
+                  "standard",
+                  "package",
+                  "settings",
+                  "flow",
+                  "old_automation",
+                  "apex",
+                  "trigger",
+                  "page",
+                  "extension",
+                  "exit",
+                  "program",
+                  "enhancement",
+                  "modification",
+                  "copy",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "component",
+              "type",
+              "name",
+              "way",
+              "risk",
+              "verdict",
+              "named",
+              "said",
+              "repository",
+              "files",
+              "uses",
+              "usesMore",
+              "calls",
+            ],
+            "type": "object",
+          },
+          "maxItems": 40,
+          "type": "array",
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "maybe": {
+                  "minimum": -9007199254740991,
+                  "type": "integer",
+                },
+                "notNamed": {
+                  "minimum": -9007199254740991,
+                  "type": "integer",
+                },
+                "nothingToDo": {
+                  "minimum": -9007199254740991,
+                  "type": "integer",
+                },
+                "touched": {
+                  "minimum": -9007199254740991,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "touched",
+                "maybe",
+                "nothingToDo",
+                "notNamed",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "leftOut": {
+          "items": {
+            "format": "uuid",
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+        "notes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "fileId": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "state": {
+                "enum": [
+                  "waiting",
+                  "read",
+                  "changed",
+                  "not_read",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "fileId",
+              "name",
+              "state",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "recorded": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer",
+        },
+        "unread": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string",
+              },
+              "why": {
+                "enum": [
+                  "not_read",
+                  "part",
+                  "too_many_files",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "repository",
+              "why",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "upgrade": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "name": {
+              "type": "string",
+            },
+            "open": {
+              "type": "boolean",
+            },
+            "platform": {
+              "enum": [
+                "salesforce",
+                "sap",
+              ],
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "name",
+            "platform",
+            "open",
+          ],
+          "type": "object",
+        },
+        "url": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "upgrade",
+        "notes",
+        "counts",
+        "unread",
+        "components",
+        "total",
+        "nextCursor",
+        "recorded",
+        "leftOut",
+        "url",
+      ],
+      "type": "object",
+    },
+    "title": "Check an upgrade of SAP or Salesforce",
   },
   {
     "annotations": {
@@ -26270,9 +26641,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "coveredBy": {
-          "description": "A work item of the project that already covers what the item asks for: linked to the item",
+          "description": "A work item of the project (NEX-12) that already covers what the item asks for: linked to the item",
           "maxLength": 100,
-          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "type": "string",
         },
         "item": {

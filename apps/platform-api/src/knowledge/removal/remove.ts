@@ -92,6 +92,13 @@ async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number
     select ((select count(*) from sources) + (select count(*) from sides) + (select count(*) from history))::int as n`
   // the sections of a customer's list that were read from it: their headings are its words
   await tx.named('knowledge.removal.sections')`update demand_sections set title = '', heading_path = '{}' where org_id = ${tx.orgId} and file_id = ${fileId}`
+  // IMP-9: the names that a vendor's notes gave a component. That there was one stays, as for a file that the reader cannot open
+  await tx.named('knowledge.removal.upgrade_names')`
+    update vendor_upgrade_findings f set names = (
+      select jsonb_agg(case when n ->> 'file' = ${fileId} then jsonb_build_object('name', '-', 'goes', n -> 'goes', 'file', null, 'passage', 0) else n end order by i)
+      from jsonb_array_elements(f.names) with ordinality as x(n, i))
+    where f.org_id = ${tx.orgId} and (f.project_id, f.upgrade_id) in (select u.project_id, u.upgrade_id from vendor_upgrade_notes u where u.org_id = ${tx.orgId} and u.file_id = ${fileId})
+      and f.names @> jsonb_build_array(jsonb_build_object('file', ${fileId}::text))`
   return Number(row?.n ?? 0)
 }
 

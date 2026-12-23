@@ -154,6 +154,7 @@ export const FLAG_KEYS = [
   'specs.parity_runs',
   'specs.measurements',
   'specs.shared_requirements',
+  'specs.platform_upgrades',
   'specs.closing',
   'specs.product_merge',
   'specs.places',
