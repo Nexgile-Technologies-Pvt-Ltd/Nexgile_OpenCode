@@ -57,7 +57,7 @@ import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
 import { isMessageType } from './convert/file-types.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
-import { forgetState, readState } from './states/read.ts'
+import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
@@ -255,7 +255,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
   await keepVectors(tx, input.fileId, vectors)
   await compareAgain(tx, input.fileId)
-  await readState(tx, input.fileId)
+  await readOwnWords(tx, input.fileId)
   await sourcesDue(tx, [input.fileId])
 }
 
@@ -767,7 +767,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           await replacedDue(tx, fileId)
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
           await forgetCopies(tx, fileId)
-          await forgetState(tx, fileId)
+          await forgetOwnWords(tx, fileId)
           if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.failed')`
             update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`

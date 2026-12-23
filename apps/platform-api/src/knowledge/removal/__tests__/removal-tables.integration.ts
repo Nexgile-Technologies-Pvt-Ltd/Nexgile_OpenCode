@@ -237,7 +237,7 @@ describe('what the report reads', () => {
   const NOT_READ: Record<string, string> = {
     spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
-    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note',
+    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
     requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
     spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url',
     feature_rules: 'ref section heading text_key confirmed_key',

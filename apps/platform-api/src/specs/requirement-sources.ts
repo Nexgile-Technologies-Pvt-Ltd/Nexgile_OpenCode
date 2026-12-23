@@ -36,7 +36,7 @@
  * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
  * is not exported: the repository of the export may be read by others.
  *
- * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed` with ids and the kind,
+ * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed`, `specs.source.dated` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
  */
@@ -46,6 +46,7 @@ import {
   openPointKey,
   REQUIREMENT_SOURCE_LIMITS,
   type CreateRequirementSourceBody,
+  type KnowledgeValidityBody,
   type OpenPointKind,
   type OpenPointState,
   type RequirementSource,
@@ -55,6 +56,7 @@ import {
   type RequirementSourceProblem,
   type RequirementSourceTarget,
   type NamedSourceKind,
+  type SourceValidity,
   type SPECS_SOURCES_ROUTES,
   type SuggestionSource,
   type SuggestionSourceRef,
@@ -108,6 +110,7 @@ import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame }
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { frameChangesShown } from './source-changes/switch.ts'
+import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -631,6 +634,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   // TRC-2: a source as it is today; one of a past version counted with the words it had then
   const changes = at ? new Map<string, StoredChange>() : await changesOf(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
   const withdrawals = at ? new Map<string, NonNullable<RequirementSource['withdrawn']>>() : await withdrawnSources(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
+  const validity = at ? new Map<string, SourceValidity>() : await validityOfSources(tx, rows.filter((r) => r.kind === 'knowledge' && !r.removedAt))
   const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
   const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...files.keys()]))
@@ -716,7 +720,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}) })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -769,7 +773,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     }
     const change = changeJson(changes.get(r.id), () => undefined)
     const withdrawn = withdrawals.get(r.id)
-    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null }
+    const ends = hiddenValidity(validity.get(r.id))
+    return { ...HIDDEN, ...base, change: change && { ...change, was: null }, withdrawn: withdrawn ? { ...withdrawn, reason: null, note: null } : null, ...(ends ? { validity: ends } : {}) }
   })
 }
 
@@ -973,7 +978,7 @@ async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, s
   return doc
 }
 
-function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
+function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed' | 'specs.source.dated', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
   return {
     projectId: doc.projectId,
     verb,
@@ -1131,13 +1136,18 @@ const CONFIRM_WORDS = {
   code: { again: 'A push changed these lines again. Look at them once more.', gone: 'There are no new lines to take over: the code of this source is no longer there.', reason: 'no_lines' },
   file: { again: 'The file changed again. Look at the passage once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   withdrawn: { again: 'The file came back and was withdrawn again. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
+  validity: { again: 'Another last day counts now, or it has passed meanwhile. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   frame: { again: 'The frame changed again. Look at it once more.', gone: 'There is nothing new to take over: the frame is no longer in the file.', reason: 'no_frame' },
 } as const
+
+/** What is asked of a source in a knowledge file, the first of it that is open: its words changed, its file was withdrawn, or what it says ends. */
+const askedOf = (s: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>): 'file' | 'withdrawn' | 'validity' =>
+  s.change ? 'file' : s.withdrawn?.toCheck ? 'withdrawn' : s.validity?.asks ? 'validity' : s.withdrawn ? 'withdrawn' : 'file'
 
 /**
  * RUL-1.2, TRC-2, DSI-5: a person looked at lines that a push changed, at the passage of a new version of the file, or at
  * what the frame shows now, and the place rests on them still; or the file was withdrawn, and what the place takes from it
- * still holds (TRC-3). Saying it twice is fine: the second answer has who said it first (`confirmed`).
+ * still holds (TRC-3), or although its last day is near or over (TRC-4). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
 export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
   return env.db.withOrg(
@@ -1159,15 +1169,18 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
       const at = new Date(env.now())
       const changedAt = new Date(body.changedAt)
-      const isWithdrawn = row.kind === 'knowledge' && !before!.change && before!.withdrawn !== null
-      const words = CONFIRM_WORDS[isCode ? 'code' : row.kind === 'frame' ? 'frame' : isWithdrawn ? 'withdrawn' : 'file']
+      const about = isCode ? 'code' : row.kind === 'frame' ? 'frame' : row.kind === 'knowledge' ? askedOf(before!) : 'file'
+      const words = CONFIRM_WORDS[about]
       const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
         : row.kind !== 'knowledge' ? 'gone'
-        : isWithdrawn ? await stillHolds(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
+        : about === 'withdrawn' ? await stillHolds(tx, sourceId, changedAt)
+        : about === 'validity' ? await holdsOn(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
       if (said === 'again') throw new ApiError('conflict', words.again, { details: { reason: 'changed_again' } })
       if (said === 'gone') throw new ApiError('conflict', words.gone, { details: { reason: words.reason } })
       if (said === 'taken') {
+        // TRC-4: whoever looked at the new words saw beside them that they end
+        if (row.kind === 'knowledge') await answerValidity(tx, sourceId)
         // never before the withdrawal it is said of, whatever the clocks say
         await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = greatest(${at}, (select f.withdrawn_at from knowledge_files f where f.id = requirement_sources.file_id and f.org_id = ${tx.orgId})), confirmed_by = ${actor.userId}, confirm_note = ${body.note ?? null} where org_id = ${tx.orgId} and id = ${sourceId}`
         await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
@@ -1177,6 +1190,35 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [now]))[0]! }
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
+  )
+}
+
+/**
+ * TRC-4: a person says from which and until which day the quoted passage holds, or with null that its file's days count.
+ * Whoever may confirm a source may do so, of an approved document too: its text stays as it is.
+ */
+export async function dateSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: KnowledgeValidityBody): Promise<{ projectId: string; source: RequirementSource }> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const access = await documentActionsOf(tx, principal, documentId)
+      const doc = access ? await readSourceDocument(tx, documentId) : null
+      if (!access || !doc) throw new ApiError('not_found')
+      const reader = readerOf(principal)
+      if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+      const read = async () => {
+        const row = (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+        if (!row) throw await removedBy(tx, documentId, sourceId)
+        return { row, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [row]))[0]! }
+      }
+      const { row, source } = await read()
+      if (!source.readable) throw new ApiError('forbidden', 'You cannot open the file of this source.')
+      if (row.kind !== 'knowledge' || source.fileState !== 'here') throw new ApiError('validation_failed', undefined, { details: [{ path: 'params.sourceId', message: 'does not quote a knowledge file that is here' }] })
+      if (!(await setSourceValidity(tx, actor.userId, sourceId, body, new Date(env.now())))) return { projectId: doc.projectId, source }
+      await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.dated', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+      return { projectId: doc.projectId, source: (await read()).source }
+    },
+    { userId: actor.userId, name: 'specs.sources.validity' },
   )
 }
 
@@ -1237,6 +1279,18 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
         const { projectId } = await removeSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId)
         traceProject(ctx, projectId)
         return undefined
+      },
+    },
+
+    'specs.sources.validity.set': {
+      // who may confirm the source: `dateSource`
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, source } = await dateSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
+        traceProject(ctx, projectId)
+        return source
       },
     },
 

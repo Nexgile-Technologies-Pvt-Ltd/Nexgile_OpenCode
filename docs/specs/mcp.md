@@ -278,7 +278,9 @@ a secret in it, `sourceUrl`; other hits have none of them. REG-2: a file that a 
 or deleted, or a person said that it no longer applies) is left out too, and `withdrawnLeftOut` says how many of them match; with
 `includeWithdrawn: true` they come after the hits that count and before the replaced ones, each with `withdrawn`: `at` (since when) and
 `reason` (`archived`, `deleted`, `out_of_scope`, `no_access`, `no_longer_applies`, or null when the source did not say). The text of the
-answer says it too, so that an agent asked for an old rule says that it was withdrawn. TRC-8: when more passages of a file match than
+answer says it too, so that an agent asked for an old rule says that it was withdrawn. TRC-4: a hit in a file that holds from or until
+a day has `validity`: `from` and `to` (`YYYY-MM-DD`, both days belong to the period, null for no limit) and `holds` (`now`, `not_yet` or `ended`,
+on the organisation's day); those that hold now come first. Days that only the file's words name are not told. TRC-8: when more passages of a file match than
 are shown, its first hit has `moreHits`: `count` (the passages beyond those shown), `sections` (at most 20 of the sections they are
 in, in the file's order, those of the passages shown left out, each with the id by which `read_knowledge_file` reads it and its
 `heading`) and `sectionsLeftOut` when there are more. The text of the answer lists them after the hits. The person's own permissions decide which files are searched, before the search
@@ -315,7 +317,8 @@ guess what is missing. SRC-1: `sourceName`, `sourceUrl` and `sourceState` as in 
 original at the start of the first page's text. REG-2: `replacedBy` (`id`, `name`) when another file counts instead of this one, and a
 line about it at the start of the first page's text. REG-3: `documentState` as in `search_knowledge`, and a line about a draft or a
 replaced file at the start of the first page's text. TRC-3: `withdrawn` as in `search_knowledge`, and a line that the file does not say what holds
-now at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+now at the start of the first page's text. TRC-4: `validity` as in `search_knowledge`, and a line with the period at the start of the
+first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -1913,6 +1916,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (TRC-4):** a hit of `search_knowledge` and the answer of `read_knowledge_file` have `validity` (`from`, `to`, `holds`) when the file holds
+  from or until a day, and hits in files that are over or do not hold yet come after the others. A source in `read_spec_document`'s
+  `changedSources` may have it: what it says is over, or ends within 30 days.
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a

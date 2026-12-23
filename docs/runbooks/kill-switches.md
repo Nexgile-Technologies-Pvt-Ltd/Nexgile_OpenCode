@@ -1179,6 +1179,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
   meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
 
+### specs.knowledge_validity
+
+- **When**: the days from and until which knowledge holds (TRC-4) misbehave: files are said to be over that are not, the search puts what holds
+  today at the end, or people are told of an end by mistake.
+- **What people see**: no days on files, sources and search hits, for people and agents; nobody can set them (403 `feature_disabled`), and
+  **Columns with dates** is gone from the connections; nobody is asked or told whether what ends still holds, and none of it blocks an
+  approval. The time zone of the organisation can still be chosen. **Keeps working**: the files, their search and the syncs,
+  which go on storing the days of the columns.
+- **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
+  are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
+
 ### specs.knowledge_passages
 
 - **When**: the text of knowledge files or the addresses of passages (TRC-6) misbehave: a wrong sentence is marked, the page of a

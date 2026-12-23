@@ -302,6 +302,22 @@ means here: a draft, valid, replaced, or nothing.
 - Confluence Cloud answers the status of a page only to a token with one more right, which only reads
   ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it everything else works.
 
+#### The columns with a file's days
+
+If your SharePoint libraries have columns that say from which and until which day a file is valid, an Owner or Admin names them
+under **Columns with dates** on the connection's card: the one with the first day, the one with the last day, or both, by their
+**internal** names. In SharePoint, open the settings of the library and then the column: the internal name is the end of the
+address, after `Field=`. "Valid until" is often `Valid_x0020_until`.
+
+- The names count for every library of the connection. A library without such a column gives no days.
+- After a change every library is listed again. The card then says how many files have a day from the columns; none means that
+  the names are wrong, or that the columns are empty.
+- A column with a date and no time gives that day for sites between UTC-10 (Hawaii) and UTC+13 (New Zealand). A value that is no
+  day, and a last day before the first one, says nothing.
+- Leave both names empty to read no days. The days that came from the columns then go; what people said stays.
+
+Confluence has no such columns, and a script cannot send days: set them on the file.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -1014,6 +1030,39 @@ versions, and is **withdrawn** (TRC-3): its row says since when and why.
   was sent a message about them.
 
 The kill switch is `specs.knowledge_withdrawals` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_withdrawals)).
+
+## When a rule holds
+
+"From 1 July a refund takes 2 days, until then 5." Two files say it, both are right, and which one counts depends on the day. A
+file, or one passage that a requirement quotes, can say from which and until which day it holds (TRC-4).
+
+- **By a person who may change files:** **Set from when until when it is valid** on the file's row takes a first day, a last day or
+  both. An empty field has no limit. A last day before the first one is refused. **Undo** takes back what was said.
+- **From the source:** two columns of a SharePoint library can give the days
+  ([the columns with a file's days](#the-columns-with-a-files-days)). What a person says counts before that.
+- **Out of the text:** when the file's name or its first page says "valid until 30 June 2027" or "gültig ab 1. Juli 2027", the row
+  shows these words and asks whether they are its days. **Nothing counts before somebody answers**, and agents are not told of it.
+  A text that names several first or several last days, and a day such as 03/04/2027 that can be read in two ways, is not
+  asked about.
+
+| Its badge | What it means |
+| --- | --- |
+| Valid until 30 Jun 2027 | it holds today |
+| Valid from 1 Jul 2027 | it does not hold yet |
+| Ended on 30 Jun 2026 | it is over |
+
+- **Both days belong to the period.** They are calendar days in the time zone of the organisation, which Owners and Admins choose under
+  **Settings > General** ([organisation-settings.md](../cloud/organisation-settings.md#general)). Without one, a day begins at
+  midnight UTC.
+- **In the search** a file that is over, or does not hold yet, comes after those that hold today.
+- **Agents** read the days with each file. They name the period with each rule they take from it, and prefer the rule that holds
+  today, unless the question is about another time.
+- **What rests on it:** 30 days before the last day, and again on the day after it, each requirement that has the file as a source
+  is listed under [Sources to check](sources.md#a-source-that-ends).
+- A new version of the file changes neither what a person nor what the source said. Other days in the new text are a new question.
+- A file without days behaves as before.
+
+The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
 
 ## Refused and failed files
 

@@ -38,6 +38,7 @@ import {
   removeConnection,
   resumeConnection,
   setConnectionStates,
+  setConnectionValidity,
   updateConnection,
   type ConnectionCaller,
 } from './service.ts'
@@ -298,6 +299,15 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         return setConnectionStates(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body)
+      },
+    },
+
+    'specs.knowledgeConnections.validity.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return { connection: await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
       },
     },
   }

@@ -31,6 +31,7 @@
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/validity                    specs.knowledge.validity.set        knowledge.manage (from which and until which day it holds, or takes that back; TRC-4)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -99,6 +100,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
@@ -609,6 +611,8 @@ export const KnowledgeFile = z.strictObject({
   documentState: KnowledgeDocumentState,
   /** TRC-3: since when and why it no longer counts as what holds now; null: it counts. */
   withdrawn: KnowledgeFileWithdrawn.nullable(),
+  /** TRC-4: from which and until which day it holds. Absent while nobody says so, and its text names no days either. */
+  validity: KnowledgeFileValidity.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -1004,6 +1008,8 @@ export const KnowledgeHit = z.strictObject({
   documentState: KnowledgeStateMark.optional(),
   /** TRC-3: absent for a file that counts. Such hits come after those that count. */
   withdrawn: KnowledgeWithdrawnMark.optional(),
+  /** TRC-4: the days its file holds from and until; absent for a file without any. */
+  validity: KnowledgeValidityMark.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1606,6 +1612,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/withdrawal',
     params: FileParams,
     body: KnowledgeMarkWithdrawnBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.validity.set': defineRoute({
+    id: 'specs.knowledge.validity.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/validity',
+    params: FileParams,
+    body: KnowledgeValidityBody,
     response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',

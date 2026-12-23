@@ -43,8 +43,8 @@ const buttons = (markup: string) => [...markup.matchAll(/data-check-action="(\w+
 describe('the counts', () => {
   const said = (counts: SourcesToCheck['counts']) => countWords(counts).map((w) => en(w.key, w.values)).join(' ')
   test('all of them, those in approved documents and those the reader cannot open; nothing is said of none', () => {
-    expect(said({ all: 12, approved: 3, hidden: 1 })).toBe('12 sources changed or were withdrawn. 3 are in approved documents. 1 is in a file you cannot open.')
-    expect(said({ all: 1, approved: 0, hidden: 0 })).toBe('1 source changed or was withdrawn.')
+    expect(said({ all: 12, approved: 3, hidden: 1 })).toBe('12 sources changed, were withdrawn, or end. 3 are in approved documents. 1 is in a file you cannot open.')
+    expect(said({ all: 1, approved: 0, hidden: 0 })).toBe('1 source changed, was withdrawn, or ends.')
   })
   test('an entry that leaves the list leaves the counts it was in', () => {
     const [approved, draft, secret] = [entry(), entry({ source: ofFile() }, { approved: false }), entry({ source: hidden({ change: { ...CHANGE, was: null, now: null } }), allowed: [] })]
@@ -144,6 +144,24 @@ describe('an entry', () => {
     expect(secret).toContain('Withdrawn on Dec 20, 2026')
     expect(secret).not.toContain('The original')
   })
+  test('TRC-4: what ends soon, and what is over: the question with its day, the words, and another source can be chosen', () => {
+    const validity = { from: null, to: '2027-01-10', holds: 'now' as const, own: false, asks: { step: 'ending' as const, since: '2026-12-11T10:00:00.000Z' }, found: null }
+    const allowed = ['confirm', 'suggest', 'replace', 'reopen', 'remove'] as const
+    const markup = row(entry({ source: source({ validity }), allowed: [...allowed] }))
+    const said = textOf(markup)
+    for (const part of ['What the source says ends on Jan 10, 2027. Does this still hold until then?', 'A refund is paid within 14 days.']) expect(said).toContain(part)
+    expect(said).not.toContain('As it is now')
+    expect(buttons(markup)).toEqual(['confirm', 'replace', 'suggest', 'reopen', 'remove'])
+    const over = textOf(row(entry({ source: source({ validity: { ...validity, holds: 'ended', asks: { ...validity.asks, step: 'ended' } } }), allowed: [...allowed] })))
+    expect(over).toContain('What the source says ended on Jan 10, 2027. Does this still hold?')
+    // a reader who may not open the file reads that it ends, and not when
+    const secret = textOf(row(entry({ source: hidden({ validity: { ...validity, to: null, asks: validity.asks } }), openers: ['Olivia Owner'], allowed: [] })))
+    expect(secret).toContain('What a source says that you cannot open ends soon, or is over. Olivia Owner can open it.')
+    expect(secret).not.toContain('2027')
+    // of a withdrawn file that is the question, not its days
+    const withdrawn = { at: '2026-12-20T10:00:00.000Z', reason: 'archived' as const, note: null, toCheck: true }
+    expect(textOf(row(entry({ source: source({ withdrawn, validity }), allowed: [...allowed] })))).toContain('The source was withdrawn on Dec 20, 2026. Does this still hold?')
+  })
   test('a document that is not a spec\'s is named by its title, with its own page', () => {
     const where = placeOfItem(entry({}, { kind: 'steering', name: 'tech', title: 'tech.md', specId: null, specSlug: null, specTitle: null, phase: null }), AT, en)
     expect(where).toMatchObject({ document: 'tech.md', place: 'Criterion 1.1' })
@@ -174,11 +192,15 @@ describe('"Still right"', () => {
     expect(markup).toMatch(/<label for="([^"]+)-note"/)
     expect(markup).toContain('data-check-confirm')
   })
+  test('TRC-4: of what ends the source stays with its last day', () => {
+    const said = textOf(render(createElement(StillRightDialog, { title: 'Criterion 1.1', asked: 'validity', busy: false, problem: null, onClose: noop, onConfirm: noop, Frame: Frame as never })))
+    expect(said).toContain('The text stays as it is and keeps this source, with its last day.')
+  })
   test('TRC-3: of a withdrawn file the source stays, and the words say so', () => {
-    const said = textOf(render(createElement(StillRightDialog, { title: 'Criterion 1.1', withdrawn: true, busy: false, problem: null, onClose: noop, onConfirm: noop, Frame: Frame as never })))
+    const said = textOf(render(createElement(StillRightDialog, { title: 'Criterion 1.1', asked: 'withdrawn', busy: false, problem: null, onClose: noop, onConfirm: noop, Frame: Frame as never })))
     expect(said).toContain('The text stays as it is and keeps this source. The file stays withdrawn.')
     const me = '00000000-0000-4000-8000-0000000000b1'
-    const w = confirmedWords({ confirmed: { at: '2026-12-20T11:00:00.000Z', by: me, byName: 'Ana Editor', note: null } }, me, 'Criterion 1.1', true)
+    const w = confirmedWords({ confirmed: { at: '2026-12-20T11:00:00.000Z', by: me, byName: 'Ana Editor', note: null } }, me, 'Criterion 1.1', 'withdrawn')
     expect(en(w.key, w.values)).toBe('Criterion 1.1 still holds. Its source stays as it is.')
   })
   test('what it came to: done by this person, or by somebody who was faster', () => {

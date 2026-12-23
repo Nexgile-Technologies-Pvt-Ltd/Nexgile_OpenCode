@@ -85,6 +85,13 @@ Content-Type: application/json
 Microsoft describes both steps in
 [Overview of selected permissions](https://learn.microsoft.com/en-us/graph/permissions-selected-overview).
 
+## If your libraries have columns with dates
+
+Some libraries have a column that says from which or until which day a document is valid. Nexgile can take these days over. Tell your
+colleague the **internal** names of the two columns: open the settings of the library, then the column. The internal name is the
+end of the address, after `Field=`. A column shown as "Valid until" is often called `Valid_x0020_until`. The columns must hold a date.
+No other right is needed. Your colleague enters the names after the connection is made, under **Columns with dates**.
+
 ## Step 5: send your colleague four things
 
 1. The **Directory (tenant) ID**.

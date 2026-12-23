@@ -9,7 +9,7 @@
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KEY_PATTERN, type RequirementSource, type RequirementSourceCode } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
@@ -19,8 +19,9 @@ import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
 import { FrameView } from './FrameView'
-import { ASSUMPTION_KEYS, assumptionOf, groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
+import { askedOf, ASSUMPTION_KEYS, assumptionOf, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
 import { PassageChange, StillRight } from './PassageChange'
+import { SourceEnds, SourceValidity } from './SourceValidity'
 import { SourceWithdrawn } from './SourceWithdrawn'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
@@ -59,6 +60,10 @@ export interface SourceItemProps {
   onStillRight?: ((source: RequirementSource) => void) | null
   /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
   onReplace?: ((source: RequirementSource) => void) | null
+  /** TRC-4: the passage's own days, or with null its file's; answers why it failed, or null. Absent when this person may not say them. */
+  onDays?: ((source: RequirementSource, body: KnowledgeValidityBody) => Promise<string | null>) | null
+  /** The source whose days are on their way. */
+  dating?: string | null
   /** `specs.rule_evidence`: off, nothing is said of lines of code. */
   codeOn?: boolean
   /** `specs.figma_frames`: off, nothing is said of frames. */
@@ -73,7 +78,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onDays = null, dating = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -85,7 +90,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   if (!source.readable)
     return (
       <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-readable="false">
-        <p>{source.change ? t('specs.sourcesToCheck.hidden') : source.withdrawn ? t('specs.sourcesToCheck.hiddenWithdrawn') : name}</p>
+        <p>{source.change ? t('specs.sourcesToCheck.hidden') : source.withdrawn || source.validity ? t(HIDDEN_KEYS[askedOf(source)]) : name}</p>
         {remove}
       </li>
     )
@@ -133,6 +138,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           <StateBadge mark={source.documentState} />
         </p>
       )}
+      {source.kind === 'knowledge' && <SourceValidity name={name} validity={source.validity} busy={dating !== null} {...(onDays && source.fileState === 'here' ? { onSet: (body: KnowledgeValidityBody) => onDays(source, body) } : {})} />}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
       {source.passageRemovedAt && <p className="text-foreground/70" data-source-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(source.passageRemovedAt) })}</p>}
       {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
@@ -160,6 +166,12 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
         <>
           <SourceWithdrawn withdrawn={source.withdrawn} />
           {onStillRight && source.withdrawn.toCheck && !source.change && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} hintKey="specs.sources.withdrawn.stillRightHint" />}
+        </>
+      )}
+      {source.validity?.asks && (
+        <>
+          <SourceEnds validity={source.validity} />
+          {onStillRight && askedOf(source) === 'validity' && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} hintKey="specs.sources.validity.stillRightHint" />}
         </>
       )}
       {source.change && (
@@ -195,7 +207,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
             {t('specs.sources.showComment')}
           </button>
         )}
-        {source.withdrawn && onReplace && (
+        {(source.withdrawn || source.validity?.asks) && onReplace && (
           <button type="button" className={LINK} aria-label={t('specs.sources.replace.actionOf', { name })} onClick={() => onReplace(source)} data-source-replace="">
             {t('specs.sources.replace.action')}
           </button>

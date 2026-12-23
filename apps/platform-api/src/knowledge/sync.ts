@@ -78,6 +78,8 @@ import { forgetListed } from './removal/remove.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow, type SourceRights } from './sources.ts'
 import { storeSourceWords } from './states/store.ts'
 import { cleanWords } from './states/words.ts'
+import { cleanDays } from './validity/source-days.ts'
+import { storeSourceDays } from './validity/store.ts'
 import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
 import { countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
@@ -1015,6 +1017,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         modifiedAt: file.modifiedAt === undefined ? item.modifiedAt : (file.modifiedAt?.toISOString() ?? null),
         ...(file.modifiedBy === undefined ? {} : { by: cleanPerson(file.modifiedBy) }),
         ...(file.stateWords === undefined ? {} : { stateWords: cleanWords(file.stateWords) }),
+        ...(file.validity === undefined ? {} : { validity: cleanDays(file.validity) }),
       }
       const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
@@ -1223,8 +1226,9 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
   const changed = await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt, modifiedBy: item.by }, { newVersion: false })
   const stated = await storeSourceWords(tx, row.id, item.stateWords)
+  const dated = await storeSourceDays(tx, row.id, item.validity)
   await noteListed(tx, row.id, item)
-  return changed || stated
+  return changed || stated || dated
 }
 
 /** What the listing said of the file, for the next one; not a change of the file. */
@@ -1242,6 +1246,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   await insertVersion(tx, SYNC, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null, sourceModifiedBy: item.by ?? null })
   if (row) await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: true })
   await storeSourceWords(tx, fileId, item.stateWords)
+  await storeSourceDays(tx, fileId, item.validity)
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId })
@@ -1271,8 +1276,9 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
       const now = ctx.now()
       const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, why, now)
       await hold(tx, step, { withdrawn })
+      // TRC-4: the columns with a file's days were chosen while it listed: the next run lists everything with them
       await tx.named('knowledge.sync.marker')`
-        update knowledge_sources s set change_marker = r.page_marker, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
+        update knowledge_sources s set change_marker = case when exists (select 1 from knowledge_connections c where c.id = s.connection_id and c.org_id = s.org_id and c.valid_columns_at > r.started_at) then null else r.page_marker end, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
         from knowledge_sync_runs r
         where s.id = ${step.source.id} and s.org_id = ${orgId} and r.id = ${step.runId} and r.org_id = s.org_id`
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)

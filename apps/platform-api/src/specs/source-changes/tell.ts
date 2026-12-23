@@ -7,10 +7,10 @@
  *   and day, with a count. Never the passage or the file's name: an email has no rights check.
  *
  * Each change is told once (`told_at` of `requirement_source_files` and `requirement_source_frames`). A text that was only
- * read better is told to nobody. What withdrawn.ts tells of (TRC-3) goes the same way.
+ * read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
  */
 import type { OrgTx } from '@nexgile/db'
-import { SPEC_PHASES } from '@nexgile/platform-client'
+import { SPEC_PHASES, type SourceValidityStep } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { policyOf } from '../approval-policy.ts'
@@ -77,7 +77,7 @@ export const toldDocuments = (tx: OrgTx) => tx.fragment`
   group by d.id, p.key, s.id order by d.id`
 
 /** One entry of the activity for each document, by the job `by`. */
-export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.changed' | 'specs.source.withdrawn' | 'specs.source.returned', documents: readonly Told[], by = 'knowledge.source_changed'): Promise<void> {
+export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.changed' | 'specs.source.withdrawn' | 'specs.source.returned' | 'specs.source.ending' | 'specs.source.ended', documents: readonly Told[], by = 'knowledge.source_changed'): Promise<void> {
   if (!env.events) return
   for (const d of documents) {
     await recordSpecsEvent(tx, env.events, {
@@ -88,7 +88,7 @@ export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.ch
 }
 
 /** One notification a person: `key` and the day say which one is another. */
-export async function notifyPeople(tx: OrgTx, env: TellEnv, documents: readonly Told[], about: { key: string; withdrawn?: true }): Promise<void> {
+export async function notifyPeople(tx: OrgTx, env: TellEnv, documents: readonly Told[], about: { key: string; withdrawn?: true; period?: SourceValidityStep }): Promise<void> {
   const { notifier } = env
   if (!notifier || documents.length === 0) return
   const day = new Date((env.now ?? Date.now)()).toISOString().slice(0, 10)
@@ -116,7 +116,7 @@ export async function notifyPeople(tx: OrgTx, env: TellEnv, documents: readonly 
       type: 'specs.source.changed',
       orgId: tx.orgId,
       recipients: group.map(([id]) => id),
-      payload: { projectId, projectKey: projects.get(projectId)!, count: Number(count), ...(about.withdrawn ? { withdrawn: true as const } : {}) },
+      payload: { projectId, projectKey: projects.get(projectId)!, count: Number(count), ...(about.withdrawn ? { withdrawn: true as const } : {}), ...(about.period ? { period: about.period } : {}) },
       dedupeKey: `${about.key}:${day}`,
     })
   }

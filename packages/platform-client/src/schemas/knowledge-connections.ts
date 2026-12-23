@@ -24,6 +24,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files             specs.knowledgeConnections.closedFiles
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity         specs.knowledgeConnections.validity.set
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
@@ -202,6 +203,19 @@ const RightNames = z.array(z.string().max(100)).max(50)
 
 const Word = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/).max(60)
 
+/** The internal name of a column in SharePoint, as its address in the library's settings shows it: `Valid_x0020_until`. */
+const ColumnName = z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, "a column's internal name: letters, digits and _")
+/** TRC-4: the column with the first day, the one with the last day, or both. */
+export const KnowledgeValidityColumns = z.strictObject({ from: ColumnName.nullable(), to: ColumnName.nullable() })
+export type KnowledgeValidityColumns = z.infer<typeof KnowledgeValidityColumns>
+/** `columns: null`: no column is read any more, and the days it gave go. A connection of another kind answers 409 `kind_not_supported`. */
+export const KnowledgeConnectionValidityBody = z.strictObject({
+  columns: KnowledgeValidityColumns.refine((c) => c.from !== null || c.to !== null, { message: 'must name a column' })
+    .refine((c) => c.from === null || c.from.toLowerCase() !== c.to?.toLowerCase(), { message: 'must be two different columns', path: ['to'] })
+    .nullable(),
+})
+export type KnowledgeConnectionValidityBody = z.infer<typeof KnowledgeConnectionValidityBody>
+
 export const KnowledgeConnection = z.strictObject({
   id: Id,
   kind: z.enum(KNOWLEDGE_CONNECTION_KINDS),
@@ -225,6 +239,8 @@ export const KnowledgeConnection = z.strictObject({
   /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets; for Figma, the files and their frames. */
   sourceCount: z.number().int().min(0),
   fileCount: z.number().int().min(0),
+  /** TRC-4, SharePoint: the columns of its libraries that say from which and until which day a file holds. Absent: none are read. */
+  validityColumns: KnowledgeValidityColumns.extend({ /** Files here that have a day from them. */ files: z.number().int().min(0) }).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -664,6 +680,15 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     params: ConnectionParams,
     body: KnowledgeConnectionStatesBody,
     response: KnowledgeConnectionStates,
+    ...session,
+  }),
+  'specs.knowledgeConnections.validity.set': defineRoute({
+    id: 'specs.knowledgeConnections.validity.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/validity`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionValidityBody,
+    response: KnowledgeConnectionResult,
     ...session,
   }),
 } as const

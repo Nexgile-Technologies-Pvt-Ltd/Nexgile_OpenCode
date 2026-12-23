@@ -39,6 +39,7 @@ import {
   type KnowledgeConnectionProblem,
   type KnowledgeConnectionStates,
   type KnowledgeConnectionStatesBody,
+  type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -74,6 +75,7 @@ import {
   storeCredential,
   storeSettings,
   storeState,
+  storeValidityColumns,
   type ConnectionRow,
 } from './store.ts'
 
@@ -107,6 +109,7 @@ type Verb =
   | 'specs.knowledge.connection_updated'
   | 'specs.knowledge.connection_checked'
   | 'specs.knowledge.connection_states_mapped'
+  | 'specs.knowledge.connection_validity_set'
   | 'specs.knowledge.connection_credential_changed'
   | 'specs.knowledge.connection_paused'
   | 'specs.knowledge.connection_resumed'
@@ -378,6 +381,21 @@ export async function setConnectionStates(deps: ConnectionDeps, caller: Connecti
   const { changed, words, files } = await tx.readFilesAs('platform', () => mapConnectionWords(tx, id, body))
   if (changed) await record(deps, caller, 'specs.knowledge.connection_states_mapped', id, { kind, words, files }, tx)
   return tx.readFilesAs('platform', () => connectionStates(tx, id))
+}
+
+/**
+ * TRC-4: the columns of SharePoint's libraries with the days a file holds from and until. Each source is listed again from the
+ * start, because a listing only names what changed. Without columns the days they gave go at once.
+ */
+export async function setConnectionValidity(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { columns }: KnowledgeConnectionValidityBody): Promise<KnowledgeConnection> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only the libraries of SharePoint have such columns.', { details: { reason: 'kind_not_supported' } })
+  const at = new Date(deps.now())
+  if (await storeValidityColumns(tx, id, columns, at)) {
+    await record(deps, caller, 'specs.knowledge.connection_validity_set', id, { kind: row.kind, from: Boolean(columns?.from), to: Boolean(columns?.to) }, tx)
+  }
+  return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
 /**

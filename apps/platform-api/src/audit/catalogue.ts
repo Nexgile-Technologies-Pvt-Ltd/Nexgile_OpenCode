@@ -611,6 +611,12 @@ export const AUDIT_ACTIONS = {
     description: 'The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8).',
     sample: { enabled: true },
   },
+  'org.time_zone_changed': {
+    targetType: ORG,
+    details: z.strictObject({ time_zone: z.string().max(64).nullable() }),
+    description: 'The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4).',
+    sample: { time_zone: 'Europe/Berlin' },
+  },
   'org.refuse_secret_files_changed': {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),
@@ -2000,6 +2006,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
     description: 'Knowledge files were withdrawn that a document quotes (TRC-3): with how many of its sources are to be looked at; the target is the first of them.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
+  },
+  'specs.source.ending': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'What a document quotes from knowledge files ends within 30 days (TRC-4): with how many of its sources are to be looked at; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
+  },
+  'specs.source.ended': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'What a document quotes from knowledge files holds no more since yesterday (TRC-4): with how many of its sources are to be looked at; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
+  },
+  'specs.source.dated': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A person said from which and until which day the passage holds that a source quotes, or that the days of its file count again (TRC-4).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
   'specs.source.returned': {
     targetType: 'requirement_source',
@@ -3885,6 +3909,13 @@ export const AUDIT_ACTIONS = {
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
   },
+  'specs.knowledge.validity_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_person: z.boolean(), valid_from: z.iso.date().nullable(), valid_to: z.iso.date().nullable(), version: Count }),
+    description:
+      "A person said from which and until which day a knowledge file holds, or that it has no such days (`by_person`), or took that back, so that its source's days count again (TRC-4). The file's words are not recorded, nor what a source says.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_person: true, valid_from: '2027-07-01', valid_to: null, version: 2 },
+  },
   'specs.knowledge.withdrawal_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: z.boolean(), reason: z.enum(KNOWLEDGE_REASONS_BY_HAND).nullable(), version: Count }),
@@ -4067,6 +4098,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, words: Count, files: Count }),
     description: "REG-3: what the words of a connection's documents for their state mean here was changed: how many `words` are mapped now, and how many `files` are read differently by it. The words are not recorded.",
     sample: { kind: 'sharepoint', words: 3, files: 12 },
+  },
+  'specs.knowledge.connection_validity_set': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, from: z.boolean(), to: z.boolean() }),
+    description: "TRC-4: which columns of a connection's libraries say `from` which and until (`to`) which day a file holds was changed: whether each has one now. The names of the columns are not recorded.",
+    sample: { kind: 'sharepoint', from: true, to: true },
   },
   'specs.knowledge.connection_checked': {
     targetType: 'knowledge_connection',

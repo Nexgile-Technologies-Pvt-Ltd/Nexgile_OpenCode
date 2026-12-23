@@ -1155,6 +1155,12 @@ The base tables:
   same check to the search functions, which run as their owner; those that only a service of the version before asks call the others now. The files of connected sources that are there already are
   closed until an Admin says who reads them. `0270_knowledge_readers_index.sql` (no transaction) builds two indexes: on
   `readers_id`, and one that alone answers which files of a place a person may read, which every search asks. Expand only.
+- `0271_knowledge_validity.sql` (TRC-4, [../specs/knowledge.md](../specs/knowledge.md#when-a-rule-holds)) adds to `knowledge_files`
+  from which and until which day a file holds: what counts, what a person said and who, what its source says, and what its own
+  words name with the version of the reading. `requirement_sources` gets the same for one passage, and for which end a person
+  answered or people were told. `knowledge_connections` gets the names of the columns a SharePoint library keeps the days in. The checks
+  and foreign keys are added `not valid` and then validated. `0272_knowledge_validity_indexes.sql` builds five indexes concurrently.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

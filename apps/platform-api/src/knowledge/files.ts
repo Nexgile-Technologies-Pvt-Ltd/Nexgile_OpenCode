@@ -34,7 +34,9 @@ import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
-import { forgetState, readState, STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
+import { forgetOwnWords, readOwnWords } from './own-words.ts'
+import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
+import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
 import { copiesOn } from './copies/switch.ts'
 import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
@@ -81,7 +83,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow extends StateRow, WithdrawnRow {
+export interface FileRow extends StateRow, WithdrawnRow, ValidityRow {
   id: string
   projectId: string | null
   name: string
@@ -167,6 +169,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
 }
 
 export function fileJson(r: FileRow): KnowledgeFile {
+  const validity = validityJson(r)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -196,6 +199,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     replacedBy: r.replacedBy && r.replacedByName ? { id: r.replacedBy, name: r.replacedByName } : null,
     documentState: stateJson(r, r.replacedBy !== null),
     withdrawn: withdrawnJson(r),
+    ...(validity ? { validity } : {}),
   }
 }
 
@@ -223,7 +227,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -602,7 +606,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -739,7 +743,7 @@ export async function updateFile(
     await sourcesDue(tx, [fileId])
   }
   // REG-3: a name can say that the file is a draft
-  if (renamed && file.status === 'ready') await readState(tx, fileId)
+  if (renamed && file.status === 'ready') await readOwnWords(tx, fileId)
   // KB-3: the document's title is the note's name
   if (renamed && file.documentId) {
     await tx.named('knowledge.documents.rename')`
@@ -811,7 +815,7 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
   await tx.named('knowledge.files.delete')`
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, ${forgotten(tx)}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
-  await forgetState(tx, fileId)
+  await forgetOwnWords(tx, fileId)
   if (how.required) {
     await forgetPassages(tx, fileId)
     await replacedDue(tx, fileId)

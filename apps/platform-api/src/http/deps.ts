@@ -46,6 +46,7 @@ import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
 import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
 import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
+import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
@@ -241,6 +242,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
+  useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useShownSourcesSwitch((orgId) => ({
     sources: flags.isEnabled('specs.requirement_sources', { orgId }),

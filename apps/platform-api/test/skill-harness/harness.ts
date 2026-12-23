@@ -69,7 +69,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -953,6 +953,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(reading.length > 0 ? { repositoriesOnDemand: reading.map((r) => r.fullName), searchesAllCode: true } : {}),
         knowledgeAvailable: switches.tools && switches.knowledge,
         outlineAvailable: switches.tools && switches.knowledge,
+        ...(switches.tools && switches.knowledge && allNotes().some((n) => n.validity) ? { validityAvailable: true } : {}),
         // TRC-1: a note the person may read (turns.ts)
         ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
@@ -1199,7 +1200,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'search_knowledge': {
         // without project: the organisation's own files, of which a fixture has none
         project(str('project'))
-        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!).slice(0, typeof input.limit === 'number' ? input.limit : 8)
+        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!, now.toISOString().slice(0, 10)).slice(0, typeof input.limit === 'number' ? input.limit : 8)
         // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
         return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
@@ -1229,7 +1230,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)) }
       }
       case 'list_skills':
         project(str('project'))
@@ -3097,19 +3098,28 @@ function queryTerms(query: string): { need: string[]; not: string[] } {
 /** BRN-7: a note's folder path, as the knowledge tools give it (KB-2): its folder, or none at the top. */
 const noteFolderPath = (note: FixtureNote): string[] => (note.folder ? [note.folder] : [])
 
-function searchNotes(notes: readonly FixtureNote[], query: string) {
+/** TRC-4: a note's days with whether it holds today, as `knowledge/validity/store.ts` says them (UTC here); nothing for a note without days. */
+function holdsOf({ validity }: FixtureNote, today: string): { validity?: KnowledgeValidityMark } {
+  if (!validity) return {}
+  const { from, to } = validity
+  return { validity: { from, to, holds: to !== null && to < today ? 'ended' : from !== null && from > today ? 'not_yet' : 'now' } }
+}
+
+function searchNotes(notes: readonly FixtureNote[], query: string, today: string) {
   const { need, not } = queryTerms(query)
-  type Hit = { fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number; at: number; moreHits?: { count: number; sections: Array<{ section: string; heading: string }>; sectionsLeftOut?: number } }
+  type Hit = { fileId: string; name: string; folderPath: string[]; version: number; headingPath: string[]; snippet: string; score: number; at: number; validity?: KnowledgeValidityMark; moreHits?: { count: number; sections: Array<{ section: string; heading: string }>; sectionsLeftOut?: number } }
   const hits: Hit[] = []
   for (const note of notes) {
     for (const [at, s] of noteSections(note.markdown).entries()) {
       const hay = `${note.name}\n${s.text}`.toLowerCase()
       if (need.length === 0 || !need.every((w) => hay.includes(w)) || not.some((w) => hay.includes(w))) continue
       const score = need.reduce((n, w) => n + hay.split(w).length - 1, 0)
-      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score, at })
+      hits.push({ fileId: note.id, name: note.name, folderPath: noteFolderPath(note), version: 1, headingPath: s.headingPath, snippet: s.text.trim().slice(0, 600), score, at, ...holdsOf(note, today) })
     }
   }
-  hits.sort((a, b) => b.score - a.score)
+  // TRC-4: what holds today first, as search-knowledge.ts puts them
+  const notToday = (h: Hit) => (h.validity && h.validity.holds !== 'now' ? 1 : 0)
+  hits.sort((a, b) => notToday(a) - notToday(b) || b.score - a.score)
   // TRC-8: two passages of a file are shown; its first says where the others are
   const max = SPECS_MCP_LIMITS.knowledgeMoreSections
   const shown = hits.flatMap((h) => {

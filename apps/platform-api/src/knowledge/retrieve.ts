@@ -30,6 +30,8 @@
  * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
  *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
  * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
+ * - TRC-4: of the files that count, those that hold today come before those that hold no more or not yet, each with its days
+ *   (`validity`): both can be what was asked for.
  * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
  *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
@@ -52,6 +54,7 @@ import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
 import { stateMarksOf } from './states/read.ts'
+import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
@@ -258,6 +261,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       leftOut.withdrawn = include.includes('withdrawn') ? 0 : fileIds.filter((id) => withdrawn.has(id) && !replaced.has(id)).length
       if (replaced.size > 0 || withdrawn.size > 0) rows = await read('counts', limit)
     }
+    // what holds today first; nothing is left out for its days
+    const validity = await validityMarksOf(tx, rows.map((r) => r.fileId))
+    const holds = (r: HitRow) => (validity.get(r.fileId)?.holds ?? 'now') === 'now'
+    if (validity.size > 0) rows = [...rows.filter(holds), ...rows.filter((r) => !holds(r))]
     for (const kind of aside) {
       if (!include.includes(kind) || rows.length >= limit) continue
       const more = await read(kind, limit - rows.length)

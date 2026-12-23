@@ -45,6 +45,7 @@ import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
+import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -415,7 +416,7 @@ async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Pro
   const [names] = await tx.named('specs.agent_jobs.tools_names')<{ key: string; orgSlug: string }>`
     select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
   if (!names?.key || !names.orgSlug) return null
-  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who) }
+  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who), validity: validityOn(tx.orgId) }
 }
 
 /**

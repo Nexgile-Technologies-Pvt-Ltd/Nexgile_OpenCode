@@ -63,6 +63,8 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentC
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
+import { todayOf } from '../../knowledge/validity/store.ts'
+import { validityOn } from '../../knowledge/validity/switch.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -509,10 +511,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         })
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
+      const today = await todayOf(tx, new Date(env.now()))
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
-        // KB-4: the agent dates a decision log's entries and meeting notes with it
-        today: new Date(env.now()).toISOString().slice(0, 10),
+        // KB-4: the agent dates a decision log's entries and meeting notes with it; TRC-4: the day that decides which files hold
+        today: today.day,
+        timeZone: today.timeZone,
         context,
         documents: docs.others,
         repositories: facts.repositoryNames,
@@ -525,6 +529,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,
         outlineAvailable: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, { orgId: turn.orgId, userId: turn.userId }),
+        validityAvailable: validityOn(turn.orgId),
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
         attachmentsAvailable,

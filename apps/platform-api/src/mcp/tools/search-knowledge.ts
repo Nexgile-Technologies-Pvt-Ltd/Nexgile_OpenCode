@@ -11,6 +11,8 @@
  * REG-2: files that another one replaces are left out, and `replacedLeftOut` says how many would have been there; with
  * `includeReplaced` they come after all the others, each with the file that counts (`replacedBy`).
  * REG-3: a hit in a file that is a draft or replaced, or looks like one, says so (`documentState`, in the text too).
+ * TRC-4: a file that holds from or until a day says so (`validity`, in the text too); those that do not hold today come after
+ * those that do.
  * TRC-3: withdrawn files are left out and counted the same way (`withdrawnLeftOut`); with `includeWithdrawn` they come after
  * the files that count, each with since when and why (`withdrawn`, in the text too).
  * TRC-8: at most two passages of a file are hits. Its first one says how many more match and in which sections (`moreHits`), which
@@ -76,7 +78,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     leftOut.withdrawn += found.leftOut.withdrawn
     for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
-  const after = (h: (typeof hits)[number]) => (h.replacedBy ? 2 : h.withdrawn ? 1 : 0)
+  const after = (h: (typeof hits)[number]) => (h.replacedBy ? 3 : h.withdrawn ? 2 : h.validity && h.validity.holds !== 'now' ? 1 : 0)
   hits.sort((a, b) => after(a) - after(b) || b.score - a.score)
   const kept = hits.slice(0, limit)
   const text =

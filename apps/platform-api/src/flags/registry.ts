@@ -619,6 +619,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
   },
   {
+    key: 'specs.knowledge_validity',
+    description:
+      "The days from which and until which a knowledge file or a quoted passage holds (TRC-4): while off, nobody can say them (403 feature_disabled), no text and no column of a source is read for them, they are shown nowhere and not told to the agent, the search is in the order it had before, and nobody is asked about a rule that ends. What was said stays, and counts again once it is on; what ended meanwhile is asked about then.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.validity.set', 'specs.sources.validity.set', 'specs.knowledgeConnections.validity.set'] },
+    enforcedIn: 'the route gate, and knowledge/validity/switch.ts (validityOn: the ingest, the lists, the search, the agents\' tools and prompts, the sources to check and the jobs knowledge.validity and knowledge.validity_read ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_withdrawals',
     description:
       "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",

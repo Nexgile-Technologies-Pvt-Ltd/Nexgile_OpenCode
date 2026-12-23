@@ -181,7 +181,7 @@ describe('the approval panel', () => {
     expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 3 } }))).toContain('3 questions about this spec are still open. They have to be settled before anybody can approve.')
     // TRC-2: and how many sources changed, not which
     expect(blockedKey({ comments: 0, suggestions: 0, openPoints: 0, sources: 2 })).toBe('web.guest.signing.blockedBySources')
-    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed or were withdrawn. Somebody has to check them before anybody can approve.')
+    expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, sources: 2 } }))).toContain('2 sources of this document changed, were withdrawn, or end. Somebody has to check them before anybody can approve.')
     // IMP-1: and that somebody has to look at what the design touches, not at what
     expect([blockedKey({ comments: 0, suggestions: 0, openPoints: 0, impact: true }), blockedKey({ comments: 0, suggestions: 0, openPoints: 0 })]).toEqual(['web.guest.signing.blockedByImpact', null])
     expect(textOf(panel({ blockedBy: { comments: 0, suggestions: 0, openPoints: 0, impact: true } }))).toContain(en('web.guest.signing.blockedByImpact'))

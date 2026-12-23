@@ -165,6 +165,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.specsWebSearch.get` (GET /api/v1/orgs/:orgId/settings/specs-web-search) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
 | `orgs.specsWebSearch.set` (PUT /api/v1/orgs/:orgId/settings/specs-web-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
+| `orgs.timeZone.get` (GET /api/v1/orgs/:orgId/settings/time-zone) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
+| `orgs.timeZone.set` (PUT /api/v1/orgs/:orgId/settings/time-zone) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -550,6 +552,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.validity.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/validity) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `specs.knowledge.versions.compare` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.withdrawal.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
@@ -574,6 +577,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.states.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.states.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.validity.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `specs.knowledgeRemovals.create` (POST /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -812,6 +816,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.sources.list` (GET /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.toCheck` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.sources.validity.set` (PUT /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `specs.sources.version` (GET /api/v1/orgs/:orgId/document-versions/:versionId/sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.sources.without` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1578,6 +1583,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Copied files that wait for their conversion | source | 20 | at once | copying waits until there is room | SRC-5 |
 | Tries to read one original | original and sync | 3 | 1 sync | it is told as failed, and the next sync tries again | SRC-5 |
 | Originals that are gone, asked for why (the others have no reason) | sync | 200, 4 at a time, for 20 s | 1 sync | they are withdrawn all the same, without a reason | TRC-3 |
+| Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Sites, spaces or Jira projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |

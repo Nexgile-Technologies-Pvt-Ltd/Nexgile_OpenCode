@@ -2,7 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import { forgetCopies } from './copies/compare-job.ts'
-import { forgetState } from './states/read.ts'
+import { forgetOwnWords } from './own-words.ts'
 import { forgetPages, type VersionRef } from './page-store.ts'
 import { forgetText, keepText } from './version-texts.ts'
 
@@ -22,7 +22,7 @@ export async function refuseForSecret(tx: OrgTx, audit: Pick<AuditSink, 'record'
   await forgetText(tx, at)
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, at.fileId)
-  await forgetState(tx, at.fileId)
+  await forgetOwnWords(tx, at.fileId)
   await forgetPages(tx, at)
   await tx.named('knowledge.ingest.refused')`
     update knowledge_files set status = 'refused', refused_reason = ${reasonOf(finding)}, failed_reason = null, updated_at = now()

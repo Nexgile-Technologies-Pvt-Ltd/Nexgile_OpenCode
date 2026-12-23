@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import type { ItemErrorCode, SourceChange, SourceItem } from './connectors/connector.ts'
 import { cutTo, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { cleanWords } from './states/words.ts'
+import { cleanDays, type SourceDays } from './validity/source-days.ts'
 
 const MINUTE_MS = 60_000
 
@@ -114,6 +115,8 @@ export interface ListedItem {
   by?: string | null
   /** REG-3: the source's words for its state (`SourceItem.stateWords`), cleaned. */
   stateWords?: string[]
+  /** TRC-4: the source's days (`SourceItem.validity`), each a day or null. */
+  validity?: SourceDays
   /** The folder it is in, by the source's id, while `folders` waits for the tree (sync-tree.ts). */
   parent?: string
 }
@@ -161,8 +164,8 @@ export function filterProblem(item: Pick<ListedItem, 'contentType' | 'size' | 'm
  */
 export function listedDigest(item: ListedItem): string | null {
   if (item.version === null) return null
-  // a source that says no states gives the digest it always gave
-  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords])]))
+  // a source that says no states and no days gives the digest it always gave
+  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords]), ...(item.validity === undefined ? [] : [{ from: item.validity.from, to: item.validity.to }])]))
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
@@ -213,6 +216,7 @@ export function cleanItem(item: SourceItem): ListedItem {
     ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
     ...(item.modifiedBy === undefined ? {} : { by: cleanPerson(item.modifiedBy) }),
     ...(item.stateWords === undefined ? {} : { stateWords: cleanWords(item.stateWords) }),
+    ...(item.validity === undefined ? {} : { validity: cleanDays(item.validity) }),
     ...(item.parentId === undefined ? {} : { parent: cleanId(item.parentId) }),
   }
 }
@@ -255,6 +259,7 @@ export function sourceItemOf(externalId: string, item: ListedItem): SourceItem {
     folderPath: item.folders,
     ...(item.by === undefined ? {} : { modifiedBy: item.by }),
     ...(item.stateWords === undefined ? {} : { stateWords: item.stateWords }),
+    ...(item.validity === undefined ? {} : { validity: item.validity }),
     url: item.url,
     version: item.version,
     modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null,

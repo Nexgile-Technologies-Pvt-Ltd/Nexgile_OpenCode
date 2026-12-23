@@ -4012,6 +4012,17 @@ anyone else gets 404, signed out 401.
   withdrawn or came back, all files of an organisation in one notification; which sources wait for a person is derived in
   `rows.ts` and stored nowhere. `specs.sources.create` with `replaces` puts another source in the place of one. Kill switch:
   `specs.knowledge_withdrawals`.
+- **Files that hold for a time** (`validity/`, TRC-4, migrations `0271_knowledge_validity.sql` and `0272_knowledge_validity_indexes.sql`).
+  `store.ts` is the one place that says which days count (a person's word, `PUT …/knowledge/:fileId/validity`, `knowledge.manage`; else the
+  source's columns, `source-days.ts`) and which day it is (`todaySql`: the clock of `createDeps` in the organisation's time zone,
+  `orgs.timeZone.get|set`; else UTC). `find.ts` finds the days that a file's first page or a quoted passage names; they are a proposal
+  and count for nothing until a person takes them; the job `knowledge.validity_read` reads the files from before. `KnowledgeRetriever.search`
+  puts files that are over or do not hold yet after those that hold today. The period travels to agents in the file's origin
+  line (`knowledgeOriginLine` of `@nexgile/spec-model`), with one rule in their prompt. A passage has its own days on `requirement_sources`
+  (`specs.sources.validity.set`). What is asked near and after the end is derived in `../specs/source-changes/validity.ts` and `rows.ts`
+  and stored nowhere, only the answer (`valid_seen_*`); the hourly job `knowledge.validity` (`ending.ts`) tells of each end once before
+  and once after it (`valid_told_*`). A SharePoint connection names its columns with `PUT …/knowledge-connections/:connectionId/validity`. Kill
+  switch: `specs.knowledge_validity`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and

@@ -760,6 +760,10 @@
  * three rules, the people who were chosen and the files that nobody reads, and what a source and a file say of their
  * readers) add 1,763 bytes minified and 416 gzip (759,109 and 176,857 on Linux before them; 760,872 and 177,273 with them).
  * The budget is now 744 KB minified and 174 KB gzip (743 and 174 before).
+ *
+ * TRC-4 (2026-12-23): the days a knowledge file and a quoted passage hold from and until, with the four routes that say and read
+ * them and the organisation's time zone, which the Knowledge page, the Sources tab and the settings read, adds 2,817 bytes
+ * minified and 585 gzip (763,731 and 177,855 on Linux with it). The budget is now 747 KB minified and 174 KB gzip (744 and 174 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -775,7 +779,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 744 * 1024, gzipBytes: 174 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 747 * 1024, gzipBytes: 174 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

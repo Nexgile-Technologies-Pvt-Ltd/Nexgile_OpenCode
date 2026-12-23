@@ -240,7 +240,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     file: {
-      takes: '{ site, library, path, content? | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null }: adds, changes or removes a file or folder',
+      takes: '{ site, library, path, content? | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null, fields?: { <internal name of a column>: value } }: adds, changes or removes a file or folder',
       run(i) {
         const library = libraryOf(i)
         const path = need(i.path, 'path')
@@ -255,6 +255,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           else id = library.addFile(path, i.content, { published: i.publish })
         } else if (i.publish) library.publish(path)
         if (i.grants !== undefined) library.permissions(path, i.grants === null ? null : (i.grants as Input[]).map(grantOf))
+        for (const [column, value] of Object.entries(i.fields ?? {})) library.field(path, column, value)
         if (i.moveTo !== undefined) library.move(path, i.moveTo)
         else if (i.rename) library.rename(path, i.rename)
         else if (i.remove) library.remove(path)

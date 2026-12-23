@@ -228,6 +228,26 @@ the bar and the Approve dialog count it, and a policy that blocks on changed sou
 - After **No access to the original** nobody is asked or told for 7 days.
 - When the original is back, or somebody says that the file counts again, what is still open goes away by itself.
 
+### A source that ends
+
+A file, or the one passage a source quotes, can say from which and until which day it holds
+([knowledge.md](knowledge.md#when-a-rule-holds)). The Sources tab shows these days at each source.
+
+- **Before it begins:** the mark at the criterion says "from 1 Jul 2027", so that nobody takes the rule for one that holds today.
+- **30 days before the last day** the requirement is listed under **Sources to check**: "What the source says ends on
+  30 Jun 2027. Does this still hold until then?" **On the day after it** it is listed once more: "What the source says ended on
+  30 Jun 2027. Does this still hold?" Each of the two is asked once. Another last day is asked about anew.
+- **Still right** answers it, and the text and its source stay as they are. **Choose another source**, **Ask the agent for a change**,
+  **Reopen and change** and **Remove the source** do the same as for [a source that was withdrawn](#a-source-that-was-withdrawn).
+- The author of the spec and the people who may approve are told in the first hour of the day, once for each of the two, as
+  **Sources changed**. A policy that blocks on changed sources blocks on it too.
+- **Set the days of this passage** in the Sources tab gives the passage days of its own, for a file with several rules that begin on
+  different days. They count instead of the file's. When the quoted words name a day ("from 1 July 2027"), it is offered, and counts
+  once somebody takes it. **Use the file's days** goes back. This needs the right to confirm sources.
+- One entry asks one thing: the words that changed first, then the file that was withdrawn, then the end.
+
+The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
+
 ## Requirements without a source
 
 A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
@@ -262,7 +282,8 @@ The number is the same in all of these places: they ask the same rule. The kill 
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId?, replaces? }`; `replaces`: the source of the same place that goes with it (**Choose another source**); `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`, or `withdrawn.at` of a file whose words are the same). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`; for a file whose words are the same `withdrawn.at`, or `validity.asks.since`). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `PUT /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity` | the passage's own days: `{ validity: { from, to } }` with days (`YYYY-MM-DD`) or null, or `{ validity: null }` for the file's. Answers the source with `validity`: `from`, `to`, `holds` (`now`, `not_yet`, `ended`), `own`, `asks` (the question that is open) and `found` (what its words name) |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
@@ -271,6 +292,7 @@ The number is the same in all of these places: they ask the same rule. The kill 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
 are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
 and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
-with the number of its places; files that were withdrawn as `specs.source.withdrawn`, and those that are back as
-`specs.source.returned`. The kill switch is `specs.requirement_sources`
+with the number of its places; files that were withdrawn as `specs.source.withdrawn`, those that are back as
+`specs.source.returned`, and what ends or ended as `specs.source.ending` and `specs.source.ended`. Days that a person said are in the
+audit log as `specs.source.dated`. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

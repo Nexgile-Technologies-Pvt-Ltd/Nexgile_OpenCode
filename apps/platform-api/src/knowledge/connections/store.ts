@@ -7,8 +7,9 @@
  * Admin sees them, a log line and an audit row have ids and codes only.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState } from '@nexgile/platform-client'
+import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState, KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import { validityOn } from '../validity/switch.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
 
 export const CREDENTIAL_LABEL = 'knowledge-connection'
@@ -30,6 +31,10 @@ export interface ConnectionRow {
   updatedAt: Date
   sourceCount: number
   fileCount: number
+  /** TRC-4: null while the kill switch is off. */
+  validFromColumn: string | null
+  validToColumn: string | null
+  validFiles: number
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -56,6 +61,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
   lastErrorCode: row.lastErrorCode,
   sourceCount: Number(row.sourceCount),
   fileCount: Number(row.fileCount),
+  ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
   createdBy: row.createdBy,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -67,7 +73,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
   return tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount"
+      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*
     from knowledge_connections c
       cross join lateral (
         select count(*)::int as sources,
@@ -84,6 +90,11 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
         select count(*)::int as files, coalesce(sum((select count(*) from figma_frames x where x.org_id = m.org_id and x.file_id = m.id)), 0)::int as frames
         from figma_files m where m.org_id = c.org_id and m.connection_id = c.id
       ) g
+      cross join lateral (
+        select case when ${validityOn(tx.orgId)} then c.valid_from_column end as "validFromColumn", case when ${validityOn(tx.orgId)} then c.valid_to_column end as "validToColumn",
+          (select count(*)::int from knowledge_files f join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
+            where coalesce(c.valid_from_column, c.valid_to_column) is not null and s.org_id = c.org_id and s.connection_id = c.id and f.status <> 'deleted' and (f.valid_source_from is not null or f.valid_source_to is not null)) as "validFiles"
+      ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
     order by lower(c.name), c.id`)
 }
@@ -171,4 +182,22 @@ export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Ar
     from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`)
   const files = new Map(counts.map((c) => [c.id, Number(c.files)]))
   return rows.map((r) => ({ ...r, files: files.get(r.id) ?? 0 }))
+}
+
+/** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */
+export async function storeValidityColumns(tx: OrgTx, id: string, columns: KnowledgeValidityColumns | null, at: Date): Promise<boolean> {
+  const [from, to] = [columns?.from ?? null, columns?.to ?? null]
+  const [changed] = await tx.named('knowledge.connections.validity_columns')`
+    update knowledge_connections set valid_from_column = ${from}, valid_to_column = ${to}, valid_columns_at = ${at}, updated_at = ${at}
+    where id = ${id} and org_id = ${tx.orgId} and (valid_from_column is distinct from ${from}::text or valid_to_column is distinct from ${to}::text) returning id`
+  if (!changed) return false
+  await tx.named('knowledge.connections.list_again')`
+    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${id}`
+  if (!columns) {
+    await tx.named('knowledge.connections.forget_days')`
+      update knowledge_files f set valid_source_from = null, valid_source_to = null,
+        valid_from = case when f.valid_set_at is null then null else f.valid_from end, valid_to = case when f.valid_set_at is null then null else f.valid_to end
+      from knowledge_sources s where s.id = f.source_id and s.org_id = f.org_id and s.connection_id = ${id} and f.org_id = ${tx.orgId} and (f.valid_source_from is not null or f.valid_source_to is not null)`
+  }
+  return true
 }
