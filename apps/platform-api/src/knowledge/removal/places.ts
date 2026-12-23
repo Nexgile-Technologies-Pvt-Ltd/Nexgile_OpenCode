@@ -195,10 +195,11 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'ticket',
-    tables: ['tracker_items'],
-    rows: 100,
+    tables: ['tracker_items', 'tracker_comments'],
+    rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.tickets')<ScanRow>`
-      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts) as text, i.history as old
+      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts, i.files,
+        (select jsonb_agg(c.body) from tracker_comments c where c.org_id = i.org_id and c.item_id = i.id)) as text, i.history as old
       from tracker_items i join tracker_projects t on t.id = i.tracker_id and t.org_id = i.org_id
       where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
   },
