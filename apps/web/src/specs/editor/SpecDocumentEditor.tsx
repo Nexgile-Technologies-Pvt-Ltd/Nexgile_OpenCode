@@ -280,7 +280,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest })
 
   // SCP-1: a mark after each requirement that answers a demand of a tender or a contract; not on a shared one
-  useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared })
+  useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
 
   const source = kindIsSource(documentInfo.kind)
   const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }
