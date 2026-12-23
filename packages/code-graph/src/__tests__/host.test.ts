@@ -4,39 +4,15 @@
  * tests are what an engine update has to pass (scripts/vendor-code-graph.ts), so they use the engine's real answers.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import {
-  ENGINE, ENGINE_ID, findCodeGraphHost, graphDatabase, hostFlags, nodeRunsEngine, parseHostLine, readGraphManifest, removeAbandonedWork, WORK_FOLDER,
-  type BuildMessage, type BuildRequest, type CodeGraphTool, type ServeMessage,
-} from '../index.ts'
+import { ENGINE, ENGINE_ID, hostFlags, nodeRunsEngine, readGraphManifest, removeAbandonedWork, WORK_FOLDER } from '../index.ts'
+import { ask, build, hasNode, host } from './helpers.ts'
 
 const PACKAGE = resolve(import.meta.dir, '..', '..')
-const host = findCodeGraphHost([import.meta.dir])!
-const nodeVersion = spawnSync('node', ['-p', 'process.versions.bun ? "" : process.version'], { encoding: 'utf8' }).stdout?.trim() ?? ''
-const hasNode = nodeRunsEngine(nodeVersion)
-
-function build(request: Partial<BuildRequest> & { root: string; store: string }): { messages: BuildMessage[]; last: BuildMessage; status: number | null } {
-  const run = spawnSync('node', [...hostFlags(512), host, 'build', JSON.stringify({ engineId: ENGINE_ID, env: { NXGRAPH_PARSE_WORKERS: '1' }, ...request })], { encoding: 'utf8', timeout: 60_000 })
-  const messages = run.stdout.split('\n').map(line => parseHostLine<BuildMessage>(line)).filter(message => message !== null)
-  if (!messages.length) throw new Error(run.stderr)
-  return { messages, last: messages.at(-1)!, status: run.status }
-}
-
-async function ask(store: string, view: string, questions: Array<[CodeGraphTool, Record<string, unknown>]>): Promise<string[]> {
-  const database = graphDatabase(store, readGraphManifest(store)!)
-  const child = spawn('node', [...hostFlags(512), host, 'serve'], { stdio: ['pipe', 'pipe', 'inherit'] })
-  let out = ''
-  child.stdout.on('data', chunk => { out += chunk })
-  questions.forEach(([tool, args], index) => child.stdin.write(`${JSON.stringify({ id: index, database, view, tool, args })}\n`))
-  child.stdin.end()
-  await new Promise(done => child.once('close', done))
-  const answers = out.split('\n').map(line => parseHostLine<ServeMessage>(line)).filter(message => message?.type === 'answer')
-  return answers.map(answer => (answer?.type === 'answer' && answer.ok ? answer.text : `not answered: ${JSON.stringify(answer)}`))
-}
 
 describe('the packed engine', () => {
   it('is the file engine.json and package.json name', () => {
@@ -286,7 +262,7 @@ describe.skipIf(!hasNode)('file endings the engine is told (CIX-4)', () => {
     }
     return { root, store: join(dir, `${name}-store`) }
   }
-  const read = async (p: { root: string; store: string }) => JSON.parse((await ask(p.store, p.root, [['files' as CodeGraphTool, {}]]))[0]!) as string[]
+  const read = async (p: { root: string; store: string }) => JSON.parse((await ask(p.store, p.root, [['files', {}]]))[0]!) as string[]
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-endings-')))
