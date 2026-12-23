@@ -172,6 +172,15 @@
   "email_suppressions": {
     "optional": true
   },
+  "expert_interviews": {
+    "optional": true
+  },
+  "expert_questions": {
+    "optional": true
+  },
+  "expert_statements": {
+    "optional": true
+  },
   "feature_flag_changes": {
     "optional": true
   },
@@ -621,6 +630,12 @@
   "recovery_runs": {
     "optional": true
   },
+  "release_branches": {
+    "optional": true
+  },
+  "release_fixes": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },
@@ -730,6 +745,12 @@
   "spec_collab_tickets": {
     "optional": true,
     "counts": false
+  },
+  "spec_code_owner_files": {
+    "optional": true
+  },
+  "spec_code_owner_people": {
+    "optional": true
   },
   "spec_comment_reads": {
     "optional": true

@@ -14,6 +14,8 @@ export const MemberItem = z.strictObject({
   email: z.string().max(320).nullable().optional(),
   role: OrgRoleSchema,
   joinedAt: Timestamp,
+  /** SGN-10: the last day of the membership, where one was set: it ends by itself. Only for owners and admins, and for oneself. */
+  endsOn: z.iso.date().nullable().optional(),
 })
 
 export const MembersQuery = z.strictObject({
@@ -26,7 +28,13 @@ export const MembersPage = Page(MemberItem)
 
 export const MemberParams = z.strictObject({ orgId: Id, userId: Id })
 
-export const UpdateMemberBody = z.strictObject({ role: OrgRoleSchema })
+/** SGN-10: a last day is at most this many days away. */
+export const MEMBERSHIP_DAYS_MAX = 366
+
+/** `endsOn`: the last day of the membership, or null for none. */
+export const UpdateMemberBody = z
+  .strictObject({ role: OrgRoleSchema.optional(), endsOn: z.iso.date().nullable().optional() })
+  .refine((b) => b.role !== undefined || b.endsOn !== undefined, { message: 'give a role or a last day' })
 
 export type Member = z.infer<typeof MemberItem>
 

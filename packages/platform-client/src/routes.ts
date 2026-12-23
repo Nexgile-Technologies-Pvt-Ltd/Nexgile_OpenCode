@@ -77,6 +77,7 @@ import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
 import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
 import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
+import { SPECS_RELEASE_FIXES_ROUTES } from './schemas/specs-release-fixes.ts'
 import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
 import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
@@ -87,6 +88,7 @@ import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
 import { SPECS_CODE_IMPORT_ROUTES } from './schemas/specs-code-imports.ts'
+import { SPECS_CODE_OWNER_ROUTES } from './schemas/specs-code-owners.ts'
 import { SPECS_CODE_USES_ROUTES } from './schemas/specs-code-uses.ts'
 import { SPECS_DOCUMENT_FILE_ROUTES } from './schemas/specs-document-files.ts'
 import { SPECS_RETURNED_FILE_ROUTES } from './schemas/specs-returned-files.ts'
@@ -115,6 +117,7 @@ import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
 import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
+import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
@@ -199,6 +202,7 @@ export const ROUTES = {
   ...SPECS_RULE_CHECK_ROUTES,
   ...SPECS_RULE_WHY_ROUTES,
   ...SPECS_SECOND_LOOK_ROUTES,
+  ...SPECS_EXPERT_INTERVIEWS_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
@@ -213,6 +217,7 @@ export const ROUTES = {
   ...SPECS_FEEDBACK_ROUTES,
   ...SPECS_TESTS_ROUTES,
   ...SPECS_RELEASES_ROUTES,
+  ...SPECS_RELEASE_FIXES_ROUTES,
   ...SPECS_AUTOMATIONS_ROUTES,
   ...HANDOVER_ROUTES,
   ...SPECS_DEPUTY_ROUTES,
@@ -222,6 +227,7 @@ export const ROUTES = {
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,
   ...SPECS_CODE_IMPORT_ROUTES,
   ...SPECS_CODE_USES_ROUTES,
+  ...SPECS_CODE_OWNER_ROUTES,
   ...SPECS_DOCUMENT_FILE_ROUTES,
   ...SPECS_RETURNED_FILE_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,

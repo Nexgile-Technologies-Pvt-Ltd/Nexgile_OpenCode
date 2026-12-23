@@ -20,7 +20,11 @@
  * when any of them matches; the run names the first (`triggerIndex`) and its repository. `linkedFilesOnly` skips the
  * run only when every trigger that matched asks for it.
  *
- * Branch globs: `*` is any run of characters but `/`, `**` any run including `/`, `?` one character but `/`.
+ * RPO-14: a trigger may watch release branches too (`releaseBranches`: the ones the project's releases name, or patterns).
+ * A push to one starts the run with the branch in its summary (`branch`), so that the agent compares the documents of that
+ * release, and its comment can say which branch it speaks of; for `linkedFilesOnly` those documents count too. A push that
+ * makes the branch starts none: what is on it came from another branch. Whether the default branch has the change as well is
+ * another question, asked for every such push (specs/release-fixes/pushes.ts).
  */
 import type { Db } from '@nexgile/db'
 import type { AutomationTrigger } from '@nexgile/platform-client'
@@ -28,31 +32,21 @@ import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { anyDocumentLinks } from '../../specs/design-docs/linking.ts'
+import { releasesOfBranch, type ReleaseBranchSwitches } from '../../specs/release-fixes/watched.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
 import { readAutomation } from '../store.ts'
 import { firedIndex } from './activity.ts'
+import { watchesAsRelease, watchesBranch, type PushTrigger } from './branches.ts'
 import { enqueuePush } from './queue.ts'
 import { automationsForPush, connectionOf, defaultBranchOf } from './store.ts'
 
 export const AUTOMATIONS_PUSH_SUBSCRIBER = 'automations.code_push'
 
-/** Whether a branch glob matches a branch name. Pure. */
-export function branchMatches(glob: string, branch: string): boolean {
-  let re = ''
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!
-    if (c === '*' && glob[i + 1] === '*') {
-      re += '.*'
-      i++
-    } else if (c === '*') re += '[^/]*'
-    else if (c === '?') re += '[^/]'
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-  }
-  return new RegExp(`^${re}$`).test(branch)
-}
+/** Release branches are watched where the caller says so (main.ts, by the kill switches). */
+const NOT_WATCHED: ReleaseBranchSwitches = { watched: () => false, releases: () => false }
 
 /** The automations one push delivery starts: enqueues their jobs, returns their ids. Idempotent by delivery id. */
-export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
+export async function pushesFor(db: Db, e: GitEvent, on: ReleaseBranchSwitches = NOT_WATCHED): Promise<string[]> {
   const push = pushOf(e)
   if (!push || push.branch === null || push.change === 'deleted' || !e.repositoryId) return []
   const { branch, before, after } = push
@@ -61,20 +55,21 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
     e.orgId,
     async (tx) => {
       const out: string[] = []
-      let defaultBranch: string | null | undefined
-      for (const automation of await automationsForPush(tx, repositoryId)) {
+      const automations = await automationsForPush(tx, repositoryId)
+      if (automations.length === 0) return out
+      // the host's message names the default branch as it was at the push; the synced column is the fallback
+      const defaultBranch = push.defaultBranch ?? (await defaultBranchOf(tx, repositoryId))
+      for (const automation of automations) {
         const matches: Array<{ index: number; trigger: PushTrigger }> = []
-        for (const [index, trigger] of automation.triggers.entries()) {
-          if (trigger.type !== 'code_push' || trigger.repositoryId !== repositoryId) continue
-          let match: boolean
-          if (trigger.branches.length === 0) {
-            // the host's message names the default branch as it was at the push; the synced column is the fallback
-            if (defaultBranch === undefined) defaultBranch = push.defaultBranch ?? (await defaultBranchOf(tx, repositoryId))
-            match = defaultBranch !== null && branch === defaultBranch
-          } else {
-            match = trigger.branches.some((g) => branchMatches(g, branch))
-          }
-          if (match) matches.push({ index, trigger })
+        const pushTriggers = automation.triggers.flatMap((trigger, index) => (trigger.type === 'code_push' && trigger.repositoryId === repositoryId ? [{ index, trigger }] : []))
+        // RPO-14: the releases of the branch, read only when a trigger watches release branches
+        const mayWatch = push.change !== 'created' && branch !== defaultBranch && on.watched(e.orgId) && pushTriggers.some((t) => t.trigger.releaseBranches)
+        const releases = mayWatch ? await releasesOfBranch(tx, { projectId: automation.projectId, gitRepositoryId: repositoryId, branch, on: on.releases(e.orgId) }) : []
+        let ofRelease = false
+        for (const m of pushTriggers) {
+          const release = mayWatch && watchesAsRelease(m.trigger, { name: branch, defaultBranch, ofRelease: releases.length > 0 })
+          if (release || watchesBranch(m.trigger, { name: branch, defaultBranch })) matches.push(m)
+          ofRelease ||= release
         }
         const first = matches[0]
         if (!first) continue
@@ -84,12 +79,12 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
         if (matches.every((m) => m.trigger.linkedFilesOnly)) {
           const connection = await connectionOf(tx, automation.projectId, repositoryId)
           if (connection) {
-            const found = await anyDocumentLinks(tx, { projectId: automation.projectId, repositoryId: connection, paths: push.files })
+            const found = await anyDocumentLinks(tx, { projectId: automation.projectId, repositoryId: connection, paths: push.files, releaseIds: ofRelease ? releases.map((r) => r.id) : [] })
             linked = push.complete || found ? found : null
             compare = linked === null && e.provider !== 'github' && before !== null && after !== null
           }
         }
-        await enqueuePush(tx, automation.id, e.deliveryId, { commit: after, before, linked, compare, triggerIndex: first.index, repositoryId })
+        await enqueuePush(tx, automation.id, e.deliveryId, { commit: after, before, linked, compare, triggerIndex: first.index, repositoryId, ...(ofRelease ? { branch, mainBranch: defaultBranch } : {}) })
         out.push(automation.id)
       }
       return out
@@ -110,9 +105,11 @@ export interface PushJobPayload {
   /** AUTO-3: the first code-push trigger that matched, and the pushed repository (absent in a job queued before AUTO-3). */
   triggerIndex?: number | null
   repositoryId?: string | null
+  /** RPO-14: the release branch that was pushed, for a trigger that watches them. */
+  branch?: string
+  /** The default branch at that time, for the words of a comment. */
+  mainBranch?: string | null
 }
-
-type PushTrigger = Extract<AutomationTrigger, { type: 'code_push' }>
 
 /** The code-push trigger a push job names: at its index when that is still a code-push trigger of its repository, else the first of the repository (or the first at all). */
 function pushTriggerOf(triggers: readonly AutomationTrigger[], payload: Pick<PushJobPayload, 'triggerIndex' | 'repositoryId'>): { index: number; trigger: PushTrigger } | null {
@@ -128,7 +125,7 @@ function pushTriggerOf(triggers: readonly AutomationTrigger[], payload: Pick<Pus
  * cannot tell. A host that may answer later throws, so the job is tried again; the last attempt runs without the answer.
  */
 async function linkedByComparison(env: AutomationsEnv, db: Db, orgId: string, payload: PushJobPayload, lastAttempt: boolean): Promise<boolean | null> {
-  const { before, commit: after, repositoryId } = payload
+  const { before, commit: after, repositoryId, branch } = payload
   if (!env.pushedPaths || !before || !after || !repositoryId) return null
   const of = await db.withOrg(
     orgId,
@@ -149,7 +146,14 @@ async function linkedByComparison(env: AutomationsEnv, db: Db, orgId: string, pa
     return null
   }
   if (paths === null) return null
-  return db.withOrg(orgId, (tx) => anyDocumentLinks(tx, { projectId: of.projectId, repositoryId: of.connectionId, paths }), { name: 'automations.push_linked' })
+  return db.withOrg(
+    orgId,
+    async (tx) => {
+      const releases = branch ? await releasesOfBranch(tx, { projectId: of.projectId, gitRepositoryId: repositoryId, branch, on: true }) : []
+      return anyDocumentLinks(tx, { projectId: of.projectId, repositoryId: of.connectionId, paths, releaseIds: releases.map((r) => r.id) })
+    },
+    { name: 'automations.push_linked' },
+  )
 }
 
 /**
@@ -172,6 +176,7 @@ export async function runPushJob(env: AutomationsEnv, db: Db, orgId: string, pay
         ...(repositoryId ? { repositoryId } : {}),
         commit: payload.commit,
         ...(payload.before ? { before: payload.before } : {}),
+        ...(payload.branch ? { branch: payload.branch, ...(payload.mainBranch ? { mainBranch: payload.mainBranch } : {}) } : {}),
       }
       // the trigger may have lost the setting since the push arrived: then the run goes on
       const skip = linked === false && of?.trigger.linkedFilesOnly ? 'no_linked_documents' : null
@@ -188,10 +193,10 @@ const registered = new WeakMap<GitEventBus, () => void>()
  * Subscribes the code-push trigger to the bus (worker role). Registering again on the same bus replaces the earlier
  * subscription (a test that starts platform-api twice in one process). Returns the function that removes it.
  */
-export function registerAutomationPushes(o: { bus: GitEventBus; db: Db; logger: Logger }): () => void {
+export function registerAutomationPushes(o: { bus: GitEventBus; db: Db; logger: Logger; releaseBranches?: ReleaseBranchSwitches }): () => void {
   registered.get(o.bus)?.()
   const off = o.bus.subscribe(AUTOMATIONS_PUSH_SUBSCRIBER, { events: PUSH_EVENTS }, async (e) => {
-    const started = await pushesFor(o.db, e)
+    const started = await pushesFor(o.db, e, o.releaseBranches)
     if (started.length > 0) o.logger.info('A push starts automations', { event: 'automations.push_matched', org_id: e.orgId, repository_id: e.repositoryId, delivery_id: e.deliveryId, automations: started.length })
   })
   let removed = false

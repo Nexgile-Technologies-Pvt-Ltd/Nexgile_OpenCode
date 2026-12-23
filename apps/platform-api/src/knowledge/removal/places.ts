@@ -297,7 +297,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -305,6 +305,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
         (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
         (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null),
+        (select jsonb_agg(f.close_reason) from release_fixes f where f.org_id = p.org_id and f.project_id = p.id and f.close_reason is not null),
         (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
@@ -335,6 +336,16 @@ export const SCANS: readonly Scan[] = [
     read: (tx, after, limit) => tx.named('knowledge.places.requests')<ScanRow>`
       select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.title, r.need, r.refusal_reason) as text
       from project_requests r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
+  },
+  {
+    kind: 'expert_interview',
+    tables: ['expert_interviews', 'expert_questions', 'expert_statements'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.interviews')<ScanRow>`
+      select i.id::text as id, i.id::text as object, i.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(
+        (select jsonb_agg(jsonb_build_array(q.question, q.context, q.example, q.options, q.option_chosen, q.answer, q.who_words)) from expert_questions q where q.org_id = i.org_id and q.interview_id = i.id),
+        (select jsonb_agg(s.text) from expert_statements s where s.org_id = i.org_id and s.interview_id = i.id)) as text
+      from expert_interviews i where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
   },
   {
     kind: 'urgent_fix',

@@ -51,6 +51,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { githubNotConfigured } from '../../modules/git/index.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
+import { codeOwnersOn, refreshOwners } from '../code-owners/files.ts'
 import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { hostUnavailable } from '../repo-sync/host-refusals.ts'
 import { hostOn, repoSyncHost } from '../repo-sync/hosts.ts'
@@ -135,6 +136,7 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     supported: (orgId, repo) => readsFilesOf(repo.provider) && on(orgId, repo.provider),
     metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, azureCalls: m.specsLinkCheckAzureCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
+    owners: (input) => refreshOwners({ db: deps.db, now: deps.now, logger: deps.logger, codeOwners: codeOwnersOn(deps) }, input),
   }
 }
 

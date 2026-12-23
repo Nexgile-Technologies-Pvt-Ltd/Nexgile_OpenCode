@@ -122,6 +122,12 @@ const row = (s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
   )
 
 describe('the row of a source', () => {
+  test('SRC-9: says since when nobody could check who may read its files, and nothing while somebody can', () => {
+    const readers = { rule: 'source', people: null, you: 'known', all: null } as const
+    expect(textOf(row(source({ ...readers, notCheckedSince: '2026-12-20T09:30:00.000Z' })))).toContain('Not checked since Dec 20, 2026: the source does not let us in any more.')
+    expect(row(source(readers))).not.toContain('data-knowledge-not-checked-since')
+  })
+
   test('says who reads its files', () => {
     expect(textOf(row(source({ rule: 'source', people: null, you: 'known', all: null })))).toContain('Read by the same people as in SharePoint.')
     expect(textOf(row(source({ rule: 'people', people: 1, you: 'known', all: null })))).toContain('Read by 1 person who was chosen.')
@@ -214,7 +220,7 @@ describe('refusals', () => {
   })
 
   test('why nobody reads a file: an unknown reason reads as a general sentence', () => {
-    expect(new Set(['not_read_yet', 'source_gone', 'no_right', 'not_found', 'above_unknown', 'own_permissions', 'check_failed', 'something_new'].map((r) => en(closedKey(r)))).size).toBe(8)
+    expect(new Set(['not_read_yet', 'source_gone', 'no_right', 'not_found', 'above_unknown', 'own_permissions', 'check_failed', 'access_ended', 'something_new'].map((r) => en(closedKey(r)))).size).toBe(9)
     expect(closedKey('constructor')).toBe('specs.knowledge.readers.closed.other')
   })
 })

@@ -26,6 +26,7 @@ import { shortName } from './display'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './header-menu'
 import { useScrollableMenu } from './menu-scroll'
 import { orgSwitchPath, switcherOrg } from './org-switch'
+import { guestSlugHere } from './product-area'
 import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
 import { spaceWording } from './space-wording'
@@ -91,13 +92,13 @@ export function OrgSwitcher() {
   const menu = useScrollableMenu()
   const snap = useKnownSession()
   const path = useShellPath()
-  const guestSlug = guestSlugOfPath(path)
+  const guestSlug = snap.session ? guestSlugHere(path, snap.session.memberships) : null
   const guests = useGuestOrgs(guestSlug !== null && snap.state === 'signed-in')
   if (snap.state !== 'signed-in' || !snap.session) return null
   const { memberships, currentOrgId, user } = snap.session
   // The page's organisation, not whichever another tab of this session made current since (org-switch.ts)
-  const current = guestSlug === null ? switcherOrg(memberships, currentOrgId, path) : undefined
   const guestOf = guestSlug === null ? undefined : guests.items.find(org => org.slug === guestSlug)
+  const current = guestOf || guestSlugOfPath(path) !== null ? undefined : switcherOrg(memberships, currentOrgId, path)
   const personal = personalSpaceOf(memberships)
   const organisations = organisationsOf(memberships)
   // A personal space is named by the word for it and has no role to show (ADR 0014)

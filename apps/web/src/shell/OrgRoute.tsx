@@ -3,7 +3,8 @@
  *
  * - a slug that is not one of the person's memberships shows the not-found page, the same page an
  *   organisation that does not exist gets, so nothing is revealed; a guest of the organisation (SGN-2.2), who
- *   followed a member's link, goes to what it shared with them;
+ *   followed a member's link, goes to what it shared with them; with a role on a project (SGN-10) that project's pages
+ *   (`/o/<slug>/specs/<KEY>…`) open for them as for a member, with the least role in the organisation;
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
  *   the page shows (the switcher only navigates; this is where the switch happens);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
@@ -22,7 +23,7 @@ import { restoreTargetOf } from '../privacy/restore-target'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
-import { navigateShell } from './router'
+import { navigateShell, useShellPath } from './router'
 import { sessionStore, useSession, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
 import { SpaceWording } from './space-wording'
@@ -35,6 +36,8 @@ export interface CurrentOrg {
   role: OrgRole
   /** The person's personal space (ADR 0014): theirs alone. Pages show `spaceName()` for it, not `name`. */
   personal: boolean
+  /** SGN-10: they are no member but a guest with a role on some of its projects, whose pages are all of it that is theirs. */
+  guest?: true
 }
 
 const CurrentOrgContext = createContext<CurrentOrg | null>(null)
@@ -53,13 +56,22 @@ export function useCurrentOrg(): CurrentOrg {
   return org
 }
 
-/** An organisation the person does not belong to: its guest goes to the guest's page, anyone else finds nothing. */
-function NotAMember({ slug }: { slug: string }) {
+/** The project whose page is at `path` (`/o/<slug>/specs/<KEY>…`): its key in capitals; null for a page of the organisation. */
+export const projectKeyOfPath = (path: string): string | null => /^\/o\/[^/]+\/specs\/([A-Za-z][A-Za-z0-9]{1,9})(?:\/|$)/.exec(path)?.[1]?.toUpperCase() ?? null
+
+/** An organisation the person does not belong to: its guest goes to the guest's page or their project's, anyone else finds nothing. */
+function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
   const { status } = useGuestOrgs(true)
-  const guest = guestOrgs.bySlug(slug) !== undefined
+  const path = useShellPath()
+  const guest = guestOrgs.bySlug(slug)
+  const key = projectKeyOfPath(path)
+  const inProject = key !== null && guest?.projects?.some(project => project.key === key) === true
+  const [orgId, name] = [guest?.orgId, guest?.name]
+  const value = useMemo<CurrentOrg | null>(() => (orgId && name !== undefined ? { orgId, slug, name, role: 'viewer', personal: false, guest: true } : null), [orgId, slug, name])
   useEffect(() => {
-    if (guest) navigateShell(guestHomePath(slug), { replace: true })
-  }, [guest, slug])
+    if (guest && !inProject) navigateShell(guestHomePath(slug), { replace: true })
+  }, [guest, inProject, slug])
+  if (value && inProject) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
   return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage />
 }
 
@@ -110,7 +122,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
 
   if (!org || !value) {
     const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
-    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug} />
+    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
   }
   if (suspended) {
     return (

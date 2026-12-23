@@ -64,10 +64,12 @@ export function decodeListCursor(cursor: string | undefined): ListCursor | null 
   return { createdAt, id }
 }
 
-/** The notifications `n` of organisations the person belongs to now, or about a document they see as a guest. */
+/** The notifications `n` of organisations the person belongs to now, about a document they see as a guest, or of a project they have a role on as one (SGN-10). */
 const theirs = (tx: Tx, userId: string) => tx.fragment`(
   exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
-  or (n.resource_type = 'spec_document' and exists (select 1 from guest_own_documents() g where g.org_id = n.org_id and g.document_id::text = n.resource_id)))`
+  or (n.resource_type = 'spec_document' and exists (select 1 from guest_own_documents() g where g.org_id = n.org_id and g.document_id::text = n.resource_id))
+  or exists (select 1 from guest_role_projects() g where g.org_id = n.org_id and g.project_id::text = n.payload ->> 'projectId')
+  or (n.resource_type = 'spec_document' and guest_role_document(n.org_id, n.resource_id)))`
 
 export class Inbox {
   constructor(private readonly db: Db) {}

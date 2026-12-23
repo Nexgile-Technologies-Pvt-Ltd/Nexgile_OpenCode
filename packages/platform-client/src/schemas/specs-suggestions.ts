@@ -118,6 +118,8 @@ export const SuggestionSourceRef = z.strictObject({
   wordAuthor: z.string().max(200).optional(),
   wordAt: Timestamp.optional(),
   wordKey: z.string().max(64).optional(),
+  /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
+  publishedPage: z.boolean().optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 

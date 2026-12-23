@@ -78,6 +78,8 @@ import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
+import { expertInterviewsOn } from './expert-interviews/env.ts'
+import { mineJson } from './expert-interviews/read.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
@@ -277,6 +279,13 @@ export async function urgentFixesFor(tx: OrgTx, projectId: string, today: string
 export async function ruleChecksFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['ruleChecks']> {
   const queue = await queueOf(tx, projectId, userId)
   return queue ? { count: 1, items: [{ waiting: queue.waiting, sentAt: iso(queue.sentAt), sentByName: queue.sentByName }] } : EMPTY
+}
+
+/** RUL-5: the questions that wait for the person, or what was made of their answers, as one entry. */
+export async function expertQuestionsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['expertQuestions']> {
+  const { from, questions, statements } = await mineJson(tx, projectId, userId)
+  if (!from || questions.length + statements.length === 0) return EMPTY
+  return { count: 1, items: [{ waiting: questions.length, toRead: statements.length, sentAt: from.at, sentByName: from.person?.name ?? null }] }
 }
 
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
@@ -524,6 +533,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
             urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
             ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
+            expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
             contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),

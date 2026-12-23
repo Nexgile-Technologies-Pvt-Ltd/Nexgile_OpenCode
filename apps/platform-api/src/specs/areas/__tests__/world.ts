@@ -9,7 +9,8 @@
 import { createHash } from 'node:crypto'
 import type { SpecsAreaRole, SpecsRole } from '@nexgile/platform-client'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createLink } from '../../../knowledge/links.ts'
 import { createTestCase, addTestCaseComment, type TestsEnv } from '../../../testing/service.ts'
 import { createThread, type CommentsEnv } from '../../comments.ts'
@@ -18,6 +19,7 @@ import { createProjectDoc } from '../../project-docs.ts'
 import { indexSpec, indexTestCase, indexThread, indexWorkItem } from '../../search/indexer.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { createWorkItem, type WorkItemsContext } from '../../work-items/service.ts'
+import { useAreasSwitch } from '../reach.ts'
 
 export const SECRET = 'Zarquon'
 /** In every text of "Free shipping", which both parts see. */
@@ -182,4 +184,23 @@ export function traces(world: AreaWorld, text: string, said = ''): string[] {
   const all = text.toLowerCase()
   const asked = said.toLowerCase()
   return [SECRET.toLowerCase(), ...world.outside, world.pricing.itemKey.toLowerCase() + '"', world.loose.itemKey.toLowerCase() + '"'].filter((v) => all.includes(v) && !asked.includes(v))
+}
+
+/** The same platform with the switch `specs.areas` off. A process has one switch, so what asks for it by itself (`areas/reach.ts`) hears "off" only while `during` runs. */
+export async function areasOff(w: AreaWorld['w']): Promise<{ app: WorldApp; during<T>(run: () => Promise<T>): Promise<T> }> {
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.areas', { enabled: false }]])), logger: w.deps.logger })
+  await flags.start()
+  const app = w.app({ deps: { flags } })
+  useAreasSwitch(() => true)
+  return {
+    app,
+    async during(run) {
+      useAreasSwitch(() => false)
+      try {
+        return await run()
+      } finally {
+        useAreasSwitch(() => true)
+      }
+    },
+  }
 }

@@ -4,9 +4,12 @@ A customer has to read and approve the requirements of the work they pay for. A 
 organisation who gets chosen documents, or one spec, and nothing else: no list of projects, no list of people, no search
 over the rest. Their approval shows their name, their mail domain and that they are a guest. A guest costs no seat.
 
+Somebody from outside who works with you for a while gets [a role on one project](#a-role-on-a-whole-project) instead (SGN-10):
+they use its pages like a member with that role, and see nothing else of your organisation. Every access ends by itself.
+
 This page is for people who use the app, for project Owners and Admins, for the organisation's owners and admins, for
 guests, and for developers. Why guests are built the way they are is in
-[ADR 0025](../adr/0025-guests.md).
+[ADR 0025](../adr/0025-guests.md) and [ADR 0028](../adr/0028-guests-of-a-project.md).
 
 ## What a guest may do
 
@@ -18,7 +21,7 @@ guests, and for developers. Why guests are built the way they are is in
 | Approve the phase of the document, take the approval back, send it back where the phase has steps | | | yes |
 | Decide a [change request](change-requests.md#who-decides) they were asked to decide | | | yes |
 
-A guest never changes the text, and never sees the project, the other documents of a spec they were given one document
+Such a guest never changes the text, and never sees the project, the other documents of a spec they were given one document
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's
 settings. Asking for something that is not theirs is answered as if it did not exist, whether it exists or not.
 
@@ -54,6 +57,28 @@ because an address may be mistyped. **Send again** makes a new link; the old one
   organisation ([usage and quotas](../cloud/usage-and-quotas.md)). One person can send 20 invitations an hour, an
   organisation 50 an hour and 100 a day; one address gets at most three emails with a link a day.
 
+## A role on a whole project
+
+For a freelancer, a partner or a customer's product owner. In **Invite a guest**, choose **A role in this project**, then the role
+and the last day, which has to be named here.
+
+| | Viewer | Commenter | Editor |
+| --- | --- | --- | --- |
+| Read the project: documents, specs, work items, tests, files, activity; search in it | yes | yes | yes |
+| Comment and answer; suggest changes | | yes | yes |
+| Write specs, features and documents, live with others; decide suggestions; work on work items, open points, test cases and test runs | | | yes |
+| Their own API tokens and connected tools, for this project | yes | yes | yes |
+
+- They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
+  with you** lists their projects.
+- **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
+  repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
+  its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it.
+- A project has at most 50 guests and open invitations with a role on it.
+- **The agent** is off for them. An organisation can allow it under **Settings > Guests**; its answers count on the
+  organisation's account and budget, and each guest gets a number of answers a month of their own (100, from 1 to 10,000). The
+  agent of a guest reads what the guest reads, and no code.
+
 ## Approving
 
 A guest approves when three things are true: they were given the phase's document, or the spec, as an **Approver**; the
@@ -77,9 +102,24 @@ A guest cannot be asked for reasons for a contract's breaking changes; a member 
 - **End access** in the list takes back one document or spec. **The page closes within a few seconds** if the guest has it
   open.
 - The access ends by itself when its last day is over. A guest with nothing left is no guest any more.
+- **You are asked before it ends.** Whoever gave the access gets a notice 14 days and 1 day before its last day: extend it, or let
+  it end. No answer means that it ends. When that person may not manage the project's people any more, its Owners and Admins
+  are asked. **Extend** beside the access gives it 90 days from today; the day can also be typed, up to a year from now. The
+  audit log says who extended what, and until when it was before.
+- With the last day of a **role on a project** over, everything they came in with stops within a minute: open pages and live
+  documents, their API tokens for your organisation, and connected tools find nothing any more. What they looked after (work items,
+  specs, open points) is listed on the project's home page for somebody to take over, as when a
+  [member leaves](handover.md).
 - Whoever becomes a member of the organisation stops being a guest at that moment, whichever way they came in. Their
   comments and approvals are still theirs. A member sees what their roles give them: add them to the project if they need it.
 - What they wrote stays, under their name.
+
+### Confirming the guests of a project
+
+Every three months the Owners and Admins of a project are asked whether its guests still need their access: a notice, and a line
+above the list in **Guests**, with a button for each and one for all. They have 14 days. What nobody confirmed is then
+**paused**: it opens nothing and its page closes, but it is not deleted. **Give it back** brings back the same role, the same last
+day and the same API tokens with one click. An access that ends within those 14 days is not asked about.
 
 ## For the organisation's owners and admins
 
@@ -95,7 +135,18 @@ its open invitations. Guests who are gone are in the same list under **Ended**.
   you allow them here. Guests sign in with an account of their own: your provider does not know them, and its rules (a second
   factor, a blocked device) do not reach them.
 
+- **Ask whether guests still need their access**: every 1, 2, 3, 6 or 12 months, or never.
+- **Guests may use the agent**, and how many answers each gets a month: see
+  [a role on a whole project](#a-role-on-a-whole-project).
+
 A personal space has no guests.
+
+### The last day of a member
+
+Somebody who works for you for a while as a member can have a last day too. Under **Settings > Members**, choose **Last day** beside
+the person: today at the earliest, a year from now at the latest. Whoever may change their role may set it; an owner has none.
+Whoever set it is asked 14 days and 1 day before. With the day over they leave as if somebody had removed them: their tokens stop,
+their pages close, and what they looked after is listed.
 
 The [audit log](../cloud/audit-log.md) has every invitation, change and end, each approval, and once a day for each guest and
 document that they read it.
@@ -113,8 +164,7 @@ about an organisation of your own.
 ## Not there yet
 
 - Showing a guest who approves the sentence for documents marked confidential waits for the labels of TRC-9 (#936).
-- A guest for a whole project, a reminder before the end and a regular review are SGN-10 (#1084).
-- The API, the MCP server and the desktop app do not take a guest; only a browser does.
+- The API and the MCP server take a guest only for a project they have a role on; the desktop app takes none.
 
 ## For developers
 
@@ -131,4 +181,9 @@ about an organisation of your own.
   gets. Every other route refuses them, and that test proves it.
 - **A new table** of an organisation shows a guest nothing. If a guest has to read it, add a `guest_read` policy that asks
   `guest_documents()`, and the table to the test of row-level security in `guests.integration.ts`.
-- Kill switch: `specs.guests` ([runbook](../runbooks/kill-switches.md)).
+- **A role on a project** (SGN-10) is a row of `org_guest_grants` without a spec and a document. A route is open to such a guest when
+  it is in `GUEST_PROJECT_ROUTES` (`src/authz/guest-project-routes.ts`), a tool when it is in `AREA_TOOLS`. The database closes
+  the rest: `area_limit` the other projects, `guest_limit` the tables of the organisation (the migrations `guest_projects`, `guest_project_indexes` and `guest_project_policies`). **A new
+  table** without a project needs `guest_limit`, or a reason in `specs/guests/__tests__/guest-tables.integration.ts`.
+- What ends by itself is one job a minute, `guests.expire` (`specs/guests/expiry.ts`, `review.ts`, `modules/orgs/ending.ts`).
+- Kill switch: `specs.project_guests` for the roles on a project and the last day of members; `specs.guests` ([runbook](../runbooks/kill-switches.md)).

@@ -94,6 +94,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
   'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
+  // RPO-12: who an owner in a CODEOWNERS file is (the entry names neither the owner nor the people)
+  'specs.code_owner.people_changed': 'specs.project.activity.codeOwnerChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
@@ -199,6 +201,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
   'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
   'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
+  // RUL-5: questions to people who know the work (the entry holds counts, never a question or an answer)
+  'specs.expert_interview.started': 'specs.project.activity.expertInterviewStarted',
+  'specs.expert_interview.sent': 'specs.project.activity.expertInterviewSent',
+  'specs.expert_interview.stopped': 'specs.project.activity.expertInterviewStopped',
+  'specs.expert_interview.answered': 'specs.project.activity.expertInterviewAnswered',
+  'specs.expert_interview.passed_on': 'specs.project.activity.expertInterviewPassedOn',
+  'specs.expert_interview.decided': 'specs.project.activity.expertInterviewDecided',
+  'specs.expert_interview.done': 'specs.project.activity.expertInterviewDone',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
@@ -228,6 +238,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
   'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  'specs.guest.access_confirmed': 'specs.project.activity.guestAccessConfirmed',
+  'specs.guest.access_paused': 'specs.project.activity.guestAccessPaused',
   // SGN-9: what somebody looked after, passed on in one step
   'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
   // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
@@ -242,6 +254,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
   'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
+  // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
+  'specs.release_fixes.found': 'specs.project.activity.releaseFixFound',
+  'specs.release_fixes.on_main': 'specs.project.activity.releaseFixOnMain',
+  'specs.release_fixes.taken_back': 'specs.project.activity.releaseFixTakenBack',
+  'specs.release_fixes.item_made': 'specs.project.activity.releaseFixItemMade',
+  'specs.release_fixes.not_needed': 'specs.project.activity.releaseFixNotNeeded',
+  'specs.release_fixes.opened': 'specs.project.activity.releaseFixOpened',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
@@ -338,6 +357,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  // SGN-10: an extension reads as one, with its new last day
+  if (entry.verb === 'specs.guest.access_changed' && typeof entry.data.ends_on === 'string' && typeof entry.data.ended_on_before === 'string' && entry.data.ends_on > entry.data.ended_on_before) return { key: 'specs.project.activity.guestAccessExtended', values }
+  if (entry.verb === 'specs.guest.invited' && entry.data.whole_project === true) return { key: 'specs.project.activity.guestInvitedToProject', values }
   if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
   if (entry.verb === 'specs.handover.passed_on') {
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null

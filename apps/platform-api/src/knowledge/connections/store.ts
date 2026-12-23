@@ -12,6 +12,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
+import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
 import { driveAddress } from './google-drives.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
 
@@ -40,7 +41,19 @@ export interface ConnectionRow {
   validFiles: number
   /** TRC-5: null while the kill switch is off. */
   ownerColumn: string | null
+  /** SRC-9: since when the document system lets it in no more; null while it does. */
+  accessEndedAt: Date | null
+  /** SRC-9: whether files of it are read by whom the document system names. */
+  readAsThere: boolean
+  /** SRC-9: `specs.knowledge_connection_care` is on, so they are read for some days after the access ended. */
+  cared: boolean
+  /** SRC-9: the member who looks after it; null: nobody does. */
+  responsibleId: string | null
+  responsibleName: string | null
 }
+
+/** SRC-9: when the files close that are read by whom the document system names, for an access that ends at `end`; null: none do. */
+export const filesCloseAt = (row: Pick<ConnectionRow, 'readAsThere'>, end: Date): Date | null => (row.readAsThere ? new Date(end.getTime() + READABLE_AFTER_END_DAYS * 86_400_000) : null)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -49,31 +62,48 @@ export function stateOf(row: Pick<ConnectionRow, 'state' | 'credentialExpiresAt'
   return (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= now) || row.lastErrorCode === 'credential_expired' ? 'expired' : row.state
 }
 
-export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnection => ({
-  id: row.id,
-  kind: row.kind,
-  name: row.name,
-  state: stateOf(row, now),
-  tenant: row.config.tenant ?? null,
-  clientId: row.config.clientId ?? null,
-  address: row.config.address ?? null,
-  account: row.config.account ?? null,
-  credential: row.config.credential,
-  credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
-  places: row.config.places.map(({ ref, name, access, writable, readers }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}) })),
-  missingRights: row.config.missingRights ?? [],
-  excessRights: row.config.excessRights ?? [],
-  ...(row.config.missingReaderRights ? { missingReaderRights: row.config.missingReaderRights } : {}),
-  lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
-  lastErrorCode: row.lastErrorCode,
-  sourceCount: Number(row.sourceCount),
-  fileCount: Number(row.fileCount),
-  ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
-  ...(row.ownerColumn ? { ownerColumn: row.ownerColumn } : {}),
-  createdBy: row.createdBy,
-  createdAt: row.createdAt.toISOString(),
-  updatedAt: row.updatedAt.toISOString(),
-})
+export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnection => {
+  const closes = row.accessEndedAt && row.cared ? filesCloseAt(row, row.accessEndedAt) : null
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    state: stateOf(row, now),
+    tenant: row.config.tenant ?? null,
+    clientId: row.config.clientId ?? null,
+    address: row.config.address ?? null,
+    account: row.config.account ?? null,
+    credential: row.config.credential,
+    credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
+    places: row.config.places.map(({ ref, name, access, writable, readers }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}) })),
+    missingRights: row.config.missingRights ?? [],
+    excessRights: row.config.excessRights ?? [],
+    ...(row.config.missingReaderRights ? { missingReaderRights: row.config.missingReaderRights } : {}),
+    lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
+    lastErrorCode: row.lastErrorCode,
+    sourceCount: Number(row.sourceCount),
+    fileCount: Number(row.fileCount),
+    ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
+    ...(row.ownerColumn ? { ownerColumn: row.ownerColumn } : {}),
+    ...(row.accessEndedAt ? { accessEndedAt: row.accessEndedAt.toISOString() } : {}),
+    ...(closes ? { filesCloseAt: closes.toISOString() } : {}),
+    ...(row.config.ownAccount === undefined ? {} : { ownAccount: row.config.ownAccount }),
+    responsible: row.responsibleId ? { userId: row.responsibleId, name: row.responsibleName } : null,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+/**
+ * SRC-9: who looks after the connection `c`: who made it, or the one it was passed on to (SGN-9, `handover_things`). One who
+ * is no member any more does not.
+ */
+const responsibleOf = (tx: OrgTx) => tx.fragment`
+  select m.user_id::text as id, case when u.deleted_at is null then u.display_name end as name
+  from (select 1) one left join handover_things h on h.org_id = c.org_id and h.kind = 'connection' and h.object_id = 'knowledge:' || c.id
+    join memberships m on m.org_id = c.org_id and m.user_id = case h.state when 'kept' then h.owner_user_id when 'asked' then h.from_user_id when 'left' then null when 'nobody' then null else c.created_by end
+    join users u on u.id = m.user_id`
 
 export async function listConnections(tx: OrgTx, id: string | null = null): Promise<ConnectionRow[]> {
   if (id !== null && !UUID.test(id)) return []
@@ -81,8 +111,11 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
   return tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*
+      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*,
+      ${endedAt(tx)} as "accessEndedAt", ${careOn(tx.orgId)}::boolean as cared,
+      exists (select 1 from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id and ${isReadAsThere(tx)}) as "readAsThere", r.id as "responsibleId", r.name as "responsibleName"
     from knowledge_connections c
+      left join lateral (${responsibleOf(tx)}) r on true
       cross join lateral (
         select count(*)::int as sources,
           coalesce(sum((select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')), 0)::int as files
@@ -162,7 +195,7 @@ export async function storeSettings(tx: OrgTx, id: string, set: { name: string; 
 /** What a check found. A paused connection stays paused. */
 export async function storeCheck(tx: OrgTx, id: string, found: { config: ConnectionConfig; problem: KnowledgeConnectionProblem | null; at: Date }): Promise<void> {
   await tx.named('knowledge.connections.checked')`
-    update knowledge_connections set config = ${JSON.stringify(found.config)}::text::jsonb, last_checked_at = ${found.at}, last_error_code = ${found.problem},
+    update knowledge_connections set config = ${JSON.stringify(found.config)}::text::jsonb, last_checked_at = ${found.at}, last_error_code = ${found.problem}, access_ended_at = ${endedAfter(tx, found.problem, found.at)},
       state = case when state = 'paused' then state else ${found.problem ? 'failing' : 'ok'} end
     where id = ${id} and org_id = ${tx.orgId}`
 }

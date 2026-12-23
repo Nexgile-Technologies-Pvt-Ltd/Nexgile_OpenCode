@@ -48,6 +48,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'automation',
   'project',
   'project_request',
+  'expert_interview',
   'urgent_fix',
   'change_request',
   'finding',

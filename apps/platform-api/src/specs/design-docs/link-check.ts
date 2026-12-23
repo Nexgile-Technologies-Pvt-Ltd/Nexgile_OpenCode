@@ -115,6 +115,8 @@ export interface LinkCheckEnv {
   releases?: (orgId: string) => boolean
   /** BRN-3: follows up the links a push made `missing` (moved-links.ts' `followMissingLinks`); none in unit tests. */
   follow?: (input: FollowInput) => Promise<unknown>
+  /** RPO-12: keeps who owns the code of a repository whose list of files was read (code-owners/files.ts); it never fails. None in unit tests. */
+  owners?: (input: { orgId: string; host: GitHostClient; repo: ConnectedRepository; tree: RepositoryTree }) => Promise<void>
 }
 
 /** The trees of this instance (link checks and the path picker share them). */
@@ -510,6 +512,8 @@ async function checkGroup(
     else env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
     return fail(f, err)
   }
+  // who owns the code is what the file says today, not in a release
+  if (!release) await env.owners?.({ orgId, host, repo, tree })
 
   // BRN-3: links found at an earlier commit and missing now; followed up before the statuses say so, so a retried
   // check still sees them (the follow-up writes each thing once per head commit). A file of a submodule is moved or

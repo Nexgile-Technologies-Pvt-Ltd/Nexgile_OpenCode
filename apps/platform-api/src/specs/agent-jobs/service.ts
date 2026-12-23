@@ -182,6 +182,8 @@ export interface CreateAgentJobInput {
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
+  /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
+  expertInterviewId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -300,6 +302,8 @@ export interface AgentJobBuildContext {
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
    */
   terms?: (about: { specId?: string | null; texts: readonly string[] }) => Promise<Term[]>
+  /** LNG-4: all of the project's agreed terms, for what the code calls the things a search of it asks for. */
+  allTerms?: () => Promise<Term[]>
   /**
    * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
    * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.

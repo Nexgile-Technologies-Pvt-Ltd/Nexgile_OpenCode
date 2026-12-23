@@ -10,14 +10,19 @@
  * A repository that nobody opened yet has no index: the runner reads it for the first time then, one after another. A
  * call waits up to `SEARCH_WAIT_MS` for them, then says how many are left, and the agent calls again. The answer's note
  * (`code_read.search`) tells the person how many were searched. The query and what was found never go to a log.
+ *
+ * A word of the project's list of terms is looked for by the name in the code too (LNG-4): "customer number" finds
+ * `KUNDNR` when the list says so. The text says which names were added; none while the kill switch `specs.terms` is off.
  */
 import { CODE_SEARCH_NAMED_MAX, type AgentChatCodeSearch, type RepositoryNotRead } from '@nexgile/platform-client'
-import type { SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { withCodeNames, type TermCodeName } from '@nexgile/spec-model/terms'
 import { searchReading, type SearchedCode } from '../../code-index/reading.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { noteSearched } from '../../specs/agent-chat/code-read.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
+import { usableTerms } from '../../specs/terms.ts'
 import { agentTurnOf } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan, fenceFor } from './code-span.ts'
@@ -85,11 +90,14 @@ function hitText(hit: Hit, i: number, words: number): string {
   return `${head}\n${fence}\n${hit.text}\n${fence}`
 }
 
-/** What the agent is told; `partly` are the names of repositories whose index holds only some of their files. Pure. */
-export function searchCodeAllText(result: Output, partly: readonly string[]): string {
+/**
+ * What the agent is told; `partly` are the names of repositories whose index holds only some of their files, `names`
+ * what the code calls the terms of the query, which were looked for too. Pure.
+ */
+export function searchCodeAllText(result: Output, partly: readonly string[], names: readonly TermCodeName[] = []): string {
   const { asked, searched } = result.repositories
   if (result.words === 0) return 'None of these words can be looked for: they are too common or hold no letters. Search for a name or a word from the code.'
-  const lines: string[] = []
+  const lines: string[] = names.length > 0 ? [`Also looked for what the code calls it, by the project's terms: ${names.map((n) => `${codeSpan(n.codeName)} for ${codeSpan(n.term)}`).join(', ')}.`] : []
   const all = searched === asked ? `all ${plural(asked, 'repository', 'repositories')}` : `${searched} of ${plural(asked, 'repository', 'repositories')}`
   if (result.hits.length === 0) lines.push(`Searched ${all}: none has one of the words. The code may use another name for it: try one before you say that it is not there.`)
   else {
@@ -130,7 +138,10 @@ export const searchCodeAllTool = defineSpecsTool(
     const userId = ctx.principal.userId
     const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
     if (!org) throw new McpToolFailure('forbidden', ENDED)
-    const place = await inOrg(deps, ctx, org, 'search_code_all', (tx) => turnPlace(tx, turn, userId))
+    const { terms, ...place } = await inOrg(deps, ctx, org, 'search_code_all', async (tx) => {
+      const at = await turnPlace(tx, turn, userId)
+      return { ...at, terms: await usableTerms(tx, { flagEnabled: (key, scope) => deps.app.flags.isEnabled(key, scope) }, at.projectId, userId) }
+    })
     noteScope(ctx, org, place.projectId)
     if (place.connected.length === 0) throw new McpToolFailure('not_found', 'The project has no connected repository.')
     const wanted = input.repositories ? new Set(input.repositories.map((ref) => repositoryNamed(place.connected, ref).id)) : null
@@ -145,11 +156,12 @@ export const searchCodeAllTool = defineSpecsTool(
       if (!streaming) throw new McpToolFailure('forbidden', ENDED)
     }
     const started = performance.now()
+    const { query, names } = withCodeNames(input.query, terms, SPECS_MCP_LIMITS.codeSearchQueryChars)
     let found: SearchedCode = { words: 1, hits: [], repositories: new Map() }
     if (readable.length > 0) {
       await note({ state: 'running', repositories: readable.length, searched: 0, reading: 0, failed: 0, failedNames: [] })
       try {
-        found = await searchReading({ runnerCalls: deps.app.runnerCalls }, { orgId: turn.orgId, workspaceId: place.workspaceId, userId, repositoryIds: readable.map((r) => r.id), query: input.query, session: `chat:${turn.chatId}`, waitMs: SEARCH_WAIT_MS })
+        found = await searchReading({ runnerCalls: deps.app.runnerCalls }, { orgId: turn.orgId, workspaceId: place.workspaceId, userId, repositoryIds: readable.map((r) => r.id), query, session: `chat:${turn.chatId}`, waitMs: SEARCH_WAIT_MS })
       } catch (err) {
         if (!(err instanceof RunnerCallError)) throw err
         await note(null)
@@ -169,7 +181,7 @@ export const searchCodeAllTool = defineSpecsTool(
       hits: result.hits.length,
       duration_ms: Math.round(performance.now() - started),
     })
-    return { result, text: searchCodeAllText(result, readable.filter((r) => found.repositories.get(r.id.toLowerCase())?.partly).map((r) => r.fullName)) }
+    return { result, text: searchCodeAllText(result, readable.filter((r) => found.repositories.get(r.id.toLowerCase())?.partly).map((r) => r.fullName), names) }
   },
   { timeoutMs: TIMEOUT_MS },
 )

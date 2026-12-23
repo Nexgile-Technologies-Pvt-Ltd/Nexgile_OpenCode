@@ -14,7 +14,7 @@
  *   guest of one (SGN-2.2) goes to what it shared with them instead of `/welcome`.
  */
 import { guestOrgs, type GuestOrgsStore } from '../guest/orgs'
-import { guestHomePath } from '../guest/paths'
+import { guestHomePath, guestSlugOfPath } from '../guest/paths'
 import { flagsStore, type FlagsStore } from './flags'
 import { homeOrgFor, homePathFor, type ShellSession } from './session'
 
@@ -37,6 +37,14 @@ export function orgSlugOfPath(path: string): string | null {
   } catch {
     return null
   }
+}
+
+/** The organisation a person may be a guest of on this page: a guest's page, or a page of an organisation they are no member of (a project they have a role on, SGN-10). */
+export function guestSlugHere(path: string, memberships: readonly { slug: string }[]): string | null {
+  const shared = guestSlugOfPath(path)
+  if (shared !== null) return shared
+  const page = orgSlugOfPath(path)
+  return page !== null && !memberships.some(m => m.slug === page) ? page : null
 }
 
 const STORAGE_PREFIX = 'nexgile.lastArea.'

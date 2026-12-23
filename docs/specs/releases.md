@@ -230,5 +230,8 @@ limits: [limits.md](../cloud/limits.md).
 
 The last seven answer 409 `release_not_frozen` for a planned release.
 
+A change that was made on the branch of a release and that the default branch does not have is listed under the releases:
+[Fixes on release branches](release-fixes.md) (RPO-14).
+
 The kill switch is `specs.releases` ([kill switches](../runbooks/kill-switches.md#specsreleases)); while it is off, what
 releases hold stays held.

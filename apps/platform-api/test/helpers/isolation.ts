@@ -158,6 +158,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sq1' || row_to_json(t)::text from source_questions t where org_id = ${a}
       union all select 'rk1' || row_to_json(t)::text from rule_checks t where org_id = ${a}
       union all select 'rk2' || row_to_json(t)::text from rule_check_answers t where org_id = ${a}
+      union all select 'ei1' || row_to_json(t)::text from expert_interviews t where org_id = ${a}
+      union all select 'ei2' || row_to_json(t)::text from expert_questions t where org_id = ${a}
+      union all select 'ei3' || row_to_json(t)::text from expert_statements t where org_id = ${a}
       union all select 'uf1' || row_to_json(t)::text from urgent_fixes t where org_id = ${a}
       union all select 'sw1' || row_to_json(t)::text from spec_workflow_runs t where org_id = ${a}
       union all select 'mr1' || row_to_json(t)::text from spec_migration_rehearsals t where org_id = ${a}
@@ -445,8 +448,8 @@ const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_fea
 /** Columns that say what a row is about. */
 const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
 
-/** What the projects of A hold of which `supplierId` sees a part, beside `own` (that part): ids, and the first words of what each row says. */
-export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string, own: ReadonlySet<string>): Promise<string[]> {
+/** What the projects of A hold of which `supplierId` sees a part (null: all of them), beside `own` (that part): ids, and the first words of what each row says. */
+export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
   const { admin } = ctx.world.t
   const columns = (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
@@ -455,10 +458,47 @@ export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string, o
       and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))
-    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`)
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? 'is not null' : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
   const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
   // "Requirements" is what most such documents are called, and a kind of document besides
   return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
+}
+
+/** Rows of an organisation that are no trace of it for a guest who works in its projects: what is theirs, and what every project's pages say. */
+const NOT_OF_THE_ORG = new Set(['org_slugs', 'org_guests', 'api_tokens', 'notifications', 'jobs', 'email_outbox', 'org_guest_reads', 'objects', 'knowledge_files', 'knowledge_chunks', 'knowledge_links'])
+
+/** The tables without a `project_id` whose every row hangs on a row of a project all the same: comments, the versions of a file, … */
+async function hangingOnProjects(ctx: TwoOrgContext): Promise<ReadonlySet<string>> {
+  const rows = (await ctx.world.t.admin`
+    with recursive of_a_project (oid) as (
+      select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+        and (c.relname = 'spec_projects' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'project_id' and a.attnotnull))
+      union
+      select k.conrelid from pg_constraint k join of_a_project p on k.confrelid = p.oid
+      where k.contype = 'f' and not exists (select 1 from pg_attribute a where a.attrelid = k.conrelid and a.attnum = any (k.conkey) and not a.attnotnull)
+    )
+    select distinct p.oid::regclass::text as name from of_a_project p`) as Array<{ name: string }>
+  return new Set(rows.map((r) => r.name))
+}
+
+/**
+ * SGN-10: what A holds that is not in a table of its projects: its people's addresses, connections, tokens, settings, workspaces, …
+ * For a guest of all of its projects (`ofEveryProject`), without what hangs on one of them.
+ */
+export async function orgValuesOfA(ctx: TwoOrgContext, guestId: string, ofEveryProject = false): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const theirs = ofEveryProject ? await hangingOnProjects(ctx) : new Set<string>()
+  const columns = (await admin`
+    select c.table_name as "table", c.column_name as "column" from information_schema.columns c
+    where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${[...TELLING, 'email', 'label', 'login', 'domain']}::jsonb))
+      and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+  const parts = columns
+    .filter((c) => !NOT_OF_THE_ORG.has(c.table) && !theirs.has(c.table))
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}'`)
+  const people = `select u.primary_email::text from users u join memberships m on m.user_id = u.id where m.org_id = '${ctx.orgA.id}' and u.id <> '${guestId}'`
+  const rows = (await admin.unsafe(`select distinct lower(v) as v from (${[...parts, people].join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
+  return rows.map((r) => r.v)
 }
 
 /** The type of the resource a route of an organisation asks about, for this request; null when it asks about none. */
@@ -475,8 +515,11 @@ const NOT_OF_A_PROJECT = new Set(['workspace', 'knowledge_org', 'knowledge_conne
  * SGN-7: a supplier, who has a role on one new feature of each project of A, calls every route of the organisation with A's ids.
  * `give` runs before each call. A route of a project that is not in `open` answers 404, as to a member without a role; an open one
  * answers whatever it likes that says nothing of the rest of the project. No answer is an error of the service.
+ *
+ * SGN-10: a guest with a role on whole projects walks the same way, with two differences (`guest`): the routes that are no project's
+ * are closed to them too, and what an answer must not say is what `guest` returns.
  */
-export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>): Promise<PassResult & { closed: number; answered: string[] }> {
+export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>, guest?: () => Promise<string[]>): Promise<PassResult & { closed: number; answered: string[] }> {
   const problems: string[] = []
   const answered: string[] = []
   let calls = 0
@@ -486,7 +529,7 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
     const s = await setupOf(input.fixtures[id], input.ctx)
     if (!s) continue
     const own = await give()
-    const outside = await outsideValuesOfA(input.ctx, supplier.userId, own)
+    const outside = guest ? await guest() : await outsideValuesOfA(input.ctx, supplier.userId, own)
     const before = await snapshotA(input.ctx)
     const { method, path, body } = requestFor(route, s.input)
     const answer = await input.app.call(supplier, method, path, body)
@@ -498,9 +541,9 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
     const at = `${id}: ${method} ${path}`
     if (answer.status >= 500 && answer.body?.error?.code === 'internal') problems.push(`${at} answered ${answer.status} (${answer.text.slice(0, 160)})`)
     if (found.length > 0) problems.push(`${at} tells of ${found.slice(0, 3).join(', ')}`)
-    if (type !== null && !NOT_OF_A_PROJECT.has(type) && !open.has(id)) {
+    if ((guest || (type !== null && !NOT_OF_A_PROJECT.has(type))) && !open.has(id)) {
       closed++
-      if (answer.status !== 404) problems.push(`${at} [${type}] answered ${answer.status}, expected 404 (${answer.text.slice(0, 160)})`)
+      if (answer.status !== 404) problems.push(`${at} [${type ?? 'org'}] answered ${answer.status}, expected 404 (${answer.text.slice(0, 160)})`)
       if ((await snapshotA(input.ctx)) !== before) problems.push(`${at}: a row of A changed`)
     } else if (answer.status < 300) answered.push(id)
   }

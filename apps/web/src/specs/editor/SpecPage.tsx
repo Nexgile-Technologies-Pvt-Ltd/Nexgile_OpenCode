@@ -52,7 +52,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
-import { onPartsOnly, projectAllows } from '../permissions'
+import { seesLess, projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
@@ -100,7 +100,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const { t } = useTranslation()
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
-  const part = onPartsOnly(project)
+  const part = seesLess(project)
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)

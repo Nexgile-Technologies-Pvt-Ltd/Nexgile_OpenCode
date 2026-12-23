@@ -211,6 +211,26 @@ test('45,000 work items with gaps between their ids: read completely, page after
   expect(pages).toBeLessThanOrEqual(55)
 }, 60_000)
 
+test('a slice that holds just one more than may be asked for: the last one is read too', async () => {
+  const id = project('Big')
+  project('Else')
+  // few at first, so that the next slice is wider than the most work items it may find
+  const ids = [4_000, 20_000, 3_000].flatMap((items, i) => {
+    if (i > 0) boards.fill('Else', { items: 16_000 + (i - 1) * 4_000 })
+    return boards.fill('Big', { items })
+  })
+  expect(await clientOf().count(id)).toBe(27_000)
+  const read: string[] = []
+  const client = clientOf()
+  for (let after: string | null = null; ; ) {
+    const page = await client.ids(id, after)
+    read.push(...page.ids)
+    after = page.next
+    if (after === null) break
+  }
+  expect(read).toEqual(ids.map(String))
+}, 60_000)
+
 test('work items that change, go away and come while the pages are read: none is passed over', async () => {
   const id = project('Moves')
   project('Else')

@@ -12,7 +12,7 @@
  * `src/api/limits.ts` and `src/api/v2/rate.ts`, never `src/apiary.ts`). Only `code` links with a target count: not
  * links to other documents, outside addresses or paths outside the repository. A document is counted only when it is
  * live (not deleted, nor its spec), describes the project as it is today (RPO-10: a document about a release does not go out
- * of date when the default branch moves) and, with a repository, when the link points into that repository (RPO-1,
+ * of date when the default branch moves; RPO-14: a push to the branch of a release asks for its documents too, `releaseIds`) and, with a repository, when the link points into that repository (RPO-1,
  * link-repository.ts: the one the link names, else the document's own: a system design document's repository, or the
  * project's first connected one), as SPC-09's link check reads it. A link into a submodule points into the submodule's own
  * repository (RPO-11), and is given with that repository's name and the path there; a path asked for as it is written in
@@ -59,6 +59,8 @@ export interface CoveringLink {
   title: string
   specSlug: string | null
   specTitle: string | null
+  /** RPO-14: the release the document describes; null for one about the project as it is today. */
+  releaseId: string | null
   /** The path in the repository the link's file is in; empty for a link to the whole folder of a submodule (RPO-11). */
   target: string
   /** RPO-1: the repository the link names, as written, or the one of the submodule it leads into; none for a link into the document's own repository. */
@@ -76,13 +78,27 @@ const submoduleNameSql = (tx: OrgTx) => tx.fragment`
   (select g.full_name from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
    where p.org_id = l.org_id and p.id = l.submodule_repository_id)`
 
+export interface LinkQuery {
+  projectId: string
+  repositoryId: string | null
+  paths: readonly string[]
+  /** RPO-14: also documents that describe one of these releases. */
+  releaseIds?: readonly string[]
+}
+
+/** The documents about the project as it is today, and those about these releases. */
+export const documentsOf = (tx: OrgTx, releaseIds: readonly string[] = []) =>
+  releaseIds.length === 0
+    ? tx.fragment`d.code_release_id is null`
+    : tx.fragment`(d.code_release_id is null or d.code_release_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...releaseIds])}::text::jsonb)))`
+
 /**
  * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
  * paths are left out), in the order a document list reads (project documents first, then by spec, kind and name; a
  * document's links in their own order). With `repositoryId` (`spec_project_repositories.id`), only links that point
  * into it. Read in the caller's transaction, so row-level security keeps it to its organisation.
  */
-export async function linksCovering(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<CoveringLink[]> {
+export async function linksCovering(tx: OrgTx, o: LinkQuery): Promise<CoveringLink[]> {
   const targets = new Set<string>()
   for (const p of o.paths) {
     const path = normaliseRepoPath(p)
@@ -92,12 +108,12 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
   if (targets.size === 0) return []
   const wanted = tx.fragment`(select jsonb_array_elements_text((${{ targets: [...targets] }}::jsonb) -> 'targets'))`
   return tx.named('specs.design_docs.links_covering')<CoveringLink>`
-    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
+    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle", d.code_release_id as "releaseId",
            case when m.written then l.target_path else l.submodule_path end as target,
            case when m.written then l.link_repository else ${submoduleNameSql(tx)} end as repository,
            l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and ${documentsOf(tx, o.releaseIds)}
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     cross join lateral (
       select l.target_path in ${wanted} and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid) as written,
@@ -118,7 +134,7 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
  */
 export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; limit: number }): Promise<CoveringLink[]> {
   return tx.named('specs.design_docs.all_code_links')<CoveringLink>`
-    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
+    select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle", d.code_release_id as "releaseId",
            ${linkFilePathSql(tx)} as target, case when l.submodule_repository_id is null then l.link_repository else ${submoduleNameSql(tx)} end as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null
@@ -171,7 +187,7 @@ export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; ki
 }
 
 /** Whether any live document of the project links one of `paths` or has a rule that rests on one (RUL-1.2): the short cut of `linkedFilesOnly`. */
-export async function anyDocumentLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<boolean> {
+export async function anyDocumentLinks(tx: OrgTx, o: LinkQuery): Promise<boolean> {
   if ((await linksCovering(tx, o)).length > 0) return true
   return anyEvidenceTouched(tx, { ...o, paths: o.paths.map((p) => normaliseRepoPath(p)).filter((p): p is string => p !== null) })
 }

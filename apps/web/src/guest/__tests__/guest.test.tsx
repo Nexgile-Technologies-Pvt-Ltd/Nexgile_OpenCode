@@ -6,13 +6,15 @@
 import { describe, expect, test } from 'bun:test'
 import { GuestDocument, GuestDocumentDetail, PlatformApiError, type GuestApprovalState, type PlatformClient, type PlatformErrorCode } from '@nexgile/platform-client'
 import { shellRouteOf } from './route-of'
+import { projectKeyOfPath } from '../../shell/OrgRoute'
+import { guestSlugHere } from '../../shell/product-area'
 import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { DocumentList } from '../GuestHomePage'
 import { guestProblemKey, takeGuestToken } from '../GuestInvitePage'
 import { GuestSigning } from '../GuestSigning'
-import { blockedKey, guestApprovalProblem, guestInviteRefusal, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
-import { guestNotificationLink } from '../notification-link'
+import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
+import { guestItemLink, guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
 import { GUEST_INVITE_PATH, guestChangePath, guestDocumentPath, guestHomePath, guestSlugOfPath, isGuestDocumentId } from '../paths'
 
@@ -45,6 +47,17 @@ describe('addresses', () => {
   test('the organisation of a guest page; none for any other page or a broken address', () => {
     expect(['/shared/acme', '/shared/acme/', `/shared/acme/${id(3)}`, `/shared/acme/changes/${id(4)}`, '/shared/a%20b', '/shared/%E0%A4%A', '/o/acme/specs', '/shared', '/shared/a/b/c'].map(guestSlugOfPath)).toEqual(['acme', 'acme', 'acme', 'acme', 'a b', null, null, null, null])
     expect([id(3), id(3).toUpperCase(), 'settings', `${id(3)}x`, '../../etc'].map(isGuestDocumentId)).toEqual([true, true, false, false, false])
+  })
+})
+
+describe('where a guest is, and what an invitation is for', () => {
+  test('on a page of an organisation they are no member of, that organisation may be the one they are a guest of', () => {
+    const mine = [{ slug: 'own' }]
+    expect(['/shared/acme', '/shared/own', '/o/acme/specs/SHOP', '/o/own/specs', '/account', '/o/%E0%A4%A/specs'].map(path => guestSlugHere(path, mine))).toEqual(['acme', 'own', 'acme', null, null, null])
+  })
+
+  test('the page of an invitation names a document or a project, and neither before it knows', () => {
+    expect([null, {}, { wholeProject: true as const }].map(guestInviteTitleKey).map(key => en(key))).toEqual(['Something was shared with you', 'A document was shared with you', 'A project was shared with you'])
   })
 })
 
@@ -230,4 +243,25 @@ test("a guest's notification leads to the document on their own page, a comment'
   // SCP-3: a change request they are to decide
   expect(link('specs.change_request.waiting', { requestId: id(4), documentId: id(3), projectKey: 'NEX' })).toBe(`/shared/acme/changes/${id(4)}`)
   expect(link('specs.change_request.waiting', { requestId: '../x', documentId: id(3) })).toBe('/shared/acme')
+  // SGN-10: a project they got a role on
+  expect(link('guest.project_added', { projectId: id(4), projectKey: 'NEX' })).toBe('/o/acme/specs/NEX')
+  for (const projectKey of [undefined, 7, '../x', 'nex/../..']) expect(link('guest.project_added', { projectKey })).toBe('/shared/acme')
+})
+
+test("with a role on a project (SGN-10) a guest's notification about it leads to its pages, about another project to their own", () => {
+  const guest = { slug: 'acme', projects: [{ id: id(4), key: 'NEX', name: 'Nexus', role: 'editor', endsOn: '2027-03-23' }] } as Pick<GuestOrg, 'slug' | 'projects'>
+  const link = (type: string, payload: unknown, org = guest) => guestItemLink({ type, payload } as never, org, (_item, o) => `/member/${o.slug}`)
+  expect(link('specs.comment.mention', { documentId: id(3), projectKey: 'NEX' })).toBe('/member/acme')
+  expect(link('specs.comment.mention', { documentId: id(3), projectKey: 'HUB' })).toBe(`/shared/acme/${id(3)}`)
+  expect(link('specs.comment.mention', { documentId: id(3) })).toBe(`/shared/acme/${id(3)}`)
+  // without a role on a project nothing changed
+  expect(link('specs.comment.mention', { documentId: id(3), projectKey: 'NEX' }, { slug: 'acme' })).toBe(`/shared/acme/${id(3)}`)
+  // what is about their access is on their own page, or the project's first one
+  expect(link('guest.document_added', { documentId: id(3), projectKey: 'NEX' })).toBe(`/shared/acme/${id(3)}`)
+  expect(link('guest.project_added', { projectKey: 'NEX' })).toBe('/o/acme/specs/NEX')
+})
+
+test('the project of an address: only its own pages, none of the organisation (SGN-10)', () => {
+  for (const path of ['/o/acme/specs/NEX', '/o/acme/specs/nex', '/o/acme/specs/NEX/', '/o/acme/specs/NEX/items/NEX-4']) expect([path, projectKeyOfPath(path)]).toEqual([path, 'NEX'])
+  for (const path of ['/o/acme', '/o/acme/specs', '/o/acme/specs/', '/o/acme/settings/members', '/o/acme/specs/N', '/o/acme/specs/NEX%2F..', '/o/acme/agents/NEX', '/shared/acme/NEX']) expect([path, projectKeyOfPath(path)]).toEqual([path, null])
 })

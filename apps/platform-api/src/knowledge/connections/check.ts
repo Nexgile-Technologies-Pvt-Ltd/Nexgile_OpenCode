@@ -46,6 +46,8 @@ export interface CheckResult {
   /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
   missingRights: string[]
   excessRights: string[]
+  /** SRC-9, Jira Data Center and a token of Azure DevOps: the address of the account, which may be a person's here. Not stored. */
+  accountAddress?: string
   /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`; absent for a kind without copies of files. */
   missingReaderRights?: string[]
   /** REG-3, Confluence Cloud: `ConnectionConfig.readsStates`. */
@@ -316,7 +318,8 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
     const permissions = (may?.status === 200 ? objectOf(may)?.permissions : null) as Record<string, { havePermission?: unknown }> | null
     return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: JIRA_WRITES.some((p) => permissions?.[p]?.havePermission === true) }
   })
-  return { places: read, ...rights }
+  const address = cloud || me?.status !== 200 ? null : text(objectOf(me)?.emailAddress, 320)
+  return { places: read, ...rights, ...(address ? { accountAddress: address } : {}) }
 }
 
 // ── Notion ───────────────────────────────────────────────────────────────────
@@ -369,6 +372,19 @@ async function answers(session: ConnectionSession, path: string): Promise<boolea
   }
 }
 
+/** The address that the account of a token signs in with; null when it is not said, for nothing else depends on it. */
+async function accountAddress(session: ConnectionSession): Promise<string | null> {
+  try {
+    const res = await session.request('/_apis/connectionData?connectOptions=none&api-version=7.1-preview.1')
+    const user = res.status === 200 ? objectOf(res)?.authenticatedUser : null
+    const account = (user as { properties?: { Account?: { $value?: unknown } } } | null | undefined)?.properties?.Account
+    return text(account?.$value, 320)
+  } catch (err) {
+    if (err instanceof ConnectionProblem) return null
+    throw err
+  }
+}
+
 /** An app has no scopes: what it may do is its access in each project. A token has both, and the scope says it for every project. */
 async function checkAzureDevOps(session: ConnectionSession): Promise<Found> {
   await session.signIn()
@@ -392,7 +408,8 @@ async function checkAzureDevOps(session: ConnectionSession): Promise<Found> {
     return { ...found, access: 'read' as const, writable: !token && missing.length === 0 }
   })
   if (token && all[0]) writes = !(await writer.missing(all[0].externalId)).includes(AZURE_WRITER_SCOPE)
-  return { places: read, missingRights, excessRights: token && writes ? [AZURE_WRITER_SCOPE] : [] }
+  const address = token ? await accountAddress(session) : null
+  return { places: read, missingRights, excessRights: token && writes ? [AZURE_WRITER_SCOPE] : [], ...(address ? { accountAddress: address } : {}) }
 }
 
 // ── Figma ────────────────────────────────────────────────────────────────────

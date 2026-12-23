@@ -89,6 +89,10 @@ export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_a
 /** The documents an agent job may work on (SAG-01's targets). */
 export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
 
+/** What stands under the release branches of Code is pushed, for a host that only tells of every push through a webhook. */
+export const releaseBranchesHostHintKey = (provider: GitProvider | undefined): string | null =>
+  provider === 'gitlab' ? 'specs.automations.editor.releaseBranchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.releaseBranchesHintAzureDevOps' : null
+
 /** What stands under the branches of Code is pushed: only GitHub always tells of every push. */
 export const branchesHintKey = (provider: GitProvider | undefined): string =>
   provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.branchesHintAzureDevOps' : 'specs.automations.editor.branchesHint'
@@ -356,10 +360,10 @@ function joined(keys: readonly string[], t: (key: string) => string): string {
 }
 
 /**
- * A trigger in words. `t` translates the names inside (document kinds, statuses); `repositoryName` names a push's
- * repository (its id when unknown).
+ * A trigger in words. `t` translates the names inside (document kinds, statuses, a push beside its release branches);
+ * `repositoryName` names a push's repository (its id when unknown).
  */
-export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key: string) => string, repositoryName?: (id: string) => string | null): Words {
+export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key: string, values?: Record<string, string | number>) => string, repositoryName?: (id: string) => string | null): Words {
   switch (trigger.type) {
     case 'schedule': {
       const d = describeSchedule(trigger.cron)
@@ -389,11 +393,18 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
       const repository = repositoryName?.(trigger.repositoryId) ?? trigger.repositoryId
       // SYNC-1.1: a trigger that runs only for pushes that change a linked file says so
       const linked = trigger.linkedFilesOnly === true
-      if (trigger.branches.length > 0) {
-        const values = { repository, branches: trigger.branches.join(', ') }
-        return linked ? { key: 'specs.automations.trigger.codePushLinked', values } : { key: 'specs.automations.trigger.codePush', values }
-      }
-      return linked ? { key: 'specs.automations.trigger.codePushDefaultLinked', values: { repository } } : { key: 'specs.automations.trigger.codePushDefault', values: { repository } }
+      const push = ((): Words => {
+        if (trigger.branches.length > 0) {
+          const values = { repository, branches: trigger.branches.join(', ') }
+          return linked ? { key: 'specs.automations.trigger.codePushLinked', values } : { key: 'specs.automations.trigger.codePush', values }
+        }
+        return linked ? { key: 'specs.automations.trigger.codePushDefaultLinked', values: { repository } } : { key: 'specs.automations.trigger.codePushDefault', values: { repository } }
+      })()
+      // RPO-14: release branches as well
+      const releases = trigger.releaseBranches
+      if (!releases) return push
+      const branches = [...(releases.ofReleases ? [t('specs.automations.trigger.branchesOfReleases')] : []), ...releases.patterns].join(', ')
+      return { key: 'specs.automations.trigger.codePushReleases', values: { push: t(push.key, push.values), branches } }
     }
     case 'document_created':
       return trigger.kinds?.length
@@ -440,7 +451,7 @@ export function triggersText(
   repositoryName?: (id: string) => string | null,
 ): string {
   const each = triggers.map((trigger) => {
-    const w = triggerWords(trigger, locale, (k) => t(k), repositoryName)
+    const w = triggerWords(trigger, locale, t, repositoryName)
     return t(w.key, w.values)
   })
   if (each.length < 2) return each[0] ?? ''
@@ -551,6 +562,8 @@ export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requeste
       : { key: 'specs.automations.run.firedTestNoRecord', values: { person: run.requestedBy?.name ?? deletedName } }
   }
   if ((type === 'schedule' || type === 'once') && typeof s.dueAt === 'string') return { key: 'specs.automations.run.firedDue', values: { when: dateTime(s.dueAt, locale) } }
+  // RPO-14: a push to a release branch names the branch
+  if (type === 'code_push' && typeof s.commit === 'string' && typeof s.branch === 'string') return { key: 'specs.automations.run.firedPushOn', values: { branch: s.branch, commit: s.commit.slice(0, 12) } }
   if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
   if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
   // TST-6: the case, run or bug by its key (a run has none)
@@ -717,6 +730,10 @@ export interface TriggerDraft {
   branches: string
   /** SYNC-1.1: a code push trigger runs only for pushes that change a file a document links. */
   linkedFilesOnly: boolean
+  /** RPO-14: release branches are checked as well: those the project's releases name, and those a pattern matches (one per line). */
+  releaseBranches: boolean
+  ofReleases: boolean
+  releasePatterns: string
   kinds: DocumentKind[]
   quietMinutes: string
   /** A work item trigger's spec ('' any). */
@@ -776,6 +793,7 @@ export const DRAFT_FIELDS = [
   'runAt',
   'repositoryId',
   'branches',
+  'releasePatterns',
   'kinds',
   'quietMinutes',
   'labels',
@@ -801,7 +819,7 @@ export const DRAFT_FIELDS = [
 export type DraftField = (typeof DRAFT_FIELDS)[number]
 
 /** The fields of a trigger, in the form's order. */
-export const TRIGGER_FIELDS = ['triggerType', 'cron', 'timezone', 'runAt', 'repositoryId', 'branches', 'kinds', 'quietMinutes', 'labels', 'statusTo'] as const satisfies readonly DraftField[]
+export const TRIGGER_FIELDS = ['triggerType', 'cron', 'timezone', 'runAt', 'repositoryId', 'branches', 'releasePatterns', 'kinds', 'quietMinutes', 'labels', 'statusTo'] as const satisfies readonly DraftField[]
 export type TriggerField = (typeof TRIGGER_FIELDS)[number]
 
 /** AUTO-3: a field of the trigger at `n` (1 to 4: the first trigger's fields are named alone). */
@@ -827,6 +845,7 @@ export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
   runAt: 'specs.automations.editor.runAt',
   repositoryId: 'specs.automations.editor.repository',
   branches: 'specs.automations.editor.branches',
+  releasePatterns: 'specs.automations.editor.releasePatterns',
   kinds: 'specs.automations.editor.kinds',
   quietMinutes: 'specs.automations.editor.quietMinutes',
   labels: 'specs.automations.editor.labels',
@@ -894,6 +913,9 @@ export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: strin
     repositoryId: t?.type === 'code_push' ? t.repositoryId : '',
     branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
     linkedFilesOnly: t?.type === 'code_push' ? t.linkedFilesOnly === true : false,
+    releaseBranches: t?.type === 'code_push' && t.releaseBranches !== undefined,
+    ofReleases: t?.type === 'code_push' ? (t.releaseBranches?.ofReleases ?? true) : true,
+    releasePatterns: t?.type === 'code_push' ? (t.releaseBranches?.patterns ?? []).join('\n') : '',
     kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : [],
     quietMinutes: String(t?.type === 'document_edited' || t?.type === 'test_case_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
     specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
@@ -960,7 +982,13 @@ function triggerInput(d: TriggerDraft): unknown {
       return { type: 'once', runAt: d.runAt && !Number.isNaN(at.getTime()) ? at.toISOString() : '' }
     }
     case 'code_push':
-      return { type: 'code_push', repositoryId: d.repositoryId, branches: lines(d.branches), ...(d.linkedFilesOnly ? { linkedFilesOnly: true } : {}) }
+      return {
+        type: 'code_push',
+        repositoryId: d.repositoryId,
+        branches: lines(d.branches),
+        ...(d.linkedFilesOnly ? { linkedFilesOnly: true } : {}),
+        ...(d.releaseBranches ? { releaseBranches: { ofReleases: d.ofReleases, patterns: lines(d.releasePatterns) } } : {}),
+      }
     case 'document_created':
       return { type: 'document_created', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}) }
     case 'document_edited':
@@ -1017,7 +1045,7 @@ function actionInput(d: AutomationDraft): unknown {
   }
 }
 
-const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
+const TRIGGER_PATH_FIELDS: Readonly<Record<string, TriggerField>> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', releaseBranches: 'releasePatterns', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
 
 /** Which form field a path of the shapes (or of a server's 400) belongs to; AUTO-3: `triggers.<n>.<field>`. */
 export function fieldOfPath(path: readonly (string | number)[]): FieldKey | null {

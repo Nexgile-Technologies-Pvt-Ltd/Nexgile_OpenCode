@@ -23,6 +23,7 @@ export const PUBLICATION_STATE_KEYS: Readonly<Record<PublicationState, string>> 
   nothing: 'specs.publishing.state.nothing',
   waiting: 'specs.publishing.state.waiting',
   published: 'specs.publishing.state.published',
+  edited: 'specs.publishing.state.edited',
   asks: 'specs.publishing.state.asks',
   failed: 'specs.publishing.state.failed',
   off: 'specs.publishing.state.off',
@@ -52,8 +53,9 @@ export interface Words {
 }
 
 /** What a project's settings say of a spec that somebody should look at. */
-export const ATTENTION_KEYS: Readonly<Record<'asks' | 'failed', string>> = {
+export const ATTENTION_KEYS: Readonly<Record<'asks' | 'edited' | 'failed', string>> = {
   asks: 'specs.publishing.settings.asks',
+  edited: 'specs.publishing.settings.edited',
   failed: 'specs.publishing.settings.failed',
 }
 
@@ -79,6 +81,7 @@ export function actionsOf(p: Pick<SpecPublication, 'state' | 'allowed' | 'enable
     nothing: null,
     waiting: null,
     published: 'specs.publishing.spec.publishAgain',
+    edited: null,
     asks: 'specs.publishing.spec.publishLimited',
     failed: 'specs.publishing.spec.tryAgain',
   }

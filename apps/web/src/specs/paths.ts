@@ -219,6 +219,7 @@ export type SpecsRoute =
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
+  | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
@@ -430,6 +431,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
     if (third === undefined) return { page: 'ruleChecks', key }
+    if (third === 'interviews') return fourth !== undefined && UUID.test(fourth) ? { page: 'expertInterview', key, interviewId: fourth.toLowerCase() } : NOT_FOUND
     return third === 'progress' && fourth === undefined ? { page: 'ruleCheckProgress', key } : NOT_FOUND
   }
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
@@ -711,6 +713,10 @@ export function designPath(orgSlug: string, key: string): string {
 export const NEW_CODE_ANCHOR = 'new-code'
 export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
+/** RPO-14: the fixes on release branches, on the Releases page. */
+export const RELEASE_FIXES_ANCHOR = 'release-fixes'
+export const releaseFixesPath = (orgSlug: string, key: string): string => `${releasesPath(orgSlug, key)}#${RELEASE_FIXES_ANCHOR}`
+
 /** A system design document of the project (SPC-09). */
 export function designDocPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/design/${enc(name)}`
@@ -833,6 +839,11 @@ export function ruleChecksPath(orgSlug: string, key: string): string {
 /** RUL-3: how far the rules that were sent are, for who may edit the project's documents. */
 export function ruleCheckProgressPath(orgSlug: string, key: string): string {
   return `${ruleChecksPath(orgSlug, key)}/progress`
+}
+
+/** RUL-5: the questions to one person, for who may edit the project's documents. */
+export function expertInterviewPath(orgSlug: string, key: string, interviewId: string): string {
+  return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */

@@ -111,6 +111,16 @@ describe('the check', () => {
     expect(org.boards.writes).toEqual([])
   })
 
+  test('SRC-9: whose account a token is of, where Azure DevOps says it; an app is of nobody', async () => {
+    expect((await check()).accountAddress).toBe('reader@fabrikam.test')
+    expect((await check({ secret: 'made-up-secret' })).accountAddress).toBeUndefined()
+    for (const status of [401, 403, 503]) {
+      server.fail({ path: 'connectionData' }, { kind: 'status', status })
+      const found = await check()
+      expect([found.problem, found.accountAddress]).toEqual([null, undefined])
+    }
+  })
+
   test('an app that may write in a project: the project says so', async () => {
     org.user(APP, { projects: { Shop: 'contributor', 'Rückgaben & Zahlung': 'reader' } })
     const found = await check({ secret: 'made-up-secret' }, ['Shop', 'Rückgaben & Zahlung'])

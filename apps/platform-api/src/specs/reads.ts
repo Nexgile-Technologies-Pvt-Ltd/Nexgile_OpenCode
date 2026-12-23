@@ -6,6 +6,7 @@
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
 import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
+import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -61,10 +62,14 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
   const off = await switchedOffJson(tx, userId, rows.map((r) => r.id))
   // SGN-7: of a project somebody sees a part of they read the name, not what it says about all of it
   const parts = tx.areasOf === userId ? await areaRoles(tx, userId) : null
+  // SGN-10: a guest has the role they were given, whoever else sees the project
+  const guest = tx.areasOf === userId ? await guestProjects(tx, userId) : []
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
     const { us: _us, projectRole, specsCount, lastActivityAt, ...project } = r
     const switchedOff = off.get(project.id)
     const shown = { specsCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
+    const given = guest.find((g) => g.projectId === project.id)
+    if (given) return { project, myRole: given.role, ...shown }
     const role = combineRoles(orgRole, projectRole, project.visibility)
     if (role === null) return { project: { ...project, description: null }, myRole: parts?.get(project.id) ?? 'viewer', ...shown }
     return { project, myRole: switchedOff ? 'viewer' : role, ...shown }

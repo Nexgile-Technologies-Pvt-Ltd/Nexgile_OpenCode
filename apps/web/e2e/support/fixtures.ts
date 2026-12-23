@@ -62,7 +62,7 @@ export type AddMember = (org: TestOrg, email: string, role: InvitableRole) => Pr
 export interface FakeGithubHelpers {
   url: string
   /** `POST /_dev/webhooks/:event`: the fake signs and sends it to platform-api; resolves with its delivery. */
-  sendWebhook(event: string, payload?: unknown, options?: { repo?: string; installation?: number }): Promise<{ event: string; delivery: string; status: number | null; error?: string | null }>
+  sendWebhook(event: string, payload?: unknown, options?: { repo?: string; installation?: number; branch?: string; before?: string }): Promise<{ event: string; delivery: string; status: number | null; error?: string | null }>
   /** Branch names of `owner/repo`. */
   branches(repo: string): Promise<string[]>
   /**
@@ -99,9 +99,10 @@ export interface FakeGithubHelpers {
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text;
    * null deletes the file), commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
    * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone. `submodules`
-   * (RPO-11): folder → the commit of another repository that it is; `.gitmodules` is one of `files`.
+   * (RPO-11): folder → the commit of another repository that it is; `.gitmodules` is one of `files`. With `branch`
+   * (RPO-14), the commit is on that branch, which must be there.
    */
-  pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string> }): Promise<string>
+  pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string>; branch?: string }): Promise<string>
   /** RPO-10: makes a branch or a tag (`refs/heads/release/5`, `refs/tags/v5`) name a commit of `owner/repo`, or deletes it (null). */
   pointRef(repo: string, ref: string, commit: string | null): Promise<void>
   /**
@@ -329,6 +330,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     pushCommit: (repo, files, message, options = {}) =>
       inClone(repo, (git, dir) => {
+        if (options.branch) git('checkout', '--quiet', options.branch)
         if (options.replace) git('rm', '-r', '--quiet', '--ignore-unmatch', '.')
         for (const [path, text] of Object.entries(files)) {
           if (text === null) {

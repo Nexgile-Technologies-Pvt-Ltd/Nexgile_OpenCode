@@ -33,9 +33,17 @@ export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, actio
   return project.allowed.includes(action)
 }
 
-/** SGN-7: the person has a role on parts of the project only (`areas` names them), so pages about all of it are not for them. */
+/** SGN-7: the person has a role on parts of the project only (`areas` names them). */
 export function onPartsOnly(project: Pick<SpecProjectDetail, 'areas'>): boolean {
   return project.areas !== undefined
+}
+
+/**
+ * The person is shown less than a member of the project: a part of it (SGN-7), or all of its work as a guest of the organisation
+ * (SGN-10), and then nothing of its code, its settings, or what it asks of others.
+ */
+export function seesLess(project: Pick<SpecProjectDetail, 'areas' | 'guest'>): boolean {
+  return onPartsOnly(project) || project.guest === true
 }
 
 /** Whether the person may rename, move and connect features: what a part is made of is for people with a role on all of the project. */

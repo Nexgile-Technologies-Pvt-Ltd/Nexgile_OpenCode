@@ -78,7 +78,7 @@ import {
   type RunnerQuestions,
 } from './service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
-import { promptTerms } from '../terms.ts'
+import { promptTerms, usableTerms } from '../terms.ts'
 import { connectedRepositories, opensOnDemand, readingSplit } from './project-repositories.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
@@ -352,6 +352,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
           terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
+          allTerms: () => usableTerms(tx, env, job.projectId, askedBy),
           // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
           ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
         }))

@@ -4,19 +4,13 @@
  * the database (`guest_stay()`, `guest_documents()`, `../../authz/guest.ts`); nothing here decides it again.
  */
 import type { OrgTx } from '@nexgile/db'
-import { GUEST_LIMITS, type GUEST_BLOCKS, type GuestEntry, type GuestGrant, type GuestRole, type GuestSettings } from '@nexgile/platform-client'
+import { GUEST_LIMITS, type GUEST_BLOCKS, type GuestEntry, type GuestGrant, type GuestGrantRole, type GuestSettings } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
+import { DAY_MS, dayOf, endsAtOf, lastDayOf } from '../../modules/orgs/last-day.ts'
 import type { Cursor } from '../../modules/orgs/store.ts'
 
-export const DAY_MS = 86_400_000
-
-/** The day (UTC) of a time, as `YYYY-MM-DD`. */
-export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
-/** An access of a last day ends with that day (UTC): the first moment of the next one. */
-export const endsAtOf = (day: string): Date => new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS)
-/** The last day of an access that ends at `at`. */
-export const lastDayOf = (at: Date): string => dayOf(new Date(at).getTime() - 1)
+export { DAY_MS, dayOf, endsAtOf, lastDayOf }
 
 export const domainOf = (email: string): string => email.slice(email.lastIndexOf('@') + 1).toLowerCase()
 
@@ -30,8 +24,9 @@ export function uuidArray(ids: readonly string[]): string {
 
 /** An organisation without a row has guests on, from every domain, and not beside an enforced sign-in. */
 export async function readGuestSettings(tx: OrgTx): Promise<GuestSettings> {
-  const [row] = await tx.named('guests.settings')<{ enabled: boolean | null; allowedDomains: string | null; allowWithSso: boolean | null; ssoEnforced: boolean }>`
+  const [row] = await tx.named('guests.settings')<{ enabled: boolean | null; allowedDomains: string | null; allowWithSso: boolean | null; ssoEnforced: boolean; reviewMonths: number | null; agent: boolean | null; agentAnswers: number | null }>`
     select s.enabled, array_to_string(s.allowed_domains, ',') as "allowedDomains", s.allow_with_sso as "allowWithSso",
+      s.review_months as "reviewMonths", s.ai_enabled as agent, s.ai_answers as "agentAnswers",
       exists (select 1 from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as "ssoEnforced"
     from organizations o left join org_guest_settings s on s.org_id = o.id where o.id = ${tx.orgId}`
   return {
@@ -39,6 +34,9 @@ export async function readGuestSettings(tx: OrgTx): Promise<GuestSettings> {
     allowedDomains: (row?.allowedDomains ?? '').split(',').filter(Boolean),
     allowWithSso: row?.allowWithSso ?? false,
     ssoEnforced: row?.ssoEnforced ?? false,
+    reviewMonths: row?.reviewMonths ?? GUEST_LIMITS.reviewMonths,
+    agent: row?.agent ?? false,
+    agentAnswers: row?.agentAnswers ?? GUEST_LIMITS.agentAnswers,
   }
 }
 
@@ -93,14 +91,16 @@ interface GrantRow {
   documentKind: SpecDocumentKind | null
   /** SGN-7: the feature with everything of its area. */
   withArea: boolean
-  role: GuestRole
+  role: GuestGrantRole
   endsAt: Date
+  reviewAskedAt: Date | null
+  pausedAt: Date | null
 }
 
 const GRANTS = (tx: OrgTx) => tx.fragment`
   select gr.id, gr.guest_id as "guestId", gr.invitation_id as "invitationId", gr.project_id as "projectId", p.name as "projectName",
     coalesce(gr.spec_id, d.spec_id) as "specId", s.title as "specTitle", gr.document_id as "documentId", d.title as "documentTitle", d.kind as "documentKind",
-    gr.with_area as "withArea", gr.role, gr.ends_at as "endsAt"
+    gr.with_area as "withArea", gr.role, gr.ends_at as "endsAt", gr.review_asked_at as "reviewAskedAt", gr.paused_at as "pausedAt"
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
@@ -108,17 +108,23 @@ const GRANTS = (tx: OrgTx) => tx.fragment`
 
 const cut = (text: string | null, max: number) => (text ?? '').slice(0, max)
 
+/** An access to the whole project (SGN-10) names neither a document nor a spec. */
+export const isWhole = (g: { documentId: string | null; specId: string | null }): boolean => g.documentId === null && g.specId === null
+
 export function grantJson(g: GrantRow, now: number): GuestGrant {
   return {
     id: g.id,
     projectId: g.projectId,
     projectName: cut(g.projectName, 200),
-    spec: g.documentId ? null : { id: g.specId!, title: cut(g.specTitle, 800) },
+    spec: g.documentId || !g.specId ? null : { id: g.specId, title: cut(g.specTitle, 800) },
     document: g.documentId ? { id: g.documentId, title: cut(g.documentTitle, 800), kind: g.documentKind!, specTitle: g.specTitle === null ? null : cut(g.specTitle, 800) } : null,
     ...(g.withArea ? { withArea: true as const } : {}),
+    ...(isWhole(g) ? { wholeProject: true as const } : {}),
     role: g.role,
     endsOn: lastDayOf(g.endsAt),
     over: new Date(g.endsAt).getTime() <= now,
+    ...(g.reviewAskedAt && !g.pausedAt ? { confirmBy: dayOf(new Date(g.reviewAskedAt).getTime() + GUEST_LIMITS.reviewDays * DAY_MS) } : {}),
+    ...(g.pausedAt ? { pausedAt: new Date(g.pausedAt).toISOString() } : {}),
   }
 }
 

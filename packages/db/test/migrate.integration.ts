@@ -31,7 +31,7 @@ function migrationLines(stdout: string): string {
 }
 
 describe('bun run db:migrate', () => {
-  test('applies 0001_base.sql on an empty database in under 5 s, then applies nothing', async () => {
+  test('applies every migration on an empty database, in 25 ms each on average, then applies nothing', async () => {
     const e = await emptyDatabase()
     cleanups.push(e.drop)
     const first = await migrateCli(['up'], e.url)
@@ -39,7 +39,9 @@ describe('bun run db:migrate', () => {
     expect(first.code).toBe(0)
     expect(first.stdout).toMatch(/^applied 0001_base\.sql in \d+ ms$/m)
     console.log(`[migrate] migration from zero: ${Math.round(first.ms)} ms for the whole command (${first.stdout.trim().split('\n')[0]})`)
-    expect(first.ms).toBeLessThan(5000)
+    // the list only gets longer: 304 migrations take 4.4 to 5.5 s, about 15 ms each and half a second for the command itself
+    const applied = first.stdout.match(/^applied /gm)!.length
+    expect(first.ms).toBeLessThan(applied * 25)
 
     const tables = await e.admin`select tablename from pg_tables where schemaname = 'public' order by tablename`
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
@@ -99,6 +101,9 @@ describe('bun run db:migrate', () => {
       'email_outbox',
       'email_sign_in_codes',
       'email_suppressions',
+      'expert_interviews',
+      'expert_questions',
+      'expert_statements',
       'feature_code_commits',
       'feature_comparison_cells',
       'feature_comparison_features',
@@ -246,6 +251,8 @@ describe('bun run db:migrate', () => {
       'recovery_documents',
       'recovery_jobs',
       'recovery_runs',
+      'release_branches',
+      'release_fixes',
       'repositories',
       'repository_creations',
       'repository_templates',
@@ -281,6 +288,8 @@ describe('bun run db:migrate', () => {
       'spec_agent_chat_messages',
       'spec_agent_chats',
       'spec_attachments',
+      'spec_code_owner_files',
+      'spec_code_owner_people',
       'spec_collab_tickets',
       'spec_comment_reads',
       'spec_comment_threads',

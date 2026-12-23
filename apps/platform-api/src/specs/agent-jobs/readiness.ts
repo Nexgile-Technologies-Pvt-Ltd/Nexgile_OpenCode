@@ -18,6 +18,8 @@
  * - `feature_disabled`: the kill switch `specs.agent_drafting` is off (the caller says, `flagOn`). Last, so that the
  *   card names what a person can fix, and Ask the agent (which has a kill switch of its own, `specs.agent_chat`) still
  *   learns whether the connection reaches it.
+ * - `guests_off` (SGN-10): the caller is a guest and the organisation lets no guest ask. Said by the route before any of the others,
+ *   which a guest is not told: how the organisation connects its AI is not theirs to see.
  *
  * ACC-5: while the platform offers Nexgile's own model to the organisation (`modules/ai-settings/hosted-model.ts`), its
  * owners have not turned it off and its allowed models let one of the platform's through, an organisation with no

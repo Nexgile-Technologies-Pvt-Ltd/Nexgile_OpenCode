@@ -135,7 +135,10 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
+import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
+import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
@@ -143,6 +146,7 @@ import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
 import { registerNewCode, startNewCodePushes } from './specs/new-code/index.ts'
+import { registerReleaseFixes, releaseBranchSwitches, startReleaseFixPushes } from './specs/release-fixes/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -186,6 +190,7 @@ import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
@@ -193,7 +198,7 @@ import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
 import { registerReadDaysJob } from './knowledge/validity/read.ts'
 import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
-import { PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
+import { PUBLISHED_EDITS_FLAG, PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
 import { registerValidityJob } from './specs/source-changes/ending.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { createSpecsNotifier } from './notifications/producers.ts'
@@ -630,9 +635,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
+    // RPO-12: whoever leaves the organisation is nobody's code owner in it any more
+    const stopCodeOwners = startCodeOwners()
+    deps.lifecycle.onShutdown('specs.code_owners', async () => stopCodeOwners())
+    // RUL-5: the agent asks people who know the work, and reads what they answered
+    const stopExpertInterviews = startExpertInterviews(() => expertInterviewsEnv(deps))
+    deps.lifecycle.onShutdown('specs.expert_interviews', async () => stopExpertInterviews())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
-    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps) })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
     // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
     const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
@@ -794,6 +805,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // SRC-6.3: who may read the copied files is read again at their sources within the day
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
+    // SRC-9: each connection is checked once a day, and its people are told before its access ends
+    registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
@@ -844,6 +857,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       targets: deps.knowledgeConnections,
       objects: deps.objects,
       enabled: (orgId) => deps.flags.isEnabled(PUBLISHING_FLAG, { orgId }),
+      // SRC-18: what somebody changed there, as suggestions and comments
+      edits: { suggestions: suggestionsEnv(deps), comments: commentsEnv(deps), enabled: (orgId) => deps.flags.isEnabled(PUBLISHED_EDITS_FLAG, { orgId }) },
       publicUrl: config.publicUrl,
       publications: metrics.specPublications,
     }))
@@ -1008,6 +1023,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerNewCode(registry, deps)
     const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
     deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
+    // RPO-14: whether the fixes made on release branches are on the default branch too, and the notice about them
+    registerReleaseFixes(registry, deps)
+    const removeReleaseFixPushes = startReleaseFixPushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

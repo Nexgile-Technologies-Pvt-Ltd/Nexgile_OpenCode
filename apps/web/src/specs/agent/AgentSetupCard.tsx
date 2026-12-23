@@ -8,7 +8,7 @@
  *   once on 409 `version_conflict`) and the card goes away without a reload;
  * - an owner or admin whose default connection is shared with chosen workspaces only, or failing (a refused or expired
  *   key, a missing model, in the words of the AI settings page): what is wrong and **Open AI settings**;
- * - anyone else: who sets it up, and a link to the AI settings page, which they may read;
+ * - anyone else: who sets it up, and a link to the AI settings page, which they may read (not a guest, SGN-10: no settings are theirs);
  * - the kill switch off: agent drafting is turned off for now.
  * - ACC-5: when Nexgile's own model is offered but an owner turned it off (`hostedModel: 'turned_off'`), the card also
  *   says so, since turning it on again is another way to let the agent work.
@@ -23,14 +23,15 @@ import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-
 import { ConnectionDialog } from '../../settings/AiConnectionDialog'
 import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
 import { codeOf, isHandledBySession } from '../../shell/errors'
+import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
 export interface AgentSetupCardViewProps {
   readiness: AgentReadiness
-  /** `/o/<slug>/settings/ai`. */
-  settingsHref: string
+  /** `/o/<slug>/settings/ai`; null for who can open no settings: a guest of the organisation. */
+  settingsHref: string | null
   busy: boolean
   /** An i18n key: what went wrong while setting up. */
   problem: string | null
@@ -46,6 +47,8 @@ export function setupCardOf(readiness: AgentReadiness): {
 } {
   const name = readiness.connection?.name ?? ''
   if (readiness.reason === 'feature_disabled') return { kind: 'off', titleKey: 'specs.agent.setup.offTitle', bodyKey: 'specs.agent.errors.featureDisabled', values: {} }
+  // SGN-10: nothing is missing; guests of this organisation work without the agent
+  if (readiness.reason === 'guests_off') return { kind: 'off', titleKey: 'specs.agent.setup.guestsOffTitle', bodyKey: 'specs.agent.errors.guestsOff', values: {} }
   if (!readiness.canFix) {
     const bodyKey =
       readiness.reason === 'connection_not_shared' ? 'specs.agent.errors.agentNotShared' : readiness.reason === 'connection_failing' ? 'specs.agent.errors.agentConnectionFailing' : 'specs.agent.setup.askAdmin'
@@ -85,17 +88,19 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, onS
         </p>
       )}
       {problem && <Notice>{t(problem)}</Notice>}
-      {card.kind !== 'off' && (
+      {card.kind !== 'off' && (card.kind === 'setUp' || settingsHref !== null) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {card.kind === 'setUp' && (
             <PrimaryButton className="min-h-9 !px-3 text-label-sm" disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
               {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.setUp')}
             </PrimaryButton>
           )}
-          <ShellLink href={settingsHref} className={`${SECONDARY_BUTTON_CLASS} min-h-9 gap-2 !px-3 text-label-sm no-underline`} data-agent-setup-settings="">
-            <Settings2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {settingsLabel}
-          </ShellLink>
+          {settingsHref !== null && (
+            <ShellLink href={settingsHref} className={`${SECONDARY_BUTTON_CLASS} min-h-9 gap-2 !px-3 text-label-sm no-underline`} data-agent-setup-settings="">
+              <Settings2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              {settingsLabel}
+            </ShellLink>
+          )}
         </div>
       )}
     </section>
@@ -136,6 +141,8 @@ export interface AgentSetupCardProps {
 
 /** The card with its dialog: Set up adds a connection for every workspace and makes it the default. */
 export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }: AgentSetupCardProps) {
+  const { session } = useSession()
+  const settingsHref = session?.memberships.some(m => m.orgId === orgId) === false ? null : `/o/${orgSlug}/settings/ai`
   const [dialog, setDialog] = useState<{ takenSlugs: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -190,7 +197,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
 
   return (
     <>
-      <AgentSetupCardView readiness={readiness} settingsHref={`/o/${orgSlug}/settings/ai`} busy={busy} problem={problem} onSetUp={onSetUp} />
+      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={busy} problem={problem} onSetUp={onSetUp} />
       {dialog && (
         <ConnectionDialog
           takenSlugs={dialog.takenSlugs}

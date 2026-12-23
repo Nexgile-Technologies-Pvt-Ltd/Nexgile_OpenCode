@@ -167,10 +167,11 @@ export class FakeGitRepository {
   }
 
   /**
-   * One commit with these files on `branch`, on `parent` (the branch's head without it; null for a first commit). Answers
-   * the commit, or null when the branch is not at `parent` any more.
+   * One commit with these files on `branch`, on `parent` (the branch's head without it; null for a first commit); `merges`
+   * makes it a merge of these commits too, whose files are to be given. Answers the commit, or null when the branch is not at
+   * `parent` any more.
    */
-  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; at?: Date; author?: { name: string; email: string } } = {}): string | null {
+  write(branch: string, files: Record<string, FileContent>, o: { message?: string; parent?: string | null; merges?: readonly string[]; at?: Date; author?: { name: string; email: string } } = {}): string | null {
     const current = this.head(branch)
     const parent = o.parent === undefined ? current : o.parent
     const who = o.author ?? PERSON
@@ -187,6 +188,7 @@ export class FakeGitRepository {
     text(`commit ${made}\nauthor ${who.name} <${who.email}> ${when}\ncommitter ${who.name} <${who.email}> ${when}\n`)
     data(Buffer.from(o.message ?? 'A change'))
     if (parent) text(`from ${parent}\n`)
+    for (const merged of o.merges ?? []) text(`merge ${merged}\n`)
     for (const [path, content] of Object.entries(files)) {
       const name = JSON.stringify(path)
       if (content === null) text(`D ${name}\n`)

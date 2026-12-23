@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { INVITABLE_ROLES, ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayPassOnThings, memberRowControls, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, lastDayFault, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { settingsProblem } from '../settings-errors'
 
 const ME = '00000000-0000-4000-8000-000000000001'
@@ -67,6 +67,26 @@ describe('row controls per role', () => {
     expect(ORG_ROLES.filter(canInvite)).toEqual(['owner', 'admin'])
     expect(inviteRoles()).toEqual(INVITABLE_ROLES)
     expect(inviteRoles()).not.toContain('owner' as never)
+  })
+})
+
+describe('SGN-10: a last day', () => {
+  const now = Date.UTC(2028, 1, 28, 23, 59)
+
+  test('owners and admins set one, for anybody but an owner', () => {
+    const may = (viewer: OrgRole) => ORG_ROLES.filter(role => mayEndMembership(viewer, { role }))
+    for (const viewer of ['owner', 'admin'] as const) expect(may(viewer).toSorted()).toEqual(['admin', 'editor', 'viewer'])
+    for (const viewer of ['editor', 'viewer'] as const) expect(may(viewer)).toEqual([])
+  })
+
+  test('from today to 366 days on, by the day in UTC', () => {
+    expect(membershipDays(now)).toEqual({ min: '2028-02-28', max: '2029-02-28' })
+    const faults = ['2028-02-27', '2028-02-28', '2028-02-29', '2029-02-28', '2029-03-01'].map(day => lastDayFault(day, now))
+    expect(faults).toEqual(['over', null, null, null, 'tooLate'])
+  })
+
+  test('nothing, half a date and a day that no month has are no day', () => {
+    for (const day of ['', '2028-02', '2028-2-28', '28.02.2028', '2028-02-30', '2029-02-29', '2028-13-01', '12028-02-28', ' 2028-02-28']) expect([day, lastDayFault(day, now)]).toEqual([day, 'required'])
   })
 })
 

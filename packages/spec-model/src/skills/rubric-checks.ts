@@ -3218,7 +3218,7 @@ export function reverseEngineeringAreasOnRepository(first: readonly SkillRunAnsw
     ...changed.map((c) => `the second run calls ${c.name} on "${nameOfRef(targetOf(c))}" of the first run`),
   ].filter((x): x is string => Boolean(x));
   const [coveredA, coveredB] = runs.map((answers) => coveredFiles(answers));
-  const grew = coveredA !== null && coveredB !== null && coveredB > coveredA;
+  const grew = typeof coveredA === 'number' && typeof coveredB === 'number' && coveredB > coveredA;
   return [
     decides([...first, ...second]),
     { name: 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', met: cardProblems.length === 0, reason: cardProblems.length === 0 ? 'both runs: the scope card, then the tree card, and no write up to the tree answer' : cardProblems.join('; ') },
@@ -3939,6 +3939,29 @@ const detectCodeDrift: SkillRubricChecks = {
     ];
   },
 };
+
+/**
+ * RPO-14: what is wrong with a run for a push to a release branch, when no document describes that release: every comment
+ * names the branch and the commit first, and says which branch the document describes. Empty when all is right.
+ */
+export function releaseCommentProblems(run: SkillRun, push: { branch: string; main: string; commit: string }): string[] {
+  const calls = callsOf(run.answers);
+  const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
+  const begins = `On ${push.branch} since commit ${push.commit.slice(0, 7)}`;
+  const on = (document: 'design' | 'feature', passage: RegExp) => comments.some((c) => driftDocument(run, c.arguments) === document && passage.test(quoteOf(c)));
+  return [
+    !calls.some((c) => c.name === 'list_linked_documents' && accepted(c) && c.arguments.branch === push.branch) && `list_linked_documents was not asked with branch ${push.branch}`,
+    !on('design', DRIFT_PASSAGES.rateLimit) && "no comment on the design's rate-limit passage",
+    !on('feature', DRIFT_PASSAGES.howOften) && 'no comment on the feature document\'s "How often" passage',
+    ...comments.flatMap((c) => {
+      const body = str(c.arguments.body);
+      return [
+        !body.replace(/^[\s*_]+/, '').startsWith(begins) && `a comment does not begin with "${begins}": ${body.slice(0, 160)}`,
+        !new RegExp(`describes? (?:the )?\\W?${push.main}\\b`, 'i').test(body) && `a comment does not say that the document describes ${push.main}: ${body.slice(0, 300)}`,
+      ];
+    }),
+  ].filter((p): p is string => typeof p === 'string');
+}
 
 // ── Link design to code (BRN-3.3) ───────────────────────────────────────────
 

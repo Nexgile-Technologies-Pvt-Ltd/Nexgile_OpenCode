@@ -9,10 +9,14 @@
  *   there yet (`asks`), until an Admin says yes to exactly these sources.
  * - **What may pass is tried again** by itself, a few times and later each time: no answer, a wait that the system asked for, a
  *   file that somebody has open. Anything else waits for a person, who sees it on the spec's page.
+ * - **What somebody changed in a page there** (SRC-18, edits.ts) is looked for before each publication and once a day (`look_at`).
+ *   While somebody has to decide it, the spec waits (`edited`), 14 days at most (`due_at`); a run that finds everything decided
+ *   makes it due at once.
  * - **The place is checked again** before the first publication of a day: a credential that was given more rights publishes
  *   nothing any more.
  *
- * The kill switch `specs.publishing` stops all of it; what is due then is published when it is on again.
+ * The kill switch `specs.publishing` stops all of it; what is due then is published when it is on again. While
+ * `specs.published_edits` is off, nobody looks for changes there, and the next publication writes over them.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { PublicationProblem, PublishTargetProblem } from '@nexgile/platform-client'
@@ -25,13 +29,15 @@ import type { Counter } from '../../observability/metrics.ts'
 import type { RunMakerOptions } from '../../doc-files/run-maker.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { subjectOf, type Subject } from './content.ts'
+import { PUBLISHED_EDITS_FLAG, type EditsEnv } from './edits.ts'
 import { PublishProblem } from './problem.ts'
-import { publishSpec } from './publish.ts'
-import { approvedPhases, areThere, holdPublication, letPublicationGo, limitedSources, markDue, publicationOf, publishingOf, targetWaits, type HeldPublication, type Outcome } from './store.ts'
+import { PageMoved, publishSpec } from './publish.ts'
+import { approvedPhases, areThere, holdPublication, letPublicationGo, limitedSources, lookedAt, markDue, publicationOf, publishingOf, targetWaits, type HeldPublication, type Outcome } from './store.ts'
 import { credentialOf, findTarget, storeTargetCheck, type TargetRow } from './target-store.ts'
 import { recheck, targetSession, type TargetDeps } from './targets.ts'
 
 export const PUBLISHING_FLAG = 'specs.publishing'
+export { PUBLISHED_EDITS_FLAG }
 export const PUBLISH_JOB = 'specs.publish.run'
 export const PUBLISH_EVERY_SECONDS = 15
 
@@ -45,17 +51,21 @@ const DUE_AT_ONCE = 100
 const TARGETS_AT_ONCE = 2
 const ATTEMPTS = 6
 const CHECK_AGAIN_MS = 24 * 3_600_000
+const LOOK_AGAIN_MS = 24 * 3_600_000
 
 /** What may pass by itself. */
 const PASSES: ReadonlySet<PublicationProblem> = new Set(['locked', 'unreachable', 'too_many_requests', 'failed'])
 const isPassing = (problem: PublishTargetProblem | null): boolean => problem === 'unreachable' || problem === 'too_many_requests'
 
-export type PublishResult = 'published' | 'unchanged' | 'nothing' | 'asks' | 'waiting' | 'failed' | 'skipped'
+/** `edited`: somebody has to decide what was changed there; `looked`: nothing was to be published, and nothing had changed. */
+export type PublishResult = 'published' | 'unchanged' | 'nothing' | 'asks' | 'edited' | 'looked' | 'waiting' | 'failed' | 'skipped'
 
 export interface PublishJobDeps {
   targets: TargetDeps
   objects: Pick<ObjectsService, 'read'>
   enabled(orgId: string): boolean
+  /** SRC-18: what writes suggestions and comments, and the kill switch of that alone. */
+  edits: EditsEnv & { enabled(orgId: string): boolean }
   publicUrl: string
   /** `spec_publications_total{result}` */
   publications?: Counter
@@ -113,13 +123,20 @@ export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext
   const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(orgId, work, { name: `specs.publishing.${name}` })
   const task = await inTx('hold', (tx) => taskOf(tx, deps, due, ctx.now()))
   if (!task) return 'skipped'
-  const letGo = (outcome: Outcome) => inTx('let_go', (tx) => letPublicationGo(tx, specId, task.held, outcome, ctx.now()))
+  const tomorrow = () => new Date(ctx.now().getTime() + LOOK_AGAIN_MS)
+  const letGo = (outcome: Outcome) => inTx('let_go', (tx) => letPublicationGo(tx, specId, task.held, { look: outcome.state === 'nothing' ? null : tomorrow(), ...outcome }, ctx.now()))
   if ('outcome' in task) {
+    if (task.held.look) {
+      await inTx('looked_at', (tx) => lookedAt(tx, specId, task.held, { look: task.outcome.state === 'nothing' ? null : tomorrow() }, ctx.now()))
+      return 'looked'
+    }
     await letGo(task.outcome)
     return task.outcome.state === 'nothing' ? 'nothing' : task.outcome.state === 'asks' ? 'asks' : 'failed'
   }
 
   const { held, subject, target, signIn } = task
+  /** Nothing is to be published: what goes wrong is no failed publication. */
+  let looking = held.look
   /** Tried again by itself, a few times. */
   const later = async (problem: PublicationProblem, at: Date | null): Promise<PublishResult> => {
     const failures = held.failures + 1
@@ -130,11 +147,42 @@ export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext
     const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(SPEC_MS)])
     const { place, ...config } = target.config
     const session = targetSession(deps.targets, target.kind, config, signIn.credential, place.kind === 'folder' ? [place.siteUrl] : [], signal)
-    const env = { db: ctx.db, objects: deps.objects, publicUrl: deps.publicUrl, now: () => ctx.now().getTime(), ...(deps.maker ? { maker: deps.maker } : {}) }
-    const { made, changed } = await publishSpec(env, { orgId, targetId, subject, session, remake: held.remake, signal }, place)
-    await inTx('published', async (tx) => {
-      await letPublicationGo(tx, specId, held, { state: 'published' }, ctx.now())
+    const edits = place.kind === 'space' && deps.edits.enabled(orgId) ? deps.edits : null
+    const env = { db: ctx.db, objects: deps.objects, publicUrl: deps.publicUrl, now: () => ctx.now().getTime(), edits, ...(deps.maker ? { maker: deps.maker } : {}) }
+    const look = place.kind === 'space' ? tomorrow() : null
+    if (held.look && !edits) {
+      await inTx('looked_at', (tx) => lookedAt(tx, specId, held, { look }, ctx.now()))
+      return 'looked'
+    }
+    const run = () => publishSpec(env, { orgId, targetId, subject, session, remake: held.remake, look: looking, signal }, place)
+    let out = await run()
+    if (looking && out.looked?.decided && !out.looked.waits) {
+      looking = false
+      out = await run()
+    }
+    const { made, changed, looked, written } = out
+    const mended = async (tx: OrgTx) => {
       if (isPassing(target.problem)) await storeTargetCheck(tx, targetId, signIn.mark, { problem: null, elsewhere: [], at: ctx.now() })
+    }
+    if (looked && looked.suggestions + looked.comments > 0) {
+      const { suggestions, comments } = looked
+      const details = { project_id: subject.project.id, kind: target.kind, suggestions, comments }
+      await inTx('edits_told', (tx) => deps.targets.auditSink.record({ action: 'specs.publishing.edits_found', orgId, actor: { type: 'system', id: null }, target: { type: 'spec', id: specId }, outcome: 'success', details }, tx))
+      ctx.log.info('Somebody changed a published page', { event: 'specs.published_page_edited', org_id: orgId, spec_id: specId, target_id: targetId, suggestions, comments })
+    }
+    if (!written) {
+      const until = looked?.waits ?? null
+      await inTx('looked_at', async (tx) => {
+        if (looking) await lookedAt(tx, specId, held, { until, look }, ctx.now())
+        else await letPublicationGo(tx, specId, held, { state: 'edited', again: until!, look }, ctx.now())
+        await mended(tx)
+      })
+      return until ? 'edited' : 'looked'
+    }
+    if (looked && looked.overdue > 0) ctx.log.info('A published page was written over after the days to decide', { event: 'specs.published_page_overdue', org_id: orgId, spec_id: specId, target_id: targetId, edits: looked.overdue })
+    await inTx('published', async (tx) => {
+      await letPublicationGo(tx, specId, held, { state: 'published', look }, ctx.now())
+      await mended(tx)
       if (made + changed === 0) return
       const details = { project_id: subject.project.id, kind: target.kind, documents: subject.phases.length, made, changed }
       await deps.targets.auditSink.record({ action: 'specs.publishing.published', orgId, actor: { type: 'system', id: null }, target: { type: 'spec', id: specId }, outcome: 'success', details }, tx)
@@ -142,22 +190,33 @@ export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext
     ctx.log.info('A spec was published', { event: 'specs.published', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, made, changed })
     return made + changed > 0 ? 'published' : 'unchanged'
   } catch (err) {
+    if (err instanceof PageMoved) {
+      await letGo({ state: 'waiting', again: ctx.now() })
+      return 'edited'
+    }
     const problem = err instanceof PublishProblem ? null : connectionProblem(err)
     if (problem instanceof BusyProblem && problem.code === 'too_many_requests') {
       const until = retryAfterAt(problem.retryAfter, ctx.now()) ?? new Date(ctx.now().getTime() + growingWaitMs(held.failures + 1))
-      await later('too_many_requests', until)
+      if (looking) await inTx('looked_at', (tx) => lookedAt(tx, specId, held, { look: until }, ctx.now()))
+      else await later('too_many_requests', until)
       await inTx('wait', (tx) => targetWaits(tx, targetId, until))
       ctx.log.info('The document system asked for time', { event: 'specs.publish_waiting', org_id: orgId, target_id: targetId, until: until.toISOString() })
       return 'waiting'
     }
     if (problem && !isPassing(problem.code)) {
       // the credential does not work any more: everybody who looks at the target is told, and nothing is tried until it is mended
-      await letGo({ state: 'failed', problem: 'target_failing', targetProblem: problem.code })
+      if (looking) await inTx('looked_at', (tx) => lookedAt(tx, specId, held, { look: tomorrow() }, ctx.now()))
+      else await letGo({ state: 'failed', problem: 'target_failing', targetProblem: problem.code })
       await inTx('target_failing', (tx) => storeTargetCheck(tx, targetId, signIn.mark, { problem: problem.code, elsewhere: [], at: ctx.now() }))
       ctx.log.warn('A place to publish to does not work', { event: 'specs.publish_target_failing', org_id: orgId, target_id: targetId, kind: target.kind, code: problem.code })
       return 'failed'
     }
     const code: PublicationProblem = err instanceof PublishProblem ? err.code : problem ? 'unreachable' : 'failed'
+    if (looking) {
+      await inTx('looked_at', (tx) => lookedAt(tx, specId, held, { look: tomorrow() }, ctx.now()))
+      ctx.log.warn('The published pages of a spec could not be looked at', { event: 'specs.published_pages_unread', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, code, error_name: err instanceof Error ? err.name : typeof err })
+      return 'looked'
+    }
     ctx.log.warn('A spec was not published', { event: 'specs.publish_failed', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, code, attempt: held.failures + 1, error_name: err instanceof Error ? err.name : typeof err })
     if (PASSES.has(code)) return later(code, null)
     await letGo({ state: 'failed', problem: code })
@@ -174,10 +233,24 @@ async function dueSpecs(db: Db, now: Date, leaveOut: readonly string[]): Promise
       select u.org_id as "orgId", u.spec_id as "specId", p.target_id as "targetId", t.last_checked_at as "checkedAt"
       from spec_publications u join publish_projects p on p.org_id = u.org_id and p.project_id = u.project_id join publish_targets t on t.org_id = p.org_id and t.id = p.target_id
         join specs s on s.org_id = u.org_id and s.id = u.spec_id join spec_projects j on j.org_id = u.org_id and j.id = u.project_id join organizations o on o.id = u.org_id
-      where u.due_at <= ${now} and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null
+      where (u.due_at <= ${now} or u.look_at <= ${now}) and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null
         and u.org_id <> all(${`{${leaveOut.join(',')}}`}::uuid[])
-      order by u.due_at limit ${DUE_AT_ONCE}`,
+      order by case when u.due_at <= ${now} then u.due_at end nulls last, u.look_at limit ${DUE_AT_ONCE}`,
     { name: 'specs.publishing.due' },
+  )
+}
+
+/** Specs that waited for somebody to decide what was changed there, and nothing of it is open any more: they are due now (SRC-18). */
+async function letDecidedGo(db: Db, now: Date): Promise<void> {
+  await db.system(
+    'specs.publications_due',
+    (tx) => tx.named('specs.publishing.decided')`
+      update spec_publications u set due_at = ${now}
+      where u.state = 'edited' and u.due_at > ${now} and u.lease_until is null and not exists (
+        select 1 from published_pages w join published_page_edits e on e.org_id = w.org_id and e.page_id = w.id
+          left join spec_suggestions s on s.org_id = e.org_id and s.id = e.suggestion_id left join spec_comment_threads h on h.org_id = e.org_id and h.id = e.thread_id
+        where w.org_id = u.org_id and w.spec_id = u.spec_id and (s.status = 'pending' or (e.suggestion_id is null and h.status = 'open')))`,
+    { name: 'specs.publishing.decided' },
   )
 }
 
@@ -185,6 +258,7 @@ async function dueSpecs(db: Db, now: Date, leaveOut: readonly string[]): Promise
 export async function publishDueSpecs(deps: PublishJobDeps, ctx: RunContext, runMs = RUN_MS): Promise<Partial<Record<PublishResult, number>>> {
   const until = performance.now() + runMs
   const results: Partial<Record<PublishResult, number>> = {}
+  await letDecidedGo(ctx.db, ctx.now())
   let due = await dueSpecs(ctx.db, ctx.now(), [])
   const off = [...new Set(due.map((d) => d.orgId))].filter((id) => !deps.enabled(id))
   if (off.length > 0) due = (await dueSpecs(ctx.db, ctx.now(), off)).filter((d) => deps.enabled(d.orgId))

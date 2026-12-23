@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GuestEntry, ProjectGuests as ProjectGuestsAnswer } from '@nexgile/platform-client'
+import { GUEST_LIMITS, type GuestEntry, type ProjectGuests as ProjectGuestsAnswer } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -20,7 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { GuestList } from './GuestList'
 import { InvitationLinkField, InviteGuestDialog, type InviteFrom } from './InviteGuestDialog'
-import { BLOCKED_KEYS, grantsFor, grantTitle, guestName, guestsProblem, type GuestsProblem } from './model'
+import { BLOCKED_KEYS, grantsFor, grantTitle, guestName, guestsProblem, toConfirm, type GuestsProblem } from './model'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; value: ProjectGuestsAnswer } | { status: 'error'; error: unknown }
 type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string } | { kind: 'sees'; person: { userId: string; name: string } }
@@ -79,6 +79,9 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
   const value = guests.status === 'ready' ? guests.value : null
   // at a document: what opens this one; the project's settings have the rest
   const items = value ? (from === 'project' ? value.items : value.items.map(entry => grantsFor(entry, from))) : []
+  const waiting = toConfirm(items)
+  const confirm = (grantIds: string[], said: (resumed: number) => string) =>
+    void run(async () => said((await client.call('specs.guests.confirm', { params: { orgId, projectId }, body: { grantIds } })).resumed))
   const close = () => setAsked(null)
   return (
     <div className="flex flex-col gap-3" data-project-guests={documentId ?? 'project'}>
@@ -95,6 +98,16 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
         </PrimaryButton>
       )}
       {problem && <SpecsProblemNotice problem={problem} />}
+      {waiting.length > 0 && (
+        <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-guests-to-confirm={waiting.length}>
+          <p className="min-w-0 break-words">{t('specs.guests.review.toConfirm', { count: waiting.length })}</p>
+          {waiting.length > 1 && (
+            <SecondaryButton type="button" disabled={busy} onClick={() => confirm(waiting.slice(0, GUEST_LIMITS.endAtOnce).map(grant => grant.id), () => t('specs.guests.said.confirmedAll', { count: Math.min(waiting.length, GUEST_LIMITS.endAtOnce) }))} data-guests-confirm-all="">
+              {t('specs.guests.review.confirmAll', { count: Math.min(waiting.length, GUEST_LIMITS.endAtOnce) })}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
       {value && items.length === 0 && <p className="text-label-sm text-foreground/70" data-guests-empty="">{t(documentId ? 'specs.guests.emptyDocument' : 'specs.guests.emptyProject')}</p>}
       {items.length > 0 && (
         <GuestList
@@ -113,6 +126,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
               return t('specs.guests.said.endsOn', { name: guestName(entry), date: lastDay(endsOn, i18n.language || 'en') })
             })
           }
+          onConfirm={(entry, grant) => confirm([grant.id], resumed => t(resumed > 0 ? 'specs.guests.said.resumed' : 'specs.guests.said.confirmed', { name: guestName(entry) }))}
           onEndGrant={(entry, grant) => setAsked({ kind: 'end', entry, grantId: grant.id, title: grantTitle(t, grant) })}
           onResend={entry =>
             void run(async () => {

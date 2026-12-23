@@ -13,6 +13,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Suggestion } from '@nexgile/platform-client'
+import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { blockSuggestionOf, mayAddSuggestions, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { authorOf } from './panel-model'
@@ -33,6 +34,7 @@ export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourc
     case 'agent':
       return t('specs.suggestions.source.agent')
     case 'automation':
+      if (isFromPage(record)) return t('specs.suggestions.source.publishedPage')
       // SAG-06: "the drift check on #12"
       if (record.sourceRef.driftCheckId && record.sourceRef.prNumber) return t('specs.suggestions.source.driftCheck', { number: record.sourceRef.prNumber })
       // AUTO-3: a Test run's suggestion says so

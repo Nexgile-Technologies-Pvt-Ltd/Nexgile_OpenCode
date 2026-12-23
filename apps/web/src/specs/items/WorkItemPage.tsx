@@ -52,7 +52,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
-import { onPartsOnly } from '../permissions'
+import { seesLess } from '../permissions'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
@@ -679,7 +679,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   })
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
-  const part = onPartsOnly(project)
+  const part = seesLess(project)
   const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
   // the dialog: open with the workspace to prefer (one just created for it), from the address once
   const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {

@@ -21,7 +21,7 @@ export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'lookAfter' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -37,6 +37,8 @@ export interface ConnectionCardProps {
   days: boolean
   /** TRC-5: the same of the column that names who keeps a file. */
   owner: boolean
+  /** SRC-9: the person who looks at the page, who can say that they look after it; null while that is switched off. */
+  me: string | null
   onAction(action: CardAction): void
 }
 
@@ -47,7 +49,7 @@ export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> 
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, me, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -82,6 +84,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
             {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
             {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
+            {me !== null && c.responsible?.userId !== me && button('lookAfter', t('web.settings.connections.lookAfter'), t('web.settings.connections.lookAfterBusy'))}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
           </div>
@@ -90,6 +93,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         {c.state !== 'paused' && c.lastErrorCode && (
           <Finding tone="error" name="problem">{t(problemKey(c.lastErrorCode, c.kind))}</Finding>
         )}
+        {c.state !== 'paused' && c.accessEndedAt && <EndedFinding since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (
           <Finding tone={c.state === 'ok' ? 'warning' : 'error'} name="missing">
             {t('web.settings.connections.missing', { rights: c.missingRights.join(', ') })}
@@ -97,14 +101,23 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         )}
         <ExcessFinding connection={c} />
         <ReadersFinding connection={c} />
-        {endsSoon(c, now) && c.state !== 'expired' && <Finding tone="warning" name="ends">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
+        {endsSoon(c, now) && c.state !== 'expired' && !c.accessEndedAt && <Finding tone="warning" name="ends">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
+        {c.ownAccount && <Finding tone="note" name="own-account">{t('web.settings.connections.ownAccount')}</Finding>}
+        {me !== null && !c.responsible && <Finding tone="note" name="nobody">{t('web.settings.connections.nobodyLooksAfter')}</Finding>}
 
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
+        <dl className={`grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm ${me === null ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <Fact label={t('web.settings.connections.credentialLabel')}>
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
           </Fact>
           <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
           <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
+          {me !== null && (
+            <Fact label={t('web.settings.connections.lookedAfter')}>
+              <span data-connection-responsible={c.responsible?.userId ?? ''}>
+                {!c.responsible ? t('web.settings.connections.lookedAfterNobody') : c.responsible.userId === me ? t('web.settings.connections.lookedAfterYou') : c.responsible.name ?? t('web.settings.connections.lookedAfterNoName')}
+              </span>
+            </Fact>
+          )}
         </dl>
 
         {owner && c.ownerColumn && (
@@ -197,6 +210,17 @@ export function Finding({ tone, name, children }: { tone: 'error' | 'warning' | 
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">{children}</div>
     </div>
+  )
+}
+
+/** SRC-9: since when it is let in no more, and until when its files are read by whom the system named. */
+function EndedFinding({ since, closes, locale, now }: { since: string; closes: string | null; locale: string; now: number }) {
+  const { t } = useTranslation()
+  return (
+    <Finding tone="error" name="ended">
+      <p>{t('web.settings.connections.ended.since', { date: formatDate(since, locale) })}</p>
+      {closes && <p>{t(Date.parse(closes) > now ? 'web.settings.connections.ended.filesUntil' : 'web.settings.connections.ended.filesClosed', { date: formatDate(closes, locale) })}</p>}
+    </Finding>
   )
 }
 

@@ -63,6 +63,9 @@ describe('specsNotificationLink', () => {
     expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
+    // RPO-14: fixes on a release branch
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX', fixes: 2, branch: 'release/5' })).toBe('/o/acme-dev/specs/NEX/releases#release-fixes')
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
@@ -184,6 +187,14 @@ describe('specsNotificationLink', () => {
       expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')
       expect(link(type, { projectId: 'p', projectKey: 'nex/../x', count: 12 })).toBe('/o/acme-dev/specs')
     }
+  })
+
+  test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', count: 3, interviewId: '0198F1B0-0000-7000-8000-000000000001' }
+    expect(link('specs.expert_interview.sent', payload)).toBe('/o/acme-dev/specs/NEX/checks')
+    expect(link('specs.expert_interview.done', payload)).toBe('/o/acme-dev/specs/NEX/checks/interviews/0198f1b0-0000-7000-8000-000000000001')
+    expect(link('specs.expert_interview.done', { ...payload, interviewId: '../x' })).toBe('/o/acme-dev/specs/NEX/checks/progress')
+    expect(link('specs.expert_interview.sent', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
   test('TRC-5: questions about sources open what waits for the person', () => {

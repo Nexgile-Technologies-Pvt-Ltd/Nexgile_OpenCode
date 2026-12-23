@@ -4,6 +4,11 @@
  * Code and prose go through the same function, so a question like "where do we parse mentions?"
  * meets the identifier `parseMentions`: every identifier is indexed whole (lowercased) and split
  * into its camelCase / snake_case / kebab-case parts, and every word gets a light plural stem.
+ *
+ * Chinese, Japanese and Korean are written without spaces between the words, or with endings on them, so a run of their
+ * characters is taken as its pairs of neighbours (注文合計 → 注文, 文合, 合計): a question and a comment meet in the
+ * pairs they share. Latin letters with marks become the letters that code writes for them, so `Kündigung` meets
+ * `KUENDIGUNG` and `numéro` meets `NUMERO`.
  */
 
 /** Words too common in code or questions to tell chunks apart. */
@@ -27,6 +32,31 @@ const STOPWORDS = new Set([
 
 const WORD_RE = /[\p{L}_$][\p{L}\p{N}_$]*/gu
 
+const NOT_ASCII_RE = /[^\x00-\x7f]/
+/** The characters of the scripts without spaces, with the marks they share (ー, 々). */
+const PAIRED = '\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Hangul}'
+const PAIRED_RE = new RegExp(`[${PAIRED}]`, 'u')
+const RUNS_RE = new RegExp(`[${PAIRED}]+|[^${PAIRED}]+`, 'gu')
+/** What two characters of hiragana are: mostly endings and particles (です, から, した), which are in every comment. */
+const HIRAGANA_RE = /^\p{Script=Hiragana}+$/u
+
+/** The pairs of neighbours in a run of such characters; one that stands alone is its own word. */
+function pairsOf(run: string): string[] {
+  const characters = [...run]
+  if (characters.length < 2) return characters
+  return characters.slice(1).map((c, i) => characters[i]! + c)
+}
+
+/** A word in lower case with the letters that code writes: ü as ue, ß as ss, é as e. Other scripts stay as they are. */
+function plain(word: string): string {
+  const lower = word.toLowerCase()
+  if (!NOT_ASCII_RE.test(lower)) return lower
+  return lower
+    .replace(/[äöü]/g, c => ({ ä: 'ae', ö: 'oe', ü: 'ue' })[c]!)
+    .replace(/ß/g, 'ss')
+    .replace(/\p{Script=Latin}/gu, c => c.normalize('NFD')[0]!)
+}
+
 /** Light stemming shared by indexing and querying: "mentions" and "mention" meet. */
 export function stem(term: string): string {
   if (term.length > 4 && term.endsWith('ies')) return term.slice(0, -3) + 'y'
@@ -37,8 +67,8 @@ export function stem(term: string): string {
 /** Splits an identifier into its parts: `parseHTTPResponse_v2` → parse, http, response, v2. */
 export function splitIdentifier(identifier: string): string[] {
   return identifier
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([\p{Ll}0-9])(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
     .split(/[\s_$\-]+/)
     .filter(Boolean)
 }
@@ -47,21 +77,29 @@ function isIndexable(term: string): boolean {
   return term.length >= 2 && term.length <= 64 && !STOPWORDS.has(term)
 }
 
-/** The words of a text, with repeats, as they are written. */
+/** The words of a text, with repeats, as they are written: of a script without spaces, its pairs of characters. */
 export function wordsOf(text: string): string[] {
-  return text.match(WORD_RE) ?? []
+  if (!NOT_ASCII_RE.test(text)) return text.match(WORD_RE) ?? []
+  // half-width kana, full-width letters and a letter with its mark apart are the same words as their usual form
+  const words: string[] = text.normalize('NFKC').match(WORD_RE) ?? []
+  return words.flatMap(word => (PAIRED_RE.test(word) ? word.match(RUNS_RE)!.flatMap(run => (PAIRED_RE.test(run) ? pairsOf(run) : [run])) : [word]))
 }
 
 /** The terms of one word: its whole lowercased form, plus its parts when it has more than one. */
 export function termsOfWord(word: string): string[] {
+  if (PAIRED_RE.test(word)) {
+    const words = wordsOf(word)
+    if (words.length === 1) return HIRAGANA_RE.test(word) ? [] : words
+    return [...new Set(words.flatMap(termsOfWord))]
+  }
   if (word.length > 64) return []
   const out: string[] = []
-  const whole = stem(word.toLowerCase())
+  const whole = stem(plain(word))
   if (isIndexable(whole)) out.push(whole)
   const parts = splitIdentifier(word)
   if (parts.length > 1) {
     for (const part of parts) {
-      const term = stem(part.toLowerCase())
+      const term = stem(plain(part))
       if (isIndexable(term) && term !== whole) out.push(term)
     }
   }

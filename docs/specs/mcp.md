@@ -1158,6 +1158,9 @@ most three of a repository (ten when three or fewer were named). A hit has the `
 (`indexedAt`) its index is of, and a few lines of `text`, null when the repository's files are not on the agent's disk.
 `notSearched` names the others: `reading` (nobody opened it yet: it is being read for the first time, call again), `failed` and
 `not_read` (the person may not read it: BRN-4), each with a `reason`. A call waits at most 12 seconds for first readings.
+Where `query` has a term of the project ([terms.md](terms.md), agreed ones only) that has a name in the code, that name is looked
+for too, and counts among the `words`: "customer number" finds `KUNDNR`. The text says which names were added. They have the
+room that `query` leaves of the 300 characters, and there are none while `specs.terms` is off (LNG-4).
 
 Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`. It is not listed
 while the organisation's `specs.search_all_code` or `specs.open_repository` is off, and then answers `feature_disabled`. How many
@@ -1246,6 +1249,10 @@ document), `url` and its `links` that matched: the `target` path, the `repositor
 a link into the document's own repository), `match` (`file`, or `folder` when given paths are inside it), `lines` (a
 line anchor), the `status` of the link's last check, the given `paths` it covers (at most 20) and `pathCount`.
 `unlinkedPaths` lists the given paths no listed document links; `truncated` says more than 200 documents link them.
+RPO-14: with `branch`, the release branch that was pushed, the documents about a release of that branch answer first: they have
+`release` (its name), and a path that one of them links is not looked for in the documents about today. For the other paths the
+answer says that the documents describe the default branch. Without `branch`, for a branch that no release names and while
+`specs.release_fixes` is off, the documents about today answer, as before.
 RUL-1.2: `rules` are the rules of the document whose own code lies in the given files
 ([rule-evidence.md](rule-evidence.md)), at most 100 (`ruleCount` counts them all): the `id` and the `text` (300
 characters) of each, and under `code` up to 10 places (`repository`, `path`, `from`, `to`, `commit`), their `state`
@@ -2220,6 +2227,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SGN-4.2):** new tools of the project agent alone, in a programme: `read_programme_state` (the numbers its
   projects publish, now and on the last weekly page) and `write_programme_week` (the page about the week, which a person
   sends).
+- **2026-12 (RPO-14):** `list_linked_documents` takes `branch`, the release branch that was pushed: the documents about a release
+  of it answer for the paths they link, with its name in `release`.
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with

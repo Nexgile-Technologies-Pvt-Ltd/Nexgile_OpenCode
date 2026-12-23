@@ -5,17 +5,19 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GUEST_ROLES, type GuestEntry, type GuestGrant, type GuestRole } from '@nexgile/platform-client'
+import type { GuestEntry, GuestGrant, GuestGrantRole } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { formatDate } from '../../format'
-import { endDays, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation } from './model'
+import { endDays, extendTo, grantTitle, GUEST_STATE_KEYS, guestName, isInvitation, rolesOf } from './model'
 
 export interface GuestActions {
-  onRole(entry: GuestEntry, grant: GuestGrant, role: GuestRole): void
+  onRole(entry: GuestEntry, grant: GuestGrant, role: GuestGrantRole): void
   onEndsOn(entry: GuestEntry, grant: GuestGrant, endsOn: string): void
   onEndGrant(entry: GuestEntry, grant: GuestGrant): void
+  /** SGN-10: it is still right; one that was paused gives again what it gave. */
+  onConfirm(entry: GuestEntry, grant: GuestGrant): void
   onResend(entry: GuestEntry): void
   onRevoke(entry: GuestEntry): void
   /** SGN-7: **What can this person see?**, where it is offered. */
@@ -61,7 +63,7 @@ export function GuestIdentity({ entry }: { entry: GuestEntry }) {
   )
 }
 
-function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevoke, onSees }: GuestActions & { entry: GuestEntry; busy: boolean }) {
+function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onConfirm, onResend, onRevoke, onSees }: GuestActions & { entry: GuestEntry; busy: boolean }) {
   const { t } = useTranslation()
   const name = guestName(entry)
   const invitation = isInvitation(entry)
@@ -82,7 +84,7 @@ function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevok
       {entry.grants.length > 0 && (
         <ul className="flex flex-col gap-2">
           {entry.grants.map(grant => (
-            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended'} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onEnd={() => onEndGrant(entry, grant)} />
+            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended'} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onConfirm={() => onConfirm(entry, grant)} onEnd={() => onEndGrant(entry, grant)} />
           ))}
         </ul>
       )}
@@ -90,7 +92,7 @@ function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onResend, onRevok
   )
 }
 
-function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant: GuestGrant; name: string; busy: boolean; fixed: boolean; onRole(role: GuestRole): void; onEndsOn(day: string): void; onEnd(): void }) {
+function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm }: { grant: GuestGrant; name: string; busy: boolean; fixed: boolean; onRole(role: GuestGrantRole): void; onEndsOn(day: string): void; onConfirm(): void; onEnd(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const title = grantTitle(t, grant)
@@ -99,6 +101,8 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant
   const [day, setDay] = useState<string | null>(null)
   const date = lastDay(grant.endsOn, i18n.language || 'en')
   const changed = day !== null && day !== grant.endsOn
+  const longer = fixed || grant.over ? null : extendTo(grant, Date.now())
+  const asks = !fixed && !grant.over && (grant.pausedAt !== undefined || grant.confirmBy !== undefined)
   const wrong = changed && day !== '' && (day < days.min || day > days.max)
   return (
     <li className="flex flex-col gap-1.5 rounded-md bg-foreground/[0.03] px-3 py-2 text-label-sm" data-guest-grant={grant.id}>
@@ -107,8 +111,8 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant
         <span className="text-foreground/70">{t(GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
-          <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestRole)} className={CONTROL} data-guest-grant-role={grant.role}>
-            {GUEST_ROLES.filter(role => !grant.withArea || role !== 'approver').map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
+          <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestGrantRole)} className={CONTROL} data-guest-grant-role={grant.role}>
+            {rolesOf(grant).map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
           </select>
           <input type="date" min={days.min} max={days.max} value={day ?? grant.endsOn} disabled={busy} aria-label={t('specs.guests.grant.endsOnOf', { name, title })} aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? `${id}-day` : undefined} onChange={event => setDay(event.target.value)} className={`${CONTROL} ${wrong ? 'border-destructive' : ''}`} data-guest-grant-ends={grant.endsOn} />
           {changed && (
@@ -125,9 +129,24 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd }: { grant
               {t('specs.guests.grant.saveDay')}
             </SecondaryButton>
           )}
+          {longer && !changed && (
+            <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('specs.guests.grant.extendOf', { name, title, date: lastDay(longer, i18n.language || 'en') })} onClick={() => onEndsOn(longer)} data-guest-grant-extend={longer}>
+              {t('specs.guests.grant.extend', { date: lastDay(longer, i18n.language || 'en') })}
+            </SecondaryButton>
+          )}
           <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t('specs.guests.grant.endOf', { name, title })} onClick={onEnd} data-guest-grant-end={grant.id}>{t('specs.guests.grant.end')}</SecondaryButton>
           {grant.over && <span className="text-foreground/70">{t('specs.guests.grant.over', { date })}</span>}
           {wrong && <span id={`${id}-day`} className="basis-full text-destructive">{t('specs.guests.invite.endsOnTooLate')}</span>}
+        </span>
+      )}
+      {asks && (
+        <span className="flex flex-wrap items-center gap-2" data-guest-grant-review={grant.pausedAt !== undefined ? 'paused' : 'asked'}>
+          <span className={grant.pausedAt !== undefined ? 'text-destructive' : 'text-foreground/80'}>
+            {grant.pausedAt !== undefined ? t('specs.guests.review.paused', { date: formatDate(grant.pausedAt, { locale: i18n.language || 'en' }) }) : t('specs.guests.review.asked', { date: lastDay(grant.confirmBy!, i18n.language || 'en') })}
+          </span>
+          <SecondaryButton type="button" className="h-8 px-3 text-label-sm" disabled={busy} aria-label={t(grant.pausedAt !== undefined ? 'specs.guests.review.resumeOf' : 'specs.guests.review.confirmOf', { name, title })} onClick={onConfirm} data-guest-grant-confirm={grant.id}>
+            {t(grant.pausedAt !== undefined ? 'specs.guests.review.resume' : 'specs.guests.review.confirm')}
+          </SecondaryButton>
         </span>
       )}
     </li>

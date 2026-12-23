@@ -8,6 +8,7 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
+import { openEditsOf } from './edit-store.ts'
 import { countsOf, deletePublishing, limitedSources, markDue, markProjectDue, needAttention, publicationOf, publishingOf, shownPages, stopPublishing, storePublishing, wasApproved } from './store.ts'
 import { findTarget, listTargets, targetInProject } from './target-store.ts'
 
@@ -88,7 +89,7 @@ export async function specPublication(tx: OrgTx, spec: Spec, { manage, enabled, 
   const set = await publishingOf(tx, spec.projectId)
   const target = set && (await findTarget(tx, set.targetId))
   const allowed: SpecPublication['allowed'] = manage && target ? ['publish'] : []
-  const nothing = { problem: null, targetProblem: null, nextTryAt: null, limitedSources: 0, publishedAt: null }
+  const nothing = { problem: null, targetProblem: null, nextTryAt: null, limitedSources: 0, edits: null, publishedAt: null }
   if (!target) return { enabled, target: null, state: 'off', ...nothing, url: null, documents: [], allowed }
   const row = await publicationOf(tx, spec.id)
   const shown = await shownPages(tx, target.id, spec.id)
@@ -103,6 +104,7 @@ export async function specPublication(tx: OrgTx, spec: Spec, { manage, enabled, 
     targetProblem: row.targetProblem,
     nextTryAt: row.state === 'failed' ? (row.dueAt?.toISOString() ?? null) : null,
     limitedSources: row.state === 'asks' ? Number(row.limitedSources) : 0,
+    edits: row.state === 'edited' && row.dueAt ? { open: await openEditsOf(tx, target.id, spec.id), until: row.dueAt.toISOString() } : null,
     publishedAt: row.publishedAt?.toISOString() ?? null,
   }
 }

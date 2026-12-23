@@ -42,6 +42,9 @@ repository, the plan waits for it. An imported database is planned like any othe
 divided into its folders and its own files. Small neighbours are put together, because an area costs something however few
 files it has. An area has the name of its largest folder until you give it another one.
 
+When a repository has a `CODEOWNERS` file, the plan follows it as far as possible: folders of different owners become different
+areas, and each area says whose code it is ([code-owners.md](code-owners.md#the-areas-of-a-run)). The agent gets no name from it.
+
 You can change the plan as long as an area **has not started**, also while the run is going on: its name, its place in the
 order, leave it out (with a reason) or take it back, divide it between its folders, or put two areas of one repository
 together (at most 300 files). Dividing and putting together never lose a file. An area that failed can be taken back; its
@@ -144,6 +147,9 @@ read again only when one of them changed.
 - **The areas** in their order, a hundred at a time, by state and by repository. **To look at** has those that ended with documents
   that nobody created yet. An area that waits, failed or was left out can be renamed, moved, split, put together with another one of
   its repository, left out with a reason, taken back in, or tried again.
+- **Whose code it is**, when a repository has a `CODEOWNERS` file: each area names its owners and who they are here, and the list
+  can be filtered by one of them or by "Nobody named". Above the areas an Editor says once who an owner is that is not known
+  yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
 
 ### Look through what an area proposed

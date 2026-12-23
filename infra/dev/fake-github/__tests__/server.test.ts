@@ -351,6 +351,11 @@ describe('webhooks', () => {
     expect(push.commits.map(c => c.id)).toEqual([sha!])
     expect((gh.webhookPayload('push', { repo: 'acme-dev/specs-demo' }) as { repository: { full_name: string } }).repository.full_name).toBe('acme-dev/specs-demo')
     expect(() => gh.webhookPayload('push', { repo: 'acme-dev/none' })).toThrow('unknown repository acme-dev/none')
+    // RPO-14: a push to another branch, the one that makes it, and the one that deletes it
+    const sha7 = 'a'.repeat(40)
+    expect(gh.webhookPayload('push', { branch: 'main', before: '0'.repeat(40) })).toMatchObject({ ref: 'refs/heads/main', created: true, deleted: false, after: sha })
+    expect(gh.webhookPayload('push', { branch: 'release/5', before: sha7 })).toMatchObject({ ref: 'refs/heads/release/5', before: sha7, after: '0'.repeat(40), created: false, deleted: true, commits: [], head_commit: null })
+    expect(() => gh.webhookPayload('push', { branch: 'release/5' })).toThrow('acme-dev/hello-world has no commit on release/5')
     expect(() => gh.webhookPayload('check_suite.requested')).toThrow('no default payload for check_suite.requested')
   })
 

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_EXPERT_INTERVIEWS_ROUTES, SPECS_RELEASE_FIXES_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -75,9 +75,12 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_RULE_WHY_ROUTES),
       // RUL-6: a second look at the code of a feature
       ...Object.keys(SPECS_SECOND_LOOK_ROUTES),
+      // RUL-5: questions to people who know the work
+      ...Object.keys(SPECS_EXPERT_INTERVIEWS_ROUTES),
       ...Object.keys(SPECS_URGENT_FIX_ROUTES),
       ...Object.keys(SPECS_OVERLAP_ROUTES),
       ...Object.keys(SPECS_NEW_CODE_ROUTES),
+      ...Object.keys(SPECS_RELEASE_FIXES_ROUTES),
       ...Object.keys(SPECS_IMPACT_ROUTES),
       ...Object.keys(SPECS_PROJECT_REQUEST_ROUTES),
       ...Object.keys(SPECS_PROGRAMME_ROUTES),
@@ -136,6 +139,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_CODE_IMPORT_ROUTES),
       // DBR-4.1: what uses a table, a column or a routine
       ...Object.keys(SPECS_CODE_USES_ROUTES),
+      // RPO-12: who owns the code of a project's repositories, and who that is here
+      ...Object.keys(SPECS_CODE_OWNER_ROUTES),
       // RPO-5.1: which repositories the agent can read now
       ...Object.keys(CODE_REPOSITORIES_ROUTES),
       // SGN-8: who stands in for whom, and until when
@@ -356,6 +361,11 @@ describe('the specs module sources', () => {
         'specs.codeAreas.get specs.project.view spec_project',
         'specs.codeAreas.set specs.repositories.manage spec_project',
         'specs.codePage.set specs.repositories.manage spec_project',
+        // RPO-12: whoever edits the documents says who an owner is; the owners of a spec's code are read with the spec
+        'specs.codeOwners.get specs.document.read spec_project',
+        'specs.codeOwners.read specs.document.edit spec_project',
+        'specs.codeOwners.setPeople specs.document.edit spec_project',
+        'specs.codeOwners.ofSpec specs.document.read spec',
         'specs.codeUses.get specs.project.view spec_project',
         'specs.codeUses.start specs.project.view spec_project',
         'specs.codeRules.get specs.project.view spec_project',
@@ -434,6 +444,7 @@ describe('the specs module sources', () => {
         'guests.list guest.manage -',
         'guests.settings guest.manage -',
         'guests.updateSettings guest.manage -',
+        'specs.guests.confirm specs.members.manage spec_project',
         'specs.guests.endGrant specs.members.manage spec_project',
         'specs.guests.invite specs.members.manage spec_project',
         'specs.guests.list specs.members.manage spec_project',
@@ -452,6 +463,11 @@ describe('the specs module sources', () => {
         'specs.newCode.list specs.project.view spec_project',
         'specs.newCode.putBack specs.document.edit spec_project',
         'specs.newCode.settings specs.project.manage spec_project',
+        // RPO-14: fixes on release branches: read by everyone on the project, decided by who may edit work items
+        'specs.releaseFixes.close specs.workItem.write spec_project',
+        'specs.releaseFixes.list specs.project.view spec_project',
+        'specs.releaseFixes.makeItem specs.workItem.write spec_project',
+        'specs.releaseFixes.open specs.workItem.write spec_project',
         // IMP-5: urgent fixes, read by everyone on the project, written by who may edit work items
         'specs.urgentFixes.close specs.workItem.write spec_urgent_fix',
         'specs.urgentFixes.create specs.workItem.write spec_project',
@@ -500,6 +516,17 @@ describe('the specs module sources', () => {
         'specs.secondLook.get specs.document.read spec_document',
         'specs.secondLook.start specs.document.suggest spec_document',
         'specs.secondLook.take specs.document.suggest spec_document',
+        'specs.expertInterviews.get specs.document.edit spec_project',
+        'specs.expertInterviews.list specs.document.edit spec_project',
+        'specs.expertInterviews.pass specs.document.edit spec_project',
+        'specs.expertInterviews.place specs.document.edit spec_project',
+        'specs.expertInterviews.read specs.document.edit spec_project',
+        'specs.expertInterviews.start specs.document.edit spec_project',
+        'specs.expertInterviews.state specs.document.edit spec_project',
+        'specs.expertInterviews.write specs.document.edit spec_project',
+        'specs.expertQuestions.answer specs.document.suggest spec_project',
+        'specs.expertQuestions.decide specs.document.suggest spec_project',
+        'specs.expertQuestions.mine specs.project.view spec_project',
         'specs.ruleChecks.answer specs.document.suggest spec_project',
         'specs.ruleChecks.areas specs.document.edit spec_project',
         'specs.ruleChecks.mine specs.project.view spec_project',

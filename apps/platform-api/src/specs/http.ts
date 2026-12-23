@@ -103,7 +103,7 @@ export function projectJson(p: SpecProjectRow) {
 
 /** The project with the caller's effective role and what it allows (read in `tx`). 404 when the caller has no role. */
 export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow): Promise<z.input<typeof SpecProjectDetail>> {
-  const { role, allowed, areas } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
+  const { role, allowed, areas, guest } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
   // SGN-7: with a role on parts of the project: which these are, and not what the project says about all of it
   if (areas) return { ...projectJson(p), description: null, myRole: role, allowed, areas: await areasOf(tx, p.id, userId) }
@@ -112,7 +112,7 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
   const parts = allowed.includes('document.edit') && (await hasParts(tx, p.id))
   // RPL-9: its system was switched off, and what took its place
   const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
-  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}) }
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(guest ? { guest } : {}) }
 }
 
 export function memberJson(m: MemberView) {

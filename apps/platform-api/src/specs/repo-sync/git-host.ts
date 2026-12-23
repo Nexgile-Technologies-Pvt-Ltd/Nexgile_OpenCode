@@ -168,6 +168,10 @@ export interface GitHostClient {
    * and diff: a host that gives no diffs (Azure DevOps) makes those of the first `diffs` files, none when it is left out.
    */
   compareCommits?(repo: RepoRef, base: string, head: string, opts?: { diffs?: number }): Promise<CommitChanges | null>
+  /** RPO-14: the commits a commit came after, the first one first (none for a branch's first commit); null when it is not there. */
+  parentsOf?(repo: RepoRef, commitSha: string): Promise<string[] | null>
+  /** RPO-14: the last commit that both have; null when they have none, or when either is not there. */
+  mergeBaseOf?(repo: RepoRef, a: string, b: string): Promise<string | null>
   /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
   lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
   /**
@@ -205,6 +209,8 @@ export function gitBlobSha(content: string | Uint8Array): string {
 
 const enc = encodeURIComponent
 const SHA = /^[0-9a-f]{40,64}$/
+/** The commit ids among what a host answered. */
+export const commitIds = (values: readonly unknown[]): string[] => values.filter((v): v is string => typeof v === 'string' && SHA.test(v))
 /** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
 export const INLINE_TREE_BYTES = 256 * 1024
 
@@ -285,6 +291,29 @@ export class GitHubHostClient implements GitHostClient {
       // the files are on the first page; one commit a page keeps the answer small (total_commits still counts them all)
       const body = await this.call<unknown>(repo, { endpoint: 'repos.compare', path: `/compare/${base}...${head}`, query: { per_page: 1 } })
       return parseComparison('repos.compare', body, { details: true })
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async parentsOf(repo: RepoRef, commitSha: string): Promise<string[] | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('parentsOf takes a commit id')
+    try {
+      const c = await this.call<{ parents?: unknown }>(repo, { endpoint: 'git.commit', path: `/git/commits/${commitSha}` })
+      return Array.isArray(c.parents) ? commitIds(c.parents.map((p: { sha?: unknown } | null) => p?.sha)) : null
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async mergeBaseOf(repo: RepoRef, a: string, b: string): Promise<string | null> {
+    if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
+    try {
+      // the files are on the first page only, and nothing here needs them
+      const c = await this.call<{ merge_base_commit?: { sha?: unknown } }>(repo, { endpoint: 'repos.compare', path: `/compare/${a}...${b}`, query: { per_page: 1, page: 2 } })
+      return commitIds([c.merge_base_commit?.sha])[0] ?? null
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

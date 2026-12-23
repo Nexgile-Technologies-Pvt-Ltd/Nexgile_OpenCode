@@ -375,6 +375,9 @@ GitHub cuts the list of a repository's files at 100,000 entries or 7 MB. Such a 
 `repository_trees` (RPO-6, [design documents](../specs/design-documents.md#checking-code-links)); the kill switch is
 `specs.code_areas`.
 
+With the code links the file `CODEOWNERS` is read, if there is one: at most three blobs, and only when its version changed
+([code owners](../specs/code-owners.md)).
+
 The code of a GitLab repository is read through the REST API, as GitHub's is
 ([design documents](../specs/design-documents.md#checking-code-links)): the branch's head, its list of files
 (`GET /projects/:id/repository/tree`, 100 entries a call, kept for each commit in `repository_trees`), comparisons
@@ -453,7 +456,7 @@ pushed** ([automations](../specs/automations.md)).
 |---|---|---|
 | Noticed | at once | within 15 minutes |
 | Default branch | every push | what was pushed between two looks, as one push |
-| Other branches (automations only) | every push | not noticed |
+| Other branches (automations, and [fixes on release branches](../specs/release-fixes.md)) | every push | not noticed |
 
 - **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab and Azure DevOps repository that is in use: one in a workspace
   that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call a

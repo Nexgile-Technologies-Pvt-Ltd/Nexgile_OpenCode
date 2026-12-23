@@ -124,8 +124,13 @@ export async function myChecks(tx: OrgTx, projectId: string, userId: string, que
 
 // ── who sends ───────────────────────────────────────────────────────────────
 
-/** Who may know the rules of each feature, the likeliest first: their answers and confirmations there, then reviews and approvals of specs that changed it, then decisions on its suggestions. */
-async function proposedPeople(tx: OrgTx, projectId: string, people: ReadonlyMap<string, ProjectPerson>): Promise<Map<string, string[]>> {
+/** RPO-12: the people behind the owners of each document's code, those with the most of it first (code-owners/service.ts); none while its switch is off. */
+export type CodeOwnersOfDocuments = (people: ReadonlyMap<string, ProjectPerson>) => Promise<ReadonlyMap<string, readonly string[]>>
+/** Owning a feature's code says less than an answer about one of its rules, and more than the approval of a spec that changed it. */
+const OWNS_CODE = 4
+
+/** Who may know the rules of each feature, the likeliest first: their answers and confirmations there, then owners of its code, reviews and approvals of specs that changed it, and decisions on its suggestions. */
+async function proposedPeople(tx: OrgTx, projectId: string, people: ReadonlyMap<string, ProjectPerson>, owners: ReadonlyMap<string, readonly string[]>): Promise<Map<string, string[]>> {
   const rows = await tx.named('specs.rule_checks.proposed')<{ documentId: string; userId: string; score: number }>`
     select x.document_id as "documentId", x.user_id as "userId", sum(x.score)::int as score from (
       select c.document_id, a.answered_by as user_id, 5 as score from rule_check_answers a join rule_checks c on c.org_id = a.org_id and c.id = a.check_id
@@ -138,19 +143,24 @@ async function proposedPeople(tx: OrgTx, projectId: string, people: ReadonlyMap<
       union all select s.document_id, s.decided_by, 1 from spec_suggestions s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature'
         where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status in ('accepted', 'rejected')
     ) x where x.user_id is not null group by 1, 2 order by 1, 3 desc, 2`
-  const out = new Map<string, string[]>()
-  for (const r of rows) {
-    const list = out.get(r.documentId) ?? []
-    if (list.length < L.proposed && mayAnswer(people.get(r.userId))) out.set(r.documentId, [...list, r.userId])
+  const scores = new Map<string, Map<string, number>>()
+  const add = (documentId: string, userId: string, score: number) => {
+    if (!mayAnswer(people.get(userId))) return
+    let of = scores.get(documentId)
+    if (!of) scores.set(documentId, (of = new Map()))
+    of.set(userId, (of.get(userId) ?? 0) + score)
   }
-  return out
+  // the owners first: of two with the same score the one with more of the code
+  for (const [documentId, ids] of owners) for (const id of ids) add(documentId, id, OWNS_CODE)
+  for (const r of rows) add(r.documentId, r.userId, r.score)
+  return new Map([...scores].map(([id, of]) => [id, [...of].sort((a, b) => b[1] - a[1]).slice(0, L.proposed).map(([userId]) => userId)]))
 }
 
 /** The features with their rules and who may know them, and everybody rules can be sent to. */
-export async function sendableAreas(tx: OrgTx, project: SpecsProjectRef): Promise<RuleCheckAreas> {
+export async function sendableAreas(tx: OrgTx, project: SpecsProjectRef, ownersOf: CodeOwnersOfDocuments): Promise<RuleCheckAreas> {
   const [order, rules, checks, everybody] = [await orderOf(tx, project.id), await checkableRules(tx, project.id), await lightChecks(tx, project.id), await projectPeople(tx, project)]
   const people = [...everybody.values()].filter(mayAnswer)
-  const proposed = await proposedPeople(tx, project.id, everybody)
+  const proposed = await proposedPeople(tx, project.id, everybody, await ownersOf(everybody))
   const waiting = await waitingCounts(tx, people.map((p) => p.id))
   const states = new Map<string, CheckableRule['state'][]>()
   for (const r of rules) states.set(r.documentId, [...(states.get(r.documentId) ?? []), r.state])

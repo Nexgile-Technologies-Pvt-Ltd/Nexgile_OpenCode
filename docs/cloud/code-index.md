@@ -24,7 +24,7 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 - Every file has one answer (CIX-1, `classifyPath`): the index takes it, or it is left out for one reason
   ([what is left out](#what-is-left-out)).
 - The index is lexical: words, identifiers split at camelCase and snake_case, and symbol names. Indexing never sends
-  code anywhere, and no model is involved.
+  code anywhere, and no model is involved. How it takes words that are not English: [below](#code-in-other-languages).
 - The files of a database (CIX-4): `.sql`; Oracle's packages, procedures, functions, triggers and types (`.pks`, `.pkb`,
   `.pck`, `.pkg`, `.prc`, `.fnc`, `.trg`, `.typ`, `.tps`, `.tpb`, `.pls`, `.plb`); views, tables, synonyms, definitions
   and data changes (`.vw`, `.tab`, `.syn`, `.ddl`, `.dml`); PostgreSQL, SQL Server, Db2 and Hive (`.psql`, `.pgsql`,
@@ -573,6 +573,39 @@ A repository's state is one of: `ready`, `indexing`, `not_indexed` (a main one b
 | `cache_full` | the space for opened repositories is in use |
 
 A failed one is tried again by the next question that needs it.
+
+### Code in other languages
+
+LNG-4. A search meets the words of a comment or a name in whatever language they are written.
+
+- **Chinese, Japanese and Korean** are taken as pairs of neighbouring characters: 注文合計 is found by 合計 and by a whole question
+  that has it. They have no spaces between the words, so before this a sentence was one word that nobody searched for. Pairs of
+  hiragana alone (です, から) are endings and particles and are left out. Half-width kana and full-width letters are read as their
+  usual form.
+- **Latin letters with marks** are taken as code writes them: ä, ö, ü and ß as ae, oe, ue and ss, others without the mark. "Kündigung"
+  finds `KUENDIGUNG`, and "numéro" `NUMERO`. A name is also split at a capital with a mark (`berechneÜbertrag`).
+- **Words left out of every search** are English ones and keywords only. The words that are everywhere in a repository's own
+  language count for little by themselves.
+- **Room.** Dense Japanese comments make an index two and a half times as large: 12.7 MB in place of 5.0 MB for 2,000 made-up
+  files of 10 MB with a sentence on every second line. Code with English comments takes what it took.
+- **No translation.** A question in English does not find a German name by itself: the project's terms do that.
+
+#### Names through the terms
+
+The names that a project's [terms](../specs/terms.md) give in **Name in the code** are looked for with the words of a search, by
+the agent's search of all repositories and by the code search of a design draft: "customer number" finds `KUNDNR`. The runner knows
+nothing of it: platform-api adds the names to the query (`withCodeNames`). Agreed terms only, and none while `specs.terms` is off.
+
+Measured on the small shop in three languages (`infra/dev/fixtures/shop-demo`, `laden-demo`, `shop-ja-demo`), with one question about
+each of its 13 rules, and the rule among the first three hits:
+
+| Code | Question | Before | Now |
+| --- | --- | --- | --- |
+| English | English | 13 | 13 |
+| German names and comments | German | 13 | 13 |
+| German names and comments | English | 2 | 2, with the terms 10 |
+| Japanese comments | English | 12 | 12 |
+| Japanese comments | Japanese | 1 | 12 |
 
 ### Searching all repositories
 

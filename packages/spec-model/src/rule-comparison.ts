@@ -150,6 +150,15 @@ function sameWord(a: Word, b: Word): boolean {
   return same >= 4 && same >= long.length * 0.55;
 }
 
+/** The numbers and the words with a meaning of a text that stand in none of the others in any form, and how many words with a meaning it has. */
+export function wordsNotIn(text: string, others: readonly string[]): { numbers: string[]; words: string[]; of: number } {
+  const own = wordsOf(text);
+  const there = others.flatMap(wordsOf);
+  const missing = own.filter((w) => !there.some((o) => sameWord(w, o)));
+  const pick = (number: boolean) => [...new Set(missing.flatMap((w) => (w.number === number ? [w.text] : [])))];
+  return { numbers: pick(true), words: pick(false), of: own.filter((w) => !w.number).length };
+}
+
 interface Read {
   words: Word[];
   /** What each word counts, by its place. */

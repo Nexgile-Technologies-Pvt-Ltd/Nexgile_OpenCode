@@ -43,6 +43,8 @@ const ROUTES = [
   'specs.contracts.list',
   'specs.document.get',
   'specs.document.markdown',
+  // the checks of a requirement leave out what nobody builds now
+  'specs.scope.document',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',

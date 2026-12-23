@@ -674,6 +674,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
   },
   {
+    key: 'specs.knowledge_connection_care',
+    description:
+      'Connections that nobody looks after (SRC-9): while off, no connection is checked on its own each day, nobody is told before or after its access ends, and nobody can say that they look after one (403 feature_disabled). Files that are read by whom SharePoint or Confluence names close 24 hours after a connection is let in no more, and not after seven days. Checking by hand, copying and what was stored stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeConnections.lookAfter'] },
+    enforcedIn: 'the route gate, and knowledge/connections/access.ts (careOn: the jobs knowledge.connections_due and knowledge.connection_check, the check of the readers before an answer, and the closing of files ask it), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
@@ -857,6 +868,16 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.publishTargets.create', 'specs.publishTargets.check', 'specs.publishTargets.setCredential', 'specs.publication.publish'] },
     enforcedIn: 'the four route gates above, specs/publishing/routes.ts (these, and the choice of a project) and specs/publishing/job.ts (the publishing, per organisation)',
+  },
+  {
+    key: 'specs.published_edits',
+    description:
+      'What somebody changes in a published page of Confluence comes back as suggestions and comments in its document, and the next publication waits until they are decided, for 14 days at most (SRC-18). While off, nobody looks for changes there, and the next publication writes over them, as before. The suggestions and comments that are there stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/publishing/job.ts (the look before each publication and once a day, per organisation)',
   },
   {
     key: 'specs.done_work_items',
@@ -1051,6 +1072,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
   },
   {
+    key: 'specs.release_fixes',
+    description:
+      "Release branches (RPO-14): an automation that starts on pushes can watch release branches as well, and a change that is on one of them and not on the default branch is listed on the Releases page. While off, a push to a release branch starts no automation through that setting and nothing is compared, the list is gone from the Releases page (its routes answer 403 feature_disabled) and nobody is told; the settings, the fixes that were found and their work items stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.releaseFixes.makeItem', 'specs.releaseFixes.close', 'specs.releaseFixes.open'] },
+    enforcedIn: 'also automations/triggers/code-push.ts and specs/release-fixes/ (the pushes, the looks, the list and the notice), per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",
@@ -1188,6 +1220,16 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide'] },
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
+  },
+  {
+    key: 'specs.project_guests',
+    description:
+      'Guests with a role on a whole project (SGN-10): Viewer, Commenter or Editor of one project until a day that must be named. While off, nobody can be given such a role, and the guests who have one are answered like strangers on everything but the documents they were given one by one; their API tokens and connected tools reach nothing of the organisation. The days on which accesses end, the questions before them and the confirmation every few months go on working, also for members with an end date. Nobody loses what they were given.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'authz/authorize.ts (every request and tool call of such a guest), specs/guests/routes.ts (an invitation to a project, their organisations) and mcp/store.ts, per organisation and person. The switch specs.guests turns these guests off too',
   },
   {
     key: 'specs.agent_job_guesses',
@@ -1485,7 +1527,7 @@ export const FLAGS = [
   {
     key: 'specs.terms',
     description:
-      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
+      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, its searches of the code do not look for a term's name in the code, and an export writes no glossary.md. The terms themselves stay.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -1898,6 +1940,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.code_owners',
+    description:
+      'Who owns the code, from the CODEOWNERS files of the repositories (RPO-12): while off, no file is read, long recovery runs are planned without owners, nobody is proposed as an owner where rules are sent for checking or review of a spec is asked for, the answers are empty (enabled: false), and nobody says who an owner is (403 feature_disabled). What people chose and the owners in plans that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeOwners.read', 'specs.codeOwners.setPeople'] },
+    enforcedIn: 'the route gates above, specs/code-owners/files.ts (the file; also for the plan of a run and the link checks), specs/code-owners/routes.ts (the answers) and specs/rule-checks/routes.ts (who is proposed)',
+  },
+  {
     key: 'specs.compare_systems',
     description:
       'The same capability in several systems (RPO-16): while off, the comparisons there are can be read and downloaded, nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a comparison or has the agent compare the rules (403 feature_disabled), a look at work ends as failed, and what an agent job answers then is not used.',
@@ -1907,6 +1960,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.comparisons.look', 'specs.comparisons.answer', 'specs.comparisons.delete', 'specs.comparisons.removeFeature', 'specs.comparisons.compare'] },
     enforcedIn: 'the route gates above, specs/comparisons/look.ts (the look) and specs/comparisons/compare.ts (the agent job)',
+  },
+  {
+    key: 'specs.expert_interviews',
+    description:
+      'Questions to people who know the work (RUL-5): an agent writes at most 15 questions about what nobody wrote down, one person answers them, and the answers become proposed rules. While off, its routes answer 403 feature_disabled, the pages are hidden, an agent at work on questions or answers ends without a result, and an accepted sentence confirms nothing. Questions, answers, suggestions and open points that were made stay. Also off while specs.rule_checks or specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.expertInterviews.list', 'specs.expertInterviews.start', 'specs.expertInterviews.get', 'specs.expertInterviews.write', 'specs.expertInterviews.state', 'specs.expertInterviews.read', 'specs.expertInterviews.pass', 'specs.expertInterviews.place', 'specs.expertQuestions.mine', 'specs.expertQuestions.answer', 'specs.expertQuestions.decide'] },
+    enforcedIn: 'the route gates above, specs/expert-interviews/service.ts (requireInterviews, startExpertInterviews) and its two agent job kinds (questions-kind.ts, answers-kind.ts)',
   },
   {
     key: 'specs.submodules',

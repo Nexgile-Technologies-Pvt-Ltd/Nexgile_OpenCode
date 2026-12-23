@@ -154,6 +154,9 @@ describe('what the account may do', () => {
     expect(await writer().missing(shop)).toEqual([])
     expect(boards.writes).toEqual([])
     expect(server.seen.filter((r) => r.method === 'POST').every((r) => r.path.includes('validateOnly=true'))).toBe(true)
+    // the number alone says it, whatever the status is
+    server.fail({ path: 'validateOnly' }, { kind: 'status', status: 400, body: { message: 'TF237111: The current user does not have permissions to save work items under the specified area path.' } })
+    expect(await writer().missing(shop)).toEqual([AZURE_WRITER_PERMISSION])
     server.fail({ path: 'validateOnly' }, { kind: 'status', status: 502 })
     await expect(writer().missing(shop)).rejects.toThrow()
   })

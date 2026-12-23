@@ -50,6 +50,7 @@ import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
 import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
 import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
+import { useCareSwitch } from '../knowledge/connections/access.ts'
 import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
@@ -255,6 +256,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
   useOwnersSwitch((orgId) => flags.isEnabled('specs.knowledge_owners', { orgId }))
+  useCareSwitch((orgId) => flags.isEnabled('specs.knowledge_connection_care', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useTicketSourcesSwitch(commentsOnOf({ flags }))
   useShownSourcesSwitch((orgId) => ({
@@ -271,6 +273,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       ssoEnforcementOff: config.sso.enforcementOff,
       // SGN-2: whether guests are let in at all, and the audit row of what they read
       guestsOn: (orgId, userId) => flags.isEnabled('specs.guests', { orgId, userId }),
+      // SGN-10: and with a role on a whole project
+      projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
       onGuest: guestVisits({ db, now, audit: auditSink }),
     })
   // PLT-12: every product notifies through this, in the transaction of its event.

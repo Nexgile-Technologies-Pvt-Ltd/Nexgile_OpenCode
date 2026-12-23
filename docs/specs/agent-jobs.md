@@ -375,6 +375,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.
+- Nor are `expert_questions` and `expert_answers` (RUL-5): **Ask an expert** starts the first, which may read the project's
+  repositories and writes questions for one person; each answer starts the second, unless one reads already. It has no tools
+  and no repository. What they write waits for a person ([expert-interviews.md](expert-interviews.md)).
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

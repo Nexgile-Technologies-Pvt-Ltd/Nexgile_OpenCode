@@ -10,12 +10,13 @@
  * - SGN-9 (while `specs.handover` is on): Remove first lists what the person looks after and passes it on with it, and
  *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
  *   connections the person was asked to look after.
+ * - SGN-10 (while `specs.project_guests` is on): owners and admins set the last day of a membership (`LastDayDialog.tsx`).
  * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
  *   who cannot do it themselves; everybody's own are in their account.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
+import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
 import { ORG_ROLES, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PassOnResult } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
@@ -26,12 +27,14 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { sessionStore, useSession } from '../../shell/session'
+import { lastDay } from '../../guest/model'
 import { DeputiesBlock, DeputiesCard } from '../../specs/deputies/DeputiesBlock'
 import { DEPUTIES_FLAG } from '../../specs/deputies/model'
 import { HandoverRequestsList, useHandoverRequests } from '../../specs/handover/HandoverRequests'
 import { LeftBehindBlock, useLeftBehind } from '../../specs/handover/LeftBehind'
 import { HANDOVER_FLAG, resultLines } from '../../specs/handover/model'
 import { PassOnDialog } from '../../specs/handover/PassOnDialog'
+import { PROJECT_GUESTS_FLAG } from '../../specs/guests/model'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -43,7 +46,8 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
+import { LastDayDialog } from './LastDayDialog'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
 
 const ROLE_HELP_KEYS: Record<InvitableRole, string> = {
   admin: 'web.settings.members.roleHelp.admin',
@@ -72,6 +76,7 @@ type Dialog =
   | { kind: 'invite' }
   | { kind: 'remove'; member: Member }
   | { kind: 'pass-on'; member: Member }
+  | { kind: 'last-day'; member: Member }
   | { kind: 'leave' }
   | { kind: 'revoke'; invitation: InvitationSummary }
   | { kind: 'link'; email: string; acceptUrl: string }
@@ -87,6 +92,7 @@ export default function MembersPage() {
   const mayPassOn = handover && mayPassOnThings(org.role)
   const left = useLeftBehind(platform, org.orgId, null, mayPassOn)
   const requests = useHandoverRequests(platform, org.orgId)
+  const lastDays = useFlag(PROJECT_GUESTS_FLAG, org.orgId) && !org.personal
   const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && mayPassOnThings(org.role)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -203,6 +209,7 @@ export default function MembersPage() {
               {m.userId === userId && <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>}
             </span>
             {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
+            {m.endsOn && <span className="block text-label-sm text-secondary" data-member-ends={m.endsOn}>{t('web.settings.members.lastDay.until', { date: lastDay(m.endsOn, locale) })}</span>}
           </div>
         </div>
       ),
@@ -242,6 +249,11 @@ export default function MembersPage() {
             <Forward className="size-4" aria-hidden="true" /> {t('specs.handover.passOn')}
           </button>
         )
+        const last = lastDays && mayEndMembership(org.role, m) && (
+          <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground" onClick={() => setDialog({ kind: 'last-day', member: m })} aria-label={t('web.settings.members.lastDay.of', { name: displayName(m) })} data-member-last-day-open="">
+            <CalendarClock className="size-4" aria-hidden="true" /> {t('web.settings.members.lastDay.action')}
+          </button>
+        )
         const act = controls.canLeave ? (
           <SecondaryButton className="gap-1.5" onClick={() => setDialog({ kind: 'leave' })}>
             <LogOut className="size-3.5" aria-hidden="true" /> {t('web.settings.members.leave')}
@@ -251,7 +263,7 @@ export default function MembersPage() {
             <UserMinus className="size-4" aria-hidden="true" /> {t('web.settings.members.remove')}
           </button>
         ) : null
-        return passOn || act ? <span className="inline-flex flex-wrap items-center justify-end gap-1">{passOn}{act}</span> : null
+        return last || passOn || act ? <span className="inline-flex flex-wrap items-center justify-end gap-1">{last}{passOn}{act}</span> : null
       },
     },
   ]
@@ -404,6 +416,20 @@ export default function MembersPage() {
           onDone={(result) => {
             left.refresh()
             if (result.removed) removed(dialog.member, result)
+          }}
+        />
+      )}
+      {dialog?.kind === 'last-day' && (
+        <LastDayDialog
+          orgId={org.orgId}
+          member={dialog.member}
+          name={displayName(dialog.member)}
+          onClose={() => setDialog(null)}
+          onSaved={(saved) => {
+            memberList.update(items => items.map(m => (m.userId === saved.userId ? saved : m)))
+            setProblem(null)
+            setNotice(saved.endsOn ? t('web.settings.members.lastDay.saved', { name: displayName(saved), date: lastDay(saved.endsOn, locale) }) : t('web.settings.members.lastDay.cleared', { name: displayName(saved) }))
+            setDialog(null)
           }}
         />
       )}

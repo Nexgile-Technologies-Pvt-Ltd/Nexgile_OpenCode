@@ -24,7 +24,8 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
-import { GUEST_MAY_KEYS, guestInviteRefusal, lastDay } from './model'
+import { projectPath } from '../specs/paths'
+import { GUEST_MAY_KEYS, guestInviteRefusal, guestInviteTitleKey, lastDay } from './model'
 import { guestOrgs } from './orgs'
 import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath } from './paths'
 import { setGuestWelcome } from './welcome'
@@ -83,7 +84,9 @@ export default function GuestInvitePage() {
       clearPendingInvitation(undefined, PENDING_GUEST_INVITATION_KEY)
       setGuestWelcome({ orgId: accepted.orgId, orgName: invitation.orgName, inviterName: invitation.inviterName, message: invitation.message })
       await guestOrgs.refresh()
-      navigateShell(accepted.documentId ? guestDocumentPath(accepted.orgSlug, accepted.documentId) : guestHomePath(accepted.orgSlug), { replace: true })
+      // SGN-10: which projects are theirs now is not what the tab knew
+      if (accepted.projectKey) await guestOrgs.refresh()
+      navigateShell(accepted.projectKey ? projectPath(accepted.orgSlug, accepted.projectKey) : accepted.documentId ? guestDocumentPath(accepted.orgSlug, accepted.documentId) : guestHomePath(accepted.orgSlug), { replace: true })
       return
     } catch (failure) {
       const own = guestInviteRefusal(failure)
@@ -125,7 +128,7 @@ export default function GuestInvitePage() {
     await sessionStore.signOut({ next: signInStartUrl(GUEST_INVITE_PATH, 'select_account') })
   }
 
-  const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.guest.invite.title')}</h1>
+  const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(guestInviteTitleKey(look.status === 'done' ? look.invitation : null))}</h1>
   const words = (problem: Problem) => t(guestProblemKey(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)
 
   if (!wellFormed) {

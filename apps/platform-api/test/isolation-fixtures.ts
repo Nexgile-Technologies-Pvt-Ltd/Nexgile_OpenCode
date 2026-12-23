@@ -88,6 +88,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
+import { aReleaseFix } from './helpers/release-fixes.ts'
 import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
@@ -753,6 +754,42 @@ function ruleCheckFixture(make: (c: { projectId: string; featureId: string; chec
   }
 }
 
+/** RUL-5: a question to A's owner in an interview of this state, and a sentence made of their answer to another. */
+function expertFixture(
+  make: (c: { projectId: string; featureId: string; interviewId: string; questionId: string; statementId: string; expertId: string; otherId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+  as: { state?: 'draft' | 'sent'; question?: 'waiting' | 'unknown'; statement?: 'proposed' | 'confirmed' } = {},
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const rule = ruleChangeFixture((c) => ({ params: { orgId: ctx.orgA.id, ...c } }))
+      const { input: made, ids } = await rule.setup!(ctx)
+      const { featureId } = made.params as { featureId: string }
+      const [interviewId, questionId, answeredId, statementId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [expertId, otherId] = [ctx.members.A.owner.userId, ctx.members.A.admin.userId]
+      const words = `What happens to invoice ${crypto.randomUUID()}?`
+      const [state, question, statement] = [as.state ?? 'sent', as.question ?? 'waiting', as.statement ?? 'proposed']
+      const sql = ctx.world.t.admin
+      const [row] = (await sql`
+        insert into expert_interviews (id, org_id, project_id, expert_user_id, created_by, state, sent_at)
+        select ${interviewId}, org_id, project_id, ${expertId}, ${otherId}, ${state}, case when ${state} = 'sent' then now() end from spec_documents where id = ${featureId}
+        returning project_id as "projectId"`) as [{ projectId: string }]
+      await sql`
+        insert into expert_questions (id, org_id, project_id, interview_id, position, kind, question, document_id, state, answered_at, read_at)
+        values (${questionId}, ${ctx.orgA.id}, ${row.projectId}, ${interviewId}, 10, 'own', ${words}, ${featureId}, ${question}, ${question === 'waiting' ? null : new Date()}, ${question === 'waiting' ? null : new Date()})`
+      if (state === 'sent') {
+        await sql`
+          insert into expert_questions (id, org_id, project_id, interview_id, position, kind, question, state, answer, answered_at, read_at)
+          values (${answeredId}, ${ctx.orgA.id}, ${row.projectId}, ${interviewId}, 20, 'own', ${words}, 'answered', ${words}, now(), now())`
+        await sql`
+          insert into expert_statements (id, org_id, project_id, interview_id, question_id, position, what, document_id, section, text, state, decided_at, problem)
+          values (${statementId}, ${ctx.orgA.id}, ${row.projectId}, ${interviewId}, ${answeredId}, 0, 'new', ${featureId}, 'requirements', ${words}, ${statement}, ${statement === 'proposed' ? null : new Date()}, ${statement === 'proposed' ? null : 'no_feature'})`
+      }
+      const input = make({ projectId: row.projectId, featureId, interviewId, questionId, statementId, expertId, otherId }, ctx)
+      return { input, ids: [...ids, interviewId, questionId, statementId, words], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-1.2: an imported database of A's project, with names only A knows. */
 function codeImportFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -946,6 +983,24 @@ function newCodeFixture(make: (f: ASpecProject & { folderId: string }, ctx: TwoO
       )
       const input = make({ ...p, folderId }, ctx)
       return { input, ids: [...p.ids, folderId, folder], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPO-14: a fix on a release branch of A's project, in a file only A knows. */
+function releaseFixFixture(make: (f: { projectId: string; fixId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, notNeeded = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const path = `src/${crypto.randomUUID()}.ts`
+      const fixId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => aReleaseFix(tx, { projectId: p.projectId, repositoryId: p.connectionId as string, path, now: ctx.world.clock.now, ...(notNeeded ? { notNeeded: { by: owner, reason: 'Of A alone' } } : {}) }),
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, fixId }, ctx)
+      return { input, ids: [...p.ids, fixId, path], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3856,6 +3911,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChecks.send': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { areas: [{ documentId: c.featureId, personIds: [c.userId] }] } })),
   'specs.ruleChecks.passOn': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { from: c.userId, to: null } })),
   'specs.ruleChecks.answer': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, checkId: c.checkId }, body: { answer: 'unknown' } })),
+  // RUL-5
+  'specs.expertInterviews.list': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.expertInterviews.start': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { expertId: c.otherId, documentIds: [c.featureId] } })),
+  'specs.expertInterviews.get': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId } })),
+  'specs.expertInterviews.write': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId }, body: { updatedAt: new Date().toISOString(), expertId: c.expertId, questions: [{ question: 'And now?' }] } }), { state: 'draft' }),
+  'specs.expertInterviews.state': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId }, body: { to: 'stopped' } })),
+  'specs.expertInterviews.read': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId } })),
+  'specs.expertInterviews.pass': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId, questionId: c.questionId }, body: { personId: c.otherId } }), { question: 'unknown' }),
+  'specs.expertInterviews.place': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, interviewId: c.interviewId, statementId: c.statementId }, body: { leave: true } }), { statement: 'confirmed' }),
+  'specs.expertQuestions.mine': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.expertQuestions.answer': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, questionId: c.questionId }, body: { answer: 'unknown' } })),
+  'specs.expertQuestions.decide': expertFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, statementId: c.statementId }, body: { answer: 'wrong' } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // IMP-1: what a spec of another organisation touches, and having it looked at
@@ -3925,6 +3992,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.guests.resend': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
   'specs.guests.revoke': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
   'specs.guests.updateGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId }, body: { role: 'viewer' } })),
+  'specs.guests.confirm': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId }, body: { grantIds: [g.grantId] } })),
   'specs.guests.endGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId } })),
   'guests.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   // under B's organisation A's guests are none: 200 with nobody ended (guests.integration.ts)
@@ -3947,6 +4015,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.newCode.putBack': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId } }), true),
   'specs.newCode.link': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { documentId: f.documentIds[1] as string } })),
   'specs.newCode.settings': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { weekly: false, alert: null } })),
+  // RPO-14: another organisation's fixes on release branches answer not_found, on every route
+  'specs.releaseFixes.list': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.releaseFixes.makeItem': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } })),
+  'specs.releaseFixes.close': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId }, body: { reason: 'Closed by B' } })),
+  'specs.releaseFixes.open': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } }), true),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),
@@ -4080,6 +4153,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeRules.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.codeRules.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, body: { folder: 'src', choice: 'leave_out' } }), { repository: true }),
   'specs.codeRules.noteSeen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  // RPO-12: the owners of A's code; B's owner reads none, has no file read again and says of nobody who they are
+  'specs.codeOwners.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.codeOwners.read': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.codeOwners.setPeople': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { owner: '@acme/billing', userIds: [], previous: [] } }), { repository: true }),
+  'specs.codeOwners.ofSpec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } }), { repository: true }),
   // DBR-4: what uses a table in A's repository; B's owner is not answered and starts no machine
   'specs.codeUses.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string, symbol: 'orders' } }), { repository: true }),
   'specs.codeUses.start': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
@@ -4285,6 +4363,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.setCredential': documentConnectionFixture({ body: { credential: { secret: 'intruder-secret' } } }),
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
+  'specs.knowledgeConnections.lookAfter': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
   'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),

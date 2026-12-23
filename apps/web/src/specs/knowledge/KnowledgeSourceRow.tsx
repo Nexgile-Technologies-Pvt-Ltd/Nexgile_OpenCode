@@ -18,7 +18,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeNotCopied, KnowledgeSyncRun, PlatformClient } from '@nexgile/platform-client'
-import { formatList, formatNumber } from '../../format'
+import { formatDate, formatList, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
@@ -195,6 +195,12 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {none && (
             <p className="break-words rounded-md border border-border bg-foreground/[0.03] px-3 py-2" data-knowledge-readers-you={readers.you}>
               {t(none, { system })}
+            </p>
+          )}
+          {/* SRC-9: until its files close, they are read by whom the source named last */}
+          {readers.notCheckedSince && (
+            <p className="break-words rounded-md border border-border bg-foreground/[0.03] px-3 py-2" data-knowledge-not-checked-since={readers.notCheckedSince}>
+              {t('specs.knowledge.source.notCheckedWhy', { date: formatDate(readers.notCheckedSince) })}
             </p>
           )}
           {p.canConnect && readers.all && <ClosedFiles source={source} orgId={p.orgId} count={readers.all.closed} client={p.client} />}

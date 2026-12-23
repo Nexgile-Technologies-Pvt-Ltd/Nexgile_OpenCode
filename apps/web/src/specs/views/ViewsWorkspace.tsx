@@ -28,7 +28,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { workItemProblem } from '../items/errors'
 import { itemRights } from '../items/model'
-import { onPartsOnly } from '../permissions'
+import { seesLess } from '../permissions'
 import { workItemsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
@@ -488,7 +488,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         {project && (
           <div className="flex flex-wrap items-center gap-2">
             {/* SGN-7: the code is not offered to somebody with a part of the project */}
-            {!onPartsOnly(project) && (
+            {!seesLess(project) && (
               <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
                 <ScanLine aria-hidden="true" className="size-4 shrink-0" />
                 {t('specs.agent.check.open')}

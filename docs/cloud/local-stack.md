@@ -639,7 +639,8 @@ are Linux).
 also `GITHUB_APP_WEBHOOK_SECRET`) and with `X-GitHub-Event` and `X-GitHub-Delivery`. The fake
 builds the payload for `installation.<action>` and `installation_repositories.<action>`
 (installation 1001), `push` (the newest commit of the default branch of `acme-dev/hello-world`,
-or `--repo owner/name`), `pull_request.<action>` (the newest PR of the repository) and `ping`. For
+or `--repo owner/name`; a test can name another `branch` and the commit `before` in the body, and gets the push that
+deleted the branch when it is not there), `pull_request.<action>` (the newest PR of the repository) and `ping`. For
 any other event, post your own payload: `curl -X POST http://127.0.0.1:4110/_dev/webhooks/<event>
 -H 'content-type: application/json' -d '{"payload": {...}}'`. The command prints the delivery id
 and platform-api's answer, and exits 1 when platform-api does not take it.

@@ -17,7 +17,7 @@ words, and the export hands them to your coding agents.
 | Words not to use | One per line, at most 20. Documents get a hint at them |
 | Phrases that are fine | One per line, at most 20: they hold a word not to use and are right as they are, such as `HTTP client` |
 | Other words for it | One per line, at most 20: they mean the same and may be used |
-| Name in the code | Such as `Customer` or `crm_customers`, at most 200 characters |
+| Name in the code | Such as `Customer`, `KUNDNR` or `crm_customers`, several with commas, at most 200 characters. The agent's search of the code looks for it |
 | Whom to ask | A member of the organisation |
 | Agreed | Ticked: documents, readers, the agent and the export use it. Not ticked: a proposal, which nothing uses |
 
@@ -37,6 +37,9 @@ next Save replaces their change.
 - **Ask the agent to collect terms** puts the request in the agent's question box. The agent reads the documents, and
   what it finds arrives in the list as "Proposed by the agent" (`propose_terms`, [mcp.md](mcp.md#propose_terms)). Press
   **Agree**, change it first, or delete it. Until then nothing uses it.
+- **Reverse engineering** proposes the names of code that is in another language than the documents, such as "customer number"
+  with the name `KUNDNR` in the code ([reverse-engineering.md](reverse-engineering.md#code-in-another-language), LNG-4). They
+  wait for **Agree** too.
 
 ## The hint in documents
 
@@ -69,6 +72,10 @@ on, in the documents beside it and in the features the spec changes: at most 50 
 never the whole list. The words stand in the prompt as data. In a chat, the agent reads the list with `list_terms`
 ([mcp.md](mcp.md#list_terms)), and so does a connected coding agent.
 
+A term leads to the code (LNG-4): the agent's search of all repositories and the code that a design draft gets look for a
+term's **Name in the code** too, when what they look for has the term, another word for it or a word not to use. So "customer
+number" finds `KUNDNR`. Several names stand in the field with commas between them. A proposed term is not used.
+
 ## `glossary.md`
 
 An export writes the agreed terms of the project, with the organisation's that it uses, to `glossary.md` in the
@@ -86,4 +93,5 @@ organisation's apply to the copy anyway.
 ## Turning it off
 
 The kill switch `specs.terms` ([kill-switches.md](../runbooks/kill-switches.md#specsterms)) turns off everything above
-at once: the list still shows and cannot be changed, and no document, prompt or export uses it. No term is deleted.
+at once: the list still shows and cannot be changed, and no document, prompt, search of the code or export uses it. No term is
+deleted.

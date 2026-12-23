@@ -95,8 +95,9 @@ describe('github-fixtures seed', () => {
     }
     // A repository in no installation is named, not checked: no installation token reaches it. They are in none on
     // purpose: BRN-3.3's billing-demo, BRN-1.3's shop-demo, CIX-2's dotnet-demo, CIX-3's jsp-demo, DBR-4's payroll-demo,
-    // CIX-7's platforms-demo, CIX-8's rules-demo, CIX-10's figures-demo and DBR-9's exports-demo are copied only by the install of the test that uses them
-    expect(fixtures.repositories.filter(r => !installed.includes(r)).map(r => r.fullName)).toEqual(['acme-dev/billing-demo', 'acme-dev/shop-demo', 'acme-dev/dotnet-demo', 'acme-dev/jsp-demo', 'acme-dev/payroll-demo', 'acme-dev/platforms-demo', 'acme-dev/rules-demo', 'acme-dev/figures-demo', 'acme-dev/exports-demo'])
+    // CIX-7's platforms-demo, CIX-8's rules-demo, CIX-10's figures-demo, DBR-9's exports-demo and LNG-4's laden-demo and shop-ja-demo are copied
+    // only by the install of the test that uses them
+    expect(fixtures.repositories.filter(r => !installed.includes(r)).map(r => r.fullName)).toEqual(['acme-dev/billing-demo', 'acme-dev/shop-demo', 'acme-dev/dotnet-demo', 'acme-dev/jsp-demo', 'acme-dev/payroll-demo', 'acme-dev/platforms-demo', 'acme-dev/rules-demo', 'acme-dev/figures-demo', 'acme-dev/exports-demo', 'acme-dev/laden-demo', 'acme-dev/shop-ja-demo'])
     expect(ctx.lines).toContain("acme-dev/billing-demo: in no installation, so not checked (a test's own install copies it)")
     expect(ctx.lines).toContain("acme-dev/shop-demo: in no installation, so not checked (a test's own install copies it)")
     // The fake built them on start, so the seed kept them; the log never holds a token.

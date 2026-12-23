@@ -1097,6 +1097,34 @@ read about it: [docs/specs/second-look.md](../../docs/specs/second-look.md). All
   `writeFindings`. A contradiction with a confirmed rule becomes a proposed open point at once (`points.ts`).
 - Kill switch `specs.second_look`. Tests: `second-look/__tests__/`, `packages/spec-model/src/__tests__/rule-comparison.test.ts`.
 
+**Questions to a person who knows the work (RUL-5, `src/specs/expert-interviews/`, migration `0306_expert_interviews.sql`).** What
+people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-interviews.md). Below `/spec-projects/:projectId`:
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /expert-interviews` | `specs.expertInterviews.list` | `specs.document.edit` |
+| `POST /expert-interviews` | `specs.expertInterviews.start` | `specs.document.edit` |
+| `GET /expert-interviews/:interviewId` | `specs.expertInterviews.get` | `specs.document.edit` |
+| `PUT /expert-interviews/:interviewId/questions` | `specs.expertInterviews.write` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/state` | `specs.expertInterviews.state` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/read` | `specs.expertInterviews.read` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/questions/:questionId/pass` | `specs.expertInterviews.pass` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/statements/:statementId/place` | `specs.expertInterviews.place` | `specs.document.edit` |
+| `GET /expert-questions` | `specs.expertQuestions.mine` | `specs.project.view` |
+| `PUT /expert-questions/:questionId` | `specs.expertQuestions.answer` | `specs.document.suggest`, one's own only |
+| `PUT /expert-questions/statements/:statementId` | `specs.expertQuestions.decide` | `specs.document.suggest`, one's own only |
+
+- **The agent** has two kinds of job, which only this module creates: `expert_questions` (gaps of `gaps.ts`, the knowledge search,
+  the checkout) and `expert_answers` (no files, no tools). `parseExpertAnswers` (`packages/spec-model/src/expert-interview.ts`) keeps a
+  sentence only when it rests on words of the answer and has no number that nobody said. One job works on an interview at a time;
+  an answer that comes meanwhile is read by the next one (`onInterviewJobFinished`).
+- **What becomes of a sentence** (`carry.ts`): a suggestion with the source `statement`, a rule that looks wrong
+  (`rule-checks/code-wrong.ts` `pointAgainstCode`), a confirmation or a source, in the person's name. The suggestion's id is the
+  sentence's, so that a second try makes none. Once it is accepted, `followStatements` confirms the rule.
+- **Events** `specs.expert_interview.*`: ids and counts, never a question or an answer. Kill switch `specs.expert_interviews`. Tests:
+  `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
+  `test/skill-harness/expert-interview.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -1183,12 +1211,13 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /spec-projects/:projectId/guests` `?specId=&documentId=` | `specs.guests.list` | `specs.members.manage` (the project's Owners and Admins) |
-| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
+| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds or wholeProject, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
 | `POST /spec-projects/:projectId/guest-invitations/:invitationId/resend`, `DELETE …/:invitationId` | `specs.guests.resend`, `specs.guests.revoke` (204) | the same |
 | `PATCH`, `DELETE /spec-projects/:projectId/guest-grants/:grantId` `{ role?, endsOn? }` | `specs.guests.updateGrant`, `specs.guests.endGrant` (204) | the same |
+| `POST /spec-projects/:projectId/guest-grants/confirm` `{ grantIds }` | `specs.guests.confirm` | the same |
 | `GET /guests` `?state=current\|ended&domain=&cursor=&limit=` | `guests.list` | `guest.manage` (the organisation's owners and admins) |
 | `POST /guests/end` `{ guestIds or domain }` | `guests.end` | the same |
-| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso }` | `guests.settings`, `guests.updateSettings` | the same |
+| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso, reviewMonths?, agent?, agentAnswers? }` | `guests.settings`, `guests.updateSettings` | the same |
 | `POST /api/v1/guest-invitations/lookup`, `…/accept` `{ token }` | `guest.invitations.lookup`, `guest.invitations.accept` | the signed-in person |
 | `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
 | `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
@@ -1203,6 +1232,10 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 - **Who is a guest now** is one rule, `guest_stays_of()` and `guest_documents_of()` in the database: a stay that has not
   ended, of a live account that is no member, in a live organisation whose settings let them in; a grant whose last day is
   not over, on a live document of a live spec in a project that is not archived.
+- **A role on a whole project** (SGN-10, [ADR 0028](../../docs/adr/0028-guests-of-a-project.md)) is a grant without a spec and a
+  document. Such a guest uses the project's own routes: `authorize()` lets them in when the route is in `GUEST_PROJECT_ROUTES`
+  (`src/authz/guest-project-routes.ts`), an API token of theirs too, and a tool when it is in `AREA_TOOLS`. The policies `area_limit`
+  and `guest_limit` close the other projects and the organisation, `specs/agent-chat/guest-limit.ts` counts the answers of the agent.
 - **Closing open pages.** Each change calls `notifyRightsChanged` (a project) or `notifyOrgRightsChanged` (the organisation);
   the live connection asks for the right again and closes with 4403 or 4404.
 - **Approvals.** `spec_phase_approvals` keeps `signed_name` and `guest_domain`. `guestApprovers` names the guests who may
@@ -1212,11 +1245,15 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 - **Audit.** `specs.guest.invited|invitation_resent|invitation_revoked|access_changed|access_ended`, `guest.accepted|ended|
   invitation_withdrawn|settings_changed`, and `guest.document_read` once a guest, document and day; ids and counts, never an
   address, a title or a message.
-- **Jobs.** `guests.expire`, every minute, ends what is over and closes open pages; `guests.cleanup`, daily, deletes
-  invitations 7 days after their link stopped working. Kill switch `specs.guests`.
+- **Jobs.** `guests.expire`, every minute, for each organisation with something due: ends accesses (`specs/guests/leave.ts` revokes the
+  tokens and lists what they looked after) and memberships (`modules/orgs/ending.ts`) whose last day is over, asks 14 days and 1 day
+  before, has the projects' Owners confirm their guests and pauses what nobody confirmed (`review.ts`); `guests.cleanup`, daily, deletes
+  invitations 7 days after their link stopped working. Kill switches `specs.guests` and
+  `specs.project_guests`.
 
 Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security, approving, the live connection, the
 organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
+`src/specs/guests/__tests__/` and `test/guest-project-routes.integration.ts` (a role on a whole project, and what ends by itself),
 `test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
 **When somebody leaves (SGN-9, `src/handover/`, migration `0228_handover.sql`).** Lists what a person looks after and gives
@@ -1298,6 +1335,25 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+
+**Fixes on release branches (RPO-14, `src/specs/release-fixes/`, migration `0307_release_fixes.sql`).** Changes that were made on
+a release branch and that the default branch does not have. People read about it in
+[docs/specs/release-fixes.md](../../docs/specs/release-fixes.md); its routes are in the table of the documents below.
+
+- **Which branches.** `watched.ts`: those that a code push trigger with `releaseBranches` watches, by the project's releases or by
+  a pattern; the automations' own runs for them start in `src/automations/triggers/code-push.ts`.
+- **The look.** `pushes.ts` queues one `specs.release_fixes.look` job for each project a pushed repository is connected to; a push
+  to the default branch queues `specs.release_fixes.recheck` where fixes are open. `look.ts` walks the branch's own commits since
+  the last look, `answers.ts` reads the files, and `change.ts` (pure) says whether a change is there, by its lines and not by its
+  commit. Only hashes of the lines are stored. A host that fails is asked again, 12 times; a comparison that it cannot make is
+  left out from the 4th time.
+- **Reading and answering.** `view.ts` (the list), `work-item.ts` (the item's text), `routes.ts`.
+- **The notice.** `specs.release_fixes.tell`: once a day at most for a project, a day after a fix was found.
+- **Off.** The kill switch `specs.release_fixes`; looks also stop with `specs.repo_sync`.
+
+Tests: `src/specs/release-fixes/__tests__/` (changes compared; pushes to three branches of both hosts, the routes, the notice),
+`src/automations/__tests__/triggers.integration.ts`, `apps/web/e2e/specs/specs-release-fixes.e2e.ts`.
+
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
 
@@ -1544,6 +1600,10 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/release-fixes` | `specs.releaseFixes.list` (RPO-14: the changes on release branches that the default branch does not have, the last 20 closed ones, the branches that releases name, and whether an automation watches any; `state` `off` or `ready`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/work-item` | `specs.releaseFixes.makeItem` (the new list; one item for a fix, however often it is asked; audited `specs.release_fixes.item_made`) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/close` `{ reason }` | `specs.releaseFixes.close` (not needed on the default branch; of two people at once the first reason stays; audited without the reason) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/open` | `specs.releaseFixes.open` (a fix that was said not to be needed is listed again; 409 `conflict` for one that a push closed) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
@@ -3723,6 +3783,27 @@ in `recovery_documents.document_id` and moves features that were created earlier
 `specs.recovery_run.areas_ready` (at most one an hour), `.budget_low` (once for each budget), `.paused` and `.ended`; what was told
 already is on the run's row, written in the transaction of the change.
 
+**Who owns the code (RPO-12, #986; migration `0304_code_owners.sql`; guide
+[docs/specs/code-owners.md](../../docs/specs/code-owners.md)).** `src/specs/code-owners/`: `files.ts` (reads and keeps the CODEOWNERS file),
+`service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by
+`packages/shared/src/codebase-index/code-owners.ts` (pure).
+
+| Route | Action | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/code-owners` | `specs.document.read` | Each repository's file, its owners and the people they are; whom to choose from only for who may choose |
+| `POST …/code-owners/read` | `specs.document.edit` | Reads one repository's file again, at the head of its default branch (10 a minute a person) |
+| `PUT …/code-owners/people` | `specs.document.edit` | Who an owner is in this project; nobody: the linked account or the address counts again |
+| `GET …/specs/:specId/code-owners` | `specs.document.read` | The owners of the code that a spec's documents and the features it changes link to |
+
+- The file is read where the list of the repository's files is at hand (`ownersAt`): by `recovery/jobs.ts` for a plan, by the check of code
+  links (`linkCheckEnv`'s `owners`, which never fails a check), and by the route. The blob's id says whether it changed.
+- An owner is, in this order: the people somebody chose; the person of the project who linked that GitHub account (system task
+  `specs.code_owners`), for files on GitHub only; the person with that address. Whoever has no role in the project is left out.
+- `recovery/plan.ts` divides the code along the owners' folders and says in each place of an area who owns how many files (`paths[].owners`).
+  The agent's prompt has the places without the owners. `rule-checks/read.ts` proposes the owners of a feature's code.
+- A name from the file is data: it is in no prompt, log line, metric or audit entry. Kill switch `specs.code_owners`. Tests:
+  `code-owners/__tests__/`, `recovery/__tests__/plan.test.ts`, `packages/shared/src/codebase-index/__tests__/code-owners.test.ts`.
+
 **Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
 [docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and
 changes), `csv.ts` (the export), `agent.ts` (what `list_live_features` and the search answer for one place).
@@ -4120,12 +4201,16 @@ in each list (`term_key`, `termKey`), forced row-level security with the usual `
   that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
   `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
   `source` `agent`.
+- **A term's name in the code** (LNG-4, `withCodeNames`) is added to what `search_code_all` and the code search of a design
+  draft (`agent-jobs/code-query.ts`) look for, when their words have the term: "customer number" finds `KUNDNR`. The query stays
+  within the runner's limit (300 and 500 characters; a design draft's headings leave 120 for the names).
 - **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
   `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
   fields changed, never a word or a meaning. Logs hold ids only.
 
 Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
 `src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"LNG-4" in `src/specs/__tests__/open-repository.integration.ts` and `src/specs/agent-jobs/__tests__/code-query.test.ts`,
 "the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
 
 ## Document templates
@@ -4651,12 +4736,21 @@ anyone else gets 404, signed out 401.
       `__tests__/knowledge-places.integration.ts` (SharePoint), and in the browser
       `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` and `specs-knowledge-sharepoint.e2e.ts`. In `apps/web`, the dialog is
       `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts` and `filters-model.ts`.
-  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
+  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,lookAfter,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
     `specs.knowledge_connections` (default on): the routes that call answer 403 `feature_disabled`; the list,
     pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
     kinds, words and counts only.
+  - *When its access ends* (SRC-9, `care.ts` and `access.ts`, migration `0305_knowledge_connection_access.sql`): `knowledge.connections_due`
+    (hourly) queues `knowledge.connection_check` for each connection once a day and tells who looks after it and the Owners 30, 14, 7 and 1 day before
+    the end and on the day (`knowledge.connection_ending`; the dedupe key has the end and the number of days, so each comes once).
+    `access_ended_at` is set by a check or a run that is refused, never by one that got no answer, and cleared by a good one. For 7 days after
+    it the files of rule `source` keep their readers (`keepsReaders`, asked by `readers/fresh.ts` and `closeUnchecked`), and hits, files, sources and the
+    agent's lines carry `notCheckedSince`. Who looks after a connection is SGN-9's list (`handover_things`, kind `connection`), else who made it;
+    `lookAfter` writes it. `config.ownAccount`: the credential is of a person's own account (Figma always; Atlassian's Cloud by its address;
+    Jira Data Center when a member has the address that `/myself` answers, which is not stored). Kill switch `specs.knowledge_connection_care`.
+    Tests: `__tests__/connection-care.test.ts`, `__tests__/knowledge-connection-care.integration.ts`.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
@@ -4668,7 +4762,7 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`, `access_ended`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.

@@ -4,7 +4,7 @@
  * filter from the address, and the bodies and labels of "Accept all from…" and "Reject all from…".
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
-import { fromWord } from '@nexgile/shared/specs/comment-author'
+import { fromWord, isFromPage } from '@nexgile/shared/specs/comment-author'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
@@ -48,8 +48,9 @@ export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t:
 /** The person a suggestion is from, or the person its program acts for ("someone" once that account is gone). */
 const personOf = (record: Pick<Suggestion, 'authorName'>, t: Translate): string => record.authorName ?? t('specs.suggestions.source.someone')
 
-/** That person, with the author the file names for a tracked change brought back from Word (SGN-3.3). */
-export function authorOf(record: Pick<Suggestion, 'authorName' | 'sourceRef'>, t: Translate): string {
+/** That person, with the author the file names for a tracked change brought back from Word (SGN-3.3), or "Someone in Confluence" (SRC-18). */
+export function authorOf(record: Pick<Suggestion, 'source' | 'authorName' | 'sourceRef'>, t: Translate): string {
+  if (isFromPage(record)) return t('specs.comments.source.publishedPage')
   return fromWord(personOf(record, t), record.sourceRef, t)
 }
 

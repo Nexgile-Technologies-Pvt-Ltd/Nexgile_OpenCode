@@ -11,7 +11,7 @@
 import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { registerOnUserDisabled } from '../identity/hooks.ts'
-import { registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
+import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
 import { revokeWhere } from './store.ts'
 
 export function registerApiTokenHooks(deps: { auditSink: AuditSink; logger: Logger }): () => void {
@@ -22,7 +22,7 @@ export function registerApiTokenHooks(deps: { auditSink: AuditSink; logger: Logg
         {
           action: 'api_token.revoked',
           orgId: event.orgId,
-          actor: { type: 'user', id: event.actor.userId },
+          actor: auditActorOf(event),
           target: { type: 'api_token', id: t.id },
           outcome: 'success',
           details: { kind: t.kind, reason: 'member_removed' },
