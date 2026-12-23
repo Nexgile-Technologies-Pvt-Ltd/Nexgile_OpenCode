@@ -227,6 +227,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `greenfield-clinics/`: **Clinic orders** (`CLIN`, no repository), for **Link requirements to goals** (SCP-14): **Problem and
   goals** with five goals that have IDs, and the specs `ordering`, `delivery` and `invoices` with 20 requirements that nobody
   linked. A dark theme and a map for visitors serve no goal, and nothing serves the last goal.
+- `greenfield-support/`: **Bike shop support** (`HELP`, no repository), for **Describe AI behaviour** (DSI-7): its product
+  document says which model answers customers and what the chat shows, and the spec `assistant` says nothing about how the AI
+  has to answer, how often it must be right and when a person takes over.
 
 ## Layout
 

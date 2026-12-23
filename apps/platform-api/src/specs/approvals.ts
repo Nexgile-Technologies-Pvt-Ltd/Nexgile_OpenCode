@@ -103,7 +103,7 @@ import {
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
 import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
@@ -1782,10 +1782,10 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
   const kind = phase as SpecDocKind
   // LNG-3: in every language, since the project's may have been another one when the spec was made
   const starters = SPEC_LANGUAGES.map((language) => buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { language }))
-  // RPL-2: a spec that moves data starts with criteria and tasks of its own, numbered as the project writes them
+  // RPL-2, DSI-7: a spec that moves data or uses AI starts with criteria of its own, numbered as the project writes them
   if (doc.type === 'feature') {
     const standard = await projectWritingStandard(tx, doc.projectId)
-    for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+    for (const starter of SPEC_STARTERS) for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter }))
   }
   return !hasOwnText(doc.markdown, starters)
 }
