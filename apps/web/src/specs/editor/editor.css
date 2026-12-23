@@ -932,6 +932,8 @@
 .spec-editor .spec-demand-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .spec-editor .spec-source-mark[data-to-check] { border-color: var(--info-solid); background: var(--info-tint); color: var(--info-text); }
 .spec-editor .spec-source-mark-sign { font-weight: 700; }
+/* REG-3: one of the files is a draft or replaced; the words are in its name */
+.spec-editor .spec-source-mark[data-doubtful] { border-color: var(--info-solid); color: var(--info-text); border-style: dashed; }
 .spec-editor .spec-source-mark:hover,
 .spec-editor .spec-demand-mark:hover { background: var(--foreground-5, transparent); }
 .spec-editor .spec-source-mark:focus-visible,

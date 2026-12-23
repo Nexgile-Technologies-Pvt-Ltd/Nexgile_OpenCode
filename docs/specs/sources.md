@@ -54,6 +54,8 @@ two seconds, in every open tab.
 Each source shows the file with its version, the headings and the quote, who named it and when, and says when:
 
 - the file has a newer version now, or was deleted;
+- the file is a draft or was replaced, or looks like it ([knowledge.md](knowledge.md#draft-valid-or-replaced)). The mark in the text has
+  a dashed line then and says it to a screen reader, and the Approve dialog counts these places;
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
 - lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and

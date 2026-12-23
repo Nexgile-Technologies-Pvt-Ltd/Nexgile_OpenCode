@@ -1344,6 +1344,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.pages.') &&
             // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
             !id.includes('.copies.') &&
+            // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
+            id !== 'specs.knowledge.state.set' &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
             !id.startsWith('specs.knowledgeConnections.') &&
             // JSY-1.1: Jira projects are chosen by the organisation's Owners and Admins, with its own (src/trackers/__tests__/trackers.integration.ts)

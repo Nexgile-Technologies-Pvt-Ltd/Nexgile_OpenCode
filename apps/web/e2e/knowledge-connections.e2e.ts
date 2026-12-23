@@ -26,8 +26,8 @@ import { stack } from './support/stack.ts'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
 const connections = (org: TestOrg) => `/o/${org.slug}/settings/connections`
 const card = (page: Page, name: string) => page.locator('[data-connection]').filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) })
-const action = (page: Page, name: string, what: 'check' | 'edit' | 'credential' | 'pause' | 'resume' | 'remove') => card(page, name).locator(`[data-connection-action="${what}"]`)
-const dialog = (page: Page, name: 'connect' | 'edit-connection' | 'replace-connection-credential' | 'remove-connection') => page.locator(`dialog[data-settings-dialog="${name}"]`)
+const action = (page: Page, name: string, what: 'check' | 'edit' | 'states' | 'credential' | 'pause' | 'resume' | 'remove') => card(page, name).locator(`[data-connection-action="${what}"]`)
+const dialog = (page: Page, name: 'connect' | 'edit-connection' | 'connection-states' | 'replace-connection-credential' | 'remove-connection') => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: string) => page.locator(`[data-connection-field="${name}"]`)
 
 /** Orders something of the made-up document systems. */
@@ -219,6 +219,29 @@ test.describe('at 320 px', () => {
     await expect(action(page, 'Wiki', 'resume')).toBeFocused()
     await press('Enter')
     await expect(card(page, 'Wiki')).toHaveAttribute('data-connection-state', 'ok')
+
+    // REG-3: a page status that no page has yet, and what it means here
+    await tabTo(action(page, 'Wiki', 'states'))
+    await press('Enter')
+    const states = dialog(page, 'connection-states')
+    await expect(states).toContainText(words('states.empty'))
+    await tabTo(states.locator('[data-state-word-new]'))
+    await page.keyboard.insertText('Waiting for the works council')
+    await press('Enter')
+    const meaning = states.locator('[data-state-word="Waiting for the works council"] select')
+    await expect(meaning).toBeFocused()
+    await meaning.selectOption('draft')
+    await fits()
+    await expectNoSeriousViolations(page)
+    await tabTo(states.getByRole('button', { name: words('save') }))
+    await press('Enter')
+    await expect(states).toHaveCount(0)
+    await expect(page.getByText(words('states.saved', { name: 'Wiki' }))).toBeVisible()
+    await tabTo(action(page, 'Wiki', 'states'))
+    await press('Enter')
+    await expect(meaning).toHaveValue('draft')
+    await press('Escape')
+    await expect(states).toHaveCount(0)
 
     await tabTo(action(page, 'Wiki', 'remove'))
     await press('Enter')

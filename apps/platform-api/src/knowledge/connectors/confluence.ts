@@ -26,6 +26,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_EXTENSIONS, knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { z } from 'zod'
 import { linkedPages, storageDocument, withPageAddresses, type LinkedPage } from '../convert/confluence-pages.ts'
+import { PAGE_STATE } from '../connections/check.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource } from './connector.ts'
@@ -69,6 +70,8 @@ interface PageBody {
   storage: string
   version: string | null
   modifiedAt: Date | null
+  /** REG-3: its status (Cloud) or its labels (Data Center); absent when the account may not see that. */
+  stateWords?: string[]
 }
 
 /** What Cloud and Data Center do each in their own way. */
@@ -150,6 +153,21 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
     }
     return found
   }
+  /**
+   * REG-3: the page's status, the coloured word beside its title. It is asked for with a page's new version, because a page
+   * whose status is set or taken away gets one. It needs a right of its own that a token need not have, and that the check
+   * of the connection looked for: without it nothing is said, and the connection works all the same.
+   */
+  let hasStatus = connection.session.config.readsStates !== false
+  async function statusOf(id: string): Promise<string[] | null> {
+    if (!hasStatus) return null
+    const answer = await connection.getIfAllowed(PAGE_STATE(id), opts)
+    if (answer === undefined) hasStatus = false
+    if (!answer) return null
+    const name = textOf(recordOf(answer.contentState).name)
+    return name ? [name] : []
+  }
+
   /** What is below a whiteboard or a database of Confluence, which we do not read, stands at the top. */
   const parentIn = (content: Json) => (content.parentType === 'page' || content.parentType === 'folder' ? textOf(content.parentId) : null)
 
@@ -197,7 +215,8 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
       const p = await get(`/api/v2/pages/${encodeURIComponent(id)}?body-format=storage`)
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
-      return bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt)
+      const status = await statusOf(id)
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.createdAt), ...(status ? { stateWords: status } : {}) }
     },
     async file(id, pageId, version) {
       // the only documented way to an attachment's bytes for a token with scopes; it leads to Atlassian's host for files
@@ -227,6 +246,9 @@ export function nextV1(answer: Json): string | null {
   const next = textOf(recordOf(answer._links).next)
   return next?.startsWith('/rest/api/') ? next : null
 }
+
+/** The labels everybody sees, not somebody's own (`my:`). */
+const labelsOf = (page: Json) => listOf(recordOf(recordOf(page.metadata).labels).results).filter((l) => l.prefix === undefined || l.prefix === 'global').map((l) => textOf(l.name)).filter((name) => name !== null)
 
 function dataCenterAttachment(base: string, pageId: string, a: Json): SourceNode | null {
   const id = textOf(a.id)
@@ -278,6 +300,8 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
           {
             id, kind: 'page', parentId: textOf(listOf(p.ancestors).at(-1)?.id), name: textOf(p.title) ?? id, url: addressOf(base, recordOf(p._links).webui), version: textOf(version.number), modifiedAt: momentOf(version.when),
             labelled: settings.label !== undefined && listOf(recordOf(recordOf(p.metadata).labels).results).some((l) => isGlobalLabel(l, settings.label!.name)),
+            // a label is set without a new version of the page, so the list has to say it
+            stateWords: labelsOf(p),
           },
           ...files.map((a) => dataCenterAttachment(base, id, a)).filter((a) => a !== null),
         ]
@@ -285,10 +309,10 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
       return { nodes: nodes.flat(), next: nextV1(answer) }
     },
     async page(id) {
-      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version`)
+      const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,metadata.labels`)
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
-      return bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when)
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when), stateWords: labelsOf(p) }
     },
     async file(id) {
       // the address of its bytes, which has its version in it
@@ -321,7 +345,7 @@ export function attachedFile(name: string, mediaType: string | null): { name: st
 
 function itemOf(node: ChosenNode): SourceItem {
   const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt }
-  if (node.kind === 'page' || !node.page) return { ...common, name: `${node.name}.html`, contentType: 'text/html', sizeBytes: null }
+  if (node.kind === 'page' || !node.page) return { ...common, name: `${node.name}.html`, contentType: 'text/html', sizeBytes: null, ...(node.stateWords ? { stateWords: node.stateWords } : {}) }
   const file = attachedFile(node.name, node.mediaType)
   return { ...common, name: `${node.page.name} - ${file.name}`, contentType: file.contentType, sizeBytes: node.sizeBytes, attachedTo: node.page.id }
 }
@@ -410,7 +434,7 @@ class ConfluenceReader implements SourceReader {
     const page = await product.page(item.externalId)
     if (!page) throw new ConnectorError('not_found')
     const storage = withPageAddresses(page.storage, await this.addresses(linkedPages(page.storage), product))
-    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt }
+    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}) }
   }
 
   /** The address of each linked page that is known: this space's from the listing, another one's by asking. */

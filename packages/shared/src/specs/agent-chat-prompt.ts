@@ -34,7 +34,7 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
-import { escapeUntrustedData, knowledgeOriginLine, translatedFormsGuide, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -571,6 +571,8 @@ export interface AgentChatPromptKnowledgeFile {
   readingNotes?: readonly string[];
   /** SRC-1: where its original is, for a file a script or a connection keeps. */
   origin?: SpecAgentKnowledgeOrigin;
+  /** REG-3: whether it is a draft or replaced. */
+  state?: SpecAgentFileState;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -1206,7 +1208,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none. A marker leads to the first heading with its slug: under a heading whose slug an earlier heading has (each requirement\'s "Acceptance Criteria" after the first), use the nearest heading above it that is the first with its slug, such as the requirement\'s own.',
   );
   const context = contextOf(input);
-  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under.');
+  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under. Of a file that is marked as a draft or as replaced, say so where you use it.');
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
@@ -1336,9 +1338,9 @@ function readingLine(notes: readonly string[] | undefined): string | null {
   return notes && notes.length > 0 ? `[Found while this file was read: ${notes.map(oneLine).join(' ')}]` : null;
 }
 
-/** What a knowledge file's tag begins with, inside it: its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for neither. */
+/** What a knowledge file's tag begins with, inside it: that it is a draft or replaced (REG-3), its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for none. */
 function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
-  return [readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
+  return [knowledgeStateLine(k.state), readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
 }
 
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {

@@ -70,6 +70,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     headingPath: ['Refunds', 'Periods'],
     quote: 'A refund is paid within 14 days.',
     fileState: 'here',
+    documentState: null,
     code: null,
     origin: 'named',
     changedAfterNamed: false,
@@ -84,12 +85,12 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
 /** A source of the kind `code`. */
 export const code = (over: Partial<typeof CODE> = {}) => {
   const lines = { ...CODE, ...over }
-  return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null })
+  return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null, documentState: null })
 }
 
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>
-  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, ...over })
+  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, ...over })
 
 const schema = specSchema('requirements')
 

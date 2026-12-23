@@ -145,6 +145,12 @@ export const WORD_FIXTURES: Record<string, () => Uint8Array> = {
       body: [heading('Refund policy'), p('Refunds within 14 days.'), section('<w:headerReference w:type="default" r:id="header1"/><w:footerReference w:type="default" r:id="footer1"/>')].join(''),
       parts: { header1: p('DRAFT, superseded by policy 12'), footer1: p(run('Internal | Page ') + field('PAGE', '1') + run(' of ') + field('NUMPAGES', '1')) },
     }),
+  // REG-3: its page header says what it is, its text does not
+  'word-draft.docx': () =>
+    wordFile({
+      body: [heading('Price list'), p('A licence costs 40 euros for each person and year. This price list is not a draft agreement.'), section('<w:headerReference w:type="default" r:id="header1"/>')].join(''),
+      parts: { header1: p('DRAFT') },
+    }),
   // JSY-5: three signatures, with a line nobody filled in between them, and a day that can be read in two ways
   'signatures.docx': () =>
     wordFile({

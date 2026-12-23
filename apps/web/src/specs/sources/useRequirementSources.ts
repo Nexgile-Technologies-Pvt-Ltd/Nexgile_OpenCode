@@ -17,7 +17,8 @@ import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { groupSources, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
+import { badgeOf } from '../knowledge/state-model'
+import { doubtOf, groupSources, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -56,7 +57,7 @@ export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: S
 }
 
 /** The marks of `groups`: at the end of each place's line, with the number there and what `words` says of a group. */
-export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck'>): SourceMark[] {
+export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck' | 'doubtful'>): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))
   return groups.flatMap((group) => {
     const place = at.get(group.anchor)
@@ -64,12 +65,15 @@ export function placedMarks<G extends { anchor: string; sources: readonly unknow
   })
 }
 
-/** The marks of the sources: how many a place has, and how many of them are to check (RUL-1.2). */
+/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3). */
 export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
   return placedMarks(groups, placed, (group, place) => {
     const checks = group.sources.filter(toCheck).length
-    const label = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
-    return { toCheck: checks, label: checks > 0 ? `${label}. ${t('specs.sources.markToCheck', { count: checks })}` : label }
+    const doubt = doubtOf(group.sources)
+    const counted = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
+    const named = checks > 0 ? `${counted}. ${t('specs.sources.markToCheck', { count: checks })}` : counted
+    const label = doubt ? t('specs.sources.markDoubt', { mark: named, state: t(badgeOf(doubt).key) }) : named
+    return { toCheck: checks, label, ...(doubt ? { doubtful: true as const } : {}) }
   })
 }
 

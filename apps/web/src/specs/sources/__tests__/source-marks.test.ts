@@ -88,6 +88,10 @@ test('the button: its count is not the only thing it says, a click keeps the car
   const checked = markElement({ anchor: '1.2', pos: 4, count: 3, toCheck: 1, label: '3 sources: Criterion 1.2. 1 to check' }, noop, doc) as unknown as ReturnType<typeof element>
   const sign = checked.children[2] as ReturnType<typeof element>
   expect([checked.attrs['data-to-check'], checked.attrs['aria-label'], sign.textContent, sign.attrs['aria-hidden']]).toEqual(['1', '3 sources: Criterion 1.2. 1 to check', '!', 'true'])
+  // REG-3: one of the files is a draft or replaced: the label says it, and the mark looks different
+  expect('data-doubtful' in button.attrs).toBe(false)
+  const doubtful = markElement({ anchor: '1.2', pos: 4, count: 3, label: '3 sources: Criterion 1.2 (Draft)', doubtful: true, toCheck: 0 }, noop, doc) as unknown as ReturnType<typeof element>
+  expect('data-doubtful' in doubtful.attrs).toBe(true)
 })
 
 test('RUL-1.2: a place whose code a push changed says how many of its sources are to check', () => {

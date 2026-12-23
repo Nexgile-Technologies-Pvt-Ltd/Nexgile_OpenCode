@@ -77,6 +77,8 @@ interface Page {
   createdAt: number
   createdBy: ConfluencePerson
   labels: Array<{ id: string; name: string }>
+  /** Cloud: the coloured word beside its title. */
+  state: string | null
   attachments: Attachment[]
   readers: Array<Exclude<Reader, { anonymous: true }>> | null
 }
@@ -150,6 +152,8 @@ export interface FakeConfluence extends SourceFake {
   /** For good: also not in the trash. */
   remove(pageId: string): void
   label(pageId: string, name: string, on?: boolean): void
+  /** Cloud: gives the page a status, or takes it away; either makes a new version of the page. */
+  pageState(pageId: string, name: string | null): void
   /** Only these may read the page and the pages below it; `null`: whoever sees the space. */
   restrict(pageId: string, readers: Array<Exclude<Reader, { anonymous: true }>> | null): void
   /** Adds an attachment, or a new version of the one with this name; answers its id. */
@@ -177,6 +181,7 @@ const SCOPES = {
   download: ['read:attachment:confluence', 'readonly:content.attachment:confluence'],
   search: ['read:content-details:confluence', 'search:confluence'],
   restriction: ['read:content-details:confluence', 'read:confluence-content.all'],
+  state: ['read:content-details:confluence', 'read:confluence-content.summary'],
   user: ['read:content-details:confluence', 'read:confluence-user'],
   group: ['read:group:confluence read:user:confluence', 'read:confluence-groups'],
   write: ['write:page:confluence'],
@@ -632,8 +637,13 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     // an attachment is content too: its own answer is at the address its `self` names
     const holder = !cloud && !sub && request.method === 'GET' ? [...pages.values()].find((p) => p.attachments.some((a) => a.id === id)) : undefined
     if (holder) return holder.status === 'current' && seesPage(holder, who) ? { status: 200, body: attachmentV1(holder, holder.attachments.find((a) => a.id === id)!) } : missing(request)
+    // the gateway looks at the scope of the address first
+    if (cloud && sub === 'state' && !may('state')) return outOfScope()
     const page = pages.get(id)
     if (!page || !seesPage(page, who)) return missing(request)
+    if (cloud && sub === 'state') {
+      return { status: 200, body: page.state === null ? { lastUpdated: iso(page.createdAt) } : { contentState: { id: 1, name: page.state, color: '#ffc400' }, lastUpdated: iso(last(page).at) } }
+    }
     if (sub === 'restriction') {
       if (!may('restriction')) return outOfScope()
       if (sub2 === 'byOperation') return { status: 200, body: parts[4] ? restrictionV1(page, parts[4] as 'read') : { read: restrictionV1(page, 'read'), update: restrictionV1(page, 'update'), _links: { self: `${address}/rest/api/content/${page.id}/restriction/byOperation`, base: address, context: basePath } } }
@@ -735,7 +745,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
           if (p.parent && parent?.space !== space) throw new Error(`the fake space ${space.key} has no page ${p.parent}`)
           const by = p.by ?? author
           const page: Page = {
-            id: newId(), kind: 'page', space, parent: parent ?? null, children: [], status: p.status ?? 'current', versions: [{ number: 1, title: p.title, body: p.body ?? '', at: now(), by, message: '' }], createdAt: now(), createdBy: by, labels: [], attachments: [], readers: null,
+            id: newId(), kind: 'page', space, parent: parent ?? null, children: [], status: p.status ?? 'current', versions: [{ number: 1, title: p.title, body: p.body ?? '', at: now(), by, message: '' }], createdAt: now(), createdBy: by, labels: [], state: null, attachments: [], readers: null,
           }
           parent?.children.push(page)
           pages.set(page.id, page)
@@ -802,6 +812,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       page.parent?.children.splice(page.parent.children.indexOf(page), 1)
       page.space.pages.delete(pageId)
       pages.delete(pageId)
+    },
+    pageState(pageId, name) {
+      const page = pages.get(pageId)!
+      page.state = name
+      fake.change(pageId, {})
     },
     label(pageId, name, on = true) {
       const page = pages.get(pageId)!

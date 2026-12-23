@@ -6,12 +6,13 @@
  * SRC-1: and where its original is.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeFileStatus } from '@nexgile/platform-client'
+import type { KnowledgeFileStatus, KnowledgeStateMark } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QuotePassage } from '@nexgile/spec-model'
 import type { DemandSourcePiece } from '@nexgile/spec-model/demands'
 import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
 import { originsOf, type KnowledgeOrigin } from './origins.ts'
+import { stateMarksOf } from './states/read.ts'
 import { readingNoteTexts } from './reading-report.ts'
 import { readingReportsOf } from './report-store.ts'
 
@@ -26,6 +27,8 @@ export interface KnowledgeFileText {
   readingNotes: string[]
   /** SRC-1: where its original is; null for a file without a source. */
   origin: KnowledgeOrigin | null
+  /** REG-3: whether it is a draft, valid or replaced; null while nothing says so. */
+  state: KnowledgeStateMark | null
 }
 
 interface ChunkRow {
@@ -130,5 +133,6 @@ export async function knowledgeFileText(tx: OrgTx, fileId: string, section?: str
     markdown: redactSecretsInText(chunksToMarkdown(picked)),
     readingNotes: readingNoteTexts(report),
     origin: (await originsOf(tx, [fileId])).get(fileId) ?? null,
+    state: (await stateMarksOf(tx, [fileId])).get(fileId) ?? null,
   }
 }

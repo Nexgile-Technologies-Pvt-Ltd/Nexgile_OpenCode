@@ -3472,6 +3472,14 @@ anyone else gets 404, signed out 401.
   `KnowledgeRetriever.search` puts the files that a person said others replace last (people), and `searchCounting` leaves them out and counts
   them (agents: `search_knowledge` and the passages of a prompt). A mark holds only while the file it names can be found. The comparison of
   two files is the one of document versions (`specs/versions/compare.ts`). Kill switch: `specs.knowledge_copies`.
+- **Drafts and replaced files** (`states/`, REG-3, migrations `0217_knowledge_states.sql` and `0218_knowledge_states_indexes.sql`).
+  `find.ts` reads what a text says of itself (its headers, first page, status property and name; English and German) and keeps the
+  words as the evidence: a proposal. `store.ts` holds what a person says and what the words of a source mean (`words.ts`,
+  `knowledge_connections.state_map`); `document_state` is the person's word, else the source's, else `unknown`, and a new version of the
+  file changes neither. `stateMarksOf` gives the mark that the search, the agents' tools and prompts, a requirement's sources
+  and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
+  gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
+  (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

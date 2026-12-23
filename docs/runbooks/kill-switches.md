@@ -932,6 +932,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
   [../specs/guests.md](../specs/guests.md).
 
+### specs.knowledge_states
+
+- **When**: the states of knowledge files (REG-3) misbehave: files are shown as drafts that are none, a source's words are read
+  wrongly, or the job that reads the files from before takes the database's time.
+- **What people see**: no file is shown as a draft, valid or replaced, in the list, the search, a requirement's sources or the Approve
+  dialog, and nobody can say it; **States** is gone from the connections. The requests answer 403 `feature_disabled`. Agents
+  hear nothing of it and use drafts like any other file. **Keeps working**: the files, their search, and "Replaced by …"
+  (`specs.knowledge_copies`). What people said stays stored.
+- **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
+  once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

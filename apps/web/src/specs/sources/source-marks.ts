@@ -25,6 +25,8 @@ export interface SourceMark {
   toCheck: number
   /** What a screen reader hears: "2 sources of criterion 1.2", and how many are to check. */
   label: string
+  /** REG-3: one of them is a draft or replaced, or looks like it. */
+  doubtful?: boolean
 }
 
 interface MarksState {
@@ -60,6 +62,7 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
   button.setAttribute(look.attribute, mark.anchor)
   button.setAttribute('data-count', String(mark.count))
   if (mark.toCheck > 0) button.setAttribute('data-to-check', String(mark.toCheck))
+  if (mark.doubtful) button.setAttribute('data-doubtful', '')
   button.setAttribute('aria-label', mark.label)
   button.title = mark.label
   const icon = doc.createElementNS(SVG, 'svg')

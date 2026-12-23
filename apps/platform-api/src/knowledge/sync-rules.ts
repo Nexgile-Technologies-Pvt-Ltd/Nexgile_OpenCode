@@ -20,6 +20,7 @@ import {
 import { createHash } from 'node:crypto'
 import type { ItemErrorCode, SourceChange, SourceItem } from './connectors/connector.ts'
 import { cutTo, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
+import { cleanWords } from './states/words.ts'
 
 const MINUTE_MS = 60_000
 
@@ -106,6 +107,8 @@ export interface ListedItem {
   attachedTo?: string | null
   /** Who changed it last, by name. */
   by?: string | null
+  /** REG-3: the source's words for its state (`SourceItem.stateWords`), cleaned. */
+  stateWords?: string[]
   /** The folder it is in, by the source's id, while `folders` waits for the tree (sync-tree.ts). */
   parent?: string
 }
@@ -153,7 +156,8 @@ export function filterProblem(item: Pick<ListedItem, 'contentType' | 'size' | 'm
  */
 export function listedDigest(item: ListedItem): string | null {
   if (item.version === null) return null
-  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType]))
+  // a source that says no states gives the digest it always gave
+  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords])]))
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
@@ -199,6 +203,7 @@ export function cleanItem(item: SourceItem): ListedItem {
     size: item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0 ? Math.trunc(item.sizeBytes) : null,
     ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
     ...(item.modifiedBy === undefined ? {} : { by: cleanPerson(item.modifiedBy) }),
+    ...(item.stateWords === undefined ? {} : { stateWords: cleanWords(item.stateWords) }),
     ...(item.parentId === undefined ? {} : { parent: cleanId(item.parentId) }),
   }
 }
@@ -240,6 +245,7 @@ export function sourceItemOf(externalId: string, item: ListedItem): SourceItem {
     name: item.name,
     folderPath: item.folders,
     ...(item.by === undefined ? {} : { modifiedBy: item.by }),
+    ...(item.stateWords === undefined ? {} : { stateWords: item.stateWords }),
     url: item.url,
     version: item.version,
     modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null,

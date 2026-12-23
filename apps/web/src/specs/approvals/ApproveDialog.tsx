@@ -27,7 +27,7 @@ import { approveContracts, missingReasons, reasonAsks, type Reasons } from './co
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
-import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -57,6 +57,12 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           {t('specs.approvals.approve.openComments', { count: step.openComments })}
           {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
+        {/* REG-3: it does not keep anyone from approving */}
+        {restsOnLines(step).map(({ state, key, count }) => (
+          <li key={state} className="text-info" data-approve-rests-on={state}>
+            {t(key, { count })}
+          </li>
+        ))}
         {/* RPL-2: the policy asks for a rehearsal in which every check held */}
         {rehearsal && (
           <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>

@@ -36,6 +36,11 @@ export interface SourceItem {
   attachedTo?: string | null
   /** The name of who changed it last, for people to read. */
   modifiedBy?: string | null
+  /**
+   * REG-3: the words the source has for the state of the original ("Pending", a page's status, its labels), as they are
+   * there; empty: it has none (any more). Absent: the source does not say, and the file keeps what it has.
+   */
+  stateWords?: readonly string[]
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -73,6 +78,8 @@ export interface SourceFile {
   version?: string | null
   modifiedAt?: Date | null
   modifiedBy?: string | null
+  /** As `SourceItem.stateWords`. */
+  stateWords?: readonly string[]
   contentType?: string
 }
 

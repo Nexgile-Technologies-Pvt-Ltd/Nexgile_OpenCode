@@ -65,6 +65,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
+import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
 import { authorizeSpecs, findLiveProject } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
@@ -504,6 +505,23 @@ async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: 
 }
 
 /**
+ * REG-3: which files the prompt quoted are drafts or replaced, for an answer that does not say what rests on what. One that
+ * names its files has this under each suggestion instead (`storeCreated`).
+ */
+async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
+  return env.db.withOrg(
+    job.orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.agent_jobs.quoted_files')<{ id: string }>`
+        select distinct f.id from agent_jobs j cross join lateral jsonb_array_elements(coalesce(j.knowledge_used, '[]'::jsonb)) as u (used) join knowledge_files f on f.id = (u.used ->> 'fileId')::uuid and f.org_id = j.org_id
+        where j.id = ${job.id} and j.org_id = ${tx.orgId} and f.status <> 'deleted'`
+      return rows.length > 0 ? stateNote(tx, rows.map((r) => r.id), 'at_hand') : null
+    },
+    { name: 'specs.agent_jobs.drafts_at_hand' },
+  )
+}
+
+/**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
  * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
@@ -547,6 +565,7 @@ export async function writeBlockSuggestions(
           sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
+  const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped
@@ -558,7 +577,7 @@ export async function writeBlockSuggestions(
           const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
         },
-        ...(planned.note ? { note: planned.note } : {}),
+        ...(planned.note || drafts ? { note: withStateNote(planned.note ?? null, drafts, SUGGESTION_LIMITS.noteChars)! } : {}),
         ...(planned.sources ? { sources: planned.sources } : {}),
       })
       if ('row' in out) {

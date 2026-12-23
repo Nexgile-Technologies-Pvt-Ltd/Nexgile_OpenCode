@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
+import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -81,6 +81,13 @@ export function groupSources<S extends StoredAtPlace>(sources: readonly S[], pla
     else groups.set(at.anchor, { anchor: at.anchor, place: index === undefined ? null : anchors[index]!, sources: [s] })
   }
   return [...groups.values()].sort((a, b) => (order.get(a.anchor) ?? Infinity) - (order.get(b.anchor) ?? Infinity) || compareAnchorIds(a.anchor, b.anchor))
+}
+
+/** REG-3: of the files a place rests on, the state that warns most: a draft, a replaced one, or one that looks like either. */
+export function doubtOf(sources: readonly Pick<RequirementSource, 'documentState'>[]): KnowledgeStateMark | null {
+  const marks = sources.flatMap((s) => (s.documentState && s.documentState.state !== 'valid' ? [s.documentState] : []))
+  const rank = (m: KnowledgeStateMark) => (m.likely ? 2 : 0) + (m.state === 'draft' ? 0 : 1)
+  return marks.sort((a, b) => rank(a) - rank(b))[0] ?? null
 }
 
 /** "Criterion 1.2", "Requirement 3", "“Payment rules”"; one of several with the same number says which one it is. */
