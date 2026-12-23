@@ -1,0 +1,336 @@
+/**
+ * What the page of a project's demands shows (SCP-1), without React: what the address says (which list, which view, the
+ * filters, the demand that is open), the words of a failed call, what an answer still needs, a change of many demands
+ * with what takes it back, and the form for the customer's Excel file.
+ */
+import {
+  DEMAND_FILL_FIELDS,
+  DEMAND_KINDS,
+  DEMAND_LIMITS,
+  DEMAND_SOURCE_PROBLEMS,
+  DEMAND_STATES,
+  type ChangeDemandsBody,
+  type ChangeDemandsResult,
+  type Demand,
+  type DemandFillField,
+  type DemandList,
+  type DemandListKind,
+  type DemandQuery,
+  type DemandSection,
+  type DemandSourceProblem,
+  type DemandState,
+  type DemandWorkbook,
+  type DemandWorkbookSheet,
+  type FillDemandWorkbookBody,
+} from '@nexgile/platform-client'
+import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+// ---- words ----
+
+export type DemandKind = Demand['kind']
+
+export const LIST_KIND_KEYS: Readonly<Record<DemandListKind, string>> = {
+  tender: 'specs.demands.listKind.tender',
+  contract: 'specs.demands.listKind.contract',
+  regulation: 'specs.demands.listKind.regulation',
+  other: 'specs.demands.listKind.other',
+}
+export const STATE_KEYS: Readonly<Record<DemandState, string>> = {
+  open: 'specs.demands.state.open',
+  met: 'specs.demands.state.met',
+  partly_met: 'specs.demands.state.partlyMet',
+  refused: 'specs.demands.state.refused',
+  not_a_demand: 'specs.demands.state.notADemand',
+}
+export const KIND_KEYS: Readonly<Record<DemandKind, string>> = {
+  must: 'specs.demands.kind.must',
+  should: 'specs.demands.kind.should',
+  information: 'specs.demands.kind.information',
+}
+export const CHANGE_KEYS: Readonly<Record<NonNullable<Demand['change']>, string>> = {
+  new: 'specs.demands.change.new',
+  changed: 'specs.demands.change.changed',
+  renumbered: 'specs.demands.change.renumbered',
+  dropped: 'specs.demands.change.dropped',
+}
+export const PENDING_KEYS: Readonly<Record<NonNullable<Demand['pending']>, string>> = {
+  add: 'specs.demands.pending.add',
+  change: 'specs.demands.pending.change',
+  number: 'specs.demands.pending.number',
+  drop: 'specs.demands.pending.drop',
+}
+export const NOTE_KEYS: Readonly<Record<NonNullable<Demand['note']>, string>> = {
+  demand_changed: 'specs.demands.note.demandChanged',
+  requirement_gone: 'specs.demands.note.requirementGone',
+}
+/** What the text beside a state is: why, or what is missing. */
+export const REASON_KEYS: Readonly<Record<DemandState, string>> = {
+  open: 'specs.demands.answer.reason.open',
+  met: 'specs.demands.answer.reason.met',
+  partly_met: 'specs.demands.answer.reason.partlyMet',
+  refused: 'specs.demands.answer.reason.refused',
+  not_a_demand: 'specs.demands.answer.reason.open',
+}
+export const FILL_KEYS: Readonly<Record<DemandFillField, string>> = {
+  state: 'specs.demands.export.columns.state',
+  answer: 'specs.demands.export.columns.answer',
+  requirement: 'specs.demands.export.columns.requirements',
+  reason: 'specs.demands.export.columns.reason',
+}
+
+// ---- failed calls ----
+
+const REFUSED_KEYS: Readonly<Record<DemandSourceProblem, string>> = {
+  not_found: 'specs.demands.errors.notFound',
+  no_text: 'specs.demands.errors.noText',
+  too_long: 'specs.demands.errors.tooLong',
+  changed: 'specs.demands.errors.changed',
+  waiting: 'specs.demands.errors.waiting',
+  nothing_new: 'specs.demands.errors.nothingNew',
+  quote_not_found: 'specs.demands.errors.quoteNotFound',
+  number_not_found: 'specs.demands.errors.numberNotFound',
+  not_excel: 'specs.demands.errors.notExcel',
+  too_large: 'specs.demands.errors.tooLarge',
+}
+
+const LIMIT_KEYS: Readonly<Record<string, string>> = {
+  demand_lists_per_project: 'specs.demands.errors.lists',
+  demands_per_list: 'specs.demands.errors.demands',
+  requirements_per_demand: 'specs.demands.errors.requirements',
+}
+
+export interface DemandsProblem extends SpecsProblem {
+  /** Somebody else changed it: what is shown is old. */
+  stale?: boolean
+  /** The state needs a reason. */
+  needsReason?: boolean
+}
+
+export function demandsProblem(error: unknown): DemandsProblem {
+  const code = codeOf(error)
+  const details = (error as { details?: unknown } | null)?.details as Record<string, unknown> | undefined
+  const max = typeof details?.max === 'number' ? details.max : 0
+  if (code === 'demands_refused') {
+    const problem = String(details?.problem ?? '')
+    if (!(DEMAND_SOURCE_PROBLEMS as readonly string[]).includes(problem)) return { key: 'specs.demands.errors.refused' }
+    if (problem === 'too_large') return { key: REFUSED_KEYS.too_large, values: { max: Math.floor(max / 1024 / 1024) } }
+    return { key: REFUSED_KEYS[problem as DemandSourceProblem], ...(problem === 'too_long' ? { values: { max: DEMAND_LIMITS.perList } } : {}) }
+  }
+  if (code === 'stale_revision') return { key: 'specs.demands.errors.stale', stale: true }
+  if (code === 'name_taken' && reasonOf(error) === 'demand_taken') return { key: 'specs.demands.errors.taken' }
+  if (code === 'feature_disabled') return { key: 'specs.demands.errors.turnedOff' }
+  if (code === 'limit_reached') {
+    const limit = String(details?.limit ?? '')
+    if (Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]!, values: { max } }
+  }
+  if (code === 'validation_failed') {
+    const fields = invalidFields(error)
+    if (fields.some((f) => f === 'reason' || f.endsWith('.reason'))) return { key: 'specs.demands.errors.needsReason', needsReason: true }
+    if (fields.some((f) => f === 'ownerUserId' || f.endsWith('.ownerUserId'))) return { key: 'specs.demands.errors.owner' }
+    if (fields.some((f) => f === 'anchor' || f === 'documentId')) return { key: 'specs.demands.errors.place' }
+    // never the words of a project's form ("the key is not valid")
+    return { key: 'specs.project.errors.invalidText' }
+  }
+  return specsProblem(error)
+}
+
+// ---- the address ----
+
+export const LIST_VIEWS = ['demands', 'waiting', 'sections', 'declined', 'dropped'] as const
+export type ListView = (typeof LIST_VIEWS)[number]
+
+export interface DemandFilters {
+  q: string
+  state: DemandState | null
+  kind: DemandKind | null
+  requirement: NonNullable<DemandQuery['requirement']> | null
+  change: NonNullable<DemandQuery['change']> | null
+  /** A person's id. */
+  owner: string | null
+  /** A section's id. */
+  section: string | null
+}
+export interface DemandsPlace {
+  /** Null: the project's lists. */
+  list: string | null
+  view: ListView
+  filters: DemandFilters
+}
+
+export const NO_FILTERS: DemandFilters = { q: '', state: null, kind: null, requirement: null, change: null, owner: null, section: null }
+export const REQUIREMENT_FILTERS = ['none', 'proposed', 'linked'] as const satisfies ReadonlyArray<NonNullable<DemandQuery['requirement']>>
+export const CHANGE_FILTERS = ['new', 'changed', 'renumbered'] as const satisfies ReadonlyArray<NonNullable<DemandQuery['change']>>
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const oneOf = <T extends string>(all: readonly T[], value: string | null): T | null => (value !== null && (all as readonly string[]).includes(value) ? (value as T) : null)
+const idOf = (value: string | null) => (value !== null && UUID.test(value) ? value.toLowerCase() : null)
+/** The longest search the API takes. */
+export const SEARCH_CHARS = 200
+
+/** What an address shows; anything the API would refuse is left out. */
+export function placeOf(search: string): DemandsPlace {
+  const p = new URLSearchParams(search)
+  return {
+    list: idOf(p.get('list')),
+    view: oneOf(LIST_VIEWS, p.get('view')) ?? 'demands',
+    filters: {
+      q: [...(p.get('q') ?? '')].slice(0, SEARCH_CHARS).join(''),
+      state: oneOf(DEMAND_STATES, p.get('state')),
+      kind: oneOf(DEMAND_KINDS, p.get('kind')),
+      requirement: oneOf(REQUIREMENT_FILTERS, p.get('requirement')),
+      change: oneOf(CHANGE_FILTERS, p.get('change')),
+      owner: idOf(p.get('owner')),
+      section: idOf(p.get('section')),
+    },
+  }
+}
+
+/** The address's query of a place, with its `?`; what is not set is left out. */
+export function placeSearch(place: { list: string | null; view?: ListView; filters?: Partial<DemandFilters> }): string {
+  const p = new URLSearchParams()
+  if (place.list) p.set('list', place.list)
+  if (place.view && place.view !== 'demands') p.set('view', place.view)
+  for (const [name, value] of Object.entries(place.filters ?? {})) if (value) p.set(name, name === 'q' ? value.trim() : value)
+  for (const [name, value] of [...p]) if (value === '') p.delete(name)
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+export const hasFilters = (f: DemandFilters): boolean => Object.values(f).some((v) => (typeof v === 'string' ? v.trim() !== '' : v !== null))
+
+/** The demands of a view, as the API is asked for them. */
+export function demandQuery(view: Exclude<ListView, 'sections'>, f: DemandFilters, cursor?: string | null): Partial<DemandQuery> {
+  const q = f.q.trim()
+  return {
+    view: view === 'demands' ? 'listed' : view,
+    limit: DEMAND_LIMITS.page,
+    ...(q ? { q } : {}),
+    // what waits, was declined or is gone has no answer to look for
+    ...(view === 'demands' && f.state ? { state: f.state } : {}),
+    ...(view === 'demands' && f.requirement ? { requirement: f.requirement } : {}),
+    ...(view === 'demands' && f.change ? { change: f.change } : {}),
+    ...(view === 'demands' && f.owner ? { ownerUserId: f.owner } : {}),
+    ...(f.kind ? { kind: f.kind } : {}),
+    ...(f.section ? { sectionId: f.section } : {}),
+    ...(cursor ? { cursor } : {}),
+  }
+}
+
+// ---- answers ----
+
+export const characters = (text: string): number => [...text].length
+
+/** Whether a state can be stored: met needs a requirement or a reason, partly met and refused a reason. */
+export function needsReason(state: DemandState, reason: string, isLinked: boolean): boolean {
+  if (reason.trim() !== '') return false
+  return state === 'partly_met' || state === 'refused' || (state === 'met' && !isLinked)
+}
+
+export interface BulkChange {
+  state?: DemandState
+  kind?: DemandKind
+  reason?: string
+  ownerUserId?: string | null
+  dueOn?: string | null
+}
+
+/** One request takes `changeMany` demands; more are several requests, and one undo takes all of them back. */
+export function changeBatches(demands: ReadonlyArray<Pick<Demand, 'id' | 'revision'>>, change: BulkChange): ChangeDemandsBody[] {
+  const out: ChangeDemandsBody[] = []
+  for (let i = 0; i < demands.length; i += DEMAND_LIMITS.changeMany) {
+    out.push({ changes: demands.slice(i, i + DEMAND_LIMITS.changeMany).map((d) => ({ demandId: d.id, revision: d.revision, ...change })), isUndo: false })
+  }
+  return out
+}
+
+export function undoBatches(changed: ChangeDemandsResult['changed']): ChangeDemandsBody[] {
+  const out: ChangeDemandsBody[] = []
+  for (let i = 0; i < changed.length; i += DEMAND_LIMITS.changeMany) out.push({ changes: changed.slice(i, i + DEMAND_LIMITS.changeMany), isUndo: true })
+  return out
+}
+
+/** How many demands a change left out, by reason. */
+export function skippedBy(skipped: ChangeDemandsResult['skipped']): Partial<Record<ChangeDemandsResult['skipped'][number]['why'], number>> {
+  const out: Partial<Record<ChangeDemandsResult['skipped'][number]['why'], number>> = {}
+  for (const s of skipped) out[s.why] = (out[s.why] ?? 0) + 1
+  return out
+}
+
+// ---- sections ----
+
+/** Places that look like a demand and that nobody named: the ones a person should look at. */
+export const unnamedPlaces = (s: Pick<DemandSection, 'places' | 'found' | 'declined'>): number => Math.max(0, s.places - s.found - s.declined)
+
+export type SectionFilter = 'all' | 'unread' | 'gaps'
+
+export function sectionsShown(sections: readonly DemandSection[], filter: SectionFilter): DemandSection[] {
+  if (filter === 'unread') return sections.filter((s) => s.readBy === null)
+  if (filter === 'gaps') return sections.filter((s) => s.readBy !== null && unnamedPlaces(s) > 0)
+  return [...sections]
+}
+
+// ---- lists ----
+
+/** Sections nobody read: the agent or the rules go on there. */
+export const unread = (list: Pick<DemandList, 'sections'>): number => list.sections.total - list.sections.read
+
+export type CountedState = 'listed' | DemandState
+export const COUNTED_STATES: readonly CountedState[] = ['listed', ...DEMAND_STATES]
+
+// ---- the customer's own file ----
+
+export type FillForm = Pick<FillDemandWorkbookBody, 'sheets' | 'words'>
+
+/** The form as the file suggests it. */
+export const fillFormOf = (book: Pick<DemandWorkbook, 'sheets' | 'words'>): FillForm => ({
+  sheets: book.sheets.map((s) => ({ name: s.name, columns: { ...s.suggested } })),
+  words: { ...book.words },
+})
+
+/** The letters of a column: 1 is A, 27 is AA. */
+export function columnName(column: number): string {
+  let out = ''
+  for (let n = column; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(65 + ((n - 1) % 26)) + out
+  return out
+}
+
+export type FillFault = { sheet: string; kind: 'twice'; column: number } | { sheet: null; kind: 'nothing' }
+
+/** Why the form cannot be sent: a column named twice in one sheet, or no column at all. */
+export function fillFault(form: FillForm): FillFault | null {
+  for (const s of form.sheets) {
+    const seen = new Set<number>()
+    for (const field of DEMAND_FILL_FIELDS) {
+      const column = s.columns[field]
+      if (column === null) continue
+      if (seen.has(column)) return { sheet: s.name, kind: 'twice', column }
+      seen.add(column)
+    }
+  }
+  return form.sheets.some((s) => DEMAND_FILL_FIELDS.some((f) => s.columns[f] !== null)) ? null : { sheet: null, kind: 'nothing' }
+}
+
+/** Cells with something in them that the form writes over; a formula is never written over. */
+export function writtenOver(sheet: DemandWorkbookSheet, columns: FillForm['sheets'][number]['columns']): { filled: number; formulas: number } {
+  const chosen = new Set(DEMAND_FILL_FIELDS.flatMap((f) => columns[f] ?? []))
+  const named = sheet.columns.filter((c) => chosen.has(c.column))
+  return { filled: named.reduce((n, c) => n + Math.max(0, c.filled - c.formulas), 0), formulas: named.reduce((n, c) => n + c.formulas, 0) }
+}
+
+/** The sheets that get something: one without a column stays as it is. */
+export const fillBody = (fileId: string, form: FillForm): FillDemandWorkbookBody => ({ fileId, sheets: form.sheets.filter((s) => DEMAND_FILL_FIELDS.some((f) => s.columns[f] !== null)), words: form.words })
+
+/** The file name an answer gives, or `fallback`: only a plain name. */
+export function fileNameOf(disposition: string | null, fallback: string): string {
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1]
+  let name = /filename="([^"]+)"/.exec(disposition ?? '')?.[1] ?? ''
+  if (star) {
+    try {
+      name = decodeURIComponent(star)
+    } catch {
+      // the plain one
+    }
+  }
+  return name.replace(/[\\/\p{Cc}]/gu, '_').trim() || fallback
+}

@@ -59,6 +59,7 @@ import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { firstPlace, liftChildren } from './feature-tree.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { followDeletedDocuments } from './demands/link-rows.ts'
 import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
 import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
@@ -580,6 +581,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
   // DOC-2.1: a deleted feature's sub-features move up to its parent
   if (doc.kind === 'feature') await liftChildren(tx, documentId)
+  // SCP-1: the demands its rules answer are open again
+  if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
   const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,
