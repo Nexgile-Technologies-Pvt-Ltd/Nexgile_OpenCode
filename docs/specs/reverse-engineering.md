@@ -347,6 +347,11 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   scripted autonomous run saves an area for each repository, opens the seven that are not kept open before it writes
   about them, writes a feature and a design document for each, takes the other end of each call from the search over all
   of them, and proposes one overview, whose links `serviceLinksProblem` compares with the lines of the code.
+- **A long recovery run over six areas** (RPO-7, `apps/platform-api/test/skill-harness/long-run.test.ts`): the shop in six
+  small areas, each an answer of its own with the prompt and the tools of [a long run](recovery-runs.md). A scripted model
+  proposes the features and designs of each; the second "Checkout" is refused and becomes "Card payment" under the first.
+  `reverseEngineeringLongRun` checks all areas together: names and titles once, parents that exist, links and evidence only
+  from the area's own files, a design for each feature, one card of at most 8 questions.
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
   cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform

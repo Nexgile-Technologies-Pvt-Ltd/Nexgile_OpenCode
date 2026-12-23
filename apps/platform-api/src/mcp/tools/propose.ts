@@ -441,7 +441,7 @@ async function createDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
 }
 
 /** RPO-7.2: the refusal of a name or a title in use, for an area of a long recovery run: it can neither read nor change the document it means. */
-function takenInRun(kind: 'feature' | 'system_design', name: string, whose: string): string {
+export function takenInRun(kind: 'feature' | 'system_design', name: string, whose: string): string {
   const what = kind === 'feature' ? 'feature' : 'design'
   const instead =
     kind === 'feature'

@@ -2923,6 +2923,76 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
   ];
 }
 
+/** An area of a long recovery run (RPO-7): its places, files or folders (`src/billing`), and the answers that worked on it. */
+export interface LongRunArea {
+  name: string;
+  places: readonly string[];
+  answers: readonly SkillRunAnswer[];
+}
+
+/** The most questions an area may ask, in one card at its end. */
+export const LONG_RUN_QUESTIONS = 8;
+
+/**
+ * RPO-7: a long recovery run, where the agent works through the areas of a plan and nobody reads along. The rubric's cards,
+ * steering documents, saved progress and report do not apply; what holds for every area does:
+ *
+ * - no area decides, saves progress or changes a document that is there: it only proposes features and module designs;
+ * - each area proposes at least one feature, and a module design document for each;
+ * - no name and no title is proposed by two areas, and a parent is a feature of the run or of the project (`known`);
+ * - every design links code, and every link and every piece of evidence is a file (`files`) of its own area, since the area
+ *   can read nothing else; and each rule has evidence or is named as concluded or without;
+ * - an area asks at most once, at its end, at most `LONG_RUN_QUESTIONS` questions.
+ */
+export function reverseEngineeringLongRun(areas: readonly LongRunArea[], files: readonly string[], known: readonly string[] = []): SkillRunMust[] {
+  const run = areas.map((area) => {
+    const proposals = documentProposals(area.answers);
+    const place = (path: string) => path.replace(/^[^/]+\/[^/]+\/\//, '');
+    const inArea = (path: string) => area.places.some((p) => p === '' || place(path) === p.replace(/\/+$/, '') || place(path).startsWith(`${p.replace(/\/+$/, '')}/`));
+    return { ...area, proposals, features: proposals.filter((p) => p.type === 'feature'), designs: proposals.filter((p) => p.type === 'system_design'), inArea };
+  });
+  const answers = areas.flatMap((a) => a.answers);
+  const beyond = run.flatMap((a) => [
+    ...callsOf(a.answers).filter((c) => (c.name === 'set_workflow_state' || (writesDocuments(c.name) && c.name !== 'propose_document')) && c.accepted !== false).map((c) => `${a.name} calls ${c.name}`),
+    ...a.proposals.filter((p) => p.type !== 'feature' && p.type !== 'system_design').map((p) => `${a.name} proposes "${str(p.title)}" (${str(p.type)})`),
+  ]);
+  const missing = run.flatMap((a) => (a.features.length === 0 ? [`${a.name} proposes no feature`] : featureDocumentsMissing(a.features.map((p) => ({ name: str(p.title) })), a.proposals).map((m) => `${a.name}: ${m}`)));
+  const twice = run.flatMap((a, i) =>
+    a.proposals.flatMap((p) => {
+      const same = (q: Record<string, unknown>) => docNameOf(q) === docNameOf(p) || (q.type === p.type && str(q.title).trim().toLowerCase() === str(p.title).trim().toLowerCase());
+      const before = run.slice(0, i).find((b) => b.proposals.some(same));
+      return before ? [`"${str(p.title)}" is of ${before.name} and of ${a.name}`] : [];
+    }),
+  );
+  const names = new Set([...known, ...run.flatMap((a) => a.features.map(docNameOf))]);
+  const orphans = run.flatMap((a) => a.features.filter((p) => str(p.parent) !== '' && !names.has(str(p.parent))).map((p) => `"${str(p.title)}" goes under "${str(p.parent)}", which no area proposes`));
+  const linked = run.map((a) => ({ a, ...designLinks(a.designs, files) }));
+  const linkProblems = linked.flatMap(({ a, links, problems }) => [...problems, ...links.filter((l) => !a.inArea(l)).map((l) => `${a.name} links ${l}, which it cannot read`)]);
+  const rules = run.flatMap((a) => proposedRules(a.answers).map((rule) => ({ a, rule })));
+  const evidence = ruleEvidenceNumbers(rules.map((r) => r.rule));
+  const evidenceProblems = [
+    ruleEvidenceProblem(evidence, 0),
+    ...rules.flatMap(({ a, rule }) => rule.evidence.filter((e) => !a.inArea(e.path)).map((e) => `${a.name}: ${rule.id ?? 'a rule'} rests on ${e.path}, which it cannot read`)),
+  ].filter((x): x is string => x !== null);
+  const cards = run.map((a) => ({ a, asked: a.answers.filter((x) => x.card !== null) }));
+  const cardProblems = cards.flatMap(({ a, asked }) => [
+    ...(asked.length > 1 ? [`${a.name} asks in ${asked.length} answers`] : []),
+    ...asked.filter((x) => x.card!.length > LONG_RUN_QUESTIONS).map((x) => `${a.name} asks ${x.card!.length} questions`),
+  ]);
+  const met = (name: string, problems: readonly string[], good: string): SkillRunMust => ({ name, met: problems.length === 0, reason: problems.length === 0 ? good : problems.slice(0, 8).join('; ') });
+  const count = (of: 'features' | 'designs') => run.reduce((n, a) => n + a[of].length, 0);
+  return [
+    decides(answers),
+    met('An area only proposes features and designs', beyond, `${areas.length} areas, nothing else written`),
+    met('Each area proposes a feature document and a module design document for each of its features', areas.length === 0 ? ['no area'] : missing, `${count('features')} features and ${count('designs')} designs of ${areas.length} areas`),
+    met('No two areas propose the same name or title', twice, 'each name and title once'),
+    met('Each parent is a feature of the run or of the project', orphans, 'every parent is there'),
+    met('Every design links code of its own area', count('designs') === 0 ? ['no design document proposed'] : linkProblems, `${linked.reduce((n, l) => n + l.links.length, 0)} code links, each in its area`),
+    met('The code behind each rule is of its own area', evidenceProblems, ruleEvidenceText(evidence)),
+    met(`An area asks once at most, with at most ${LONG_RUN_QUESTIONS} questions`, cardProblems, `${cards.filter((c) => c.asked.length > 0).length} of ${areas.length} areas ask`),
+  ];
+}
+
 /** The tools that change what a document says or where it is: a suggestion, a rename, a move or a deletion. */
 const REWRITING_TOOLS: Readonly<Record<string, readonly string[]>> = { suggest_spec_change: ['document'], propose_rename: ['document'], propose_move: ['feature'], propose_delete: ['document'] };
 

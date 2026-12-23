@@ -94,6 +94,13 @@ and proposes one design document of scope `overview` whose section Links has a l
 two repositories, what goes between them and a reference to the line at each end, and no other (`serviceLinksProblem`).
 One service calls an address that no repository answers: its line says that the other end was not found.
 
+On a long recovery run (RPO-7; the shop of the second run in six areas, `LONG_RUN_AREAS` in
+`apps/platform-api/test/skill-harness/reverse-engineering.ts`), not scored in points: every area is an answer of its own that
+gets its places and the names the others proposed, and nobody reads along. `reverseEngineeringLongRun` checks, over all of
+them: an area only proposes features and designs, a module design for each feature; no two areas propose the same name or
+title, and each parent is there; every link and every line of evidence is of the area's own files; an area asks once at
+most, with at most 8 questions.
+
 ## Pass
 
 23 points of 28, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
