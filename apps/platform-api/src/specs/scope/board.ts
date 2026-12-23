@@ -113,19 +113,19 @@ async function neededBy(tx: OrgTx, rowIds: readonly string[]): Promise<Map<strin
   return out
 }
 
-/** The open work items of each requirement of these specs: those that name it or one of its criteria. */
-async function openItems(tx: OrgTx, documents: readonly ScopeDocument[], requirements: ReadonlyMap<string, readonly RequirementPlaces[]>): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+/** The open work items of these specs that name a requirement of its document, or a criterion of one: the keys of those, by item. */
+export async function openItems(tx: OrgTx, documents: readonly ScopeDocument[], requirements: ReadonlyMap<string, readonly RequirementPlaces[]>): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
   if (documents.length === 0) return out
-  const rows = await tx.named('specs.scope.items')<{ specId: string; ids: string[] }>`
-    select spec_id as "specId", requirement_ids as ids from work_items
+  const rows = await tx.named('specs.scope.items')<{ id: string; specId: string; ids: string[] }>`
+    select id, spec_id as "specId", requirement_ids as ids from work_items
     where org_id = ${tx.orgId} and spec_id = any(${uuids(documents.map((d) => d.specId))}::uuid[]) and cardinality(requirement_ids) > 0 and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])`
   const bySpec = new Map(documents.map((d) => [d.specId, { document: d, of: new Map((requirements.get(d.id) ?? []).flatMap((r) => r.places.map((p) => [p, r.id] as const))) }]))
   for (const row of rows) {
     const { document, of } = bySpec.get(row.specId)!
     const prefix = `${document.specSlug}:`
     const named = new Set(row.ids.flatMap((id) => of.get(normalizeCriterionId(id.startsWith(prefix) ? id.slice(prefix.length) : id)) ?? []))
-    for (const anchor of named) out.set(keyOf(document.id, anchor), (out.get(keyOf(document.id, anchor)) ?? 0) + 1)
+    if (named.size > 0) out.set(row.id, [...named].map((anchor) => keyOf(document.id, anchor)))
   }
   return out
 }
@@ -144,7 +144,8 @@ export async function readRequirements(tx: OrgTx, documents: readonly ScopeDocum
   const places = await requirementsOf(tx, documents)
   const rows = new Map((await scopeRows(tx, documents.map((d) => d.id))).map((r) => [keyOf(r.documentId, r.anchor), r]))
   const needed = await neededBy(tx, [...rows.values()].map((r) => r.id))
-  const items = await openItems(tx, documents, places)
+  const items = new Map<string, number>()
+  for (const keys of (await openItems(tx, documents, places)).values()) for (const key of keys) items.set(key, (items.get(key) ?? 0) + 1)
   const requirements = documents.flatMap((d) =>
     (places.get(d.id) ?? []).map((r): ScopeRequirement => {
       const key = keyOf(d.id, r.id)

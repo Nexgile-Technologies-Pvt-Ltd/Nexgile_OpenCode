@@ -1370,7 +1370,8 @@ describe('audit rows and metrics of the whole run (M3)', () => {
     const rows = (await w.t.admin`select action, org_id, actor_type, target_type, details from audit_events where action like 'oauth.%'`) as Array<Record<string, any>>
     expect([...new Set(rows.map((r) => r.action))].sort()).toEqual(Object.keys(ACTORS).sort())
     for (const r of rows) {
-      const spec = AUDIT_ACTIONS[r.action as keyof typeof AUDIT_ACTIONS]
+      // the union of every action's details is more than the type checker counts
+      const spec: { targetType: string; details: { safeParse(details: unknown): { success: boolean } } } = AUDIT_ACTIONS[r.action as keyof typeof AUDIT_ACTIONS]
       expect([r.action, r.org_id, ACTORS[r.action]!.includes(r.actor_type), r.target_type, spec.details.safeParse(r.details).success]).toEqual([r.action, null, true, spec.targetType, true])
       expect(JSON.stringify(r.details)).not.toMatch(/ng(at|rt|ac)_|[?&](code|state)=|redirect/)
     }

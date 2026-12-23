@@ -869,6 +869,14 @@ describe('the specs module sources', () => {
         'specs.scope.cut specs.document.edit spec_project',
         'specs.scope.setSettings specs.project.manage spec_project',
         'specs.scope.document specs.document.read spec_document',
+        // SCP-14: the goals of a project, what serves them, and the open work of what was dropped
+        'specs.goals.get specs.document.read spec_project',
+        'specs.goals.requirements specs.document.read spec_project',
+        'specs.goals.decide specs.document.edit spec_project',
+        'specs.goals.explain specs.document.edit spec_project',
+        'specs.goals.work specs.document.read spec_project',
+        'specs.goals.decideWork specs.workItem.write spec_project',
+        'specs.goals.document specs.document.read spec_document',
         // SCP-10: whoever may edit the project's documents says which variants there are
         'specs.variants.get specs.document.read spec_project',
         'specs.variants.put specs.document.edit spec_project',
