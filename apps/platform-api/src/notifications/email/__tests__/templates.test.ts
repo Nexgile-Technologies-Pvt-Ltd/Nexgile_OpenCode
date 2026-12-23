@@ -301,7 +301,7 @@ describe('escaping and header values', () => {
     expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
-    expect(headerValue('ab\u0000c\td')).toBe('a b c d')
+    expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
   })
 
   test('a subject is at most 120 characters', () => {
