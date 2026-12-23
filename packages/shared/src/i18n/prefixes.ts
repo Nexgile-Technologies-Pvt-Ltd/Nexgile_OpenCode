@@ -304,6 +304,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   urgentFixes: 'specs',
   overlaps: 'specs',
   impact: 'specs',
+  // IMP-4: who calls an API, and the plan for a change that breaks somebody
+  apiCallers: 'specs',
   // Specs product: RPO epic (new code that no document links, RPO-8).
   newCode: 'specs',
   releaseFixes: 'specs',

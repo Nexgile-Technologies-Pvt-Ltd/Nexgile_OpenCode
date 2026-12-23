@@ -1538,6 +1538,41 @@ Tests: `holds/__tests__/holds.integration.ts`, `src/drift/__tests__/held.test.ts
 `impact-marks.integration.ts` (marks, the policy, the report of an
 approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
+### Who calls an API (IMP-4)
+
+`src/specs/api-callers/`, migration `0326_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
+[docs/specs/export-api-logs.md](../../docs/specs/export-api-logs.md) (shown at `/guides/api-logs`), kill switch `specs.api_callers`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /contracts/:documentId/callers` | `specs.apiCallers.get` | `specs.document.read` |
+| `POST /contracts/:documentId/callers/look` `{ wake? }` (204) | `specs.apiCallers.look` | `specs.document.edit` |
+| `POST /contracts/:documentId/callers/logs?check=&name=&from=&to=…` (the file) | `specs.apiCallers.importLog` | `specs.document.edit` |
+| `DELETE /contracts/:documentId/callers/logs/:logId` (204) | `specs.apiCallers.deleteLog` | `specs.document.edit` |
+| `POST /contracts/:documentId/callers/by-hand` (201), `PUT` and `DELETE …/by-hand/:callerId` | `specs.apiCallers.add`, `.change`, `.remove` | `specs.document.edit` |
+| `PUT` and `DELETE /contracts/:documentId/plan` | `specs.apiCallers.setPlan`, `.deletePlan` | `specs.document.edit` |
+| `GET /specs/:specId/impact/apis` | `specs.impact.apis` | `specs.document.read` |
+
+- **An API** (`spec_apis`) is a file name of contracts in a project, so the contracts of several specs have the same callers. A plan
+  belongs to one contract.
+- **Callers in code** (`job.ts`, job `specs.api_callers.look`): `question.ts` takes the routes and fields of the contract as it is and
+  of what clients have, each connected repository is asked once (`codebaseIndex:apiCalls`), and `answer.ts` checks what comes back. A
+  repository that cannot be read keeps what the last look found in it. No row is held while a runner is asked.
+- **Logs** (`import.ts`): `log-file.ts` reads CSV and `.xlsx`, finds the columns by their headings and refuses a file with personal
+  data or secrets, by heading and by value. `log-rows.ts` matches the rows with the routes. The file is read before a transaction is
+  open and never stored, and what was refused is in no log line.
+- **Reading** (`read.ts`): `coveredDays` is what all logs cover together, `quietMonths` what they say of a route. Calls in
+  repositories the person may not open on the host are counted only.
+- **Whom a change touches** (`changes.ts`): `reachOf` turns a breaking change into a route, a field that is read or one that must be
+  sent, and compares it with the names near each call. `spec.ts` does it for all contracts of a spec.
+- **The policy** `requireBreakingChangePlans` refuses the approval of the design with 409 `breaking_change_plan_missing`
+  (`contracts`). The plan is kept with the approval.
+- **Agent**: `read_spec_document` has the callers of a contract, `get_spec_impact` what the spec's contracts break.
+
+Tests: `api-callers/__tests__/log.test.ts`, `callers.integration.ts` (a look with a runner, import, rights, kill switch),
+`changes.integration.ts` (whom changes touch, the plan, the policy), the matrix of `api.integration.ts`, and
+`packages/shared/src/codebase-index/api-calls/__tests__/` (the finder, over three made-up services).
+
 ### Open specs that change the same (IMP-6)
 
 `src/specs/overlaps/`, migration `0231_spec_overlaps.sql`, guide [docs/specs/overlaps.md](../../docs/specs/overlaps.md),

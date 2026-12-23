@@ -55,6 +55,8 @@ export interface PolicyDraft {
   requireBreakingChangeReasons: boolean
   /** IMP-1: nobody approves the design while an entry of the spec's impact report is open. */
   requireImpactLookedAt: boolean
+  /** IMP-4: nobody approves the design while a contract breaks those who call its API and has no plan for it. */
+  requireBreakingChangePlans: boolean
   allowSamePerson: boolean
   earlierApprovals: EarlierApprovals
   /** null: nobody is reminded; NaN while the field is empty. */
@@ -99,6 +101,7 @@ export function draftOf(policy: ApprovalPolicy): PolicyDraft {
     requireRehearsal: policy.requireRehearsal,
     requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
     requireImpactLookedAt: policy.requireImpactLookedAt ?? false,
+    requireBreakingChangePlans: policy.requireBreakingChangePlans ?? false,
     allowSamePerson: policy.allowSamePerson ?? false,
     earlierApprovals: policy.earlierApprovals ?? 'again_if_changed',
     remindAfterDays: policy.remindAfterDays ?? null,
@@ -138,6 +141,7 @@ export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
     ...(draft.blockOnChangedSources ? { blockOnChangedSources: true } : {}),
     ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
     ...(draft.requireImpactLookedAt ? { requireImpactLookedAt: true } : {}),
+    ...(draft.requireBreakingChangePlans ? { requireBreakingChangePlans: true } : {}),
     ...(Object.keys(phases).length > 0 ? { phases } : {}),
     ...(draft.allowSamePerson ? { allowSamePerson: true } : {}),
     ...(draft.earlierApprovals !== 'again_if_changed' ? { earlierApprovals: draft.earlierApprovals } : {}),
@@ -168,6 +172,7 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
   if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
   if ((before.requireImpactLookedAt ?? false) !== (after.requireImpactLookedAt ?? false)) out.requireImpactLookedAt = after.requireImpactLookedAt ?? false
+  if ((before.requireBreakingChangePlans ?? false) !== (after.requireBreakingChangePlans ?? false)) out.requireBreakingChangePlans = after.requireBreakingChangePlans ?? false
   if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null
   const phases = new Set([...Object.keys(before.phases ?? {}), ...Object.keys(after.phases ?? {})]) as Set<SpecPhase>
   if ([...phases].some((phase) => !sameRule(before.phases?.[phase], after.phases?.[phase]))) out.phases = after.phases ?? null

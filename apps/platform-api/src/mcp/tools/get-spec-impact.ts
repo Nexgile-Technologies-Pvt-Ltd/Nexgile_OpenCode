@@ -7,11 +7,14 @@
  * - Read as the caller's person, now, as the Impact tab does: what they may not open is counted, never named.
  * - `feature_disabled`, and not listed, while the kill switch `specs.impact` is off.
  * - Of a rule: whether a test holds it, and the work item that holds how it behaves today (IMP-2). No tool makes such an item.
+ * - Of the spec's API contracts (IMP-4): what they break for those who call them, compared now, with or without a report. It is not
+ *   a part of the report; no tool writes the plan for it.
  * - Names, rules and places never go into a log line or an audit entry.
  */
 import { IMPACT_GROUPS, openPointKey, type ImpactEntry, type ImpactGroupName } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import type { FlagKey } from '../../flags/registry.ts'
+import { API_CALLERS_FLAG, apiReadEnv, apisJson, apisText, impactApis } from '../../specs/api-callers/index.ts'
 import { IMPACT_FLAG } from '../../specs/impact/job.ts'
 import { impactJson, readImpact, unreadRepositories } from '../../specs/impact/read.ts'
 import { ODDITIES_FLAG } from '../../specs/open-points/oddities.ts'
@@ -60,6 +63,9 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
   })
   const { report, looking } = impactJson(read, await unreadRepositories({ db: deps.app.db, git: deps.app.git }, { orgId: org.id, userId }, read.done?.report), userId)
 
+  // one group is asked for to read its entries: the contracts were in the answer before
+  const apis = !input.group && isOn(API_CALLERS_FLAG) ? apisJson(await impactApis(apiReadEnv(deps.app), org.id, userId, read.spec.id)) : []
+
   const limit = input.group ? SPECS_MCP_LIMITS.impactGroupEntries : SPECS_MCP_LIMITS.impactEntries
   const groups = report ? IMPACT_GROUPS.filter((g) => (input.group ? g === input.group : report.groups[g].total > 0)).map((g) => ({ group: g, total: report.groups[g].total, hidden: report.groups[g].hidden, entries: report.groups[g].entries.slice(0, limit) })) : []
   const result = {
@@ -79,10 +85,11 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
         entries: entries.map((e) => ({ name: e.name, what: e.what, how: e.how, steps: e.steps, in: e.in, through: e.through, repository: e.repository, file: e.file, line: e.line, url: e.url, project: e.project?.key ?? null, tested: e.tested, heldBy: e.hold && { item: e.hold.item, status: e.hold.status, tests: e.hold.tests } })),
       })),
     },
+    apis,
   }
   if (!report) {
     const wait = looking ? 'It is being worked out now: read it again in a minute.' : `Nobody has looked at it yet. A person does that with Look at the impact on ${result.url}.`
-    return { result, text: `What ${oneLine(read.spec.title)} touches is not known. ${wait}` }
+    return { result, text: [`What ${oneLine(read.spec.title)} touches is not known. ${wait}`, ...apisText(apis)].join('\n') }
   }
   const { counts: n } = report
   const tests = n.rulesWithoutTest === null ? '' : ` (${n.rulesWithoutTest} without a test${n.rulesTestUnknown ? `, and of ${n.rulesTestUnknown} it is not known` : ''})`
@@ -91,6 +98,7 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
     ...(report.missing.length > 0 ? [`Not looked at: ${report.missing.map((m) => `${words(m.reason)}${m.repository ? ` (${m.repository})` : ''}`).join('; ')}.`] : []),
     ...(result.report!.starts.length > 0 ? [`It starts from ${report.starts.length}: ${result.report!.starts.map((s) => `${oneLine(s.name)}${s.state === 'found' ? '' : ` (${words(s.state)})`}`).join('; ')}`] : ['It starts from nothing: the spec changes no rule with evidence in the code, its design names no file, and nobody added a name.']),
     ...groups.flatMap((g) => [`${GROUP_NAMES[g.group]} (${g.total}):`, ...g.entries.map(lineOf), ...(g.hidden > 0 ? [`- ${g.hidden} more that you cannot open`] : []), ...(g.total - g.hidden > g.entries.length ? [`- ${g.total - g.hidden - g.entries.length} more${input.group ? '' : `: call again with group ${g.group}`}`] : [])]),
+    ...apisText(apis),
   ]
   return { result, text: text.join('\n') }
 })

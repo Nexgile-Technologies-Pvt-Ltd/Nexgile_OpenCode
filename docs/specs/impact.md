@@ -54,6 +54,10 @@ write tests for them before the spec changes anything: see [hold-behavior.md](ho
 [oddities](oddities.md) in a file that is touched, and the rules that look wrong which the spec changes or whose code is touched.
 Each says whether it is kept on purpose, to be fixed or not decided yet, and who relies on it. A place counts by its file.
 
+**API contracts** of the spec stand below the report (IMP-4): how many of their changes break a client that works today, how many calls
+in code and callers outside each touches, and the plan for them. They are read when you open the tab, and are not a part of the report:
+see [api-callers.md](api-callers.md#a-change-that-breaks-somebody).
+
 ## What could not be looked at
 
 The report names every part that is missing, and shows the rest:

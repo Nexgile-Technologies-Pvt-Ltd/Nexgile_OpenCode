@@ -20,10 +20,12 @@ import { apiContract, deleteHandCaller, deleteLogs, deletePlan, findApi, handCal
 
 const L = API_CALLER_LIMITS
 
-export interface ApiCallersEnv {
+export interface ApiReadEnv {
   contracts: ContractsEnv
   /** What the person may open on a repository's host is asked with this. */
   access: Parameters<typeof repositoryNotRead>[0]
+}
+export interface ApiCallersEnv extends ApiReadEnv {
   events: SpecsEventContext
   now: () => number
 }
@@ -44,7 +46,7 @@ interface Known {
 }
 
 /** What is known of the callers of APIs of one project, by their file name in lower case. */
-async function knownFor(env: ApiCallersEnv, orgId: string, userId: string, projectId: string, names: readonly string[]): Promise<Map<string, Known>> {
+async function knownFor(env: ApiReadEnv, orgId: string, userId: string, projectId: string, names: readonly string[]): Promise<Map<string, Known>> {
   const read = await env.contracts.db.withOrg(
     orgId,
     async (tx) => {
@@ -62,7 +64,7 @@ async function knownFor(env: ApiCallersEnv, orgId: string, userId: string, proje
   return new Map([...read].map(([name, r]) => [name, { ...r, unread }]))
 }
 
-export async function readCallers(env: ApiCallersEnv, orgId: string, userId: string, documentId: string, mayEdit: boolean): Promise<ApiCallers> {
+export async function readCallers(env: ApiReadEnv, orgId: string, userId: string, documentId: string, mayEdit: boolean): Promise<ApiCallers> {
   const { contract, after } = await currentContract(env.contracts, orgId, userId, documentId)
   const surface = await surfaceOf(env.contracts, documentId, await after())
   const { known, unread, ownersOf } = (await knownFor(env, orgId, userId, contract.projectId, [contract.name])).get(contract.name.toLowerCase())!
@@ -70,7 +72,7 @@ export async function readCallers(env: ApiCallersEnv, orgId: string, userId: str
 }
 
 /** A comparison with those its breaking changes touch; null where nobody asked yet. */
-export async function touchedByChanges(env: ApiCallersEnv, orgId: string, userId: string, compared: readonly ComparedContract[]): Promise<Array<{ touched: TouchedBy[] | null; known: KnownCallers }>> {
+export async function touchedByChanges(env: ApiReadEnv, orgId: string, userId: string, compared: readonly ComparedContract[]): Promise<Array<{ touched: TouchedBy[] | null; known: KnownCallers }>> {
   const [first] = compared
   if (!first) return []
   const all = await knownFor(env, orgId, userId, first.projectId, compared.map((c) => c.name))
@@ -81,7 +83,7 @@ export async function touchedByChanges(env: ApiCallersEnv, orgId: string, userId
 }
 
 /** The answer of `specs.contracts.compare`. The plan is that for what clients have, so it comes with `last` only. */
-export async function compareWithCallers(env: ApiCallersEnv, orgId: string, userId: string, documentId: string, base: string, isOn: boolean): Promise<{ projectId: string; result: ContractComparisonResult }> {
+export async function compareWithCallers(env: ApiReadEnv, orgId: string, userId: string, documentId: string, base: string, isOn: boolean): Promise<{ projectId: string; result: ContractComparisonResult }> {
   const compared = await compareContract(env.contracts, orgId, userId, documentId, base)
   const { projectId, result } = compared
   if (!isOn) return { projectId, result: { ...result, callers: null, plan: null } }

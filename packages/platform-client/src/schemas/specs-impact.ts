@@ -284,7 +284,7 @@ export const ImpactApi = z.strictObject({
   outside: count,
   /** The first breaking changes, those that touch most callers on top. */
   changes: z
-    .array(ContractChangeSchema.pick({ id: true, place: true, message: true, messageKey: true, values: true }).extend({ route: z.string().max(1100).nullable(), routeCount: count, inside: count, maybe: count, outside: count }))
+    .array(ContractChangeSchema.pick({ id: true, where: true, trail: true, message: true, messageKey: true, values: true }).extend({ route: z.string().max(1100).nullable(), routeCount: count, inside: count, maybe: count, outside: count }))
     .max(IMPACT_LIMITS.apiChanges),
   plan: ApiPlanAnswer,
 })

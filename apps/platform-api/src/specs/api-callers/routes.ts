@@ -21,7 +21,7 @@ import { actorOf, documentResource, OWN_AUDIT, READS, specsContext, traceProject
 import { importLog } from './import.ts'
 import { API_CALLERS_FLAG, API_LOOK_ATTEMPTS, API_LOOK_JOB, LOOK_WAIT_MS, type ApiLookEnv } from './job.ts'
 import { ApiLogRefused } from './log-file.ts'
-import { contractOf, readCallers, removeHandCaller, removeLog, removePlan, setHandCaller, setPlan, type ApiCallersEnv } from './service.ts'
+import { contractOf, readCallers, removeHandCaller, removeLog, removePlan, setHandCaller, setPlan, type ApiCallersEnv, type ApiReadEnv } from './service.ts'
 import { holdApi, insertLook, looksOf, setLookStatus } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: API_CALLER_LIMITS.looksPerMinute, windowSeconds: 60 }
@@ -41,7 +41,8 @@ export const apiLookEnv = (deps: AppDeps): ApiLookEnv => ({
   onDemand: (orgId) => onDemandFor(deps, orgId),
 })
 
-export const apiCallersEnv = (deps: AppDeps, ctx: RequestContext): ApiCallersEnv => ({ contracts: contractsEnv(deps), access: deps, events: specsContext(deps, ctx), now: deps.now })
+export const apiReadEnv = (deps: AppDeps): ApiReadEnv => ({ contracts: contractsEnv(deps), access: deps })
+export const apiCallersEnv = (deps: AppDeps, ctx: RequestContext): ApiCallersEnv => ({ ...apiReadEnv(deps), events: specsContext(deps, ctx), now: deps.now })
 
 export function apiCallerHandlers(deps: AppDeps): Handlers<typeof SPECS_API_CALLER_ROUTES> {
   const queue = createJobQueue(deps.db)

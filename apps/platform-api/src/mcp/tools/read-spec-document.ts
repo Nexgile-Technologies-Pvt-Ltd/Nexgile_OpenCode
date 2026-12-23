@@ -14,6 +14,8 @@
  * words before and now of the files the person may read.
  * DBR-2: and how many places rest on values of configuration tables (`tableValues`), with those that changed since.
  *
+ * IMP-4: and, of an API contract, who calls its routes (`apiCallers`), as the view Callers shows it to this person.
+ *
  * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
  * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
  * release and its moment; a name no release has answers `not_found` with the newest names there are.
@@ -21,12 +23,14 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { z } from 'zod'
+import { ApiError } from '../../http/errors.ts'
 import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { getDocument } from '../../specs/reads.ts'
 import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agent.ts'
 import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
+import { API_CALLERS_FLAG, apiCallersNote, apiCallersText, apiReadEnv, readCallers } from '../../specs/api-callers/index.ts'
 import { releasesActionsOn } from '../../specs/releases/authz.ts'
 import { changedSourcesNote, changedSourcesText } from '../../specs/source-changes/note.ts'
 import { configChangesShown, frameChangesShown } from '../../specs/source-changes/switch.ts'
@@ -114,6 +118,17 @@ async function releaseNames(tx: OrgTx, userId: string, projectId: string | null,
   return names
 }
 
+/** IMP-4: who calls the API of a contract; null while nobody looked, and when it cannot be worked out now. */
+async function callersOf(deps: McpToolDeps, orgId: string, userId: string, documentId: string) {
+  try {
+    return apiCallersNote(await readCallers(apiReadEnv(deps.app), orgId, userId, documentId, false))
+  } catch (err) {
+    // the text is what was asked for: a contract that takes too long to read is still answered
+    if (err instanceof ApiError) return null
+    throw err
+  }
+}
+
 type Input = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['input']>
 type Output = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['output']>
 
@@ -193,6 +208,8 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     }
   })
   if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}) }, doc.markdown, input)
-  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : [])].join('\n\n') }
+  const { userId } = ctx.principal
+  const callers = doc.kind === 'contract' && !input.offset && deps.app.flags.isEnabled(API_CALLERS_FLAG, { orgId: found.org.id, userId }) ? await callersOf(deps, found.org.id, userId, doc.id) : null
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(callers ? { apiCallers: callers } : {}) }, doc.markdown, input)
+  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
 })

@@ -272,6 +272,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                 userId={session.user.id}
                 hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
                 impactHref={specImpactPath(org.slug, project.key, ready.slug)}
+                contractHref={documentId => specContractPath(org.slug, project.key, ready.slug, documentId, { view: 'changes' })}
                 buildHref={specWorkItemsPath(org.slug, project.key, ready.id)}
                 sourcesHref={documentId => sourcesToCheckPath(org.slug, project.key, documentId)}
                 shown={aside ? null : kind}

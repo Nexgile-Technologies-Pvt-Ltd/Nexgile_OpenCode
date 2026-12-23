@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
+import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
 import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
 import { COMPANY_RIGHT_KEYS, PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
 import { rightsOf } from '../../settings/pages/publish-model'
@@ -20,6 +20,8 @@ const guide = (id: GuideId) => readGuide(source(id))!
 
 /** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps' repositories is a Git host's (RPO-3). */
 const SYSTEMS = [...new Set(Object.values(CONNECTION_GUIDES))]
+/** Those for who gives Nexgile an account in another system; `api-logs` (IMP-4) is for who exports a table. */
+const ACCOUNTS = GUIDES.filter((id) => id.startsWith('connect-'))
 
 /** What the tables of a guide list under "Permission". */
 const permissionsOf = (blocks: Block[]): string[] =>
@@ -130,7 +132,7 @@ describe('the texts', () => {
   })
 
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
-    for (const id of GUIDES) {
+    for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
       expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma) to Nexgile Specs|(?:Azure DevOps|Bitbucket) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
@@ -140,8 +142,19 @@ describe('the texts', () => {
     }
   })
 
-  test("have only addresses of Microsoft, Google, Atlassian, Notion, Figma and PnP, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io)$/
+  test('the one about logs says what may not be in the table, and has a query for each common system (IMP-4)', () => {
+    const { title, blocks } = guide('api-logs')
+    expect(title).toBe('Export who calls an API from a gateway or a log system')
+    const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
+    expect(headings).toEqual(expect.arrayContaining(['The table', 'Which days to take', 'What to leave out', 'Kong Gateway', 'Amazon API Gateway', 'Azure API Management', 'Splunk', 'Elasticsearch and Kibana', 'NGINX', 'Before you send the file']))
+    // no query reads what the platform would refuse
+    for (const block of blocks) if (block.type === 'pre') expect(block.text).not.toMatch(/user_?id|userArn|remote_user|email|sourceIp|remote_addr|client_ip|CallerIpAddress|identity\.apiKey"/i)
+    // the files the guide makes can be the ones the form takes
+    expect(source('api-logs')).toContain(`${API_CALLER_LIMITS.rows.toLocaleString('en')} rows and ${API_CALLER_LIMITS.fileBytes / 1024 / 1024} MB`)
+  })
+
+  test("have only addresses of the systems' makers and PnP, and the names Microsoft's documentation makes up", () => {
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

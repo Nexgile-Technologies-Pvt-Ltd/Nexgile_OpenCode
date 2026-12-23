@@ -7,7 +7,7 @@ import { ApiError } from '../../http/errors.ts'
 import { changeJson, compareContract, type ComparedContract, type ContractsEnv } from '../contracts/compare.ts'
 import { listContracts } from '../contracts/store.ts'
 import { isKnown, planAnswer, planStateOf, touchedTogether, type TouchedBy } from './changes.ts'
-import { touchedByChanges, type ApiCallersEnv } from './service.ts'
+import { touchedByChanges, type ApiReadEnv } from './service.ts'
 import { plansOf, type PlanRow } from './store.ts'
 
 const L = IMPACT_LIMITS
@@ -41,14 +41,14 @@ const baseJson = (base: ComparedContract['result']['base']): ImpactApi['base'] =
 const changesJson = (compared: ComparedContract, touched: readonly TouchedBy[] | null): ImpactApi['changes'] => {
   const by = new Map(touched?.map((t) => [t.change.id, t.json]))
   const rows = (compared.found?.breaking ?? []).map((change) => {
-    const { id, place, message, messageKey, values, routes, routeCount } = changeJson(change)
+    const { id, where, trail, message, messageKey, values, routes, routeCount } = changeJson(change)
     const { inside = 0, maybe = 0, outside = 0 } = by.get(id) ?? {}
-    return { id, place, message, messageKey, values, route: routes[0] ?? null, routeCount, inside, maybe, outside }
+    return { id, where, trail, message, messageKey, values, route: routes[0] ?? null, routeCount, inside, maybe, outside }
   })
   return rows.sort((a, b) => b.inside + b.outside - a.inside - a.outside || b.maybe - a.maybe).slice(0, L.apiChanges)
 }
 
-export async function impactApis(env: ApiCallersEnv, orgId: string, userId: string, specId: string): Promise<ImpactApi[]> {
+export async function impactApis(env: ApiReadEnv, orgId: string, userId: string, specId: string): Promise<ImpactApi[]> {
   const apis = await apisOfSpec(env.contracts, orgId, userId, specId)
   if (apis.length === 0) return []
   const plans = await env.contracts.db.withOrg(orgId, (tx) => plansOf(tx, apis.map((a) => a.documentId)), { userId, name: 'specs.api_callers.plans' })

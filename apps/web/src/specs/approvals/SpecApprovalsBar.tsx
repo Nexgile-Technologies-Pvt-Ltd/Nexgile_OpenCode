@@ -54,7 +54,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, buildHref, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractHref, buildHref, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -65,6 +65,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   hrefOf(phase: SpecPhase): string
   /** IMP-1: the page that says what the spec touches. */
   impactHref: string
+  /** IMP-4: the page with the changes of an API contract. */
+  contractHref(documentId: string): string
   /** The spec's work items (`WorkflowBar`). */
   buildHref?: string
   /** The page of the sources to check (`WorkflowBar`). */
@@ -168,7 +170,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} assumptions={approvals.assumptions ? { ...approvals.assumptions, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} assumptions={approvals.assumptions ? { ...approvals.assumptions, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, nameWords(t)), open.step)} contracts={contractsReopened(stepsOf(approvals, nameWords(t)), open.step)} onClose={() => setOpen(null)} onDone={done} />}

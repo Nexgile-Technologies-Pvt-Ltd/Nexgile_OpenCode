@@ -126,6 +126,23 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.test_cases.imported', objectType: 'spec_project', data: { tool: 'other', created: 12, updated: 3, leftOut: 1 } }))).toBe('Alice imported test cases from another tool')
   })
 
+  test('who calls an API (IMP-4), without a caller, a route or a file', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.api_callers.${verb}`, objectType: 'spec_document', data: { project_id: 'p' }, ...over }))
+    const spec = /of an API of .+$/
+    const said = ['asked', 'log_imported', 'log_removed', 'caller_added', 'caller_changed', 'caller_removed', 'plan_set', 'plan_removed'].map((verb) => about(verb))
+    expect(said.map((words) => words.replace(spec, 'of an API'))).toEqual([
+      'Alice had the code searched for callers of an API',
+      'Alice imported a log with callers of an API',
+      'Alice removed a log with callers of an API',
+      'Alice added a caller of an API',
+      'Alice changed a caller of an API',
+      'Alice removed a caller of an API',
+      'Alice wrote the plan for the breaking changes of an API',
+      'Alice removed the plan for the breaking changes of an API',
+    ])
+    expect(about('found', { actorUserId: null })).toStartWith('The code was searched for callers of an API')
+  })
+
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
     const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
     expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([

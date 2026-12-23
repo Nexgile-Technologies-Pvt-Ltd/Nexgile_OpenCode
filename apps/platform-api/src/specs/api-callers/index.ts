@@ -1,2 +1,5 @@
 export { API_CALLERS_FLAG, registerApiCallerJobs } from './job.ts'
-export { apiCallerHandlers, apiLookEnv } from './routes.ts'
+export { apiCallersNote, apiCallersText, apisJson, apisText } from './agent.ts'
+export { apiCallerHandlers, apiLookEnv, apiReadEnv } from './routes.ts'
+export { readCallers } from './service.ts'
+export { impactApis } from './spec.ts'

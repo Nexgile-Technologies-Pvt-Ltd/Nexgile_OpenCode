@@ -242,6 +242,17 @@ describe('the fields of a policy', () => {
     expect(summary(DEFAULT_APPROVAL_POLICY)).not.toContain(en('specs.impact.policy.summary'))
   })
 
+  test('IMP-4: a plan for breaking changes, off unless the policy asks for it, only while the switch is on; said in the summary', () => {
+    const on: ApprovalPolicy = { ...DEFAULT_APPROVAL_POLICY, requireBreakingChangePlans: true }
+    const box = (policy: ApprovalPolicy, plans: boolean) => /<input[^>]*data-policy-block="breaking-change-plans"[^>]*>/.exec(fields(policy, { short: [], plans }))?.[0] ?? null
+    expect(box(DEFAULT_APPROVAL_POLICY, true)).not.toContain('checked')
+    expect(box(on, true)).toContain('checked')
+    expect(box(on, false)).toBeNull()
+    const summary = (policy: ApprovalPolicy) => textOf(render(<PolicySummary policy={policy} />))
+    expect(summary(on)).toContain(en('specs.apiCallers.policy.summary'))
+    expect(summary(DEFAULT_APPROVAL_POLICY)).not.toContain(en('specs.apiCallers.policy.summary'))
+  })
+
   test('a guest who may approve is named with their mail domain and the files they were invited for (SGN-2)', () => {
     const guest: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', role: 'guest', guest: { domain: 'client.test', phases: ['requirements', 'tasks'] } }
     const text = textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], candidates: [...people, guest] }))

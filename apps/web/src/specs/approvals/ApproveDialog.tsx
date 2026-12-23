@@ -14,7 +14,8 @@
  * Impact tab (IMP-1, `ImpactApproveNotice`). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
- * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
+ * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared. IMP-4 adds
+ * whom the changes touch and the plan for them (`ApisApproveNotice`), which the policy can ask for too.
  * SGN-1: for a phase with steps the dialog says for which step the approval counts, and asks someone who belongs to more
  * than one open step (SGN-8: and for whom, when they stand in for somebody); someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
  */
@@ -32,6 +33,7 @@ import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { dayWords } from '../deputies/model'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
+import { ApisApproveNotice } from '../api-callers/SpecApis'
 import { ImpactApproveNotice } from '../impact/ImpactApproveNotice'
 import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
 import { TopicsApproveNotice } from '../topics/TopicsApproveNotice'
@@ -117,7 +119,7 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, at, step, policy, rehearsal, points, assumptions, impactHref, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, at, step, policy, rehearsal, points, assumptions, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
@@ -130,6 +132,8 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   assumptions: PointsOfSpec | null
   /** IMP-1: the page that says what the spec touches. */
   impactHref: string
+  /** IMP-4: the page with the changes of an API contract. */
+  contractHref(documentId: string): string
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
   /** An API contract changed, came or went since, or an open point came: the page reads the approvals again. */
@@ -219,6 +223,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
       )}
       {step.phase === 'requirements' && step.documentId && <QualityApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <ImpactApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} phase={step.phase} required={policy.requireImpactLookedAt === true} href={impactHref} />
+      {step.contracts.length > 0 && <ApisApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} required={policy.requireBreakingChangePlans === true} hrefOf={contractHref} refreshKey={round} />}
       {step.phase === 'requirements' && <TopicsApproveNotice client={target.client} orgId={target.orgId} projectId={at.projectId} at={at} />}
       <OverlapsApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} />
       {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}

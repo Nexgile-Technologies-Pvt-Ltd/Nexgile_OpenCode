@@ -1,5 +1,7 @@
 /** IMP-4: a summary of a log as callers of a contract's routes, and what is refused of it. Every name here is made up. */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { apiSurface } from '@nexgile/spec-model/contracts/surface'
 import { ApiLogRefused, isWholeAddress, logColumns, personalColumns, readLogFile } from '../log-file.ts'
 import { dayOrder, loggedRoute, prefixesOf, readCount, readDay, readLogRows, RouteTable } from '../log-rows.ts'
@@ -36,9 +38,19 @@ describe('the columns of a log', () => {
     ['CloudWatch', 'httpMethod,resourcePath,apiKeyName,requests,maxTime', { method: 'httpMethod', route: 'resourcePath', caller: 'apiKeyName', calls: 'requests', lastSeen: 'maxTime' }],
     ['Azure', 'Operation;Subscription name;Total calls;Last call', { route: 'Operation', caller: 'Subscription name', calls: 'Total calls', lastSeen: 'Last call' }],
     ['a table of its own', 'What,Who,When', {}],
+    ['API Gateway', 'resourcePath,httpMethod,apiKeyId,calls,last_seen', { method: 'httpMethod', route: 'resourcePath', caller: 'apiKeyId', calls: 'calls', lastSeen: 'last_seen' }],
   ])('%s', (_, heading, want) => {
     const sign = heading.includes(';') ? ';' : ','
     expect(logColumns(readLogFile(csv(heading, heading.split(sign).map(() => 'x').join(sign))), {})).toEqual(want)
+  })
+
+  test('the table that the guide for administrators shows is read as it stands there', () => {
+    const guide = readFileSync(join(import.meta.dir, '../../../../../../docs/specs/export-api-logs.md'), 'utf8').replace(/\r\n/g, '\n')
+    const table = readLogFile(new TextEncoder().encode(/^```\n(method,route.+?)^```/ms.exec(guide)![1]))
+    const columns = logColumns(table, {})
+    expect(columns).toEqual({ route: 'route', method: 'method', caller: 'caller', calls: 'calls', lastSeen: 'last_seen' })
+    expect(personalColumns(table, columns)).toEqual([])
+    expect(readLogRows(table, columns, orders, {}).counts).toMatchObject({ rows: 3, matched: 3, leftOut: 0, callers: 2 })
   })
 
   test('chosen ones count by their headings, whatever the case; one that is not there, or is chosen twice, is named', () => {

@@ -891,6 +891,11 @@ with it.
   `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
   files and seconds.
 
+- **Who calls an API** (IMP-4, `codebaseIndex:apiCalls`): platform-api gives the routes and field names of an API contract, and the
+  service reads the files of the index's worktree once for them (`@nexgile/shared/codebase-index/api-calls`, rules and no model). The
+  answer has routes, files, lines, routines, keys of settings and field names, never a line of code, an address or a value. It answers
+  `building` while the first build runs, and says when a repository was too large to read whole.
+
 ## Repositories opened on demand
 
 RPO-5.1, `src/github/reading.ts`. A Specs agent's workspace checks out at most five repositories; the project's others

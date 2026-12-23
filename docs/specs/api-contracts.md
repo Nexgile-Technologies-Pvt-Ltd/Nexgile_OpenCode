@@ -28,13 +28,15 @@ A contract is a document like the others: people edit it together, comment on a 
 versions and restore one, mention it, share it, find it in the search. A file with the name `orders.openapi.yaml` in the
 spec `checkout` has the address `…/specs/<KEY>/s/checkout/contract/<id>`.
 
-## Three ways to look at it
+## Four ways to look at it
 
 - **Source**: the text with line numbers. Mistakes are underlined and listed under **Checks**, each at its line.
 - **Read**: the routes (or the messages it sends and receives) by group. A route opens to its inputs, its body, its
   answers with every field, and an example. Where the file has no example, one is made from the types and marked as such.
   Each route names the requirements it is for, and leads to its line in the text.
 - **Changes**: what is different from another text of it, [below](#what-breaks-a-client).
+- **Callers**: who calls each route, in code and from outside, and which routes nobody called for a while
+  ([api-callers.md](api-callers.md)).
 
 ## The requirements of a route
 
@@ -71,8 +73,10 @@ stopped when it takes too long: the tab then says that the contract was not chec
 
 ## What breaks a client
 
-**Changes** compares the contract with its last approved version (chosen at first), any earlier version, the text a
-frozen [release](releases.md) holds, or the file in the repository. It lists what breaks a client that works today:
+**Changes** compares the contract with what clients have now (chosen at first: the newest [release](releases.md) that holds this
+API, or its last approved version, or else its file in the repository), with any earlier version, the text a frozen release holds, or
+the file in the repository. It lists what breaks a client that works today, and under each change
+[who is touched by it](api-callers.md#a-change-that-breaks-somebody):
 
 | Change | Example |
 |---|---|

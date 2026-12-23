@@ -53,7 +53,7 @@ export function readLogFile(bytes: Uint8Array, sheet?: string): LogTable {
 const HEADINGS: Readonly<Record<ApiLogColumn, readonly string[]>> = {
   route: ['route', 'routetemplate', 'resourcepath', 'resource', 'pathtemplate', 'httproute', 'operation', 'endpoint', 'path', 'urlpath', 'uri', 'requestpath', 'requesturi', 'url', 'request', 'proxypath', 'pathsuffix'],
   method: ['method', 'httpmethod', 'requestmethod', 'verb', 'requestverb'],
-  caller: ['caller', 'client', 'clientname', 'consumer', 'consumername', 'keyname', 'apikeyname', 'apikey', 'key', 'application', 'applicationname', 'app', 'appname', 'developerapp', 'subscription', 'subscriptionname', 'product', 'service', 'source', 'range', 'network', 'subnet'],
+  caller: ['caller', 'client', 'clientname', 'consumer', 'consumername', 'keyname', 'apikeyname', 'apikey', 'apikeyid', 'key', 'application', 'applicationname', 'app', 'appname', 'developerapp', 'subscription', 'subscriptionname', 'apimsubscriptionid', 'subscriptionid', 'clientid', 'product', 'service', 'source', 'range', 'network', 'subnet'],
   calls: ['calls', 'count', 'requests', 'requestcount', 'numberofcalls', 'hits', 'total', 'totalcalls', 'number', 'messagecount', 'c'],
   lastSeen: ['lastseen', 'lastcall', 'lastcalled', 'lastrequest', 'lastused', 'last', 'latest', 'maxtime', 'maxtimestamp', 'lasttime', 'timestamp', 'time', 'date', 'day'],
 }

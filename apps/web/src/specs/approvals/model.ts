@@ -7,7 +7,8 @@
 import { APPROVAL_LIMITS, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type UntilPerson, type WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
+import { formatList } from '../../format'
+import { codeOf, detailNumber, detailsOf, detailString, detailStrings, reasonOf } from '../../shell/errors'
 import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -400,6 +401,11 @@ export function approvalProblem(error: unknown): ApprovalProblem {
   const contract = code === 'stale_revision' ? detailString(error, 'name') : undefined
   if (contract !== undefined) return { key: 'specs.contracts.approval.stale', values: { name: contract }, contract: true }
   if (code === 'conflict' && reasonOf(error) === 'breaking_change_reasons_missing') return { key: 'specs.contracts.approval.reasonsMissing', contract: true }
+  if (code === 'conflict' && reasonOf(error) === 'breaking_change_plan_missing') {
+    const { contracts } = detailsOf(error)
+    const names = Array.isArray(contracts) ? contracts.flatMap((c: unknown) => (c !== null && typeof c === 'object' && 'name' in c && typeof c.name === 'string' ? [c.name] : [])) : []
+    return { key: 'specs.apiCallers.policy.missing', values: { count: names.length, names: formatList(names) }, contract: true }
+  }
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
     const reason = reasonOf(error)
