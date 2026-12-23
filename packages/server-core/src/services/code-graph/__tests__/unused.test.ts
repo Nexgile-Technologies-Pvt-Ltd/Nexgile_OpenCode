@@ -31,6 +31,6 @@ it('asks with the hidden files left out, and answers the code with the graph it 
   }
   expect(await ask(null)).toEqual({ state: 'answered', graph: { commit: 'c1', builtAt: 1_000, files: 2, newer: true }, ...FOUND })
   expect(asked).toEqual([{ tool: 'unused', args: { hidden: [1] } }])
-  expect(await ask({ state: 'failed', code: 'off' })).toEqual({ state: 'failed', code: 'off' })
+  expect(await ask({ state: 'failed', code: 'memory' })).toEqual({ state: 'failed', code: 'memory' })
   expect(await ask({ state: 'error', code: 'timeout' })).toEqual({ state: 'error', code: 'timeout' })
 })

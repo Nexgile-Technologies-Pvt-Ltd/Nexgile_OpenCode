@@ -13,6 +13,12 @@ export interface LimitExemption {
   reason: string
 }
 
+const SIGNED_BY_A_RELAY =
+  'SRC-10\'s relay in a customer\'s network has no installation of an app: each request is signed with the relay\'s own key, and ' +
+  '6,000 a minute are counted for each relay after its signature (RELAY_REQUESTS_PER_MINUTE), 12,000 for an address before it. ' +
+  'It is no delivery that somebody sends again: an answer that was taken as received and dropped would be lost, so over the ' +
+  'limit it is 429 with Retry-After, and the relay tries again.'
+
 export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
   {
     route: 'health.live',
@@ -233,5 +239,20 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'signed with its secret, so the bound is its whole delivery rate (global 100 a second). A delivery that is not signed ' +
       'is refused before anything is stored (400, billing.webhook_rejected at most once a minute), a repeated event id is ' +
       'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
+  },
+  {
+    route: 'relay.work',
+    bound: 'webhook',
+    reason: SIGNED_BY_A_RELAY,
+  },
+  {
+    route: 'relay.answer',
+    bound: 'webhook',
+    reason: SIGNED_BY_A_RELAY,
+  },
+  {
+    route: 'relay.file',
+    bound: 'webhook',
+    reason: SIGNED_BY_A_RELAY,
   },
 ]

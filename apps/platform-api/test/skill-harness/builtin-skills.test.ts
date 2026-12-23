@@ -2903,7 +2903,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
       ]
       last.splice(writes, 1, ...steps)
       const state = { mode: 'cooperative', scope: coopScopeOf(plain, true), features: treeOf(plain, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
-      script.push(reReport(plain, state, [plain.areas[0]!.name], [], GROUPS.map((g) => g.title), [], [], report))
+      script.push(reReport(plain, state, [plain.areas[0]!.name], [], GROUPS.map((g) => g.title), [], [], [], report))
       const chat = startSkillChat({ fixture: night, configTables: { imported: [NIGHT_PLAN] }, codeGraph: graph })
       const model = scriptedSkillModel(script)
       await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })

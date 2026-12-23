@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
-import type { CodeFlagsAnswer, CodeReachAnswer, CodeSettingsAnswer, CodeUnusedAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
+import type { CodeFlagsAnswer, CodeJobsAnswer, CodeReachAnswer, CodeSettingsAnswer, CodeUnusedAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'

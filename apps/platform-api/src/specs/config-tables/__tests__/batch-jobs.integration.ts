@@ -125,7 +125,8 @@ describe('a plan is imported', () => {
   })
 
   test('60 jobs: each wait of the plan is there, and every job comes after all that it waits for', async () => {
-    const { table } = await createPlan()
+    // the file has every job before those that it waits for
+    const { table } = await createPlan(planCsv([...NIGHT].reverse()))
     expect(table).toMatchObject({ kind: 'jobs', key: ['job'], rows: 60, version: 1, live: [] })
     const plan = await planOfTable(table.id)
     expect([plan.total, plan.counts, plan.chainsTotal, plan.circlesTotal, plan.document, plan.mayWrite, plan.measurable]).toEqual([60, { all: 60, look: 0 }, 4, 0, null, false, 0])
@@ -329,12 +330,17 @@ describe('beside the code', () => {
 
 describe('the map', () => {
   test('is a system design document with every job in its order, that the agent does not get by itself', async () => {
-    const { table } = await createPlan(undefined, { name: 'Night <b>plan</b>' })
+    const { table } = await createPlan(planCsv([...NIGHT].reverse()), { name: 'Night <b>plan</b>' })
     const made = await written(table.id, { repository: connection })
     expect(made).toMatchObject({ created: true, suggestions: 0, document: { title: 'Batch jobs: Night <b>plan</b>' } })
     const text = await mapText(made.document.id)
     expect(text.startsWith('---\ninclusion: manual\nkind: system-design\nscope: overview\n---\n\n# Batch jobs: ')).toBe(true)
-    for (const job of NIGHT) expect([job.name, text.includes(`| \`${job.name}\` |`)]).toEqual([job.name, true])
+    // its row, which begins with its number
+    const placeOf = (name: string) => text.search(new RegExp(`^\\| \\d+ \\| \`${name}\` \\|`, 'm'))
+    for (const job of NIGHT) {
+      expect([job.name, placeOf(job.name) > 0]).toEqual([job.name, true])
+      for (const name of job.waitsForJobs) expect([job.name, name, placeOf(name) < placeOf(job.name)]).toEqual([job.name, name, true])
+    }
     expect(text).toContain('```mermaid')
     expect(text).toContain('jobs/PAYCALC.jcl')
     expect(text).toContain(`\`${repositoryName}\` (\`${COMMIT.slice(0, 7)}\`)`)
