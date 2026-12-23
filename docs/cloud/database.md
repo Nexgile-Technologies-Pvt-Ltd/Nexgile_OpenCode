@@ -862,6 +862,10 @@ The base tables:
   `demands`: one row for each demand in the words of the source, with where it stands, whether a person accepted it and what
   waits for a decision. `demand_answers`: a project's answer to each. Everything goes with the list or the project; a deleted
   file and a deleted person are set to null. Expand only.
+- `0205_demand_requirements.sql` (SCP-1) adds `demand_requirements` on the tenant convention: the place of a document that
+  answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
+  `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
+  `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

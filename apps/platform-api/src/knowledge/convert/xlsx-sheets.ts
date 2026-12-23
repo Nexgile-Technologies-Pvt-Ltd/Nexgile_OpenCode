@@ -58,6 +58,8 @@ export interface EntryRule {
 }
 
 export interface Workbook extends WorkbookFacts {
+  /** The part that names the sheets. */
+  path: string
   /** In the order Excel shows them, hidden ones last; one that holds only a chart is none of them. */
   sheets: Sheet[]
 }
@@ -197,7 +199,7 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Wo
       return cells.length > 0 ? [{ ...row, cells }] : []
     })
   }
-  return { sheets, names: workbook.names, otherFiles: workbook.otherFiles, since1904: workbook.since1904 }
+  return { path: workbook.path, sheets, names: workbook.names, otherFiles: workbook.otherFiles, since1904: workbook.since1904 }
 }
 
 /** The inside of an element with any prefix; newer versions of Excel write a formula within another element (`<xm:f>`). */

@@ -66,6 +66,7 @@ describe('bun run db:migrate', () => {
       'deletion_requests',
       'demand_answers',
       'demand_lists',
+      'demand_requirements',
       'demand_sections',
       'demands',
       'design_standard_checks',
