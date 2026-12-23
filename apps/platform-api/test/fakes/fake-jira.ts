@@ -648,7 +648,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const wanted = listOf(request.url.searchParams.get('expand')).includes('transitions.fields')
       const asksFor = (way: JiraWay) => ({ ...Object.fromEntries((way.needs ?? []).map((f) => [f.id, fieldMeta(f.id, f.name, true)])), ...(way.resolution ? { resolution: fieldMeta('resolution', 'Resolution', way.resolution === 'must', { allowedValues: choices('resolution', RESOLUTIONS) }) } : {}) })
       const list = may(who, 'TRANSITION_ISSUES') ? waysFrom(t) : []
-      return { status: 200, body: { expand: 'transitions', transitions: list.map((way) => ({ id: way.id, name: `To ${way.to}`, to: statusOf(way.to), hasScreen: !!way.needs || !!way.resolution, isGlobal: way.from === undefined, isInitial: false, isConditional: false, ...(cloud ? { isAvailable: true, isLooped: false } : {}), ...(wanted ? { fields: asksFor(way) } : {}) })) } }
+      return { status: 200, body: { expand: 'transitions', transitions: list.map((way) => ({ id: way.id, name: `To ${way.to}`, to: statusOf(way.to), ...(cloud ? { hasScreen: !!way.needs || !!way.resolution, isGlobal: way.from === undefined, isInitial: false, isConditional: false, isAvailable: true, looped: false } : {}), ...(wanted ? { fields: asksFor(way) } : {}) })) } }
     }
     if (method === 'GET') return errors(405, 'Not in the fake')
 

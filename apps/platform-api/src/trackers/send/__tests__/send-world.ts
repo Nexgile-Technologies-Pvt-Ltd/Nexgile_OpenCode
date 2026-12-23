@@ -127,7 +127,7 @@ export const queued = async (): Promise<number> => ((await w.t.admin`select coun
 const scheduled = () => ({ db: w.t.db, log: capture.logger, now: () => new Date(w.clock.now) })
 /** What the two schedules start at this moment, and everything that follows from it. */
 export async function minute(trackerId: string): Promise<void> {
-  await startDueReads({ connections, enabled: () => syncing.on, metrics }, scheduled())
+  await startDueReads({ enabled: () => syncing.on, metrics }, scheduled())
   await startDueSends(sendDeps(), scheduled())
   await drain(trackerId)
   await settle({ later: w.clock.now + 30_000 })
@@ -145,4 +145,4 @@ export async function makeTicket(key: string, body: { trackerId: string; typeId:
   return { status: a.status, item: a.status === 201 ? WorkItem.parse(a.body) : null, error: a.body?.error as { code: string; details?: any } | undefined }
 }
 /** The audit entries of this action, the oldest first, about this project. */
-export const audit = async (action: string, trackerId: string) => (await w.t.admin`select details from audit_events where org_id = ${A} and action = ${action} and target_id = ${trackerId} order by occurred_at, id`).map((r: { details: unknown }) => r.details as Record<string, unknown>)
+export const audit = async (action: string, trackerId: string) => (await w.t.admin`select details from audit_events where org_id = ${A} and action = ${action} and target_id = ${trackerId} order by occurred_at, id`).map((r: { details: Record<string, unknown> }) => r.details)

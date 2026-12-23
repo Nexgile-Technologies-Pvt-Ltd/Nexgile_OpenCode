@@ -180,6 +180,14 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
     }
     case 'priority':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(PRIORITY_KEYS[event.old as WorkItemPriority] ?? String(event.old)), to: t(PRIORITY_KEYS[event.new as WorkItemPriority] ?? String(event.new)) } }
+    case 'putRight': {
+      // JSY-2.2: `{ field, value }` as the ticket had it, and as the item has it; a description without its text
+      const [was, now] = [event.old, event.new] as Array<{ field?: unknown; value?: unknown } | null>
+      const of = String(now?.field ?? '')
+      const name = FIELD_KEYS[of] ? t(FIELD_KEYS[of]) : of
+      const said = (v: unknown) => (v === null || v === undefined || v === '' ? t('specs.trackers.sync.sending.empty') : of === 'priority' && String(v) in PRIORITY_KEYS ? t(PRIORITY_KEYS[v as WorkItemPriority]) : text(v))
+      return of === 'purpose' ? { key: 'specs.workItems.history.putRightText', values: { field: name } } : { key: 'specs.workItems.history.putRight', values: { field: name, from: said(was?.value), to: said(now?.value) } }
+    }
     case 'type':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(ITEM_TYPE_KEYS[event.old as WorkItemType] ?? String(event.old)), to: t(ITEM_TYPE_KEYS[event.new as WorkItemType] ?? String(event.new)) } }
     case 'assignee': {

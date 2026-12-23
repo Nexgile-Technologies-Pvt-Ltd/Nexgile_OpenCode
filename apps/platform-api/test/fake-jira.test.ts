@@ -127,3 +127,51 @@ describe('tickets', () => {
     expect((await ask('cloud', '/search/jql', { jql: `id in (${id})`, fields: ['issuelinks'] })).body.issues[0].fields.issuelinks).toEqual([])
   })
 })
+
+describe('what a ticket takes (JSY-2.2, #1091)', () => {
+  async function send(of: keyof typeof jiras, method: string, path: string, body: object, token = 'writes'): Promise<{ status: number; body: any; headers: Headers }> {
+    const root = of === 'cloud' ? `https://api.atlassian.com/ex/jira/${cloud.cloudId}/rest/api/3` : `${own.address}/rest/api/2`
+    const res = await server.ask(`${root}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const text = await res.text()
+    return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers }
+  }
+
+  test('fields: all of them or none, and what each product refuses', async () => {
+    for (const of of ['cloud', 'own'] as const) {
+      const jira = jiras[of]
+      const key = jira.project('TAKE', 'Take').addTicket({ title: 'A' })
+      const text = of === 'cloud' ? jiraText('One').adf : 'One'
+      expect((await send(of, 'PUT', `/issue/${key}`, { fields: { summary: 'B', description: text, labels: ['x'], duedate: '2027-01-01' } })).status).toBe(204)
+      expect(jira.see(key)).toMatchObject({ title: 'B', text: 'One', labels: ['x'], due: '2027-01-01' })
+      const bad = await send(of, 'PUT', `/issue/${key}`, { fields: { summary: 'x'.repeat(256), labels: ['a b'], duedate: 'soon', priority: { name: 'Moon' }, description: of === 'cloud' ? 'One' : jiraText('One').adf } })
+      expect([bad.status, Object.keys(bad.body.errors).toSorted()]).toEqual([400, ['description', 'duedate', 'labels', 'priority', 'summary']])
+      expect(jira.see(key).title).toBe('B')
+      expect((await send(of, 'PUT', `/issue/${key}`, { fields: { assignee: of === 'cloud' ? { name: 'reader' } : { accountId: 'x' } } })).status).toBe(400)
+      expect((await send(of, 'PUT', `/issue/${key}`, { fields: { summary: 'C' } }, 'reads')).status).toBe(of === 'cloud' ? 401 : 403)
+      expect((await send(of, 'PUT', '/issue/NONE-1', { fields: { summary: 'C' } })).status).toBe(404)
+    }
+  })
+
+  test('a workflow: only the ways out of a status, the fields they want, and the resolution', async () => {
+    cloud.workflow([{ from: 'To Do', to: 'In Progress' }, { from: 'In Progress', to: 'Done', needs: [{ id: 'customfield_10900', name: 'Cause' }], resolution: 'must' }, { to: 'To Do', refuses: 'Not back.' }])
+    const key = cloud.project('FLOW', 'Flow').addTicket({ title: 'A' })
+    const ways = async () => (await ask('cloud', `/issue/${key}/transitions?expand=transitions.fields`, undefined, 'writes')).body.transitions as Array<{ id: string; to: { name: string }; fields: Record<string, { required: boolean }> }>
+    const [start, back] = await ways()
+    expect([start!.to.name, back!.to.name]).toEqual(['In Progress', 'To Do'])
+    expect((await send('cloud', 'POST', `/issue/${key}/transitions`, { transition: { id: start!.id } })).status).toBe(204)
+    expect((await send('cloud', 'POST', `/issue/${key}/transitions`, { transition: { id: start!.id } })).status).toBe(400)
+    expect((await send('cloud', 'POST', `/issue/${key}/transitions`, { transition: { id: back!.id } })).body.errorMessages).toEqual(['Not back.'])
+    const done = (await ways()).find((t) => t.to.name === 'Done')!
+    expect(Object.entries(done.fields).map(([id, f]) => [id, f.required])).toEqual([['customfield_10900', true], ['resolution', true]])
+    expect((await send('cloud', 'POST', `/issue/${key}/transitions`, { transition: { id: done.id } })).body.errors).toEqual({ customfield_10900: 'Cause is required.', resolution: 'Resolution is required.' })
+    expect((await send('cloud', 'POST', `/issue/${key}/transitions`, { transition: { id: done.id }, fields: { customfield_10900: 'x', resolution: { name: 'Done' } } })).status).toBe(204)
+    expect(cloud.see(key)).toMatchObject({ status: 'Done', resolution: 'Done' })
+  })
+
+  test('20 changes of one ticket in two seconds, then it says how long to wait', async () => {
+    const key = cloud.project('FAST', 'Fast').addTicket({ title: 'A' })
+    const answers = await Promise.all(Array.from({ length: 21 }, (_, i) => send('cloud', 'PUT', `/issue/${key}`, { fields: { summary: `A${i}` } })))
+    expect(answers.filter((a) => a.status === 204)).toHaveLength(20)
+    expect(answers.find((a) => a.status !== 204)!.headers.get('retry-after')).toBe('2')
+  })
+})

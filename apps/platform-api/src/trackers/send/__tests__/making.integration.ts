@@ -73,7 +73,7 @@ describe('the token that may write', () => {
     expect((await start(id)).status).toBeGreaterThanOrEqual(400)
     expect(await writers()).toEqual([])
     expect((await settings(id)).sending).toMatchObject({ on: false, writer: null })
-    expect((await audit('specs.tracker.sending_refused', id)).map((d) => d.reason)).toEqual(['credential_refused', 'rights_missing', 'rights_missing', 'credential_expired', 'unreachable'])
+    expect((await audit('specs.tracker.sending_refused', id)).map((d: Record<string, unknown>) => d.reason)).toEqual(['credential_refused', 'rights_missing', 'rights_missing', 'credential_expired', 'unreachable'])
     await started(id)
     // and a field that needs more than the account has is said on the ticket, not here
     expect(cloud.writes).toEqual([])
@@ -253,7 +253,7 @@ describe('a person makes the ticket of a work item', () => {
   test('where Jira sets the fields, the new ticket gets the values of the item first', async () => {
     const { id } = await ready({ status: 'jira', priority: 'jira', labels: 'jira', title: 'jira', purpose: 'jira' })
     const key = await item({ title: 'Gift cards', status: 'in_progress', priority: 'high', labels: ['shop'], description: { purpose: 'For friends.' } }, null)
-    const [{ types }] = (await targets(key)) as [{ types: Array<{ id: string; suggested: boolean }> }]
+    const { types } = (await targets(key))[0]!
     expect((await makeTicket(key, { trackerId: id, typeId: types.find((t) => t.suggested)!.id })).status).toBe(201)
     await settle()
     await minutes(id, 6)
@@ -269,7 +269,7 @@ describe('a person makes the ticket of a work item', () => {
   test("refused, with Jira's words: nothing is made and nothing is noted", async () => {
     const { id } = await ready()
     const key = await item({ title: 'Gift cards' }, null)
-    const [{ types }] = (await targets(key)) as [{ types: Array<{ id: string }> }]
+    const { types } = (await targets(key))[0]!
     cloud.refuse('summary', 'A title starts with a verb.')
     expect((await makeTicket(key, { trackerId: id, typeId: types[0]!.id })).error).toMatchObject({ code: 'conflict', details: { reason: 'refused', words: 'A title starts with a verb.' } })
     cloud.refuse('summary', null)
@@ -290,7 +290,7 @@ describe('a person makes the ticket of a work item', () => {
   test('pressed twice at the same moment: one ticket', async () => {
     const { id } = await ready()
     const key = await item({ title: 'Gift cards' }, null)
-    const [{ types }] = (await targets(key)) as [{ types: Array<{ id: string }> }]
+    const { types } = (await targets(key))[0]!
     server.fail({ method: 'POST', path: '/issue' }, { kind: 'slow', ms: 200 })
     const both = await Promise.all([makeTicket(key, { trackerId: id, typeId: types[0]!.id }), makeTicket(key, { trackerId: id, typeId: types[0]!.id }, P.editor)])
     expect(both.map((a) => [a.status, a.error?.details.reason]).toSorted()).toEqual([[201, undefined], [409, 'being_made']])
@@ -303,7 +303,7 @@ describe('a person makes the ticket of a work item', () => {
     await set(id, { newTickets: { on: true, types: all.map((t) => t.id), labels: [] } })
     w.clock.now += 60_000
     const key = await item({ title: 'Gift cards', priority: 'high' }, null)
-    const [{ types }] = (await targets(key)) as [{ types: Array<{ id: string }> }]
+    const { types } = (await targets(key))[0]!
     // Jira makes it, and the connection ends before the answer
     server.fail({ method: 'POST', path: '/issue' }, { kind: 'cut', afterBytes: 5 })
     const lost = await makeTicket(key, { trackerId: id, typeId: types[0]!.id })
@@ -322,7 +322,7 @@ describe('a person makes the ticket of a work item', () => {
   test('Jira is away, and never got it: it can be made again ten minutes later', async () => {
     const { id } = await ready()
     const key = await item({ title: 'Gift cards' }, null)
-    const [{ types }] = (await targets(key)) as [{ types: Array<{ id: string }> }]
+    const { types } = (await targets(key))[0]!
     const away = server.fail({ method: 'POST', path: '/issue', times: Number.POSITIVE_INFINITY }, { kind: 'status', status: 503 })
     expect((await makeTicket(key, { trackerId: id, typeId: types[0]!.id })).error?.details.reason).toBe('not_answered')
     away()
