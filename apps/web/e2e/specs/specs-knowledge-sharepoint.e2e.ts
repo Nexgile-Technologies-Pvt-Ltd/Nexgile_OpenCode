@@ -456,7 +456,7 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
     await open('Every order')
     await choose('Every order')
     await enter(page, '[data-choose-count]')
-    await expect(dialog(page).locator('[data-left-out="too_many_rows"]')).toHaveText('1 list with more than 20,000 rows', { timeout: JOBS_MS })
+    await expect(dialog(page).locator('[data-left-out="too_many_rows"]')).toHaveText('1 list or table with more than 20,000 rows', { timeout: JOBS_MS })
     await expect(dialog(page).locator('[data-counted-files="0"]')).toContainText('There is nothing to copy now.')
     await fits320(page)
   })
