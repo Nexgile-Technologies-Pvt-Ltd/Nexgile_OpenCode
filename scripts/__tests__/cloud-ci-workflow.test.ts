@@ -209,6 +209,13 @@ describe('cloud-ci.yml', () => {
     const build = step('images', 'Build')
     expect(build.with).toMatchObject({ load: true, push: false, file: '${{ matrix.dockerfile }}' })
     expect(String(build.with?.['build-args'])).toContain('GIT_SHA=${{ github.sha }}')
+    // DRD-11: the arguments that make two images of one Dockerfile
+    expect(String(build.with?.['build-args'])).toContain('${{ matrix.build_args }}')
+    for (const image of readImageList()) {
+      const args = Object.entries(image.buildArgs ?? {}).map(([name, value]) => `${name}=${value}`).join('\n')
+      expect([image.name, (matrix.find((m) => m.image === image.name)!.build_args ?? '').trim()]).toEqual([image.name, args])
+    }
+    expect(step('images', 'Old Office files')).toMatchObject({ if: "${{ matrix.image == 'knowledge-extract' }}", run: 'bash infra/api/extract-smoke-test.sh' })
     expect(step('images', 'Smoke test (migrations task, healthy, /healthz)').run).toBe('bash infra/api/smoke-test.sh')
     expect(step('images', 'SBOM (CycloneDX)').run).toContain('cyclonedx-json=/out/sbom-${{ matrix.image }}.cdx.json')
     expect(step('images', 'Upload the SBOM').with).toMatchObject({ 'retention-days': 90 })
