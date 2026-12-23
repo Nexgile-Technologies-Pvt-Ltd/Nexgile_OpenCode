@@ -499,7 +499,7 @@ pushed** ([automations](../specs/automations.md)).
 |---|---|---|
 | Noticed | at once | within 15 minutes |
 | Default branch | every push | what was pushed between two looks, as one push |
-| Other branches (automations only) | every push | not noticed |
+| Other branches (automations, and [fixes on release branches](../specs/release-fixes.md)) | every push | not noticed |
 
 - **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab and Azure DevOps repository that is in use: one in a workspace
   that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call a

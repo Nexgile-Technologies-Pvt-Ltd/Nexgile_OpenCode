@@ -198,7 +198,7 @@ describe('connecting', () => {
     s.contoso.fill(2100)
     const r = await create(s)
     expect([r.status, r.body.repositories.length, r.body.warnings]).toEqual([201, 2000, ['project_limit_reached']])
-    const listed = async () => (await w.t.admin<{ full_name: string }>`select full_name from repositories where org_id = ${s.org.id} and removed_at is null`).map((x) => x.full_name).sort()
+    const listed = async () => (await w.t.admin<Array<{ full_name: string }>>`select full_name from repositories where org_id = ${s.org.id} and removed_at is null`).map((x) => x.full_name).sort()
     const slugs = (r.body.repositories as Array<{ fullName: string }>).map((x) => x.fullName.split('/')[1]!)
     const first = await listed()
     // a hundred that were not listed are the newest now, and one that is listed is gone

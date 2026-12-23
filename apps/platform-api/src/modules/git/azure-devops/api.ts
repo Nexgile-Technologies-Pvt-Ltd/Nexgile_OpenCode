@@ -17,10 +17,11 @@
  */
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../../http/safe-fetch.ts'
 import { HostUnavailableError, type FetchRules } from '../gitlab.ts'
-import { HostPace, retryAfterSecondsOf } from '../host-pace.ts'
+import { retryAfterSecondsOf } from '../host-pace.ts'
 import { AzureSignInUnavailableError, isPrincipal, type AzureCredential, type EntraTokens } from './entra.ts'
+import { AZURE_DEVOPS_HOST } from './names.ts'
+import { DEFAULT_WAIT_SECONDS, type AzurePace } from './pace.ts'
 
-export const AZURE_DEVOPS_HOST = 'dev.azure.com'
 /** Users and their access levels ("Member Entitlement Management"). */
 export const AZURE_DEVOPS_ENTITLEMENTS_HOST = 'vsaex.dev.azure.com'
 export const AZURE_API_VERSION = '7.1'
@@ -28,13 +29,8 @@ export const AZURE_API_VERSION = '7.1'
 /** What a person's request waits for in all, and a job of the queue. */
 export const PATIENCE_REQUEST_MS = 15_000
 export const PATIENCE_JOB_MS = 120_000
-/** When less than this share of the limit is left, calls are spread out. */
-const LOW_SHARE = 0.1
-const SPREAD_MAX_MS = 5_000
 /** Tries of one call that is refused with 429 or 503. */
 const TRIES = 3
-const DEFAULT_WAIT_SECONDS = 30
-const WAIT_MAX_SECONDS = 3_600
 
 /** Azure DevOps does not know the credential: a wrong or expired token, or an identity that is no user of the organisation. */
 export class AzureRefusedError extends Error {
@@ -56,28 +52,6 @@ export class AzureBusyError extends HostUnavailableError {
     now: number,
   ) {
     super(`Azure DevOps asks us to wait ${Math.max(1, Math.ceil((resetAt - now) / 1000))} seconds.`, 'too_many_requests')
-  }
-}
-
-/** The waits that identities were asked for, in this process. */
-export class AzurePace extends HostPace {
-  /** Reads the limits of an answer, whatever its status. */
-  note(key: string, res: Pick<SafeResponse, 'status' | 'headers'>, now: number): void {
-    const asked = retryAfterSecondsOf(res.headers.get('retry-after'), now)
-    const refused = res.status === 429 || res.status === 503
-    if (asked !== null || refused) return this.hold(key, now + Math.min(asked ?? DEFAULT_WAIT_SECONDS, WAIT_MAX_SECONDS) * 1000, now)
-    const number = (name: string) => {
-      const value = res.headers.get(name)
-      return value !== null && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : null
-    }
-    const remaining = number('x-ratelimit-remaining')
-    const limit = number('x-ratelimit-limit')
-    const reset = number('x-ratelimit-reset')
-    if (remaining === null || reset === null) return
-    const left = Math.min(reset * 1000 - now, WAIT_MAX_SECONDS * 1000)
-    if (left <= 0) return
-    if (remaining === 0) this.hold(key, now + left, now)
-    else if (limit !== null && remaining < limit * LOW_SHARE) this.hold(key, now + Math.min(left / remaining, SPREAD_MAX_MS), now)
   }
 }
 

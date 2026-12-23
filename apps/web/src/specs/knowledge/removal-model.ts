@@ -67,6 +67,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   automation: 'specs.knowledge.removal.places.automation',
   project: 'specs.knowledge.removal.places.project',
   project_request: 'specs.knowledge.removal.places.projectRequest',
+  expert_interview: 'specs.knowledge.removal.places.expertInterview',
   urgent_fix: 'specs.knowledge.removal.places.urgentFix',
   change_request: 'specs.knowledge.removal.places.changeRequest',
   finding: 'specs.knowledge.removal.places.finding',

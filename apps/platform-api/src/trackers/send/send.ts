@@ -35,13 +35,13 @@ import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf } from '../comments.ts'
 import { rowOf, storeTickets } from '../items.ts'
-import { jiraClient, RECONCILED } from '../jira/client.ts'
-import { jiraWriter, type TicketWriter } from '../jira/writer.ts'
+import { clientOf as productClient, productOf, READ_NOW } from '../products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
-import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
 import { applySoon, enqueueHear } from '../sync/queue.ts'
 import { sendsOf, type Known } from '../sync/rules.ts'
 import { syncOf, wantRead } from '../sync/store.ts'
+import type { TicketWriter } from '../writer.ts'
 import { compare, meantBy, ticketNow, type Compared, type Meant } from './compare.ts'
 import { deliver, type Delivered } from './deliver.ts'
 import { enqueueSend, TRACKER_SEND_JOB } from './queue.ts'
@@ -89,13 +89,14 @@ export async function itemAddress(tx: OrgTx, publicUrl: string, projectId: strin
 }
 
 /** The calls that change tickets, signed with the token that may write. */
-export async function openWriter(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal): Promise<TicketWriter> {
+export async function openWriter(deps: ConnectionDeps, orgId: string, tracker: Pick<TrackerRow, 'kind' | 'connectionId'>, signal?: AbortSignal): Promise<TicketWriter> {
+  const connectionId = tracker.connectionId!
   const given = await deps.db.withOrg(orgId, (tx) => writerCredential(tx, deps.decryptForOrg, connectionId), { name: 'trackers.writer' })
   if (!given) throw new ConnectionProblem('credential_refused', 'There is no token that may write.')
-  return jiraWriter(await openConnectionWith(deps, orgId, connectionId, given, signal))
+  return productOf(tracker.kind).writer(await openConnectionWith(deps, orgId, connectionId, given, signal))
 }
 
-export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: tracker.config.fields ?? [], epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })
+export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: copiedFieldsOf(tracker).map((f) => f.id), epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })
 
 /** Reads tickets again and stores them; what else changed in them is applied to their items by the job that does it. Their comments stay as they are until the next run. */
 export async function readAgain(db: SendContext['db'], orgId: string, tracker: TrackerRow, client: Pick<TrackerClient, 'some'>, ids: readonly string[], policy: PersonalDataPolicy | null, now: () => Date): Promise<Set<string>> {
@@ -138,7 +139,7 @@ async function keep(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob
 
 export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
   const random = options.random ?? Math.random
-  const clientOf = options.client ?? jiraClient
+  const clientOf = options.client ?? productClient
 
   return async function send(payload: Record<string, unknown>, ctx: SendContext): Promise<SendOutcome> {
     const { trackerId, failures } = payload
@@ -182,7 +183,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     }
 
     try {
-      const writer = await openWriter(deps.connections, orgId, tracker.connectionId!, ctx.signal)
+      const writer = await openWriter(deps.connections, orgId, tracker, ctx.signal)
       const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal))
       const over = () => ctx.signal.aborted || performance.now() >= until
       while (!over()) {
@@ -234,7 +235,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
           if (one.plan.steps.length > 0) wanting.push(one)
           else await nothingToSend(tx, one)
         }
-        return wanting.slice(0, RECONCILED)
+        return wanting.slice(0, READ_NOW)
       })
     }
     /** A fault of ours with one ticket: it stays due for a later job, and the others go on. */

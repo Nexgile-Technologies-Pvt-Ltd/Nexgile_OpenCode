@@ -10,6 +10,7 @@
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
  * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab calls it)
  * POST   /api/v1/webhooks/azure-devops/:installationId                                    webhooks.azure_devops (Azure DevOps calls it)
+ * POST   /api/v1/webhooks/bitbucket/:installationId                                       webhooks.bitbucket (Bitbucket calls it)
  *
  * A connection is validated before anything is stored: a refused token, a missing scope or a host that may not be
  * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`) and a message. The
@@ -145,15 +146,15 @@ export const ConnectionRepositoryParams = z.strictObject({ orgId: Id, installati
  * key or secret: the previous one stops working at once.
  *
  * RPO-3.3: the service hooks of an Azure DevOps connection take no signing token. The secret is the password of their Basic
- * authentication.
+ * authentication. RPO-4: nor do Bitbucket's webhooks, which sign with the secret that is made here.
  */
 export const WebhookSetupBody = z.strictObject({
   signingToken: z.string().min(10).max(200).regex(/^whsec_[A-Za-z0-9+/=]+$/, 'whsec_ followed by base64').optional(),
 })
 export const WebhookSetupAnswer = z.strictObject({
-  /** What to paste as the webhook's URL in GitLab or Azure DevOps. */
+  /** What to paste as the webhook's URL in GitLab, Azure DevOps or Bitbucket. */
   url: z.string().max(2048),
-  /** Only when no signing token was given: paste it as the webhook's secret token (GitLab) or password (Azure DevOps). Never shown again. */
+  /** Only when no signing token was given: paste it as the webhook's secret token (GitLab), password (Azure DevOps) or secret (Bitbucket). Never shown again. */
   secretToken: z.string().max(100).optional(),
   /** Azure DevOps only: the user name that goes with the password. */
   username: z.string().max(100).optional(),
@@ -163,6 +164,8 @@ export const WebhookSetupAnswer = z.strictObject({
 export const GITLAB_WEBHOOK_MAX_BYTES = 1_048_576
 /** The same for Azure DevOps' service hooks, whose body has the whole pull request or the push with its newest commits. */
 export const AZURE_DEVOPS_WEBHOOK_MAX_BYTES = 5_242_880
+/** And for Bitbucket's, which are read whole before their signature is checked. */
+export const BITBUCKET_WEBHOOK_MAX_BYTES = 1_048_576
 
 export const ConnectionAnswer = z.strictObject({
   installation: GitInstallation,
@@ -239,6 +242,19 @@ export const GIT_CONNECTION_ROUTES = {
     status: 202,
     idempotency: { byHandler: "deduplicated by the event's id in webhook_deliveries" },
     maxBodyBytes: AZURE_DEVOPS_WEBHOOK_MAX_BYTES,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.bitbucket': defineRoute({
+    id: 'webhooks.bitbucket',
+    method: 'POST',
+    path: '/api/v1/webhooks/bitbucket/:installationId',
+    params: z.strictObject({ installationId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    idempotency: { byHandler: 'deduplicated by X-Request-UUID in webhook_deliveries' },
+    maxBodyBytes: BITBUCKET_WEBHOOK_MAX_BYTES,
     rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
     auth: 'webhook',
     scope: 'none',

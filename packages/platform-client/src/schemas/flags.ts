@@ -77,6 +77,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_validity',
   'specs.knowledge_withdrawals',
   'specs.knowledge_source_permissions',
+  'specs.knowledge_connection_care',
   'specs.source_changes',
   'specs.source_coverage',
   'specs.knowledge_previews',
@@ -112,6 +113,7 @@ export const FLAG_KEYS = [
   'specs.rule_decisions',
   'specs.oddities',
   'specs.new_code',
+  'specs.release_fixes',
   'specs.urgent_fixes',
   'specs.project_requests',
   'specs.handover',
@@ -174,6 +176,7 @@ export const FLAG_KEYS = [
   'specs.second_look',
   'specs.code_owners',
   'specs.compare_systems',
+  'specs.expert_interviews',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

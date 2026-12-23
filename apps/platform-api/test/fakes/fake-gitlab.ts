@@ -29,7 +29,7 @@
  * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
  *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/files/:path?ref=` (RUL-1), `/repository/commits/:sha` (a sha or a branch),
- *   `/repository/branches/:branch`, `/repository/tags/:tag` (RPO-10), `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
+ *   `/repository/branches/:branch`, `/repository/tags/:tag` (RPO-10), `DELETE` of a branch (RPO-14), `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
  *   (`branch`, `commit_message`, `actions` of `create`, `update` (`text` or `base64` content) or `delete`, `start_sha` or
  *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
  *   `update` or `delete` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
@@ -674,7 +674,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   async function repositoryRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, rest: string): Promise<Response> {
     if (rest.startsWith('branches/')) {
-      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      if (req.method !== 'GET' && req.method !== 'DELETE') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       let name: string
       try {
         name = decodeURIComponent(rest.slice('branches/'.length))
@@ -682,6 +682,15 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         return notFound('Branch')
       }
       const sha = branchHead(p, name)
+      if (req.method === 'DELETE') {
+        if (!tok.scopes.includes('api')) return insufficientScope()
+        if (!sha) return notFound('Branch')
+        if (name === p.defaultBranch) return json({ message: 'Cannot remove HEAD branch' }, { status: 400 })
+        git(['update-ref', '-d', `refs/heads/${name}`], { cwd: repoDir(p) })
+        syncBranches(p)
+        writes.push(`branch ${name} deleted`)
+        return new Response(null, { status: 204 })
+      }
       return sha ? json(branchJson(p, name, sha)) : notFound('Branch')
     }
     if (!seeded.has(p.id)) return notFound('Tree')

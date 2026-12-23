@@ -195,7 +195,7 @@ interface RepositoryRow {
  * `not_found`. A rate limit waits for its reset; a host that is down is tried again (PLT-02's backoff).
  */
 export async function readConnectedPullRequest(
-  env: Pick<DriftEnv, 'gitlab' | 'azure' | 'metrics'>,
+  env: Pick<DriftEnv, 'gitlab' | 'azure' | 'bitbucket' | 'metrics'>,
   orgId: string,
   c: { provider: ConnectedHost; installationId: string; repositoryId: string; prNumber: number },
 ): Promise<PullRequestData | 'no_app' | 'read_only' | 'access_lost' | 'not_found'> {
@@ -247,7 +247,7 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
     async (tx) => {
       const repos = await tx.named('drift.pr_repository')<RepositoryRow>`
         select full_name as "fullName", installation_id as "installationId", removed_at is not null as removed, provider, private
-        from repositories where org_id = ${tx.orgId} and id = ${input.repositoryId} and provider in ('github', 'gitlab', 'azure_devops')`
+        from repositories where org_id = ${tx.orgId} and id = ${input.repositoryId} and provider in ('github', 'gitlab', 'azure_devops', 'bitbucket')`
       const repo = repos[0]
       if (!repo || repo.removed) return null
       return { repo, projects: await connectedProjects(tx, input.repositoryId) }

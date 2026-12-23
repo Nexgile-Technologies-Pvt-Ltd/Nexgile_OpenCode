@@ -12,6 +12,7 @@
  * page's text too. TRC-3: a withdrawn file says since when and why it does not count (`withdrawn`), on its first page's
  * text too. TRC-8: `section` also takes the id of a section, as read_knowledge_outline and search_knowledge give it. What an answer
  * of a chat or an agent job reads is noted part by part, so that the chapters it did not read can be named (outline/reads.ts).
+ * JSY-4: a list of tickets that ServiceNow or Rally exported says which column holds what (`ticketExport`), on its first page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
@@ -22,6 +23,7 @@ import { originFields } from '../../knowledge/origins.ts'
 import { noteRead } from '../../knowledge/outline/reads.ts'
 import { sectionOf } from '../../knowledge/outline/sections.ts'
 import { knowledgeFileText, type KnowledgeFileText } from '../../knowledge/text.ts'
+import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -63,7 +65,8 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
   await noteWhatWasRead(deps, ctx, found.org, file, page.offset, end)
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...(file.state ? { documentState: file.state } : {}), ...originFields(file.origin) }
+  const ticketExport = section === undefined && page.offset === 0 ? ticketExportOf(file.markdown) : null
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...(file.state ? { documentState: file.state } : {}), ...originFields(file.origin), ...(ticketExport ? { ticketExport } : {}) }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -77,6 +80,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
     const map = section === undefined && page.offset === 0 && knowledgeOutlineOn(deps, ctx, found.org.id) ? ' read_knowledge_outline lists its chapters.' : ''
     text = `${text}\n\n_(${page.total - end} more characters: call again with cursor ${next}.${map})_`
   }
+  if (ticketExport) text = `${ticketExportLine(ticketExport)}\n\n${text}`
   // SRC-1: where its original is, on its first page
   const origin = knowledgeOriginLine(file.origin)
   if (page.offset === 0 && origin) text = `${origin}\n\n${text}`

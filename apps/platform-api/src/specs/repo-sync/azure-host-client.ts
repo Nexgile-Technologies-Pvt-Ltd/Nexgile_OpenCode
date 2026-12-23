@@ -42,7 +42,7 @@ import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
@@ -526,6 +526,18 @@ export class AzureDevOpsHostClient implements GitHostClient {
       )
     }
     return out
+  }
+
+  async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('parentsOf takes a commit id')
+    const c = await this.find('commits.get', `/commits/${commitSha}?changeCount=0`)
+    return Array.isArray(c?.parents) ? commitIds(c.parents) : null
+  }
+
+  async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
+    if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
+    const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=true&$top=1&baseVersion=${a}&baseVersionType=commit&targetVersion=${b}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
+    return page ? sha(page.commonCommit) : null
   }
 
   async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {

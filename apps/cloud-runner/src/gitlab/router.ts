@@ -193,6 +193,6 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async requestsBy(cwd: string): Promise<RequestsBy> {
     const kind = await this.kindAt(cwd)
-    return kind === 'gitlab' ? 'host' : kind === 'azure' ? 'host_pr' : 'agent'
+    return kind === 'gitlab' ? 'gitlab' : kind === 'azure' ? 'azure_devops' : 'agent'
   }
 }

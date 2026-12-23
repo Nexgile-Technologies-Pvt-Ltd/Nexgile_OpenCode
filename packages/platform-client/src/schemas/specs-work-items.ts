@@ -313,9 +313,21 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
 ] as const
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
+/** The trackers whose tickets work items are kept in step with. */
+export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops'] as const
+export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
+/** What people call the tracker: a name, the same in every language. */
+export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps' }
+/** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`). */
+export const ticketKindOf = (connection: string): WorkItemTicketKind => (connection === 'azure_devops' ? 'azure_devops' : 'jira')
+export const trackerName = (connection: string): string => TICKET_KIND_NAMES[ticketKindOf(connection)]
+/** Of a ticket's key: `#1234` is one of Azure DevOps. */
+export const ticketKindOfKey = (key: string): WorkItemTicketKind => (key.startsWith('#') ? 'azure_devops' : 'jira')
+
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({
-  kind: z.literal('jira'),
+  /** Whose it is: also what the sentences about it call the tracker. */
+  kind: z.enum(WORK_ITEM_TICKET_KINDS),
   key: z.string().max(255),
   url: z.string().max(2000),
   /** False when Jira does not show the ticket in its project any more: it sets nothing then. */

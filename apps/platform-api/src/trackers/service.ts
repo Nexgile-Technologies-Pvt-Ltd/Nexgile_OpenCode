@@ -1,15 +1,15 @@
 /**
- * JSY-1.1 (#1087): choosing which Jira projects are copied into a Specs project, and pausing, reading and removing them.
+ * JSY-1.1 (#1087): choosing which projects of a tracker are copied into a Specs project, and pausing, reading and removing them.
  * For Owners and Admins of the organisation (`knowledge.connect`), who also make the connections.
  *
- * - **A project is chosen from what the connection's account sees**, and only when Jira shows it now: its id, key and name
- *   are Jira's own. A project that was disconnected and is chosen again goes on with the copy it has.
+ * - **A project is chosen from what the connection's account sees**, and only when the tracker shows it now: its id, key and
+ *   name are the tracker's own. A project that was disconnected and is chosen again goes on with the copy it has.
  * - **Other own fields, and another choice of comments** (JSY-3), need every ticket again, so the open run ends and one from
  *   the first ticket starts. Comments that are not to be read any more go at once.
  * - **Paused**: the open run ends at once; its bookmark stays, so going on does not begin again.
  * - **Removed**: nothing is read any more. The copy stays as it was (`keep`), or a job takes it away (`delete`).
  *
- * The kill switch `specs.trackers` stops everything here that calls Jira or starts a run; the list and removing go on.
+ * The kill switch `specs.trackers` stops everything here that calls a tracker or starts a run; the list and removing go on.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { isTrackerKind, TRACKER_LIMITS, type Tracker, type TrackerAddBody, type TrackerChoices, type TrackerConnectionKind, type TrackerDetail, type TrackerRemoveQuery, type TrackerUpdateBody } from '@nexgile/platform-client'
@@ -23,8 +23,8 @@ import { findConnection, type ConnectionRow } from '../knowledge/connections/sto
 import type { TrackerClient, TrackerProjectRef } from './client.ts'
 import { botsOf, forgetComments, readingOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
-import { jiraClient } from './jira/client.ts'
 import { mayReadProject } from './places.ts'
+import { clientOf } from './products.ts'
 import { enqueueRemoval } from './queue.ts'
 import { findTracker, insertTracker, listTrackers, lockTracker, sameTracker, setAsked, setConfig, setNextRead, setState, startRun, stopRuns, trackerDetail, type TrackerConfig, type TrackerRow } from './store.ts'
 import { setSending } from './send/store.ts'
@@ -69,7 +69,7 @@ async function asked<T>(call: () => Promise<T>): Promise<T> {
   } catch (err) {
     if (err instanceof ApiError) throw err
     const problem = err instanceof TrackerError ? err : problemOf(err)
-    throw conflict(problem.code, problem instanceof ConnectionProblem ? problem.message : 'Jira could not be read.')
+    throw conflict(problem.code, problem instanceof ConnectionProblem ? problem.message : 'The tracker could not be read.')
   }
 }
 
@@ -82,12 +82,12 @@ async function requireTrackerConnection(tx: OrgTx, connectionId: string): Promis
   return connection as TrackerConnection
 }
 
-async function clientOf(deps: TrackerDeps, orgId: string, connection: TrackerConnection): Promise<{ client: TrackerClient; session: ConnectionSession }> {
+async function openClient(deps: TrackerDeps, orgId: string, connection: TrackerConnection): Promise<{ client: TrackerClient; session: ConnectionSession }> {
   const session = await openConnection(deps.connections, orgId, connection.id, AbortSignal.timeout(CALL_TIMEOUT_MS))
-  return { client: jiraClient(connection.kind, session), session }
+  return { client: clientOf(connection.kind, session), session }
 }
 
-/** The Jira projects that may be chosen: the ones the connection is limited to, or each one its account sees. */
+/** The projects there that may be chosen: the ones the connection is limited to, or each one its account sees. */
 export async function trackerChoices(deps: TrackerDeps, orgId: string, connectionId: string, query: { search?: string | undefined; start?: number | undefined }): Promise<TrackerChoices> {
   const connection = await deps.db.withOrg(orgId, (tx) => requireTrackerConnection(tx, connectionId), { name: 'trackers.connection' })
   const [search, start] = [query.search ?? '', query.start ?? 0]
@@ -98,7 +98,7 @@ export async function trackerChoices(deps: TrackerDeps, orgId: string, connectio
     const end = start + TRACKER_LIMITS.choices
     return { projects: found.slice(start, end), next: end < found.length ? end : null }
   }
-  return asked(async () => (await clientOf(deps, orgId, connection)).client.projects(search, start))
+  return asked(async () => (await openClient(deps, orgId, connection)).client.projects(search, start))
 }
 
 async function requireRoom(tx: OrgTx, projectId: string, onLimit: (limit: string) => void): Promise<void> {
@@ -122,7 +122,7 @@ export async function addTracker(deps: TrackerDeps, caller: ConnectionCaller, pr
   const { address } = connection.config
   if (!address) throw new Error('a connection to a tracker has no address')
   const project = await asked(async (): Promise<TrackerProjectRef> => {
-    const { client, session } = await clientOf(deps, orgId, connection)
+    const { client, session } = await openClient(deps, orgId, connection)
     const found = await client.project(body.externalId)
     if (!found) throw new TrackerError('project_gone')
     if (!mayReadProject(session.config, found)) throw new ConnectionProblem('places_closed', 'This project is not one of those that the connection may read.')
@@ -137,7 +137,7 @@ export async function addTracker(deps: TrackerDeps, caller: ConnectionCaller, pr
       await tx.named('trackers.connection_share')`select 1 from knowledge_connections where id = ${connection.id} and org_id = ${orgId} for share`
       await requireTrackerConnection(tx, connection.id)
       const there = await sameTracker(tx, projectId, address, project.externalId)
-      if (there && there.state !== 'disconnected') throw conflict('already_there', 'This Jira project is copied already.')
+      if (there && there.state !== 'disconnected') throw conflict('already_there', 'This project is copied already.')
       const id = there?.id ?? Bun.randomUUIDv7()
       if (there) await setState(tx, id, 'active', now, connection.id)
       else {

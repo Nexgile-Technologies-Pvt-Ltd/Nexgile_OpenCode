@@ -18,7 +18,7 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
 - **Its sides**, two to six. A side is a source as a requirement names one ([sources.md](sources.md)) or a document of
   the project, with the words it says. The server looks the words up in the file's version or in the document, with the
   person's rights: words that are not there refuse the point (422 `source_refused`, `details.sides` says which side and
-  why). A side can be a ticket copied from Jira or a comment of it ([jira.md](jira.md#comments-and-attached-files)): its words
+  why). A side can be a copied ticket or a comment of it ([jira.md](jira.md#comments-and-attached-files)): its words
   are looked up in the copy, and its day is the comment's. A work item has no words to look up, so the person says what it says; a web page is not opened, so its words are
   copied by the person. Each side has a day: the one the person gives, else the day the file's version was added.
 - **What it concerns**: specs, documents, and places in a document (a criterion, a requirement, a heading), at most 50.
@@ -173,6 +173,8 @@ The agent finds contradictions in four places, and proposes a point for each wit
 
 For [a rule that looks wrong](#a-rule-that-looks-wrong) it names the rule and what speaks against it, and leaves the document as it is.
 Where a [second look](second-look.md) at the code contradicts a rule that a person confirmed, it proposes such a point at once.
+When a person who [answered questions](expert-interviews.md) says something else than a rule that was read in the code, that is such
+a point too, in their name.
 
 A proposal has its number from the start and waits as **Proposed by the agent**, for a person who may edit the documents
 to accept or dismiss it. The agent cannot do more: it has no tool that accepts, assigns, decides or dismisses, whatever

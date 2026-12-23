@@ -7,6 +7,7 @@ import { ApiError } from '../../http/errors.ts'
 import { azureApi } from '../../modules/git/azure-devops/connection.ts'
 import { credentialOfStored } from '../../modules/git/azure-devops/entra.ts'
 import { bitbucketApi } from '../../modules/git/bitbucket/connection.ts'
+import type { WholeCommit } from '../../modules/git/bitbucket/webhooks.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
 import type { PushLookDeps } from '../../modules/git/push-look.ts'
@@ -160,15 +161,21 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
   }
 }
 
+/** RPO-4: the whole id of a commit that an event of Bitbucket names by its beginning. */
+export function wholeCommitOf(deps: Pick<AppDeps, 'db' | 'gitTokens'>): WholeCommit {
+  const bitbucket = bitbucketHost(deps)
+  return (orgId, repo, short) => bitbucket(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).commitNamed(short)
+}
+
 /** RPO-2.2: what the look for pushes to repositories without a webhook needs (modules/git/push-look.ts). */
 export function pushLookDeps(deps: AppDeps): PushLookDeps {
-  const hosts = { gitlab: gitlabHost(deps), azure_devops: azureHost(deps) }
-  const switches = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops' } as const
+  const hosts = { gitlab: gitlabHost(deps), azure_devops: azureHost(deps), bitbucket: bitbucketHost(deps) }
+  const switches = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops', bitbucket: 'cloud.bitbucket' } as const
   return {
     bus: deps.git.bus,
     enabled: (orgId, host) => deps.flags.isEnabled(switches[host], { orgId }),
     headOf: async (orgId, repo, branch, host) => {
-      // both clients know their repository by its id; their calls need no owner and name
+      // the clients know their repository by its id; their calls need no owner and name
       const ref = { orgId, repositoryId: repo.id, owner: '', name: '' }
       return (await hosts[host](orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).getBranchHead(ref, branch))?.commitSha ?? null
     },

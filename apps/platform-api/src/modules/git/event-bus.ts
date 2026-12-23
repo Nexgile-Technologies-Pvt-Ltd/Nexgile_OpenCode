@@ -8,8 +8,8 @@
  * `deliveryId`. `repositoryId` is null for installation-level events.
  *
  * RPO-2.2: a push is read through `pushOf(event)` (push.ts), one shape for every host; no subscriber reads the payload of
- * one. A push to a GitLab or Azure DevOps repository without a webhook is found by the platform (push-look.ts): it has no
- * payload and carries its `push`. RPO-3.3: a push event of Azure DevOps may move many branches and tags; each is an event
+ * one. A push to a repository of GitLab, Azure DevOps or Bitbucket without a webhook is found by the platform (push-look.ts): it has no
+ * payload and carries its `push`. RPO-3.3, RPO-4: a push event of Azure DevOps or Bitbucket may move many branches and tags; each is an event
  * with its own `push`, and with a number at the end of the delivery id.
  */
 import type { GitPush } from './push.ts'
@@ -24,9 +24,9 @@ export interface GitEvent {
   action: string | null
   /** The host's delivery id (`X-GitHub-Delivery`): the same on every retry and redelivery; `look:…` for a push the platform found. */
   deliveryId: string
-  /** The parsed body, as the host sent it (of Azure DevOps only what the platform reads, `AzureEvent`); null for a push the platform found. */
+  /** The parsed body, as the host sent it (of Azure DevOps and Bitbucket only what the platform reads, `HostEvent`); null for a push the platform found. */
   payload: unknown
-  /** RPO-2.2: a push the platform found by itself, or RPO-3.3: one branch of a push to Azure DevOps. Read every push through `pushOf` (push.ts). */
+  /** RPO-2.2: a push the platform found by itself, or RPO-3.3: one branch of a push to Azure DevOps or Bitbucket. Read every push through `pushOf` (push.ts). */
   push?: GitPush
 }
 

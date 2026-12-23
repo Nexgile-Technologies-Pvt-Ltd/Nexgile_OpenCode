@@ -48,6 +48,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'keys.signing',
       'knowledge.chunks.count',
       'knowledge.compare',
+      'knowledge.connections',
       'knowledge.embed',
       'knowledge.personal_data',
       'knowledge.readers',

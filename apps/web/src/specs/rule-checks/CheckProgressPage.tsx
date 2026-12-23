@@ -17,6 +17,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -24,6 +25,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { InterviewsSection } from '../expert-interviews/InterviewsSection'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleChecksPath } from '../paths'
@@ -316,6 +318,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
   const [dialog, setDialog] = useState<ProgressDialog>(null)
   const [said, setSaid] = useState('')
   const [total, setTotal] = useState<number | null>(null)
+  const asking = useFlag('specs.expert_interviews', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
   const place: ProgressPlace = { orgSlug: org.slug, projectKey: project.key }
   const { state, reload, refresh } = useLoaded(`rule-progress:${project.id}:${filters.by}`, () => client.call('specs.ruleChecks.progress', { params, query: { by: filters.by } }))
@@ -367,9 +370,11 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
             {send}
           </ProjectEmpty>
         )}
+        {progress && progress.rules === 0 && asking && <InterviewsSection client={client} org={org} project={project} />}
         {progress && progress.rules > 0 && (
           <>
             <ProgressView progress={progress} place={place} filters={filters} onFilters={narrow} onPassOn={(from) => setDialog({ kind: 'passOn', from })} />
+            {asking && <InterviewsSection client={client} org={org} project={project} />}
             <RulesSection list={list} total={total} progress={progress} place={place} filters={filters} onFilters={setFilters} onMore={() => void rules.loadMore()} onRetry={() => void rules.load()} />
           </>
         )}

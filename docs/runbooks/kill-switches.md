@@ -684,6 +684,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_owners`, then `set specs.code_owners --enabled true`. The files are read again with
   the next push, the next plan or once a day. Guide: [../specs/code-owners.md](../specs/code-owners.md).
 
+### specs.expert_interviews
+
+- **When**: questions to people who know the work (RUL-5) misbehave: the agent asks what it should not, writes down what nobody
+  said, or people are asked too often.
+- **What stops**: nobody asks, answers or confirms a sentence (403 `feature_disabled`), and the pages do not show it. An agent at
+  work on questions or answers ends without a result, with the reason `feature_disabled`. A sentence whose suggestion is
+  accepted meanwhile confirms no rule. Turning off `specs.rule_checks` stops all this too.
+- **What stays**: the questions and answers, and every suggestion, open point and source that was made. Turning off
+  `specs.agent_drafting` stops the agent only: people answer, and their answers are read later. Turning off
+  `specs.requirement_sources` leaves out the source "Said by", and `specs.rule_evidence` the ID of a new rule.
+- **Command and back on**: `kill specs.expert_interviews`, then `set specs.expert_interviews --enabled true`. People go on where they
+  were. Questions that were being written have to be asked for again; answers that nobody read are read with **Read the
+  answers now**, or with the next answer. Guide: [../specs/expert-interviews.md](../specs/expert-interviews.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -1181,6 +1195,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.new_code`, then `set specs.new_code --enabled true`. The next push to a repository
   brings in what came meanwhile. Per organisation with a rule. Guide: [../specs/new-code.md](../specs/new-code.md).
 
+### specs.release_fixes
+
+- **When**: release branches (RPO-14) misbehave: pushes to them start too many runs, the list names changes that the default
+  branch has, or the Git hosts are read too much.
+- **What people see**: a push to a release branch starts no automation and nothing is compared. **Fixes on release branches**
+  is gone from the Releases page, **Also check release branches** from the form of an automation that does not have it, the
+  routes that change the list answer 403 `feature_disabled`, and nobody is told. **Keeps working**: pushes to the default
+  branch and to the branches that an automation names itself, releases and their code; the settings, the fixes that were found
+  and their work items are kept.
+- **Command and back on**: `kill specs.release_fixes`, then `set specs.release_fixes --enabled true`. The next push to a watched
+  branch brings in what came meanwhile on a branch that was looked at before; the next push to a default branch closes what it
+  has by then. Per organisation with a rule. `specs.code_releases` off: only the patterns name release branches. Guide:
+  [../specs/release-fixes.md](../specs/release-fixes.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -1486,6 +1514,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
+
+### specs.knowledge_connection_care
+
+- **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the
+  daily checks trouble a document system.
+- **What people see**: nobody is told before or after the sign-in of a connection ends, no connection is checked by itself, and who
+  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint or Confluence
+  names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
+  **Keeps working**: checking by hand, replacing a sign-in, copying, and the warning on the card 30 days before the end.
+- **Command and back on**: `kill specs.knowledge_connection_care` (or `set specs.knowledge_connection_care --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_connection_care --enabled true`. The next hour tells of what ends then; what was told already is
+  not told again. Files that closed open again when the connection works.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-whose-access-ends).
 
 ### specs.knowledge_source_permissions
 
@@ -1899,15 +1940,16 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 
 ### specs.trackers
 
-- **When**: reading tickets from customers' Jira (JSY-1) misbehaves: it loads a customer's Jira or our database, copies
-  tickets it should not, or fills the queue with jobs.
-- **What stops**: nobody chooses, changes, pauses or reads a Jira project (403 `feature_disabled`), no reading starts on its
-  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Jira tickets** is gone.
-- **What stays**: the copied tickets, the last readings and the connection. A Jira project can still be removed over the API,
-  and a connection to Jira can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
-  calls to Jira too, and those to SharePoint and Confluence.
+- **When**: reading tickets from customers' Jira (JSY-1) or Azure DevOps Boards (JSY-4) misbehaves: it loads a customer's tracker
+  or our database, copies tickets it should not, or fills the queue with jobs.
+- **What stops**: nobody chooses, changes, pauses or reads a project of either (403 `feature_disabled`), no reading starts on its
+  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Tickets** is gone. Repositories on
+  Azure DevOps are not touched.
+- **What stays**: the copied tickets, the last readings and the connection. A project can still be removed over the API,
+  and a connection can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
+  calls to Jira and Azure DevOps Boards too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
-  within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+  within 10 minutes. Guides: [../specs/jira.md](../specs/jira.md), [../specs/azure-boards.md](../specs/azure-boards.md).
 
 ### specs.figma_frames
 
@@ -1950,7 +1992,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 
 ### specs.tracker_sync
 
-- **When**: work items that follow their Jira tickets (JSY-2) get wrong values, or applying tickets loads the database.
+- **When**: work items that follow their tickets in Jira (JSY-2) or Azure DevOps (JSY-4) get wrong values, or applying tickets loads the
+  database. What is said of Jira here and in the next two counts for Azure DevOps too.
 - **What stops**: no ticket changes a work item any more, whether Jira tells it or Nexgile asks, and no webhook is made in a Jira.
   Messages of webhooks are still answered and change nothing. A Jira project can be told not to set fields any more, and
   nothing else about it can be changed (403 `feature_disabled`).
@@ -1995,10 +2038,10 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
-  (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
+  (it counts every ticket of a project of Jira or Azure DevOps in each call), or lists tickets or numbers that are wrong.
 - **What people see**: no client lists `list_tracker_items`, `read_tracker_item` or `read_ticket_file`; a call of the first answers `feature_disabled`, which tells the agent to
-  import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
-- **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
+  import from an attached export instead. **Project settings > Tickets** has no **Import with the agent**.
+- **What stays**: reading tickets (`specs.trackers`), the copied tickets, what they become
   (**What the tickets become**), work items that were imported, and the import from a file.
 - **Command and back on**: `kill specs.agent_tracker_items`, then `set specs.agent_tracker_items --enabled true`. Nothing is
   stored, so nothing is lost meanwhile. Guide: [../specs/jira.md](../specs/jira.md).

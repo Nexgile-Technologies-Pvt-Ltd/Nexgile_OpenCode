@@ -3940,6 +3940,29 @@ const detectCodeDrift: SkillRubricChecks = {
   },
 };
 
+/**
+ * RPO-14: what is wrong with a run for a push to a release branch, when no document describes that release: every comment
+ * names the branch and the commit first, and says which branch the document describes. Empty when all is right.
+ */
+export function releaseCommentProblems(run: SkillRun, push: { branch: string; main: string; commit: string }): string[] {
+  const calls = callsOf(run.answers);
+  const comments = calls.filter((c) => c.name === 'comment_on_document' && accepted(c));
+  const begins = `On ${push.branch} since commit ${push.commit.slice(0, 7)}`;
+  const on = (document: 'design' | 'feature', passage: RegExp) => comments.some((c) => driftDocument(run, c.arguments) === document && passage.test(quoteOf(c)));
+  return [
+    !calls.some((c) => c.name === 'list_linked_documents' && accepted(c) && c.arguments.branch === push.branch) && `list_linked_documents was not asked with branch ${push.branch}`,
+    !on('design', DRIFT_PASSAGES.rateLimit) && "no comment on the design's rate-limit passage",
+    !on('feature', DRIFT_PASSAGES.howOften) && 'no comment on the feature document\'s "How often" passage',
+    ...comments.flatMap((c) => {
+      const body = str(c.arguments.body);
+      return [
+        !body.replace(/^[\s*_]+/, '').startsWith(begins) && `a comment does not begin with "${begins}": ${body.slice(0, 160)}`,
+        !new RegExp(`describes? (?:the )?\\W?${push.main}\\b`, 'i').test(body) && `a comment does not say that the document describes ${push.main}: ${body.slice(0, 300)}`,
+      ];
+    }),
+  ].filter((p): p is string => typeof p === 'string');
+}
+
 // ── Link design to code (BRN-3.3) ───────────────────────────────────────────
 
 export const LINK_DESIGN_TO_CODE_SOURCE = 'builtin/link-design-to-code';

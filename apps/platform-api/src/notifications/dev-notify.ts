@@ -69,6 +69,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { subscriptionId: crypto.randomUUID(), planName: 'Team', graceEndsAt: at(7 * day), reminder: false }
     case 'git.token_expiring':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
+    case 'knowledge.connection_ending':
+      return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'sso.domain_lapsed':
@@ -134,6 +136,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.rule_checks.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
+    case 'specs.expert_interview.sent':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 15, actorName: 'A development owner' }
+    case 'specs.expert_interview.done':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', interviewId: crypto.randomUUID(), count: 12, actorName: 'A development expert' }
     case 'specs.rule_checks.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
     case 'specs.source_questions.reminder':
@@ -183,6 +189,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fresh: 2, folders: 5 }
     case 'specs.new_code.waiting':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
+    case 'specs.release_fixes.missing':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', programmeId: crypto.randomUUID(), programme: 'Demo programme' }
     case 'specs.programme.week_sent':

@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { checkFailed } from '@nexgile/shared/threads/pr-watch'
 import type { AzureComment, AzurePolicy, AzurePr, AzureStatus } from '../client.ts'
-import { checksOf, inlineCommentsOf, mergeStateOf, methodOf, POLICY, prViewOf, reviewDecisionOf, strategiesOf, strategyOf, threadPrOf, watchedPrOf, type AzurePrFacts } from '../map.ts'
+import { checksOf, inlineCommentsOf, mergeStateOf, methodOf, POLICY, prViewOf, reviewDecisionOf, strategiesOf, strategyOf, watchedOf, type AzurePrFacts } from '../map.ts'
+import { threadPrOf } from '../../host-pull-requests.ts'
 
 const HEAD = 'a'.repeat(40)
 const URL_ = 'https://dev.azure.com/contoso/Order%20shop/_git/web/pullrequest/12'
@@ -106,7 +107,7 @@ describe('comments', () => {
       { id: 'thread:6:1', author: { login: 'Build Service', is_bot: true }, authorAssociation: 'MEMBER', body: 'Why 500?', url: `${URL_}?discussionId=6` },
     ])
     expect(inlineCommentsOf(f)).toEqual([{ id: 70_003, user: { login: 'nexgile-app', type: 'User' }, author_association: 'MEMBER', body: 'Why 500?', path: 'src/limits.ts', line: 8, html_url: `${URL_}?discussionId=7` }])
-    expect(watchedPrOf(f).unresolvedThreads).toBe(2)
+    expect(watchedOf(f).unresolvedThreads).toBe(2)
   })
 
   test('in a public project, or one that is not known, only who approved counts as a member: anybody can comment there', () => {
@@ -121,20 +122,20 @@ describe('the shapes', () => {
   test("gh's shape, the card's record and the chip's", () => {
     const f = facts({ pr: pr({ votes: [{ person: person('p-2'), vote: 10 }], autoComplete: true, baseSha: 'b'.repeat(40) }), statuses: [status('Nexgile/drift check', 'succeeded')] })
     expect(prViewOf(f)).toMatchObject({ number: 12, title: 'Limits', url: URL_, state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: 'APPROVED', headRefOid: HEAD, baseRefOid: 'b'.repeat(40), baseRefName: 'main', autoMergeRequest: { by: 'azure_devops' }, reviews: [{ id: 'vote:p-2:10', state: 'APPROVED', authorAssociation: 'MEMBER' }] })
-    expect(threadPrOf(f, 'contoso/Order shop/web', '2026-12-22T10:00:00.000Z')).toMatchObject({ number: 12, url: URL_, repo: 'contoso/Order shop/web', title: 'Limits', state: 'open', checks: 'passing', review: 'approved', at: '2026-12-22T10:00:00.000Z' })
-    expect(watchedPrOf(f)).toMatchObject({ number: 12, state: 'open', headRef: 'nexgile/limits', baseRef: 'main', checks: 'success', reviewDecision: 'approved', mergeState: 'clean', unresolvedThreads: 0, headOid: HEAD })
+    expect(threadPrOf(prViewOf(f), 'contoso/Order shop/web', '2026-12-22T10:00:00.000Z')).toMatchObject({ number: 12, url: URL_, repo: 'contoso/Order shop/web', title: 'Limits', state: 'open', checks: 'passing', review: 'approved', at: '2026-12-22T10:00:00.000Z' })
+    expect(watchedOf(f)).toMatchObject({ number: 12, state: 'open', headRef: 'nexgile/limits', baseRef: 'main', checks: 'success', reviewDecision: 'approved', mergeState: 'clean', unresolvedThreads: 0, headOid: HEAD })
     expect(prViewOf(facts({ pr: pr({ headSha: null }) }))).not.toHaveProperty('headRefOid')
     expect(prViewOf(facts()).autoMergeRequest).toBeNull()
   })
 
   test('completed is merged, abandoned is closed, a draft is a draft; a check that failed counts before one that waits', () => {
     const at = '2026-12-22T10:00:00.000Z'
-    const state = (over: Partial<AzurePr>) => [threadPrOf(facts({ pr: pr(over) }), 'r', at).state, watchedPrOf(facts({ pr: pr(over) })).state]
+    const state = (over: Partial<AzurePr>) => [threadPrOf(prViewOf(facts({ pr: pr(over) })), 'r', at).state, watchedOf(facts({ pr: pr(over) })).state]
     expect(state({ status: 'completed' })).toEqual(['merged', 'merged'])
     expect(state({ status: 'abandoned' })).toEqual(['closed', 'closed'])
     expect(state({ draft: true })).toEqual(['draft', 'draft'])
-    const chip = (...states: string[]) => watchedPrOf(facts({ statuses: states.map((s, n) => status(`c${n}`, s)) })).checks
+    const chip = (...states: string[]) => watchedOf(facts({ statuses: states.map((s, n) => status(`c${n}`, s)) })).checks
     expect([chip(), chip('succeeded'), chip('succeeded', 'pending'), chip('pending', 'failed'), chip('notApplicable')]).toEqual(['none', 'success', 'pending', 'failure', 'success'])
-    expect(watchedPrOf(facts({ pr: pr({ mergeStatus: 'conflicts' }) })).mergeState).toBe('conflicting')
+    expect(watchedOf(facts({ pr: pr({ mergeStatus: 'conflicts' }) })).mergeState).toBe('conflicting')
   })
 })

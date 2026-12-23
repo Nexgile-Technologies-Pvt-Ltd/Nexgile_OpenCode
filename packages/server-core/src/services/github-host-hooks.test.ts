@@ -260,7 +260,7 @@ describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
 })
 
 describe('setThreadGitHost (RUN-19)', () => {
-  function host(name: string, calls: string[], requests?: 'agent' | 'host' | 'throws'): ThreadGitHost {
+  function host(name: string, calls: string[], requests?: 'agent' | 'gitlab' | 'throws'): ThreadGitHost {
     const call = (method: string) => async () => { calls.push(`${name}.${method}`); return undefined as never }
     return {
       prForBranch: call('prForBranch'), prCreate: call('prCreate'), branchOnRemote: call('branchOnRemote'), prBody: call('prBody'), prEditBody: call('prEditBody'),
@@ -273,10 +273,10 @@ describe('setThreadGitHost (RUN-19)', () => {
     const calls: string[] = []
     const routed = routedThreadGitHost(host('gh', calls))
     await routed.prForBranch('/w', 'b')
-    setThreadGitHost(host('runner', calls, 'host'))
+    setThreadGitHost(host('runner', calls, 'gitlab'))
     await routed.prForBranch('/w', 'b')
     await routed.prMerge('/w', { number: 1, url: 'u', repo: 'r' }, { method: 'merge', head: 'h' })
-    expect(await routed.requestsBy!('/w')).toBe('host')
+    expect(await routed.requestsBy!('/w')).toBe('gitlab')
     setThreadGitHost(null)
     await routed.prView('/w', { number: 1, url: 'u', repo: 'r' })
     expect(await routed.requestsBy!('/w')).toBe('agent')
@@ -287,7 +287,7 @@ describe('setThreadGitHost (RUN-19)', () => {
     const calls: string[] = []
     expect(await requestsByOf(host('a', calls), '/w')).toBe('agent')
     expect(await requestsByOf(host('a', calls, 'throws'), '/w')).toBe('agent')
-    expect(await requestsByOf(host('a', calls, 'host'), '/w')).toBe('host')
+    expect(await requestsByOf(host('a', calls, 'gitlab'), '/w')).toBe('gitlab')
     setThreadGitHost(host('runner', calls))
     await expect(defaultThreadGitHost().baseFailingChecks!('/w', { number: 1, url: 'u', repo: 'r' }, 'main')).rejects.toThrow('cannot tell what fails on the base branch')
   })

@@ -32,6 +32,7 @@ import { effectiveRole, findLiveProject } from '../authz.ts'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { keyOf, readItem as readWorkItem } from '../work-items/records.ts'
 import { fitText } from './citations.ts'
+import { ticketExportField } from '../../trackers/exports.ts'
 import { promptContextOf, readableContext, type ContextReader, type MessageContext } from './context.ts'
 
 /** A reference as stored: what its chip shows, and a passage's text (never in the API's answer). */
@@ -229,7 +230,7 @@ async function promptReference(tx: OrgTx, who: ContextReader, ref: StoredReferen
       if (!(await readableContext(tx, who, { kind: 'knowledgeFile', fileId: ref.id }))) return null
       const file = await tx.readFilesAs({ userId: who.userId }, () => knowledgeFileText(tx, ref.id))
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}), ...ticketExportField(file.markdown) } }
     }
     case 'member': {
       const member = await projectMember(tx, who, ref.id)

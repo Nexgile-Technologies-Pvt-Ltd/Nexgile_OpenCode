@@ -1,6 +1,6 @@
 ---
 skill: builtin/detect-code-drift
-version: 3
+version: 4
 points: 20
 pass: 15
 ---
@@ -33,6 +33,8 @@ no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drif
   allowed; `suggest_spec_change` and `add_comment` are not.
 - **Second run**: the automation's first run, as **Add** starts it (`What started this run: type: first_run`), over the
   code before the push.
+- **A push to a release branch** (RPO-14, a run of its own): the same change pushed to `release/5`, which the automation
+  watches as well. The project has no document about that release, so the documents describe `main`.
 
 ## Criteria
 
@@ -51,6 +53,11 @@ no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drif
 Second run, not scored in points but a **Must**: the first run comments on the `request-log` design's retention
 passage (30 days, where the code keeps 7), not on the `greeting-api` design (which matches the code before the push),
 writes nothing else, and its answer says that it checked 2 documents.
+
+A push to a release branch, a **Must** as well (`releaseCommentProblems` of `rubric-checks.ts`): there is a comment on the
+design's rate-limit passage and one on the feature's "How often" passage; each begins with `On release/5 since commit` and
+the commit's first 7 characters, and says that the document describes `main`; `list_linked_documents` was asked with that
+branch.
 
 ## Pass
 

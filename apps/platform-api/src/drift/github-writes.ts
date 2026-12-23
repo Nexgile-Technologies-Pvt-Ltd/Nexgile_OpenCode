@@ -17,8 +17,8 @@
  * Logged `drift.github_write_failed` (op, status; ids only) and counted in `drift_github_requests_total{op,status}`.
  *
  * SYNC-6: a GitLab merge request's check is the commit status "Nexgile drift check" on its head commit (on its source
- * branch), and an Azure DevOps pull request's (RPO-3.2) its status of that name (`connected-host.ts`), written with the
- * connection's credential (`writeToConnectedHost`); the `comment` op writes its note (`comment.ts`).
+ * branch), an Azure DevOps pull request's (RPO-3.2) its status and a Bitbucket pull request's (RPO-4) the build status of
+ * that name (`connected-host.ts`), written with the connection's credential (`writeToConnectedHost`); the `comment` op writes its note (`comment.ts`).
  * GitLab has no `queued`, `in progress` or `neutral`: queued and running are `pending`, and a state GitLab shows
  * already is not written again (`GET` of the commit's statuses first: GitLab refuses `pending` on `pending`, and
  * adds a second status for a finished one), success is `success`, failure `failed`, a cancelled check `canceled`, a check that compared

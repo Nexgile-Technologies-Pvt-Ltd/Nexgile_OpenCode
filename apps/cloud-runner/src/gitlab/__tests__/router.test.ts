@@ -165,11 +165,11 @@ describe('RunnerThreadGitHost', () => {
     await r.prCreate('/w/az', { head: 'b', title: 't', body: 'b' })
     expect(calls).toEqual(['github.prForBranch', 'gitlab.prCreate', 'gitlab.branchOnRemote', 'azure.prCreate'])
     // Azure DevOps' are pull requests, which the runner opens and merges
-    expect(await r.requestsBy('/w/az')).toBe('host_pr')
+    expect(await r.requestsBy('/w/az')).toBe('azure_devops')
     expect(await r.requestsBy('/w/az-gone')).toBe('agent')
     expect(await r.requestsBy('/w/gh')).toBe('agent')
-    expect(await r.requestsBy('/w/gl')).toBe('host')
-    expect(await r.requestsBy('/w/gl-ssh')).toBe('host')
+    expect(await r.requestsBy('/w/gl')).toBe('gitlab')
+    expect(await r.requestsBy('/w/gl-ssh')).toBe('gitlab')
     expect(await r.requestsBy('/w/generic')).toBe('agent')
     expect(await r.requestsBy('/w/none')).toBe('agent')
   })
@@ -219,7 +219,7 @@ describe('RunnerThreadGitHost', () => {
     const calls: string[] = []
     const run: CommandRunner = async () => ({ code: 0, stdout: 'https://gitlab.example.com/acme/platform/api.git\n', stderr: '' })
     const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure: recording('azure', calls), githubHost: () => 'github.com', entries: () => entries, run })
-    expect(await r.requestsBy('/w')).toBe('host')
+    expect(await r.requestsBy('/w')).toBe('gitlab')
     entries = []
     expect(await r.requestsBy('/w')).toBe('agent')
     await expect(r.prForBranch('/w', 'b')).rejects.toThrow(NOT_AVAILABLE_MESSAGE)

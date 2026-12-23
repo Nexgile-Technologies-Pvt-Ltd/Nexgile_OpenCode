@@ -33,7 +33,8 @@ import type { Notifier } from '../../notifications/notify.ts'
 import { AzureBusyError, PATIENCE_JOB_MS, type AzureShared } from './azure-devops/api.ts'
 import { AZURE_HOSTS, azureApi, azureProblem, azureRepo, createAzureShared, requireAzure } from './azure-devops/connection.ts'
 import { checkCredential, credentialOfInput, credentialOfStored, type AzureCredential, type StoredSignIn } from './azure-devops/entra.ts'
-import { inspectOrganisation, listAzureBranches, organisationOf, readRepositories, type AzureOrganisationInfo } from './azure-devops/organisation.ts'
+import { organisationOf } from './azure-devops/names.ts'
+import { inspectOrganisation, listAzureBranches, readRepositories, type AzureOrganisationInfo } from './azure-devops/organisation.ts'
 import { BITBUCKET_GIT_USERNAME, BitbucketBusyError, createBitbucketShared, type BitbucketShared } from './bitbucket/api.ts'
 import { BITBUCKET_REPOSITORIES_MAX, type BitbucketPlaceInfo } from './bitbucket/cloud.ts'
 import { BITBUCKET_CLOUD_HOSTS, bitbucketApi, bitbucketProblem, bitbucketRepo, inspectPlace, placeGiven, requireBitbucket } from './bitbucket/connection.ts'
@@ -88,7 +89,7 @@ export interface GitTokenDeps {
   /** Each token handed to a runner (`git_credentials_issued_total{provider}`). */
   onIssued?(provider: TokenProvider): void
   /** Each GitLab webhook received or processed (`git_webhooks_total{provider,result}`). */
-  onWebhook?(result: string, provider?: 'gitlab' | 'azure_devops'): void
+  onWebhook?(result: string, provider?: 'gitlab' | 'azure_devops' | 'bitbucket'): void
 }
 
 const validationCounters = new WeakMap<MetricsRegistry, { validations: Counter; issued: Counter; webhooks: Counter }>()
@@ -113,7 +114,7 @@ export function createGitTokenDeps(base: {
       issued: base.registry.counter('git_credentials_issued_total', 'Tokens of GitLab, generic, Azure DevOps and Bitbucket connections handed to runners (git-credentials), by provider.', ['provider']),
       webhooks: base.registry.counter(
         'git_webhooks_total',
-        'Webhooks of GitLab and Azure DevOps, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
+        'Webhooks of GitLab, Azure DevOps and Bitbucket, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
         ['provider', 'result'],
       ),
     }
@@ -255,7 +256,6 @@ async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>>
   return new Set(rows.map((r) => r.external_id.split('@')[0]!))
 }
 
-/** RPO-3.1: an Azure DevOps organisation with what signs in to it; the errors name what is missing. */
 /** The id of the repository that a Bitbucket connection is for, by which it is found under another name too; null for a connection of more. */
 export async function onlyRepositoryId(tx: OrgTx, i: Pick<InstallationRow, 'id' | 'provider' | 'accountType'>): Promise<string | null> {
   if (i.provider !== 'bitbucket' || i.accountType !== 'repository') return null
@@ -263,6 +263,7 @@ export async function onlyRepositoryId(tx: OrgTx, i: Pick<InstallationRow, 'id' 
   return id?.split('@')[0] ?? null
 }
 
+/** RPO-3.1: an Azure DevOps organisation with what signs in to it; the errors name what is missing. */
 async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: AzureDevOpsSignIn, keep?: ReadonlySet<string>): Promise<Checked> {
   const { credential, stored, secretText, expiresAt } = credentialOfInput(input)
   try {

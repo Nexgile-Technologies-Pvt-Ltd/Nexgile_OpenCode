@@ -9,7 +9,7 @@
  */
 import type { WorkItemPriority, WorkItemTicket, WorkItemTicketField, WorkItemTicketProblem } from '@nexgile/platform-client'
 import { lineOf } from '../jira/fields.ts'
-import type { Refused, TicketEdit, TicketWriter } from '../jira/writer.ts'
+import type { Refused, TicketEdit, TicketWriter } from '../writer.ts'
 import { priorityThere, PUT_RIGHT, type MeaningsThere, type Plan } from './rules.ts'
 
 export interface Delivered {

@@ -27,7 +27,7 @@ import { cleanName } from '../knowledge/sync-rules.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { ticketAddress, type TrackerClient } from './client.ts'
 import { asideOfTicket, type CopiedFile } from './comments.ts'
-import { jiraClient } from './jira/client.ts'
+import { clientOf } from './products.ts'
 import { findTracker, type TrackerRow } from './store.ts'
 
 export interface TicketFileDeps {
@@ -80,7 +80,7 @@ export async function bringFile(deps: TicketFileDeps, orgId: string, at: { track
   if (file.size > max) throw new TicketFileRefused('too_large', max)
 
   const session = await openConnection(deps.connections, orgId, tracker.connectionId, signal)
-  const bytes = await (deps.client ?? jiraClient)(tracker.kind, session).file({ externalId: file.id, name: file.name }, max)
+  const bytes = await (deps.client ?? clientOf)(tracker.kind, session).file({ externalId: file.id, name: file.name, ticket: at.ticket.toUpperCase() }, max)
   if (!bytes) throw new TicketFileRefused('not_there')
   if (bytes.byteLength === 0) throw new TicketFileRefused('empty')
 

@@ -10,9 +10,9 @@
  * SYNC-6: a GitLab merge request's commit status holds one line, so its summary goes into a merge request note instead:
  * one per merge request, written by the connection token's user and found again by the marker and that author, after
  * every check that compared something, whatever `drift_comment` says (it is what GitHub's check run page is for a pull
- * request). An Azure DevOps pull request gets one comment
- * by the same rules (RPO-3.2, `connected-host.ts`). A public project's note holds what a public repository's check run
- * does: the title, counts and link.
+ * request). A pull request on Azure DevOps (RPO-3.2) or Bitbucket (RPO-4) gets one comment by the same rules
+ * (`connected-host.ts`). A public project's note holds what a public repository's check run does: the title, counts and
+ * link.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { JobContext } from '../jobs/registry.ts'

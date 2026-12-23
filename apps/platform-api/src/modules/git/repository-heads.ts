@@ -1,5 +1,5 @@
 /**
- * RPO-2.2: what the platform last heard of the default branch of a GitLab or Azure DevOps repository (`repositories.head_*`),
+ * RPO-2.2: what the platform last heard of the default branch of a repository of GitLab, Azure DevOps or Bitbucket (`repositories.head_*`),
  * so that a push the webhook reports and one the look finds (push-look.ts) are the same push, and start one thing.
  */
 import type { OrgTx } from '@nexgile/db'

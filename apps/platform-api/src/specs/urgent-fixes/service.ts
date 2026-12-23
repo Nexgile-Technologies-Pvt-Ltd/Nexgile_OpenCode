@@ -75,7 +75,7 @@ async function pullRequestOf(tx: OrgTx, projectId: string, url: string): Promise
     select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-      and ((r.provider = 'github' and lower(r.full_name) = lower(${onGitHub?.repo ?? ''})) or (r.provider in ('github', 'gitlab', 'azure_devops') and lower(rtrim(r.html_url, '/')) = lower(${address.base})))
+      and ((r.provider = 'github' and lower(r.full_name) = lower(${onGitHub?.repo ?? ''})) or (r.provider in ('github', 'gitlab', 'azure_devops', 'bitbucket') and lower(rtrim(r.html_url, '/')) = lower(${address.base})))
     limit 1`
   if (!repos[0]) throw new ApiError('repository_not_connected', undefined, { details: { repo: (onGitHub?.repo ?? address.base).slice(0, 200) } })
   return { repo: repos[0], number: address.number }

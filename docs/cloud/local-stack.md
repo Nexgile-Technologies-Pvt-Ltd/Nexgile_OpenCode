@@ -642,7 +642,8 @@ are Linux).
 also `GITHUB_APP_WEBHOOK_SECRET`) and with `X-GitHub-Event` and `X-GitHub-Delivery`. The fake
 builds the payload for `installation.<action>` and `installation_repositories.<action>`
 (installation 1001), `push` (the newest commit of the default branch of `acme-dev/hello-world`,
-or `--repo owner/name`), `pull_request.<action>` (the newest PR of the repository) and `ping`. For
+or `--repo owner/name`; a test can name another `branch` and the commit `before` in the body, and gets the push that
+deleted the branch when it is not there), `pull_request.<action>` (the newest PR of the repository) and `ping`. For
 any other event, post your own payload: `curl -X POST http://127.0.0.1:4110/_dev/webhooks/<event>
 -H 'content-type: application/json' -d '{"payload": {...}}'`. The command prints the delivery id
 and platform-api's answer, and exits 1 when platform-api does not take it.
@@ -816,11 +817,23 @@ curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","files":{"src/
 curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4141/_dev/commit
 curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4141/_dev/pull_request
 curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","complete":<number>}' http://127.0.0.1:4141/_dev/pull_request
+# work items: 3,000 in a project of their own, one more, its state, and what somebody says about it
+curl -d '{"organisation":"fabrikam","project":"Many","process":"Scrum","items":3000}' http://127.0.0.1:4141/_dev/board
+curl -d '{"organisation":"fabrikam","project":"Shop","title":"Pay later","type":"User Story"}' http://127.0.0.1:4141/_dev/work_item
+curl -d '{"organisation":"fabrikam","id":<number>,"state":"Active"}' http://127.0.0.1:4141/_dev/work_item
+curl -d '{"organisation":"fabrikam","id":<number>,"comment":"Only in Germany."}' http://127.0.0.1:4141/_dev/work_item
+# the service hooks that an administrator makes by hand, with what the settings of the project show
+curl -d '{"organisation":"fabrikam","project":"Shop","url":"<address>","header":"X-Nexgile-Secret:<secret>"}' http://127.0.0.1:4141/_dev/service_hook
 # the secret stops working; the next answers ask to slow down, with status 200 as Azure DevOps does
 curl -d '{"clientId":"5d3a9c1e-0000-4000-a000-000000000001","secret":"another"}' http://127.0.0.1:4141/_dev/app
 curl -d '{"retryAfter":5,"times":3}' http://127.0.0.1:4141/_dev/throttle
 curl http://127.0.0.1:4141/_dev/requests                           # what was asked, without the credentials
 ```
+
+For [Azure DevOps Boards](../specs/azure-boards.md), `/_dev` lists under `boards` a token and an application that may only read
+work items, and under `boardsWriter` those that may write. The project Shop has the process Agile, `Rückgaben & Zahlung` a Scrum
+with a type and a state of its own, about which the mapping asks, and the old shop 1,200 work items. Service hooks are sent to
+addresses of this machine only.
 
 What is in it is gone when the server stops. An end-to-end test makes an organisation and an app of its own.
 

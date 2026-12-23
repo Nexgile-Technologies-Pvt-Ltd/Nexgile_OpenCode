@@ -34,6 +34,7 @@ import {
   getConnection,
   getConnections,
   getConnectionStates,
+  lookAfterConnection,
   pauseConnection,
   removeConnection,
   resumeConnection,
@@ -155,6 +156,16 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
         return { connection: await pauseConnection(orgScope(ctx).tx, connections, callerOf(ctx, params.orgId), params.connectionId) }
+      },
+    },
+
+    // SRC-9: also while the feature is off: it calls nothing
+    'specs.knowledgeConnections.lookAfter': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params }) {
+        return { connection: await lookAfterConnection(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId) }
       },
     },
 

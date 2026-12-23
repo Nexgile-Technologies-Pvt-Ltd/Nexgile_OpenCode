@@ -375,7 +375,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
     private record(n: (typeof this.mrs)[number]): ThreadPr {
       return { number: n.number, url: this.urlOf(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
     }
-    by: 'host' | 'host_pr' = 'host'
+    by: 'gitlab' | 'azure_devops' = 'gitlab'
     urlOf = MR_URL
     async requestsBy() {
       return this.by
@@ -501,7 +501,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
   })
 
   it('RPO-3.3: pull requests of Azure DevOps the same way, in its words', async () => {
-    host.by = 'host_pr'
+    host.by = 'azure_devops'
     host.urlOf = n => `https://dev.azure.com/contoso/Order%20shop/_git/web/pullrequest/${n}`
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Fix returns')

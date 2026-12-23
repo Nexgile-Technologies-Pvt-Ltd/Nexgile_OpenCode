@@ -169,14 +169,13 @@ export const FLAGS = [
   {
     key: 'cloud.bitbucket',
     description:
-      'Bitbucket as a Git connection (RPO-4): while on for an organisation, its Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them. Off by default until its events, drift checks and workspaces are there too. Off again: nothing is asked of Bitbucket (403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Bitbucket as a Git connection (RPO-4): Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Bitbucket: 403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its webhooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
     enforcedIn:
-      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+      'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/bitbucket/webhooks.ts (the bitbucket.webhook job), modules/git/push-look.ts, modules/git/token-credentials.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -686,6 +685,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
   },
   {
+    key: 'specs.knowledge_connection_care',
+    description:
+      'Connections that nobody looks after (SRC-9): while off, no connection is checked on its own each day, nobody is told before or after its access ends, and nobody can say that they look after one (403 feature_disabled). Files that are read by whom SharePoint or Confluence names close 24 hours after a connection is let in no more, and not after seven days. Checking by hand, copying and what was stored stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeConnections.lookAfter'] },
+    enforcedIn: 'the route gate, and knowledge/connections/access.ts (careOn: the jobs knowledge.connections_due and knowledge.connection_check, the check of the readers before an answer, and the closing of files ask it), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
@@ -776,7 +786,7 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connections',
     description:
-      "Connections to SharePoint, Confluence and Jira (SRC-2, JSY-1): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+      "Connections to SharePoint, Confluence, Jira and Azure DevOps Boards (SRC-2, JSY-1, JSY-4): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -787,7 +797,7 @@ export const FLAGS = [
   {
     key: 'specs.trackers',
     description:
-      "Reading tickets from the organisation's Jira (JSY-1): while off, no Jira project can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
+      "Reading tickets from the organisation's Jira (JSY-1) or Azure DevOps Boards (JSY-4): while off, no project of either can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -798,7 +808,7 @@ export const FLAGS = [
   {
     key: 'specs.tracker_sync',
     description:
-      "Keeping work items and Jira tickets in step (JSY-2): while off, no change of a ticket is applied to its work item, what Jira's webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that Jira sets stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
+      "Keeping work items and their tickets in Jira (JSY-2) or Azure DevOps (JSY-4) in step: while off, no change of a ticket is applied to its work item, what webhooks say is not read (they still answer 202), and the settings of a project cannot be changed (403 feature_disabled). The fields that tickets set stay read-only, so nothing has to be sorted out afterwards; an Admin can still turn the sync of a project off, which gives the fields back, and take a webhook away. Once on again, everything that changed meanwhile is applied within minutes. Reading tickets and importing them go on.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -809,7 +819,7 @@ export const FLAGS = [
   {
     key: 'specs.tracker_sending',
     description:
-      'Sending changes of work items to their Jira tickets (JSY-2): while off, nothing is changed in any Jira, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What Jira says is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
+      'Sending changes of work items to their tickets in Jira (JSY-2) or Azure DevOps (JSY-4): while off, nothing is changed in any of them, no ticket is made of a work item, and the sending of a project cannot be started (403 feature_disabled). An Admin can still stop it and delete the token that may write. What tickets say is applied to the work items as before. Once on again, each ticket gets the values that its work item has by then, within a minute. Off for each project until an Admin starts it with a token that may write.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -820,7 +830,7 @@ export const FLAGS = [
   {
     key: 'specs.tracker_comments',
     description:
-      'Comments and attached files of the tickets copied from Jira (JSY-3): while off, no run asks for them, those that were read are not shown to anybody, read_tracker_item gives a ticket without them, read_ticket_file brings no file into Knowledge, and no ticket or comment can be named as a source. Sources that name one keep their words and their link. Once on again, the next run reads every ticket.',
+      'Comments and attached files of the copied tickets (JSY-3): while off, no run asks for them, those that were read are not shown to anybody, read_tracker_item gives a ticket without them, read_ticket_file brings no file into Knowledge, and no ticket or comment can be named as a source. Sources that name one keep their words and their link. Once on again, the next run reads every ticket.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -830,7 +840,7 @@ export const FLAGS = [
   {
     key: 'specs.agent_tracker_items',
     description:
-      'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',
+      'The Specs tool list_tracker_items (JSY-1): the copied tickets in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets, their mapping and what was imported stay.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -1061,6 +1071,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.newCode.leaveOut', 'specs.newCode.putBack', 'specs.newCode.link', 'specs.newCode.settings'] },
     enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
+  },
+  {
+    key: 'specs.release_fixes',
+    description:
+      "Release branches (RPO-14): an automation that starts on pushes can watch release branches as well, and a change that is on one of them and not on the default branch is listed on the Releases page. While off, a push to a release branch starts no automation through that setting and nothing is compared, the list is gone from the Releases page (its routes answer 403 feature_disabled) and nobody is told; the settings, the fixes that were found and their work items stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.releaseFixes.makeItem', 'specs.releaseFixes.close', 'specs.releaseFixes.open'] },
+    enforcedIn: 'also automations/triggers/code-push.ts and specs/release-fixes/ (the pushes, the looks, the list and the notice), per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -1940,6 +1961,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.comparisons.look', 'specs.comparisons.answer', 'specs.comparisons.delete', 'specs.comparisons.removeFeature', 'specs.comparisons.compare'] },
     enforcedIn: 'the route gates above, specs/comparisons/look.ts (the look) and specs/comparisons/compare.ts (the agent job)',
+  },
+  {
+    key: 'specs.expert_interviews',
+    description:
+      'Questions to people who know the work (RUL-5): an agent writes at most 15 questions about what nobody wrote down, one person answers them, and the answers become proposed rules. While off, its routes answer 403 feature_disabled, the pages are hidden, an agent at work on questions or answers ends without a result, and an accepted sentence confirms nothing. Questions, answers, suggestions and open points that were made stay. Also off while specs.rule_checks or specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.expertInterviews.list', 'specs.expertInterviews.start', 'specs.expertInterviews.get', 'specs.expertInterviews.write', 'specs.expertInterviews.state', 'specs.expertInterviews.read', 'specs.expertInterviews.pass', 'specs.expertInterviews.place', 'specs.expertQuestions.mine', 'specs.expertQuestions.answer', 'specs.expertQuestions.decide'] },
+    enforcedIn: 'the route gates above, specs/expert-interviews/service.ts (requireInterviews, startExpertInterviews) and its two agent job kinds (questions-kind.ts, answers-kind.ts)',
   },
   {
     key: 'specs.submodules',

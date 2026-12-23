@@ -252,7 +252,8 @@ before it is merged.
   [offers it](#the-offer-to-turn-it-on): that adds it and turns it on in one step.
 - Once on, it runs on each push to that repository's default branch that changes a file a document's code links point
   at, or a file in a folder one points at ([design documents](design-documents.md)), or a file that a rule's code is in.
-  Any other push is recorded as skipped before the agent starts, at no cost; a push to another branch starts nothing. In a
+  Any other push is recorded as skipped before the agent starts, at no cost; a push to another branch starts nothing, unless it
+  is a release branch and the automation [checks these as well](release-fixes.md) (RPO-14). In a
   GitLab repository without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
 - A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds the
   documents whose links point at the changed files (`list_linked_documents`), with the rules whose own code lies in

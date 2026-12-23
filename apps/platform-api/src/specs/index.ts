@@ -24,6 +24,7 @@ import type {
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
+  SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
@@ -36,6 +37,7 @@ import type {
   SPECS_RULE_CHECK_ROUTES,
   SPECS_RULE_WHY_ROUTES,
   SPECS_SECOND_LOOK_ROUTES,
+  SPECS_EXPERT_INTERVIEWS_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -109,6 +111,7 @@ import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { newCodeHandlers } from './new-code/routes.ts'
+import { releaseFixesHandlers } from './release-fixes/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { ruleConfirmationHandlers } from './rule-confirmations.ts'
@@ -135,6 +138,7 @@ import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
+import { expertInterviewHandlers } from './expert-interviews/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -187,6 +191,7 @@ export function specsHandlers(
     typeof SPECS_RULE_CHECK_ROUTES &
     typeof SPECS_RULE_WHY_ROUTES &
     typeof SPECS_SECOND_LOOK_ROUTES &
+    typeof SPECS_EXPERT_INTERVIEWS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -231,6 +236,7 @@ export function specsHandlers(
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
     typeof SPECS_NEW_CODE_ROUTES &
+    typeof SPECS_RELEASE_FIXES_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
@@ -260,6 +266,7 @@ export function specsHandlers(
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
     ...secondLookHandlers(deps),
+    ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
@@ -313,6 +320,7 @@ export function specsHandlers(
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
     ...newCodeHandlers(deps),
+    ...releaseFixesHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),

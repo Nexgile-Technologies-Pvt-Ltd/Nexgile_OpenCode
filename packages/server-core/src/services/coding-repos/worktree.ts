@@ -1,7 +1,7 @@
 /**
  * Creates the worktree a new Coding session works in: a new branch from the remote's default branch
  * (fetched first when possible), in a folder next to the repository's other work trees. A GitHub-only
- * repository is cloned with `gh` first; a repository of GitLab or Azure DevOps a host lists (RUN-19, the cloud runner) from the host's own
+ * repository is cloned with `gh` first; a repository of GitLab, Azure DevOps or Bitbucket a host lists (RUN-19, the cloud runner) from the host's own
  * checkout, else with `git clone`. Never touches existing branches or folders.
  */
 
@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
+import { bitbucketAddressOfUrl } from '@nexgile/shared/threads/bitbucket'
 import { runGit, runGitResult } from '../git'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
 import { fillWorktreeSubmodules } from './worktree-submodules'
@@ -99,6 +100,7 @@ export function sameRepository(originUrl: string, nameWithOwner: string, host?: 
   }
   if (parsed.host !== host.toLowerCase()) return false
   if (parsed.pathname === `/${name}` || parsed.pathname.endsWith(`/${name}`)) return true
+  if (bitbucketAddressOfUrl(url)?.fullName.toLowerCase() === name) return true
   // RPO-3.3: Azure DevOps' clone address holds `_git`, and its names are written with percent signs
   try {
     return azureAddressOf(decodeURIComponent(parsed.pathname))?.fullName.toLowerCase() === name

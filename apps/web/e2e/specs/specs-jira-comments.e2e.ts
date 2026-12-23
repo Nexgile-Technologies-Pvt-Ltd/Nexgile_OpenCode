@@ -35,7 +35,7 @@ const REQUIREMENTS = [
   '2. WHEN the order is over 300 euros THE SYSTEM SHALL not offer an invoice.', '',
 ].join('\n')
 
-const c = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.comments.${key}`, values)
+const c = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.comments.${key}`, { tracker: 'Jira', ...values })
 const settings = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, 'INV')}/settings/tickets`
 const card = (page: Page) => page.locator('[data-tracker]')
 const details = (page: Page) => card(page).locator('[data-tracker-comments]')

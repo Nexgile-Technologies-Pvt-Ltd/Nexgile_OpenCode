@@ -15,9 +15,8 @@ import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { assertionOf, readCertificate, signInProblem } from '../../../knowledge/connections/session.ts'
 import type { FetchRules } from '../gitlab.ts'
 import { retryAfterSecondsOf } from '../host-pace.ts'
+import { AZURE_DEVOPS_SCOPE } from './names.ts'
 
-/** Azure DevOps as Entra knows it (https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity). */
-export const AZURE_DEVOPS_SCOPE = 'https://app.vssps.visualstudio.com/.default'
 /** Entra takes RSA keys from this size on for an application. */
 export const CERTIFICATE_KEY_BITS_MIN = 2048
 const TOKEN_EARLY_MS = 5 * 60_000

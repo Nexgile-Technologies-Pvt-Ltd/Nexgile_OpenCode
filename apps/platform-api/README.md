@@ -1097,6 +1097,34 @@ read about it: [docs/specs/second-look.md](../../docs/specs/second-look.md). All
   `writeFindings`. A contradiction with a confirmed rule becomes a proposed open point at once (`points.ts`).
 - Kill switch `specs.second_look`. Tests: `second-look/__tests__/`, `packages/spec-model/src/__tests__/rule-comparison.test.ts`.
 
+**Questions to a person who knows the work (RUL-5, `src/specs/expert-interviews/`, migration `0306_expert_interviews.sql`).** What
+people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-interviews.md). Below `/spec-projects/:projectId`:
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /expert-interviews` | `specs.expertInterviews.list` | `specs.document.edit` |
+| `POST /expert-interviews` | `specs.expertInterviews.start` | `specs.document.edit` |
+| `GET /expert-interviews/:interviewId` | `specs.expertInterviews.get` | `specs.document.edit` |
+| `PUT /expert-interviews/:interviewId/questions` | `specs.expertInterviews.write` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/state` | `specs.expertInterviews.state` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/read` | `specs.expertInterviews.read` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/questions/:questionId/pass` | `specs.expertInterviews.pass` | `specs.document.edit` |
+| `POST /expert-interviews/:interviewId/statements/:statementId/place` | `specs.expertInterviews.place` | `specs.document.edit` |
+| `GET /expert-questions` | `specs.expertQuestions.mine` | `specs.project.view` |
+| `PUT /expert-questions/:questionId` | `specs.expertQuestions.answer` | `specs.document.suggest`, one's own only |
+| `PUT /expert-questions/statements/:statementId` | `specs.expertQuestions.decide` | `specs.document.suggest`, one's own only |
+
+- **The agent** has two kinds of job, which only this module creates: `expert_questions` (gaps of `gaps.ts`, the knowledge search,
+  the checkout) and `expert_answers` (no files, no tools). `parseExpertAnswers` (`packages/spec-model/src/expert-interview.ts`) keeps a
+  sentence only when it rests on words of the answer and has no number that nobody said. One job works on an interview at a time;
+  an answer that comes meanwhile is read by the next one (`onInterviewJobFinished`).
+- **What becomes of a sentence** (`carry.ts`): a suggestion with the source `statement`, a rule that looks wrong
+  (`rule-checks/code-wrong.ts` `pointAgainstCode`), a confirmation or a source, in the person's name. The suggestion's id is the
+  sentence's, so that a second try makes none. Once it is accepted, `followStatements` confirms the rule.
+- **Events** `specs.expert_interview.*`: ids and counts, never a question or an answer. Kill switch `specs.expert_interviews`. Tests:
+  `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
+  `test/skill-harness/expert-interview.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -1307,6 +1335,25 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+
+**Fixes on release branches (RPO-14, `src/specs/release-fixes/`, migration `0307_release_fixes.sql`).** Changes that were made on
+a release branch and that the default branch does not have. People read about it in
+[docs/specs/release-fixes.md](../../docs/specs/release-fixes.md); its routes are in the table of the documents below.
+
+- **Which branches.** `watched.ts`: those that a code push trigger with `releaseBranches` watches, by the project's releases or by
+  a pattern; the automations' own runs for them start in `src/automations/triggers/code-push.ts`.
+- **The look.** `pushes.ts` queues one `specs.release_fixes.look` job for each project a pushed repository is connected to; a push
+  to the default branch queues `specs.release_fixes.recheck` where fixes are open. `look.ts` walks the branch's own commits since
+  the last look, `answers.ts` reads the files, and `change.ts` (pure) says whether a change is there, by its lines and not by its
+  commit. Only hashes of the lines are stored. A host that fails is asked again, 12 times; a comparison that it cannot make is
+  left out from the 4th time.
+- **Reading and answering.** `view.ts` (the list), `work-item.ts` (the item's text), `routes.ts`.
+- **The notice.** `specs.release_fixes.tell`: once a day at most for a project, a day after a fix was found.
+- **Off.** The kill switch `specs.release_fixes`; looks also stop with `specs.repo_sync`.
+
+Tests: `src/specs/release-fixes/__tests__/` (changes compared; pushes to three branches of both hosts, the routes, the notice),
+`src/automations/__tests__/triggers.integration.ts`, `apps/web/e2e/specs/specs-release-fixes.e2e.ts`.
+
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
 
@@ -1553,6 +1600,10 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/release-fixes` | `specs.releaseFixes.list` (RPO-14: the changes on release branches that the default branch does not have, the last 20 closed ones, the branches that releases name, and whether an automation watches any; `state` `off` or `ready`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/work-item` | `specs.releaseFixes.makeItem` (the new list; one item for a fix, however often it is asked; audited `specs.release_fixes.item_made`) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/close` `{ reason }` | `specs.releaseFixes.close` (not needed on the default branch; of two people at once the first reason stays; audited without the reason) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/open` | `specs.releaseFixes.open` (a fix that was said not to be needed is listed again; 409 `conflict` for one that a push closed) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
@@ -3482,7 +3533,7 @@ real Git repository behind it (`fake-azure-git.ts`), for a suite with a database
 
 ### Bitbucket
 
-`src/modules/git/bitbucket/` (RPO-4, #973; migration `0305_bitbucket.sql`;
+`src/modules/git/bitbucket/` (RPO-4, #973; migration `0308_bitbucket.sql`;
 [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket), for a customer's administrator
 [docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md)): a workspace, a project or a repository of Bitbucket Cloud as a
 connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
@@ -4647,8 +4698,8 @@ anyone else gets 404, signed out 401.
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
   pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
-    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
-    credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
+    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
+    chosen places) and the credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
   - *Calls* (`session.ts`): `openSession(...).request(path)` signs in (client secret or certificate at Entra ID; a
@@ -4710,12 +4761,21 @@ anyone else gets 404, signed out 401.
       `__tests__/knowledge-places.integration.ts` (SharePoint), and in the browser
       `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` and `specs-knowledge-sharepoint.e2e.ts`. In `apps/web`, the dialog is
       `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts` and `filters-model.ts`.
-  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
+  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,lookAfter,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
     `specs.knowledge_connections` (default on): the routes that call answer 403 `feature_disabled`; the list,
     pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
     kinds, words and counts only.
+  - *When its access ends* (SRC-9, `care.ts` and `access.ts`, migration `0305_knowledge_connection_access.sql`): `knowledge.connections_due`
+    (hourly) queues `knowledge.connection_check` for each connection once a day and tells who looks after it and the Owners 30, 14, 7 and 1 day before
+    the end and on the day (`knowledge.connection_ending`; the dedupe key has the end and the number of days, so each comes once).
+    `access_ended_at` is set by a check or a run that is refused, never by one that got no answer, and cleared by a good one. For 7 days after
+    it the files of rule `source` keep their readers (`keepsReaders`, asked by `readers/fresh.ts` and `closeUnchecked`), and hits, files, sources and the
+    agent's lines carry `notCheckedSince`. Who looks after a connection is SGN-9's list (`handover_things`, kind `connection`), else who made it;
+    `lookAfter` writes it. `config.ownAccount`: the credential is of a person's own account (Figma always; Atlassian's Cloud by its address;
+    Jira Data Center when a member has the address that `/myself` answers, which is not stored). Kill switch `specs.knowledge_connection_care`.
+    Tests: `__tests__/connection-care.test.ts`, `__tests__/knowledge-connection-care.integration.ts`.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
@@ -4727,7 +4787,7 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`, `access_ended`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
@@ -5029,7 +5089,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   tickets by id. Jira Cloud is asked with REST v3 (`/search/jql`, page tokens, descriptions as ADF), Jira Data Center with
   REST v2 (`/search`, the HTML that Jira renders). Both page by `id`, never by an offset, so a ticket that changes meanwhile
   moves nothing. `jira/adf.ts` and `jira/fields.ts` make Markdown and plain values of what they answer. A tracker of another
-  kind is another client.
+  kind is another client ([Azure DevOps Boards](#azure-devops-boards)); `products.ts` says what each kind brings.
 - **The connection** is one of [Connections to document systems](#knowledge-files) (kinds `jira_cloud`, `jira_datacenter`):
   the same store, encryption, check, address rules and page. Its `places` are the only Jira projects that may be read; none
   means every project the account sees (`places.ts`).
@@ -5084,7 +5144,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
 - **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` and those of a
   mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
-- **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **In the web app**: **Project settings, Tickets** (`apps/web/src/specs/trackers`; `words.ts` gives each sentence the tracker's name).
 - **Work items that follow** (JSY-2.1, #1090, `sync/`, migration `0226_tracker_sync.sql`). Whatever tells of a change only
   brings the ticket into the copy; from there on there is one way:
   - *The question*: while the sync is on, `trackers.due` reads the project every 5 minutes (`everyMinutes`) and compares all
@@ -5144,6 +5204,35 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
   the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
   `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
+
+### Azure DevOps Boards
+
+JSY-4 (#1093): `src/trackers/azure`. The work items of Azure DevOps Services are tickets like those of Jira: the same tables, jobs, routes,
+kill switches, audit events and metrics, with no migration. For people: [docs/specs/azure-boards.md](../../docs/specs/azure-boards.md), and for a
+customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/connect-azure-boards.md).
+
+- **What differs is behind three interfaces**: `client.ts` (reading), `writer.ts` (writing) and `webhooks.ts`, chosen in `products.ts`
+  by the kind of the connection. Nothing else in `src/trackers` asks which tracker it is.
+- **The connection** has the kind `azure_devops`: an application of the customer's Entra ID (certificate or secret) or a personal access
+  token, asked at `dev.azure.com`. The sign-in and the names of organisations are those of the repositories (`src/modules/git/azure-devops`),
+  the credential is another one, and both spend the pace of their own identity (`pace.ts`).
+- **Reading** (`azure/client.ts`): a query (WIQL) gives ids only and refuses more than 20,000, so a project is asked for in slices of the ids;
+  200 work items a call; the changes and comments of one only when it has some. 45,000 made-up ones are read in
+  `azure-many.integration.ts`, with a stop and a limit answer.
+- **Ready mappings** (`azure/processes.ts`): the processes Agile, Scrum, CMMI and Basic, found by the reference names of the types, with a
+  version. `mapping.ts` begins with them; `TrackerMappingView.ready` and `readyMapping` of `list_tracker_items` name them. Raise `VERSION` when
+  you change what is in them.
+- **Texts** (`azure/texts.ts`): HTML or Markdown there, as `multilineFieldsFormat` says; a field keeps the form it has when it is written.
+- **Writing** (`azure/writer.ts`): one call of field changes, the state in another, a comment as `System.History`. Whether an account may write
+  is asked with `validateOnly`, which saves nothing. Refusals carry Azure DevOps' words.
+- **Service hooks** (`azure/webhooks.ts`, `POST /api/v1/webhooks/azure-boards/:hookId`): five subscriptions with the header
+  `X-Nexgile-Secret`. A message is not signed and the header can be read by who may see the subscriptions there, so all that is taken from a
+  message is the number of the work item, which is then read with our own sign-in.
+- **ServiceNow and Rally** (`exports.ts`): the columns of an exported list, known by their names, for the skill Import from Jira.
+  `read_chat_attachment`, `read_knowledge_file` and the chat's prompt say them.
+- **Tests**: `azure/__tests__` (texts, processes, client, writer, webhooks; `azure.integration.ts`: the four processes, both ways, a
+  message with a wrong secret, both kinds of credential), `__tests__/exports.test.ts`, `test/skill-harness/import-exports.test.ts`. The made-up
+  boards are `test/fakes/fake-azure-boards.ts`, in the local stack `infra/dev/fake-azure-devops.ts`.
 
 ## Frames from Figma
 

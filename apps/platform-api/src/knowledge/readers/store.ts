@@ -22,6 +22,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeClosedFiles, KnowledgeFileReaders, KnowledgeReadersRule } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { endedAt, keepsReaders } from '../connections/access.ts'
 import type { SourcePrincipal } from '../connectors/readers.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
@@ -32,6 +33,8 @@ export type ReaderLayers = ReadonlyArray<readonly string[]>
 export const NOT_READ_YET = 'not_read_yet'
 export const SOURCE_GONE = 'source_gone'
 export const CHECK_FAILED = 'check_failed'
+/** SRC-9: the source lets us in no more, and the days it may stay so are over (`connections/access.ts`). */
+export const ACCESS_ENDED = 'access_ended'
 /** A file whose permissions nobody could read for so long has no readers any more (step 7 of the story). */
 export const CLOSED_AFTER_HOURS = 24
 
@@ -156,9 +159,17 @@ export async function setFileAccess(tx: OrgTx, fileIds: readonly string[], acces
   return write(tx, tx.fragment`f.id = any(${uuids(fileIds)}::uuid[])`, access)
 }
 
-/** The same for the files of a source that nobody read the permissions of for a day: nobody may read them until somebody does. */
-export const closeUnchecked = (tx: OrgTx, sourceId: string): Promise<number> =>
-  write(tx, tx.fragment`f.source_id = ${sourceId} and f.access_state = 'mirrored' and f.access_checked_at < now() - make_interval(hours => ${CLOSED_AFTER_HOURS})`, { state: 'unknown', reason: CHECK_FAILED })
+/**
+ * The same for the files of a source that nobody read the permissions of for a day: nobody may read them until somebody does.
+ * SRC-9: they stay open for some days more while the source lets us in no more.
+ */
+export async function closeUnchecked(tx: OrgTx, sourceId: string): Promise<number> {
+  const [source] = await tx.named('knowledge.readers.access_ended')<{ ended: boolean }>`
+    select ${endedAt(tx)} is not null as ended from knowledge_sources s join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id where s.org_id = ${tx.orgId} and s.id = ${sourceId}`
+  const unchecked = tx.fragment`f.source_id = ${sourceId} and f.access_state = 'mirrored' and f.access_checked_at < now() - make_interval(hours => ${CLOSED_AFTER_HOURS})
+    and not exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and ${keepsReaders(tx)})`
+  return write(tx, unchecked, { state: 'unknown', reason: source?.ended ? ACCESS_ENDED : CHECK_FAILED })
+}
 
 /** Notes as of when these files, and what is attached to them, have their readers. */
 export async function noteChecked(tx: OrgTx, fileIds: readonly string[], at: Date): Promise<void> {

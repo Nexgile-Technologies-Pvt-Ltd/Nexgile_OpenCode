@@ -1703,6 +1703,14 @@ describe('KB-4: a proposed note links the work items proposed before it', () => 
     expect(knowledgeOriginLine({ ...origin, validity: { from: '2027-01-01', to: '2027-06-30', holds: 'ended' } })).toBe('[Valid from 2027-01-01 until 2027-06-30: that is over, so it does not hold today.]');
   });
 
+  it('SRC-9: a file whose source lets us in no more says since which day nobody could check it', () => {
+    const origin = { name: 'Handbook', url: 'https://fabrikam.sharepoint.test/a.md', withdrawn: false };
+    expect(knowledgeOriginLine({ ...origin, notCheckedSince: '2026-12-20T09:30:00.000Z' })).toBe('[A copy from the source Handbook. Not checked since 2026-12-20: the original may have changed. The original: https://fabrikam.sharepoint.test/a.md]');
+    expect(knowledgeOriginLine(origin)).not.toContain('Not checked');
+    // a file attached to a saved email has no source of its own
+    expect(knowledgeOriginLine({ name: null, url: null, withdrawn: false, notCheckedSince: '2026-12-20T09:30:00.000Z' })).toBe('[Not checked since 2026-12-20: the original may have changed.]');
+  });
+
   it("the prompt says today's date when given a day, and nothing otherwise", () => {
     expect(buildAgentChatInstructions(input({ today: '2026-12-19' }))).toContain('Today is 2026-12-19 (UTC).');
     expect(buildAgentChatInstructions(input())).not.toContain('Today is');

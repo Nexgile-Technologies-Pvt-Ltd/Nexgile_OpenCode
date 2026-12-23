@@ -33,8 +33,8 @@ export const failCommand = (server: () => SourceServer): Commands['fail'] => ({
   },
 })
 
-/** The server under its own name. `holds`: what `GET /_dev` says is in it. */
-export function ownPages(made: { server(): SourceServer; holds(): object; commands: Commands }): SourceFake {
+/** The server under its own name. `holds`: what `GET /_dev` says is in it; `done` runs after each command. */
+export function ownPages(made: { server(): SourceServer; holds(): object; commands: Commands; done?(): void }): SourceFake {
   const json = (status: number, body: object) => ({ status, body })
   const mine = (host: string) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)
   return {
@@ -49,7 +49,9 @@ export function ownPages(made: { server(): SourceServer; holds(): object; comman
       if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
       if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
       try {
-        return json(200, (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true })
+        const answer = (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true }
+        made.done?.()
+        return json(200, answer)
       } catch (error) {
         return json(400, { error: (error as Error).message, takes: command.takes })
       }

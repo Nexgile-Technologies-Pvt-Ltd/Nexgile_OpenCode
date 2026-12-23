@@ -1,11 +1,11 @@
 /**
- * What is sent from the work items to their Jira tickets (JSY-2.2, docs/specs/jira.md).
+ * What is sent from the work items to their tickets (JSY-2.2, docs/specs/jira.md; JSY-4, docs/specs/azure-boards.md).
  *
  * - Before somebody presses **Start** it is a test: the list says what would be sent, and nothing is.
- * - **Start** asks for a token that may write, with the reason, and nowhere before. A token that is stored already is used
- *   again. What somebody typed is forgotten when the question closes.
+ * - **Start** asks for a sign-in that may write, with the reason, and nowhere before: a token, or in Azure DevOps also an
+ *   application. One that is stored already is used again. What somebody typed is forgotten when the question closes.
  * - **Stop** asks nothing: it counts before the next change is sent, and both sides stay as they are.
- * - What Jira refused stands here with its words, a link to the work item, and **Try again**.
+ * - What the tracker refused stands here with its words, a link to the work item, and **Try again**.
  *
  * `SyncPage.tsx` reads the settings and sends the requests; the lists are read here.
  */
@@ -16,7 +16,7 @@ import { formatDate, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CredentialFields } from '../../settings/pages/ConnectionParts'
-import { connectionProblem, credentialBody, credentialFormProblems, emptyForm, hasProblems, type ConnectionField, type FormProblems } from '../../settings/pages/connection-model'
+import { connectionProblem, emptyForm, hasProblems, writerBody, writerProblems, type ConnectionField, type FormProblems } from '../../settings/pages/connection-model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD_KEYS, PRIORITY_KEYS } from '../items/model'
@@ -27,6 +27,7 @@ import { workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { Section } from './parts'
 import { sendingProblem, syncProblem } from './sync-model'
+import { useTrackerWords } from './words'
 
 /** Rows of a list at first, and with each press of the button below it. */
 export const ROWS = 10
@@ -48,7 +49,7 @@ export interface SyncSendingProps {
 }
 
 export function SyncSending({ orgId, orgSlug, projectKey, view, client, busy, locale, now, readAt, onAskStart, onStop, onRetry }: SyncSendingProps) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(view.tracker.kind)
   const { sending, tracker } = view
   const [lists, setLists] = useState<TrackerChanges | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -170,43 +171,50 @@ function List({ name, title, none, more, rows, children }: { name: string; title
   )
 }
 
-/** The question before the first change is sent: why a second token is needed, and what happens then. `onStart` throws what the server refuses. */
+const TOKEN_KEYS: Readonly<Record<TrackerSync['tracker']['kind'], string>> = {
+  jira_cloud: 'specs.trackers.sync.sending.tokenCloud',
+  jira_datacenter: 'specs.trackers.sync.sending.tokenDataCenter',
+  azure_devops: 'specs.trackers.sync.sending.tokenAzure',
+}
+/** The fields of a sign-in, in the order they stand in. */
+const CREDENTIAL_ORDER = ['tenant', 'clientId', 'token', 'secret', 'certificate', 'privateKey', 'ends'] as const satisfies readonly ConnectionField[]
+
+/** The question before the first change is sent: why a second sign-in is needed, and what happens then. `onStart` throws what the server refuses. */
 export function StartSendingDialog({ view, locale, onStart, onClose }: { view: TrackerSync; locale: string; onStart(body: TrackerSendingBody): Promise<void>; onClose(): void }) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(view.tracker.kind)
   const id = useId()
   const { kind } = view.tracker
   const { writer } = view.sending
   const [form, setForm] = useState(() => emptyForm(kind))
-  /** Whether a token is typed here: always the first time, and where the one that is stored works no more. */
+  /** Whether a sign-in is typed here: always the first time, and where the one that is stored works no more. */
   const [asks, setAsks] = useState(writer === null || (sendingProblem(view.sending)?.waits === false))
   const [left, setLeft] = useState<ReadonlySet<ConnectionField>>(new Set())
   const [refused, setRefused] = useState<FormProblems>({})
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const mine = credentialFormProblems(form, new Date())
+  const mine = writerProblems(form, new Date())
   const problems: FormProblems = { ...Object.fromEntries(Object.entries(mine).filter(([field]) => left.has(field as ConnectionField))), ...refused }
   const sends = WORK_ITEM_TICKET_FIELDS.filter((field) => view.owners[field] === 'nexgile')
 
-  const focus = (found: FormProblems) => document.getElementById(`${id}-${found.token ? 'token' : 'ends'}`)?.focus()
+  const focus = (found: FormProblems) => document.getElementById(`${id}-${CREDENTIAL_ORDER.find((field) => found[field])}`)?.focus()
   async function start() {
     if (running.current) return
     setProblem(null)
     if (asks && hasProblems(mine)) {
-      setLeft(new Set(['token', 'ends']))
+      setLeft(new Set(CREDENTIAL_ORDER))
       focus(mine)
       return
     }
     running.current = true
     setBusy(true)
     try {
-      const { credential, credentialExpiresAt } = credentialBody(form, false)
-      await onStart(asks ? { credential: { token: (credential as { token: string }).token }, credentialExpiresAt: credentialExpiresAt ?? null } : {})
+      await onStart(asks ? writerBody(form) : {})
       onClose()
     } catch (error) {
       const { fieldProblems } = connectionProblem(error, form)
-      if (fieldProblems?.token || fieldProblems?.ends) {
-        // a stored token that does not do any more is replaced here
+      if (fieldProblems && CREDENTIAL_ORDER.some((field) => fieldProblems[field])) {
+        // a stored one that does not do any more is replaced here
         setAsks(true)
         setRefused(fieldProblems)
         setTimeout(() => focus(fieldProblems))
@@ -249,7 +257,7 @@ export function StartSendingDialog({ view, locale, onStart, onClose }: { view: T
             form={form}
             problems={problems}
             busy={busy}
-            tokenHint={t(kind === 'jira_cloud' ? 'specs.trackers.sync.sending.tokenCloud' : 'specs.trackers.sync.sending.tokenDataCenter')}
+            tokenHint={t(TOKEN_KEYS[kind])}
             endsHint={t('specs.trackers.sync.sending.tokenEnds')}
             onChange={(next) => {
               setForm((was) => ({ ...was, ...next }))

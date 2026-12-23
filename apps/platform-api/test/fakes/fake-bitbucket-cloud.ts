@@ -3,7 +3,7 @@
  * (`source-server.ts`) sends requests to it, for two hosts:
  *
  * - `api.bitbucket.org/2.0`: the repositories of a workspace (with `q=project.key="…"`, pages by an opaque address), one
- *   repository, commits by their id or its beginning, the last commit of a path, comparisons (`diffstat`, `diff`), a commit
+ *   repository, commits by their id or its beginning, the last commit of a path, comparisons (`diffstat`, `diff`, `merge-base`), a commit
  *   from a form (`src`), branches, pull requests with their comments, and build statuses;
  * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP.
  *
@@ -369,6 +369,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       const c = comparisonOf(r, request, id)
       if ('status' in c) return c
       return area === 'diff' ? diff(request, r, c) : diffstat(request, r, c)
+    }
+    if (area === 'merge-base' && id && method === 'GET') {
+      const [a, b] = id.split('..').map((sha) => commitOf(r, sha))
+      const common = a && b ? r.git.mergeBase(a, b) : null
+      return common ? { status: 200, body: commitJson(r, common) } : error(404, `The source or destination could not be found for spec: ${id}.`)
     }
     if (area === 'src' && method === 'POST' && !id) return upload(request, r, token)
     if (area === 'refs' && id === 'branches' && method === 'POST') {

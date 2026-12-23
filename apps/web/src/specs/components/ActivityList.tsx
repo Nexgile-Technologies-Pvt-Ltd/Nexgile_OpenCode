@@ -201,6 +201,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
   'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
   'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
+  // RUL-5: questions to people who know the work (the entry holds counts, never a question or an answer)
+  'specs.expert_interview.started': 'specs.project.activity.expertInterviewStarted',
+  'specs.expert_interview.sent': 'specs.project.activity.expertInterviewSent',
+  'specs.expert_interview.stopped': 'specs.project.activity.expertInterviewStopped',
+  'specs.expert_interview.answered': 'specs.project.activity.expertInterviewAnswered',
+  'specs.expert_interview.passed_on': 'specs.project.activity.expertInterviewPassedOn',
+  'specs.expert_interview.decided': 'specs.project.activity.expertInterviewDecided',
+  'specs.expert_interview.done': 'specs.project.activity.expertInterviewDone',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
@@ -246,6 +254,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
   'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
+  // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
+  'specs.release_fixes.found': 'specs.project.activity.releaseFixFound',
+  'specs.release_fixes.on_main': 'specs.project.activity.releaseFixOnMain',
+  'specs.release_fixes.taken_back': 'specs.project.activity.releaseFixTakenBack',
+  'specs.release_fixes.item_made': 'specs.project.activity.releaseFixItemMade',
+  'specs.release_fixes.not_needed': 'specs.project.activity.releaseFixNotNeeded',
+  'specs.release_fixes.opened': 'specs.project.activity.releaseFixOpened',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',

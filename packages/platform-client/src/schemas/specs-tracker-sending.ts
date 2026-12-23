@@ -14,9 +14,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { ConfluenceCloudCredential } from './knowledge-connections.ts'
 import { TrackerSyncResult } from './specs-tracker-sync.ts'
-import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
+import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_KINDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
 
 export const TRACKER_SENDING_LIMITS = {
   /** Changes and problems that the page lists. */
@@ -59,10 +60,21 @@ export const TrackerChanges = z.strictObject({
 export type TrackerChanges = z.infer<typeof TrackerChanges>
 
 /**
- * `credential`: a token that may write in the project. It is asked for here and nowhere before; without it the one that
- * is stored counts. A token that lacks a right answers 400 `validation_failed` with `reason: 'rights_missing'` and `rights`.
+ * Who writes: the token of an account, or in Azure DevOps also an app of the tenant. An app that writes
+ * is another one than the one that reads: its rights are its access in Azure DevOps, and the reading one has none to write.
  */
-export const TrackerSendingBody = z.strictObject({ credential: ConfluenceCloudCredential.optional(), credentialExpiresAt: Timestamp.nullable().optional() })
+const EntraApp = { tenant: EntraTenant, clientId: EntraClientId }
+export const TrackerWriterCredential = z.union([
+  ConfluenceCloudCredential,
+  z.strictObject({ ...EntraApp, secret: EntraSecret }),
+  z.strictObject({ ...EntraApp, certificate: EntraPem, privateKey: EntraPem }),
+])
+export type TrackerWriterCredential = z.infer<typeof TrackerWriterCredential>
+/**
+ * `credential`: who may write in the project. It is asked for here and nowhere before; without it the one that is stored
+ * counts. One that lacks a right answers 400 `validation_failed` with `reason: 'rights_missing'` and `rights`.
+ */
+export const TrackerSendingBody = z.strictObject({ credential: TrackerWriterCredential.optional(), credentialExpiresAt: Timestamp.nullable().optional() })
 export type TrackerSendingBody = z.infer<typeof TrackerSendingBody>
 /** `writer=delete`: the token goes too, and nothing is sent for the connection's other projects any more. */
 export const TrackerSendingStopQuery = z.strictObject({ writer: z.enum(['keep', 'delete']).default('keep') })
@@ -74,6 +86,7 @@ export const WorkItemTicketTargets = z.strictObject({
     .array(
       z.strictObject({
         trackerId: Id,
+        kind: z.enum(WORK_ITEM_TICKET_KINDS),
         key: Name,
         name: Name,
         /** `suggested`: such a ticket would become an item of this type. */

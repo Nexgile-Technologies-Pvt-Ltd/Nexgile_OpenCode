@@ -1289,7 +1289,18 @@ The base tables:
   `spec_code_owner_files`: the CODEOWNERS file of each connected repository as it was read last. `spec_code_owner_people`: who an
   owner that such a file names is in the project, where a person said so. Both go with the project, a file also with its repository's
   connection. Expand only.
-- `0305_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
+- `0305_knowledge_connection_access.sql` (SRC-9, [../specs/knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)) adds
+  `access_ended_at` to `knowledge_connections`: since when the document system lets the connection in no more. Expand only: null for every row,
+  which is what a connection that works has.
+- `0306_expert_interviews.sql` (RUL-5, [../specs/expert-interviews.md](../specs/expert-interviews.md)) adds three tables on the tenant
+  convention for questions to a person who knows the work. `expert_interviews`: the questions for one person, one open in a project
+  (a partial unique index). `expert_questions`: each question with its answer, or who knows it. `expert_statements`: what the agent
+  made of an answer, whether the person confirmed it, and what became of it. Expand only.
+- `0307_release_fixes.sql` (RPO-14, [../specs/release-fixes.md](../specs/release-fixes.md)) adds `release_branches`, the release branches of a
+  connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
+  have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
+  convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
+- `0308_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
   provider `bitbucket`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

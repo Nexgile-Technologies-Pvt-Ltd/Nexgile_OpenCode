@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_PROJECT_ROLES, GUEST_ROLES, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -97,6 +97,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  // RUL-5: one question, from somebody whose account is gone; answers that came to nothing
+  one('specs.expert_interview.sent', { ...SAMPLE_PAYLOADS['specs.expert_interview.sent'], count: 1, actorName: null }, ctx)
+  one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 0, actorName: null }, ctx)
+  one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 1 }, ctx)
   one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
@@ -115,6 +119,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   for (const kind of ['passed', 'asked', 'declined'] as const) {
     for (const count of [1, 3]) one('handover.passed_on', { ...SAMPLE_PAYLOADS['handover.passed_on'], kind, count, actorName: count === 1 ? null : 'Sam Rivera' }, ctx)
+  }
+  // SRC-9: the access of a connection that ends or ended, to each kind of system, with files that close and without
+  for (const system of KNOWLEDGE_CONNECTION_KINDS) {
+    for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' ? { closesOn: null } : {}) }, ctx)
   }
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)

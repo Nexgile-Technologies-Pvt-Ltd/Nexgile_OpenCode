@@ -92,6 +92,9 @@ export interface PushFacts {
   /** AUTO-3: the first of the automation's code-push triggers that matched, and the pushed repository. */
   triggerIndex?: number
   repositoryId?: string
+  /** RPO-14: the release branch that was pushed and the default branch, for a trigger that watches release branches. */
+  branch?: string
+  mainBranch?: string | null
 }
 
 export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: string, push: PushFacts): Promise<void> {
@@ -107,6 +110,7 @@ export async function enqueuePush(tx: OrgTx, automationId: string, deliveryId: s
         ...(push.compare ? { compare: true } : {}),
         ...(push.triggerIndex !== undefined ? { triggerIndex: push.triggerIndex } : {}),
         ...(push.repositoryId !== undefined ? { repositoryId: push.repositoryId } : {}),
+        ...(push.branch !== undefined ? { branch: push.branch, mainBranch: push.mainBranch ?? null } : {}),
       },
       dedupeKey: pushKey(automationId, deliveryId),
       maxAttempts: TRIGGER_JOB_ATTEMPTS,

@@ -140,7 +140,7 @@ describe('the table', () => {
     const control = (field: string, key: string) => html.includes(`aria-label="${en('specs.views.cell.label', { field: en(`specs.workItems.field.${field}`), key })}"`)
     expect([control('status', 'NEX-1'), control('dueDate', 'NEX-1'), control('priority', 'NEX-1')]).toEqual([false, false, true])
     expect([control('status', 'NEX-2'), control('dueDate', 'NEX-2')]).toEqual([true, true])
-    expect(html.split(`title="${en('specs.workItems.ticket.setInJira', { key: 'SHOP-12' })}"`)).toHaveLength(3)
+    expect(html.split(`title="${en('specs.workItems.ticket.setInJira', { tracker: 'Jira', key: 'SHOP-12' })}"`)).toHaveLength(3)
     expect(textOf(html)).toContain(en('specs.workItems.status.inReview'))
     // who cannot change anything is not told about Jira in every cell
     expect(shown(new Set())).not.toContain('data-set-in-jira')

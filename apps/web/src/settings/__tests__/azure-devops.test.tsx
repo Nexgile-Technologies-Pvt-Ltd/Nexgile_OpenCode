@@ -54,7 +54,7 @@ describe('the organisation', () => {
 
   test('is taken as its name or any address in it, and the page and the server agree', async () => {
     // by its path: the web app's type check does not include the server
-    const { organisationOf } = (await import(join(REPO, 'apps/platform-api/src/modules/git/azure-devops/organisation.ts') as string)) as { organisationOf(text: string): { organisation: string } | { problem: string } }
+    const { organisationOf } = (await import(join(REPO, 'apps/platform-api/src/modules/git/azure-devops/names.ts') as string)) as { organisationOf(text: string): { organisation: string } | { problem: string } }
     for (const [given, name] of GIVEN) {
       expect({ given, name: organisationName(given) }).toEqual({ given, name })
       const server = organisationOf(given)

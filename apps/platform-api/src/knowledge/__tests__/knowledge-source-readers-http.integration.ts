@@ -284,15 +284,19 @@ for (const product of ['cloud', 'datacenter'] as const) {
       expect(await both()).toEqual({ editor: ['Lunch.html'], viewer: [] })
     })
 
-    test('a token that was taken back: nobody is shown a page after the hour, and the connection says what is wrong', async () => {
+    test('a token that was taken back: who could read a page still does for seven days (SRC-9), then nobody, and the connection says what is wrong', async () => {
       space.addPage({ title: 'Lunch', body: '<p>kingfisher lunch</p>' })
       const id = await source()
       await copied(id)
       wiki.revoke(TOKEN)
       await anHourLater()
-      expect(await finds(P.viewer)).toEqual(['not checked: 1'])
+      expect(await finds(P.viewer)).toEqual(['Lunch.html'])
+      expect(await finds(P.admin)).toEqual([])
       const [connection] = (await w.t.admin`select c.state, c.last_error_code as problem from knowledge_connections c join knowledge_sources s on s.connection_id = c.id where s.id = ${id}`) as Array<{ state: string; problem: string }>
       expect(connection).toEqual({ state: 'failing', problem: 'credential_refused' })
+      await w.t.admin`update knowledge_connections c set access_ended_at = access_ended_at - interval '8 days' from knowledge_sources s where s.connection_id = c.id and s.id = ${id}`
+      await w.t.admin`update knowledge_files set access_checked_at = access_checked_at - interval '8 days' where source_id = ${id}`
+      expect(await finds(P.viewer)).toEqual(['not checked: 1'])
     })
   })
 }

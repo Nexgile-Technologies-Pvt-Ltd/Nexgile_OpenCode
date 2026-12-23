@@ -33,6 +33,7 @@ import { automationsEnvOf } from '../routes.ts'
 import { createAutomation } from '../service.ts'
 import { onAutomationActivity } from '../triggers/activity.ts'
 import { pushesFor } from '../triggers/code-push.ts'
+import { releaseBranchSwitches } from '../../specs/release-fixes/index.ts'
 import { registerAutomationJobs, startAutomationTriggers } from '../triggers/index.ts'
 import { DEBOUNCE_JOB, EVENT_JOB, PUSH_JOB, SCHEDULE_JOB } from '../triggers/queue.ts'
 
@@ -241,7 +242,7 @@ beforeAll(async () => {
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => w.clock.now }
   registry = new JobRegistry()
   queue = createJobQueue(w.t.db)
-  stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: w.deps.git.bus })
+  stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: w.deps.git.bus, releaseBranches: releaseBranchSwitches(w.deps) })
   stopAccess = startAutomationAccessPauses({ db: w.t.db, logger: log.logger, env: () => automationsEnvOf(w.deps) })
   // as main.ts registers them for the worker role
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
@@ -603,6 +604,47 @@ describe('code pushes', () => {
     // the branch name is never kept
     const kept = (await w.t.admin`select trigger_summary::text as t from automation_runs where automation_id = ${release.id}`) as Array<{ t: string }>
     expect(kept.some((r) => r.t.includes('release/1.2'))).toBe(false)
+  })
+
+  test('RPO-14: a push to a release branch runs an automation that checks release branches, and says which branch it was; the default branch runs as before', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const [connection] = (await w.t.admin`select id from spec_project_repositories where project_id = ${p.id} and git_repository_id = ${repo.id}`) as Array<{ id: string }>
+    const release = await call(P.owner, 'POST', `${org()}/spec-projects/${p.id}/releases`, { name: 'Version 5', kind: 'release', repositories: [{ repositoryId: connection!.id, refType: 'branch', ref: 'release/5' }] })
+    expect(release.status).toBe(201)
+    const both = await automation(p.id, { type: 'code_push', repositoryId: repo.id, releaseBranches: { ofReleases: true, patterns: ['hotfix/*'] } })
+    const plain = await automation(p.id, { type: 'code_push', repositoryId: repo.id })
+    const named = await automation(p.id, { type: 'code_push', repositoryId: repo.id, releaseBranches: { ofReleases: true, patterns: [] } })
+    const saw = async (id: string) => (await runsOf(id)).map((r) => [r.summary.branch, r.summary.mainBranch, r.summary.commit])
+    const send = async (branch: string, after: string, extra: Record<string, unknown> = { before: SHA(90) }) => {
+      await push(repo, Bun.randomUUIDv7(), `refs/heads/${branch}`, after, extra)
+      expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    }
+    await send('main', SHA(20))
+    await send('release/5', SHA(21))
+    await send('hotfix/login', SHA(22))
+    await send('feature/x', SHA(23))
+    await send('release/4', SHA(24))
+    // made just now: nothing was changed on it yet
+    await send('hotfix/new', SHA(25), { before: '0'.repeat(40) })
+    await send('release/5', '0'.repeat(40), { before: SHA(21), deleted: true })
+    expect(await saw(both.id)).toEqual([[undefined, undefined, SHA(20)], ['release/5', 'main', SHA(21)], ['hotfix/login', 'main', SHA(22)]])
+    expect(await saw(plain.id)).toEqual([[undefined, undefined, SHA(20)]])
+    expect(await saw(named.id)).toEqual([[undefined, undefined, SHA(20)], ['release/5', 'main', SHA(21)]])
+
+    // the switch of release branches, and that of code in releases: a pattern still names branches
+    await setFlag('specs.code_releases', false)
+    await send('release/5', SHA(26))
+    await send('hotfix/login', SHA(27))
+    await setFlag('specs.code_releases', true)
+    await setFlag('specs.release_fixes', false)
+    await send('hotfix/login', SHA(28))
+    await send('main', SHA(29))
+    await setFlag('specs.release_fixes', true)
+    expect((await saw(both.id)).slice(3)).toEqual([['hotfix/login', 'main', SHA(27)], [undefined, undefined, SHA(29)]])
+    // refused: a trigger that watches release branches and names none
+    const none = await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/automations`, { name: 'None', trigger: { type: 'code_push', repositoryId: repo.id, releaseBranches: { ofReleases: false, patterns: [] } }, action: JOB })
+    expect(none.status).toBe(400)
   })
 
   test('the bus delivering the same push twice enqueues one job per automation (the delivery id is the key)', async () => {

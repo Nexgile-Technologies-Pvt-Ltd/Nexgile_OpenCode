@@ -158,8 +158,8 @@ export abstract class BitbucketHostClient implements GitHostClient {
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
   private readonly maxTreeBytes: number
   private readonly maxEntries: number
-  /** The tree of a commit, and the entries of a folder by its tree: neither ever changes. */
-  private readonly trees = new Kept<string>()
+  /** The tree and the parents of a commit, and the entries of a folder by its tree: they never change. */
+  private readonly commits = new Kept<{ treeSha: string; parents: string[] }>()
   private readonly folders = new Kept<GitTreeEntry[]>()
 
   constructor(
@@ -302,23 +302,41 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return commit ? this.getCommit(repo, commit) : null
   }
 
-  async getCommit(_repo: RepoRef, commitSha: string): Promise<{ commitSha: string; treeSha: string } | null> {
-    if (!isSha(commitSha)) return null
-    let treeSha = this.trees.get(commitSha)
-    if (!treeSha) {
+  /** Null when the repository has no such commit. */
+  private async commit(commitSha: string): Promise<{ treeSha: string; parents: string[] } | null> {
+    let known = this.commits.get(commitSha)
+    if (!known) {
       const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), () => new Map<string, GitObjectRead>())
       const commit = objects.get(commitSha)
       // an id of something else, such as a file
       if (commit?.type !== 'commit') return null
       const tree = treeOfCommit(commit.content)
       if (!tree) throw new BitbucketHostRequestError('git.commit', 200, 'Bitbucket gave the commit no tree.', false)
-      this.trees.set(commitSha, (treeSha = tree))
+      this.commits.set(commitSha, (known = { treeSha: tree, parents: parentsOfCommit(commit.content) }))
     }
-    return { commitSha, treeSha }
+    return known
+  }
+
+  async getCommit(_repo: RepoRef, commitSha: string): Promise<{ commitSha: string; treeSha: string } | null> {
+    const commit = isSha(commitSha) ? await this.commit(commitSha) : null
+    return commit && { commitSha, treeSha: commit.treeSha }
+  }
+
+  async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
+    if (!isSha(commitSha)) throw new TypeError('parentsOf takes a commit id')
+    return (await this.commit(commitSha))?.parents.slice() ?? null
+  }
+
+  /** The last commit that both have; null when they have none, or when either is not there. */
+  protected abstract commonCommit(a: string, b: string): Promise<string | null>
+
+  async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
+    if (!isSha(a) || !isSha(b)) throw new TypeError('mergeBaseOf takes two commit ids')
+    return this.commonCommit(a, b)
   }
 
   /** RPO-10. The whole id of a commit that is named by the beginning of it. */
-  protected abstract commitNamed(short: string): Promise<string | null>
+  abstract commitNamed(short: string): Promise<string | null>
 
   async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
     if (type !== 'commit') {

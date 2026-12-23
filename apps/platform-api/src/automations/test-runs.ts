@@ -146,11 +146,13 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
       const repositoryId = trigger.type === 'code_push' ? trigger.repositoryId : null
       if (!repositoryId) return []
       return tx.named('automations.test_pushes')<RecordRow>`
-        select id, label, kind, context, at, before from (
+        select id, label, kind, context, at, before, data from (
           select distinct on (r.trigger_summary->>'commit')
             r.trigger_summary->>'commit' as id, left(r.trigger_summary->>'commit', 7) as label, null::text as kind,
             left(g.full_name, 300) as context, r.created_at as at,
-            case when r.trigger_summary->>'before' ~ '^[0-9a-f]{40}$' then r.trigger_summary->>'before' end as before
+            case when r.trigger_summary->>'before' ~ '^[0-9a-f]{40}$' then r.trigger_summary->>'before' end as before,
+            -- RPO-14: of a push to a release branch
+            case when r.trigger_summary ? 'branch' then jsonb_strip_nulls(jsonb_build_object('branch', r.trigger_summary->>'branch', 'mainBranch', r.trigger_summary->>'mainBranch')) end as data
           from automation_runs r
           left join repositories g on g.org_id = r.org_id and g.id::text = r.trigger_summary->>'repositoryId'
           where r.org_id = ${tx.orgId} and not r.test
@@ -213,6 +215,10 @@ export async function testRecords(tx: OrgTx, row: AutomationRow, query: { trigge
 
 type Summary = Record<string, string | number | boolean | null>
 
+/** RPO-14: the release branch of a push, and the default one, as the push's own run names them. */
+const pushedBranch = (data: RecordRow['data']): Summary =>
+  Object.fromEntries((['branch', 'mainBranch'] as const).flatMap((k) => (typeof data?.[k] === 'string' ? [[k, data[k]] as const] : [])))
+
 /** The run's summary for a record, as the trigger's own run would carry it (ids and codes only), with `test`. */
 async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationTrigger, triggerIndex: number, recordId: string | null): Promise<Summary> {
   const base: Summary = { type: trigger.type, triggerIndex, test: true }
@@ -240,7 +246,7 @@ async function recordSummary(tx: OrgTx, row: AutomationRow, trigger: AutomationT
     case 'knowledge_file':
       return { ...base, objectType: 'knowledge_file', objectId: found.id }
     case 'push':
-      return { ...base, repositoryId: trigger.type === 'code_push' ? trigger.repositoryId : null, commit: found.id, ...(found.before ? { before: found.before } : {}) }
+      return { ...base, repositoryId: trigger.type === 'code_push' ? trigger.repositoryId : null, commit: found.id, ...(found.before ? { before: found.before } : {}), ...pushedBranch(found.data) }
     // TST-6: the ids, keys and counts its trigger's own run would carry
     case 'test_case':
       return { ...base, objectType: 'test_case', objectId: found.id, ...testsSummary({ verb: 'specs.test_case.created', objectId: found.id, data: found.data ?? {} }) }

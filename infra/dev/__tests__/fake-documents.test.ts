@@ -61,9 +61,9 @@ describe('what it starts with', () => {
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
     expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
-    // SRC-14: a list and pages beside its libraries, one of them a draft
+    // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
-    expect((await graph(`/sites/${id}/lists`)).body.value.map((l: any) => l.name)).toEqual(['Countries'])
+    expect((await graph(`/sites/${id}/lists`)).body.value.map((l: any) => l.name)).toEqual(['Countries', 'Site Pages'])
     expect((await graph(`/sites/${id}/pages`)).body.value.map((p: any) => `${p.title}: ${p.publishingState.level}`)).toEqual(['Working from home: published', 'New colleagues: published', 'Summer party: draft'])
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)

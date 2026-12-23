@@ -205,6 +205,7 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { FIXTURE_PERSON, fixtureId, repositoryFileText, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { ticketExportField, ticketExportOf } from '../../src/trackers/exports.ts'
 import { ticketKeyOf, type LinkedTicket } from '../../src/trackers/groups.ts'
 import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
@@ -1178,7 +1179,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
-          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
+          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
           { toolsAvailable: withTools, knowledgeAvailable: withTools && switches.knowledge, budget },
         ),
       contextNow: null,
@@ -1426,7 +1427,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)) }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
       }
       case 'list_skills':
         project(str('project'))
@@ -2334,7 +2335,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = file.text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < file.text.length ? String(from + page.length) : null
-        return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: null, height: null, text: page, total: file.text.length, next, shown: false, notShown: null }
+        return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: null, height: null, text: page, total: file.text.length, next, shown: false, notShown: null, ...(from === 0 ? exportSaid(file.text) : {}) }
       }
       case 'list_done_work_items': {
         // KB-4: the items whose status became Done in [from, to) and is Done now, oldest first, with their pull requests
@@ -3296,6 +3297,7 @@ export function fixtureLinks(documents: readonly FixtureDocument[]): CoveringLin
         lineFrom: lines ? Number(lines[1]) : null,
         lineTo: lines?.[2] ? Number(lines[2]) : null,
         status: 'unchecked',
+        releaseId: null,
       })
     }
   }
@@ -3494,6 +3496,12 @@ function holdsOf({ validity }: FixtureNote, today: string): { validity?: Knowled
   if (!validity) return {}
   const { from, to } = validity
   return { validity: { from, to, holds: to !== null && to < today ? 'ended' : from !== null && from > today ? 'not_yet' : 'now' } }
+}
+
+/** JSY-4: what the tools say of a list of tickets that ServiceNow or Rally exported. */
+function exportSaid(text: string) {
+  const ticketExport = ticketExportOf(text)
+  return ticketExport ? { ticketExport } : {}
 }
 
 function searchNotes(notes: readonly FixtureNote[], query: string, today: string) {

@@ -138,6 +138,24 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect((await read('README.md'))?.sha).toBe(gitBlobSha('# Shop\n'))
     })
 
+    test('RPO-14: the commits a commit came after, and the last one that two have in common', async () => {
+      const { sha: made, name } = branch({ 'src/fix.ts': 'export const fix = 1\n' })
+      const other = branch({ 'src/other.ts': 'export const other = 1\n' })
+      const parents = (sha: string) => h.host.parentsOf!(h.ref, sha)
+      const [root] = (await parents(first))!
+      expect(await parents(root!)).toEqual([])
+      expect(await parents(made)).toEqual([first])
+      const merged = h.git.write(name, { 'src/other.ts': 'export const other = 1\n' }, { parent: made, merges: [other.sha] })!
+      // the branch it is on comes first, the one that was merged after it
+      expect(await parents(merged)).toEqual([made, other.sha])
+      expect(await parents(NOWHERE)).toBeNull()
+
+      expect(await h.host.mergeBaseOf!(h.ref, other.sha, made)).toBe(first)
+      expect(await h.host.mergeBaseOf!(h.ref, other.sha, merged)).toBe(other.sha)
+      expect(await h.host.mergeBaseOf!(h.ref, merged, first)).toBe(first)
+      expect(await h.host.mergeBaseOf!(h.ref, NOWHERE, first)).toBeNull()
+    })
+
     test('a comparison from the common commit: what came, changed, went and moved, and how the two commits are related', async () => {
       const text = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n')
       const base = branch({ 'src/long.ts': text, 'src/gone.ts': 'gone\n' })

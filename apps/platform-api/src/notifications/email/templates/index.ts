@@ -18,6 +18,19 @@ export type EmailTemplate<T extends NotificationType> = (data: NotificationPaylo
 
 type ThreadType = Extract<NotificationType, `thread.${string}`>
 
+/** SRC-9: the systems that a connection leads to, in the words of the page about connections. */
+const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connection_ending'>['system'], string>> = {
+  sharepoint: 'web.settings.connections.kind.sharepoint',
+  google_drive: 'web.settings.connections.kind.googleDrive',
+  confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
+  confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
+  notion: 'web.settings.connections.kind.notion',
+  jira_cloud: 'web.settings.connections.kind.jiraCloud',
+  jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  azure_devops: 'web.settings.connections.kind.azureDevOps',
+  figma: 'web.settings.connections.kind.figma',
+}
+
 const enc = encodeURIComponent
 const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
@@ -291,6 +304,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // SRC-9: which connection, since or until when, and what becomes of its files
+  'knowledge.connection_ending': (data, ctx) => {
+    const base = `${P}.knowledge.connection_ending`
+    const params = { name: data.name, system: String(ctx.t(CONNECTED_SYSTEM[data.system])), date: longDate(data.on), closes: data.closesOn ? longDate(data.closesOn) : '' }
+    const subject: Msg = { key: `${base}.${data.kind}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.kind}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${data.kind}.files`, params }] : [])],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
+      reason: reason(ctx),
+    }
+  },
   'sso.domain_lapsed': (data, ctx) => {
     const params = { orgName: ctx.orgName, domain: data.domain }
     const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }
@@ -415,6 +441,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
+  'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
   'specs.source_questions.reminder': sourceQuestionsEmail,
   'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
@@ -453,6 +481,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
@@ -623,6 +652,19 @@ function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' 
     heading: subject,
     paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.open_point.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RUL-5: questions that wait for the recipient, or are answered. Never a question or an answer. */
+function expertInterviewEmail(kind: 'sent' | 'done', data: { projectKey: string; count: number; actorName: string | null }, ctx: RenderContext, page: string): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.expert_interview.someone`)) }
+  const subject: Msg = { key: `${P}.specs.expert_interview.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.expert_interview.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.expert_interview.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/${page}` },
     reason: reason(ctx),
   }
 }
@@ -803,6 +845,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
     heading: subject,
     paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RPO-14: how many fixes of release branches the default branch does not have, with the way to the list on the Releases page. */
+function releaseFixesEmail(projectKey: string, count: number, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count }
+  const subject: Msg = { key: `${P}.specs.release_fixes.missing.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.release_fixes.missing.body`, params }],
+    action: { label: { key: `${P}.specs.release_fixes.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/releases#release-fixes` },
     reason: reason(ctx),
   }
 }

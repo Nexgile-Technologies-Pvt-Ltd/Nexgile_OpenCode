@@ -10,7 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
 import { ruleDecisionsOn } from '../open-points/behaviour.ts'
 import { commentPoint, createPoint, OpenPointExists, openPointsOn, type OpenPointsEnv } from '../open-points/service.ts'
 import type { SpecsChangeActor } from '../store.ts'
@@ -32,7 +32,8 @@ interface Wrong {
   sentBy: string | null
 }
 
-async function stop<T>(write: () => Promise<T>): Promise<T | null> {
+/** Null when there can be no point: a limit, a switch, a refused text. */
+export async function unlessRefused<T>(write: () => Promise<T>): Promise<T | null> {
   try {
     return await write()
   } catch (err) {
@@ -41,36 +42,43 @@ async function stop<T>(write: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/**
+ * The number of the point about a rule that the code has and that somebody who knows says is not right: a new one with
+ * `right` on its other side, or the one that waits already, with a comment. `from`: who asked them, to decide it.
+ */
+export async function pointAgainstCode(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, project: SpecsProjectRef, rule: Pick<Wrong, 'ruleId' | 'ref' | 'text' | 'right'>, from: string | null): Promise<number> {
+  const reader = { userId: actor.userId }
+  const ownerId = from && (await allowedSpecsActions(tx, { userId: from }, project)).role ? from : null
+  try {
+    const point = await createPoint(tx, env, reader, actor, project, {
+      body: {
+        kind: 'behaviour',
+        title: cut(`Is the code wrong here? ${rule.ref ?? rule.text}`, OPEN_POINT_LIMITS.titleChars),
+        ruleId: rule.ruleId,
+        sides: [{ target: { kind: 'statement', statement: cut(rule.right, REQUIREMENT_SOURCE_LIMITS.quoteChars) } }],
+        ownerId,
+      },
+      links: [],
+      state: 'open',
+    })
+    return point.number
+  } catch (err) {
+    // found before anything was written
+    if (!(err instanceof OpenPointExists)) throw err
+    await commentPoint(tx, env, reader, actor, project.id, err.point.number, cut(`The code does it wrong. This is right: ${rule.right}`, OPEN_POINT_LIMITS.commentChars))
+    return err.point.number
+  }
+}
+
 /** The point about the rule, new or there already, for this answer. */
 export async function raiseCodeWrong(env: OpenPointsEnv, actor: SpecsChangeActor, orgId: string, checkId: string, wrong: Wrong): Promise<void> {
-  const reader = { userId: actor.userId }
-  await stop(() =>
+  await unlessRefused(() =>
     env.db.withOrg(
       orgId,
       async (tx) => {
         const project = await findLiveProject(tx, wrong.projectId)
         if (!project) return
-        const sender = wrong.sentBy && (await allowedSpecsActions(tx, { userId: wrong.sentBy }, project)).role ? wrong.sentBy : null
-        let number: number
-        try {
-          const point = await createPoint(tx, env, reader, actor, project, {
-            body: {
-              kind: 'behaviour',
-              title: cut(`Is the code wrong here? ${wrong.ref ?? wrong.text}`, OPEN_POINT_LIMITS.titleChars),
-              ruleId: wrong.ruleId,
-              sides: [{ target: { kind: 'statement', statement: cut(wrong.right, REQUIREMENT_SOURCE_LIMITS.quoteChars) } }],
-              ownerId: sender,
-            },
-            links: [],
-            state: 'open',
-          })
-          number = point.number
-        } catch (err) {
-          // found before anything was written
-          if (!(err instanceof OpenPointExists)) throw err
-          number = err.point.number
-          await commentPoint(tx, env, reader, actor, wrong.projectId, number, cut(`The code does it wrong. This is right: ${wrong.right}`, OPEN_POINT_LIMITS.commentChars))
-        }
+        const number = await pointAgainstCode(tx, env, actor, project, wrong, wrong.sentBy)
         await tx.named('specs.rule_checks.code_wrong')`
           update rule_checks set open_point_id = (select id from open_points where org_id = ${tx.orgId} and project_id = ${wrong.projectId} and number = ${number}) where org_id = ${tx.orgId} and id = ${checkId}`
       },
@@ -91,7 +99,7 @@ const INSTEAD: Readonly<Record<AnsweredState, string>> = {
 export async function takeCodeWrongBack(env: OpenPointsEnv, actor: SpecsChangeActor, orgId: string, projectId: string, before: Pick<CheckRow, 'openPointId' | 'openPoint' | 'openPointWaits' | 'codeWrong'>, now: AnsweredState): Promise<void> {
   if (!before.openPointId || before.openPoint === null || !before.openPointWaits || !before.codeWrong) return
   const number = before.openPoint
-  await stop(() =>
+  await unlessRefused(() =>
     env.db.withOrg(
       orgId,
       async (tx: OrgTx) => {

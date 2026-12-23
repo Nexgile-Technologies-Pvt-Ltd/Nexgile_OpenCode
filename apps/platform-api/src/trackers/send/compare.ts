@@ -8,6 +8,7 @@ import { keyOf, readItemsByIds, type WorkItemRow } from '../../specs/work-items/
 import { ticketAddress } from '../client.ts'
 import { stateOf, type ResolvedMapping } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { productOf } from '../products.ts'
 import type { TrackerRow } from '../store.ts'
 import { sendsOf } from '../sync/rules.ts'
 import { meaningOfPriority, type SyncRow } from '../sync/store.ts'
@@ -32,9 +33,10 @@ export async function meantBy(tx: OrgTx, tracker: TrackerRow, sync: SyncRow): Pr
   return {
     there: {
       ...thereOf(mapping, sync),
-      priority: meaningOfPriority(sync.priorities),
+      priority: meaningOfPriority(sync.priorities, tracker.shape.ready),
       person: (id) => members.get(id) ?? null,
       account: (id) => accounts.get(id) ?? null,
+      forms: productOf(tracker.kind).forms,
       dropped: (resolution) => stateIn({ statusId: '', status: '', category: null, resolution }) === 'canceled',
     },
     stateIn,

@@ -172,6 +172,15 @@
   "email_suppressions": {
     "optional": true
   },
+  "expert_interviews": {
+    "optional": true
+  },
+  "expert_questions": {
+    "optional": true
+  },
+  "expert_statements": {
+    "optional": true
+  },
   "feature_flag_changes": {
     "optional": true
   },
@@ -619,6 +628,12 @@
     "optional": true
   },
   "recovery_runs": {
+    "optional": true
+  },
+  "release_branches": {
+    "optional": true
+  },
+  "release_fixes": {
     "optional": true
   },
   "repositories": {

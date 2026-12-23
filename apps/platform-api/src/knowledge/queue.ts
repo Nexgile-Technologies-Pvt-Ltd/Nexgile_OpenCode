@@ -25,6 +25,8 @@
  *   (`attachments.ts`);
  * - SRC-6.3's `knowledge.readers` `{ sourceId, lease, after }`: the permissions of a source's files, read again
  *   (`readers/daily.ts`); a run queues the next one while files are left, and only the run that has the source's lease goes on;
+ * - SRC-9's `knowledge.connection_check` `{ connectionId }`: the daily check of a connection (`connections/care.ts`), one an hour
+ *   at most;
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -49,6 +51,8 @@ export const PICTURES_WAIT_MS = 3_000
 export const READERS_JOB = 'knowledge.readers'
 export const READERS_DUE_JOB = 'knowledge.readers_due'
 export const SOURCE_REMOVE_JOB = 'knowledge.source_remove'
+export const CONNECTIONS_DUE_JOB = 'knowledge.connections_due'
+export const CONNECTION_CHECK_JOB = 'knowledge.connection_check'
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
 
@@ -91,6 +95,11 @@ export async function enqueueSyncStep(tx: OrgTx, input: { kind: typeof SYNC_LIST
 /** SRC-6.3: the source's files after `after`, by the run that has the source until `lease`. */
 export async function enqueueReaders(tx: OrgTx, input: { sourceId: string; lease: string; after: string | null }): Promise<void> {
   await IN_TX.enqueue({ kind: READERS_JOB, orgId: tx.orgId, payload: { ...input }, dedupeKey: `knowledge-readers:${input.sourceId}:${input.lease}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
+}
+
+/** SRC-9: once an hour at most for each connection. */
+export async function enqueueConnectionCheck(tx: OrgTx, connectionId: string, now: Date): Promise<void> {
+  await IN_TX.enqueue({ kind: CONNECTION_CHECK_JOB, orgId: tx.orgId, payload: { connectionId }, dedupeKey: `knowledge-connection-check:${connectionId}:${now.toISOString().slice(0, 13)}`, maxAttempts: 2 }, tx)
 }
 
 export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {

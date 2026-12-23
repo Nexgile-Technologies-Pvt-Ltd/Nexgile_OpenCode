@@ -6,7 +6,7 @@
  * - **Watching**: while the app has the project open, each open PR of a thread is read with `gh`
  *   every `prPollMinutes` (2), every `PR_POLL_BACKOFF_MINUTES` (10) once it has not changed for
  *   an hour (`isPrDue`). A failing check or a new review comment goes to the thread as a message
- *   that starts "GitHub:" (or, on the cloud runner, "GitLab:" or "Azure DevOps:") and says it is that host's data, not the person's words
+ *   that starts "GitHub:" (or, on the cloud runner, "GitLab:", "Azure DevOps:" or "Bitbucket:") and says it is that host's data, not the person's words
  *   (`prChecksMessage`, `prFeedbackMessage`); each once (`failedChecks`, `prFeedback` keys). Only
  *   comments of people who can write to the repository, and review bots, are passed on.
  * - **Merging**: **Merge it** allows the thread one `gh pr merge` of that PR for an hour
@@ -20,7 +20,7 @@
  * Pure and browser-safe: `gh` runs in server-core (`threads/github.ts`, `threads/pr-watcher.ts`).
  */
 
-import type { RequestHost } from './pull-requests.ts'
+import { HOST_WORDS, type RequestHost } from './pull-requests.ts'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from './types.ts'
 
 // ─── What `gh pr view` gives ────────────────────────────────────────────────
@@ -285,11 +285,7 @@ export const PR_COMMENT_MAX = 4_000
 export const GITHUB_MESSAGE_PREFIX = 'GitHub:'
 
 /** RPO-3.3: the same of the hosts whose requests the app opens; their threads have no `gh`. */
-const HOST_WORDS: Record<RequestHost, { name: string; request: string }> = {
-  gitlab: { name: 'GitLab', request: 'merge request' },
-  azure_devops: { name: 'Azure DevOps', request: 'pull request' },
-}
-const wordsOf = (host: RequestHost | undefined) => (host ? { ...HOST_WORDS[host], sign: '!' } : { name: 'GitHub', request: 'pull request', sign: '#' })
+const wordsOf = (host: RequestHost | undefined) => (host ? HOST_WORDS[host] : { name: 'GitHub', request: 'pull request', sign: '#' })
 /** Whether a message is another host's news, by how it starts. */
 export const isOtherHostMessage = (text: string): boolean => Object.values(HOST_WORDS).some(w => text.startsWith(`${w.name}:`))
 
