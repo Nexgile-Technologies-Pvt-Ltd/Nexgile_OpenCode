@@ -172,6 +172,7 @@ class Files {
   constructor(
     readonly host: GitHostClient,
     readonly ref: RepoRef,
+    private readonly codePage: CodeRepository['codePage'],
   ) {}
 
   at(commit: string, path: string): Promise<FileAt> {
@@ -184,7 +185,7 @@ class Files {
   private async now(commit: string, path: string): Promise<FileAt> {
     const got = await this.host.readFileAt(this.ref, commit, path, CODE_FILE_MAX_BYTES)
     if (!got) return null
-    const text = got.bytes && codeFileText(got.bytes)
+    const text = got.bytes && codeFileText(got.bytes, this.codePage)
     return text === null ? 'unread' : { lines: codeLinesOf(text), blob: got.sha }
   }
 }
@@ -456,7 +457,7 @@ export async function followEvidence(env: CodeCheckEnv, orgId: string, p: Pick<E
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const head = await host.getBranchHead(ref, repo.defaultBranch ?? 'main')
   if (!head) return counts
-  const run: Run = { env, orgId, repo, files: new Files(host, ref), head, before: p.before, at, counts }
+  const run: Run = { env, orgId, repo, files: new Files(host, ref, repo.codePage), head, before: p.before, at, counts }
   const done = new Set<string>()
   for (let round = 0; round < ROUNDS; round++) {
     const bases = await inTx(run, 'bases', (tx) => tx.named('specs.rule_evidence.bases')<{ base: string; seen: boolean }>`

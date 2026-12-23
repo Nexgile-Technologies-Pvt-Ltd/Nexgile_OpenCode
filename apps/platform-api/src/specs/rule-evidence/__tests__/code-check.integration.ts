@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { CodeSourceState } from '@nexgile/platform-client'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
+import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
@@ -169,6 +170,17 @@ describe('evidence that is wrong is refused, with what is right', () => {
     expect(codeFileText(new Uint8Array([0xff, 0xfe, 0x41, 0, 0xe9, 0]))).toBe('Aé')
     expect(codeFileText(new Uint8Array([0x47, 0x65, 0x62, 0xfc, 0x68, 0x72]))).toBe('Gebühr')
     expect(codeFileText(new TextEncoder().encode('料金'))).toBe('料金')
+  })
+  test("a mainframe file with the project's code page only (CIX-9)", async () => {
+    hosts[BETA] = new InMemoryGitHostClient('main', { 'cobol/MUEHLE.cbl': onMainframe('       MOVE 750 TO GROESSE.\n      * Größe der Mühle\n') })
+    const named = { repository: BETA, path: 'cobol/MUEHLE.cbl', lineFrom: 1, lineTo: 2, quote: 'MOVE 750 TO GROESSE. * Größe der Mühle' }
+    expect(short(await one(named))).toBe('no_text')
+    await w.t.admin`update spec_project_repositories set code_page = 'ibm273' where id = ${connected.beta}`
+    try {
+      expect(await one(named)).toMatchObject({ code: { text: '       MOVE 750 TO GROESSE.\n      * Größe der Mühle', state: 'checked' } })
+    } finally {
+      await w.t.admin`update spec_project_repositories set code_page = null where id = ${connected.beta}`
+    }
   })
   test('a project without a repository, and a repository of another project', async () => {
     const other = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, { userId: owner.userId, source: 'person' }, { name: 'Empty', key: 'RCX', description: '', visibility: 'private' })).id, { userId: owner.userId })

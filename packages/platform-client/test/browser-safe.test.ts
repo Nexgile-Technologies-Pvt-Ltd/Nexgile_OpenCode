@@ -635,6 +635,10 @@
  * list, the point a source names, the notification type), which the open points, the chat, the approvals, the Sources tab
  * and a work item read, adds 4,550 bytes minified and 1,142 gzip (669,151 and 156,116 on Linux with it).
  * The budget is now 655 KB minified and 153 KB gzip (650 and 152 before).
+ *
+ * CIX-9 adds the code page of mainframe files: one route with its schemas, and the list of the nineteen pages add 678
+ * bytes minified and 171 gzip (669,151 and 156,116 on Linux before them; 669,829 and 156,287 with them). The budget
+ * holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

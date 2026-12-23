@@ -10,6 +10,7 @@
  * Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
+import { CodePageSchema } from '../schemas/code-index.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -65,6 +66,8 @@ export const RunnerRepository = z.object({
    */
   codeAreas: z.array(z.string().min(1).max(1_000)).max(50).optional(),
   openAreas: z.array(z.string().min(1).max(1_000)).max(100).optional(),
+  /** CIX-9: the EBCDIC code page of the repository's mainframe files. Absent without one, and from platforms before it. */
+  codePage: CodePageSchema.optional(),
 })
 export type RunnerRepository = z.infer<typeof RunnerRepository>
 

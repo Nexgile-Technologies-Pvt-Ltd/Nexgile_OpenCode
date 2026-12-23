@@ -133,7 +133,7 @@ describe('the Code coverage panel', () => {
     expect(html).toContain('1,420 files are not counted:')
     expect(html).toContain('1,300 .xyz (unknown type)')
     expect(html).toContain('100 in node_modules (copied or downloaded libraries)')
-    expect(html).toContain('12 over the size limit (512 KB)')
+    expect(html).toContain('12 over the size limit (4 MB for source code, 512 KB for other files)')
     expect(html).toContain('3 without an extension (unknown type)')
     expect(html).toContain('2 of this project&#x27;s own documents')
     // a name from the repository is text

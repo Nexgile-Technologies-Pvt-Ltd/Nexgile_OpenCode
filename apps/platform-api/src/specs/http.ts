@@ -122,6 +122,7 @@ export function repositoryJson(r: RepositoryView) {
     agentReadsChosen: r.agentReadsChosen,
     workspaceId: r.workspaceId,
     connectedBy: r.connectedBy,
+    codePage: r.codePage,
     connectedAt: iso(r.connectedAt),
   }
 }

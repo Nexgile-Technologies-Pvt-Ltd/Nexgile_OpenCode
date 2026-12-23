@@ -561,6 +561,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_areas`, then `set specs.code_areas --enabled true`. A runner hears the switch
   with its heartbeat and goes through its code index again, one repository at a time, without reading unchanged files.
 
+### specs.code_files
+
+- **When**: reading source files of up to 4 MB, or working out older character sets (CIX-9), takes too much time or memory in
+  many workspaces, or shows files as nonsense that were left out before.
+- **What people see**: files over 512 KB are left out of the code index and the code coverage again, and a file that is not in
+  UTF-8 is read as if it were, so its umlauts are missing; the project's setting **Mainframe files** says that it is turned off
+  for now, and a save answers 403 `feature_disabled`. **Keeps working**: the search in everything else, reading every file
+  by its path, and links to a line. The code pages that were chosen are kept.
+- **Command and back on**: `kill specs.code_files`, then `set specs.code_files --enabled true`. A runner hears the switch
+  with its heartbeat and goes through its code index again, one repository at a time.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

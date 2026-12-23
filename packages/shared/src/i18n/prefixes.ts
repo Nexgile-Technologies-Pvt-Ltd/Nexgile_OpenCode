@@ -293,6 +293,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeAreas: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  // CIX-9: the code page of a repository's mainframe files, in the project's settings
+  codePage: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: JSY-5 (the history a document had before Nexgile).

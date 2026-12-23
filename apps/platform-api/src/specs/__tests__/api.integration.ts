@@ -720,6 +720,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.codeRules.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`, { folder: 'vendor', choice: 'count' }) },
   'specs.codeAreas.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`) },
   'specs.codeAreas.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`, { folders: ['src'], previous: [] }) },
+  'specs.codePage.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-page`, { codePage: 'ibm273' }) },
   'specs.codeRules.noteSeen': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules/note-seen`) },
   // DBR-4 what uses a name: this project has no repository (the rest: src/specs/code-uses/__tests__/code-uses.integration.ts)
   'specs.codeUses.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-uses?repository=${crypto.randomUUID()}&symbol=orders`) },

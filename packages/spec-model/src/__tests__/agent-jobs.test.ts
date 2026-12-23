@@ -353,6 +353,11 @@ describe('buildSpecAgentJobPrompt', () => {
     const oracle = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'hr/pay.pks', startLine: 1, endLine: 4, text: 'package pay', related: ['body hr/p"ay.pkb:1'] }] });
     expect(oracle).toContain('<untrusted_code repository="acme/app" path="hr/pay.pks" lines="1-4" other-half="body hr/p&quot;ay.pkb:1">\npackage pay\n</untrusted_code>');
     expect(oracle).toContain('the specification and the body of an Oracle package, a .NET page and its code file. other-half says');
+    // CIX-9: a passage of a file that is not in UTF-8 says so
+    expect(p).not.toContain('charset');
+    const old = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'src/form.vb', startLine: 1, endLine: 2, text: 'Dim Größe', charset: 'Windows-1252" x="' }] });
+    expect(old).toContain('<untrusted_code repository="acme/app" path="src/form.vb" lines="1-2" charset="Windows-1252&quot; x=&quot;">\nDim Größe\n</untrusted_code>');
+    expect(old).toContain('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 

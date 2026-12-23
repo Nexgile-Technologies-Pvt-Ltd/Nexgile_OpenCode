@@ -366,6 +366,25 @@ The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/
 with the number of folders and never their names. The switch `specs.code_areas` turns the list off
 ([kill switches](../runbooks/kill-switches.md#specscode_areas)).
 
+### Mainframe files
+
+The code index works out the character set of a file from its bytes: UTF-8, UTF-16, Windows-1252, ISO 8859-1 and Shift JIS need no
+setting ([character sets](../cloud/code-index.md#character-sets)). Source files copied from a mainframe without conversion
+are in EBCDIC, which has a code page for each country, and the bytes do not say which one. **Mainframe files**, on the
+**Repositories** tab of the project's settings (Admins and Owners), has a list for each connected repository: **None**, or
+one of nineteen pages, such as IBM-1141 for Germany and Austria with the euro sign (CIX-9).
+
+- Nothing is saved before **Save**. The agent workspace of the project reads the repository's files again within a minute or two
+  while it runs, else at its next start; the links into the repository are checked again.
+- A file that is in UTF-8 or that has a byte order mark is read as before, so a repository may have both. A file that makes no
+  text with the page stays left out as binary.
+- The page belongs to the project, and disconnecting the repository deletes it. An imported database has none: its files
+  are in UTF-8.
+
+The API: `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-page` with `{ codePage }`, null for none; the list of
+the project's repositories has it as `codePage`. A change is in the audit log as `specs.repository.code_page_changed`, with
+the page. The switch `specs.code_files` turns it off ([kill switches](../runbooks/kill-switches.md#specscode_files)).
+
 ### Databases
 
 The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**

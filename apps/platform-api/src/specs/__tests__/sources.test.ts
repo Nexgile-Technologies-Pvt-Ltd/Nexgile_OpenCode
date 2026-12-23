@@ -297,6 +297,7 @@ describe('the specs module sources', () => {
         'specs.codeRepositories.get specs.project.view spec_project',
         'specs.codeAreas.get specs.project.view spec_project',
         'specs.codeAreas.set specs.repositories.manage spec_project',
+        'specs.codePage.set specs.repositories.manage spec_project',
         'specs.codeUses.get specs.project.view spec_project',
         'specs.codeUses.start specs.project.view spec_project',
         'specs.codeRules.get specs.project.view spec_project',

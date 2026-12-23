@@ -4,7 +4,7 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -155,6 +155,7 @@ export interface RepositoryView {
   workspaceId: string | null
   connectedBy: string | null
   connectedAt: Date
+  codePage: CodePage | null
 }
 
 /** The rule of `readingSplit` (agent-jobs/project-repositories.ts) in SQL, for one page of the list: a test keeps the two equal. */
@@ -168,7 +169,8 @@ const agentReadsNow = (tx: OrgTx) => tx.fragment`
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
   c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch",
   (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-  ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
+  ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt",
+  c.code_page as "codePage"`
 
 /** The project's connected repositories, in the order they were connected. */
 export async function listRepositories(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<RepositoryView>> {

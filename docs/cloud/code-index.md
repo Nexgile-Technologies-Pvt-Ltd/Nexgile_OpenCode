@@ -15,7 +15,7 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   Git ignores, binaries, lock files, and without the copied libraries and generated files someone committed
   ([its own code](#which-files-are-the-repositorys-own-code)). How many files of a repository are
   in it depends on the workspace's memory, 20,000 at least ([large repositories](#large-repositories)). The rules of one path (the folders always skipped, the
-  text formats, 512 KB) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
+  text formats, the [size limit](#large-files)) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
   `…/codebase-index/repository-rules`; Specs' code coverage (BRN-2,
   [design-documents.md](../specs/design-documents.md#code-coverage)) and the drift checks' list of files without a
   document use the same two, so they speak of the same files. The formats are one table, `FILE_TYPES` (`file-types.ts`): each with its extensions and names, its language, its
@@ -46,9 +46,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | `unknown_type` | a type not in the table, counted by extension (`.xyz`); a `.vm` file that is no template of Velocity |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
-| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose first bytes are not text |
+| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | over 512 KB |
+| `too_large` | source code, a database's files and page templates over 4 MB; every other file over 512 KB ([large files](#large-files)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
@@ -61,6 +61,54 @@ numbers, extensions and folder names leave the runner, never a file's path. `lef
 counts has reported.
 
 The index is kept in `<config folder>/code-index` on the workspace volume (RUN-04). It is deleted with the workspace.
+
+### Large files
+
+Large systems have files of 10,000 lines and more. A file of source code, of a database or of page templates is read up to
+4 MB (`SOURCE_FILE_MAX_BYTES`), every other file (data, settings, documents, builds) up to 512 KB
+(`INDEXED_FILE_MAX_BYTES`): an export of 3 MB of JSON would only make the search worse (CIX-9). The group of a type in
+`FILE_TYPES` decides, and the code coverage uses the same limits.
+
+- **A hit is a routine, not the file.** A file is cut at its routines, and a routine of more than 80 lines into windows
+  of 60 lines that overlap, each with its own lines.
+- **They do not hold the index up.** The files over 512 KB are read last, one at a time, so a search of the others does not
+  wait for them. After each 200 KB of such a file the runner takes a turn for everything else it does.
+- **Links to a line** of such a file are checked like those of every other
+  ([design documents](../specs/design-documents.md#checking-code-links)).
+
+Measured on 2026-12-22 on one CPU with ten made-up files of 4 MB each (`very-large-files-memory.ts`): Java 1.8 s, PL/SQL
+3.3 s and Visual Basic 13.7 s, whose reader joins lines and tracks its blocks. The memory held afterwards grew by 24 MB,
+22 MB and 19 MB. A test holds it under 100 MB.
+
+### Character sets
+
+`decodeSource` (`packages/shared/src/codebase-index/charset.ts`, CIX-9) works out the character set of a file from its bytes. The first of
+these that holds decides:
+
+1. **A byte order mark** of UTF-8 or UTF-16.
+2. **Zero bytes**: UTF-16 without a mark, as older tools of Microsoft write it, when they stand where Latin letters have
+   them and the text makes sense. Any other file with a zero byte in its first 8 KB is `binary`.
+3. **Valid UTF-8**, which nearly no text in another set is.
+4. **The repository's code page**, where the project named one and the file reads as a text with it (below). A file that
+   looks like EBCDIC without a page is `binary`.
+5. **A guess**: UTF-8 with a few broken bytes; Shift JIS, when the bytes are its pairs and make Japanese text; else
+   Windows-1252, or ISO 8859-1 for a byte that Windows-1252 does not have. With too many control characters the file is
+   `binary`.
+
+A hit says when its file is not in UTF-8, so that whoever changes the file keeps its character set. The runner's
+answer has it as `charset` (such as `Windows-1252`), `#codebase` as a sentence above the passage, and an agent job as an
+attribute of the passage. The index changes no file.
+
+**Mainframe files.** Source copied from a mainframe without conversion is in EBCDIC, which has a code page for each
+country, and its bytes do not say which. So it is never guessed: a project names the page of a repository under **Mainframe
+files** ([repository.md](../specs/repository.md#mainframe-files)), and the runner hears it with its list of repositories
+(`codePage`), as it does the folder choices. The nineteen pages of `CODE_PAGES` are those of Europe and America, each with its
+twin that has the euro sign. A file without line ends is cut into the 80 columns of a mainframe's records. A workspace a person opened takes the page when all projects of the repository that named one
+named the same. Files in UTF-8 and with a byte order mark are read as before, so a repository may have both. `#codebase` in a
+session reads the session's folder with the same page.
+
+**The switch.** While `specs.code_files` is off, every file over 512 KB is left out and every file is read as UTF-8, as before.
+The page a project named is kept. A runner hears the switch with its heartbeat and goes through its indexes again.
 
 ### Packages, triggers and tables
 

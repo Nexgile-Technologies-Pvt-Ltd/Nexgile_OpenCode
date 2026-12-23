@@ -71,6 +71,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
+  'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',

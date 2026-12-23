@@ -130,6 +130,7 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
+import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
@@ -262,6 +263,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codeRules.*', 'CIX-5'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeAreas.*', 'RPO-6'],
+  ['specs.codePage.*', 'CIX-9'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -960,6 +962,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Things of one kind passed on from a person', key: 'action', limit: num(HANDOVER_LIMITS.perKind), window: '—', over: 'the answer says `more: true`; the same again passes on the rest', owner: 'SGN-9' },
       { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
       { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
+      { what: 'A file of source code, of a database or of page templates in the code index', key: 'file', limit: bytes(SOURCE_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
+      { what: 'Any other file in the code index', key: 'file', limit: bytes(INDEXED_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },

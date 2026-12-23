@@ -100,7 +100,7 @@ export interface FakeGithubHelpers {
    * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
    * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone.
    */
-  pushCommit(repo: string, files: Record<string, string>, message: string, options?: { replace?: boolean }): Promise<string>
+  pushCommit(repo: string, files: Record<string, string | Uint8Array>, message: string, options?: { replace?: boolean }): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,

@@ -118,7 +118,7 @@ describe('what is not counted (CIX-1)', () => {
     }
     const text = coverageText('NEX', coverage([{ ...REPO, leftOut }]))
     expect(text).toContain(
-      '  1,526 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (copied or downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (by their name or first lines), 14 encoded by Oracle (wrapped PL/SQL: only the name of the package can be read, its code cannot), 12 over 512 KB, 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
+      '  1,526 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (copied or downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (by their name or first lines), 14 encoded by Oracle (wrapped PL/SQL: only the name of the package can be read, its code cannot), 12 over the size limit (4 MB for source code, 512 KB for other files), 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
     )
     expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
     expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')

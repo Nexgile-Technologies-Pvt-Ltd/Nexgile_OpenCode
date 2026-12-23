@@ -264,7 +264,7 @@ GitLab. The service reads the branch's file list (once per repository and commit
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
 - **`unchecked`**: not checked yet; the file list stopped early (over 300,000 files and folders) and does not list it; the
-  anchor is on a file over 1 MB (its lines are not counted); the link is past the 500th; or it names a repository that
+  anchor is on a file over 4 MB, or on one that is no text (its lines are not counted); the link is past the 500th; or it names a repository that
   is not connected to this project.
 - **`outside_repo`**: set when the link is stored, and never sent to the Git host. Outside links are never opened.
 
@@ -389,7 +389,7 @@ shows it, and the agent reads the same answer with the MCP tool [`get_code_cover
 reverse engineering run can leave out what is covered and name what is not.
 
 - **The files counted** are, for each connected repository, the files the [code index](../cloud/code-index.md) takes at
-  its default branch head: text files of a known kind, at most 512 KB, outside dependency, VCS and generated folders
+  its default branch head: text files of a known kind, at most 4 MB of source code and 512 KB of anything else, outside dependency, VCS and generated folders
   (`node_modules`, `.git`, `.nexgile` …), without lock files, and without the copied libraries and generated files
   someone committed ([which files are the repository's own code](../cloud/code-index.md#which-files-are-the-repositorys-own-code)).
   The index's own list is kept by each workspace, so the same rules are applied to the branch's file list, the one the
@@ -424,7 +424,7 @@ reverse engineering run can leave out what is covered and name what is not.
   limit, the App suspended or uninstalled, a token GitLab refuses or one without `read_api`, the repository or branch
   gone, its list of files still being read for the first time) beside the others, which are still counted; a
   repository that is neither on GitHub nor on GitLab is not counted. A project without a repository has nothing to cover.
-- **On GitLab** the list of files does not tell how large a file is, so a file over 512 KB counts, and **Show files**
+- **On GitLab** the list of files does not tell how large a file is, so a file over the size limit counts until a workspace has indexed the repository, and **Show files**
   gives no sizes.
 - The branch head is asked at most every 30 seconds and its file list is kept, so a push shows within a
   minute (while GitLab's list of a new commit is read, the figure is of the commit before, which it names); a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.

@@ -12,6 +12,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   REPO_SYNC_LIMITS,
+  type CodePage,
   type SpecExport,
   type SpecExportFile,
   type SpecExportFinding,
@@ -50,6 +51,8 @@ export interface ConnectedRepository {
   specsRoot: string
   steeringRoot: string
   removed: boolean
+  /** The EBCDIC code page of its mainframe files (CIX-9); null without one, absent where nothing reads its files. */
+  codePage?: CodePage | null
 }
 
 /** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
@@ -63,7 +66,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed
+           (r.removed_at is not null) as removed, c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]

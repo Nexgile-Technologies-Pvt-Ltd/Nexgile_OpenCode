@@ -32,6 +32,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 
@@ -282,6 +283,8 @@ export const SpecProjectRepository = z.strictObject({
   workspaceId: Id.nullable(),
   connectedBy: Id.nullable(),
   connectedAt: Timestamp,
+  /** CIX-9: the EBCDIC code page of its mainframe files, where the project named one; absent from an older server. */
+  codePage: CodePageSchema.nullable().optional(),
 })
 
 export const SpecProjectRepositoriesPage = Page(SpecProjectRepository)

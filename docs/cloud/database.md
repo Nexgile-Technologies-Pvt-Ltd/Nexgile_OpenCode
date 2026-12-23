@@ -1024,6 +1024,9 @@ The base tables:
   `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
   Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
   null with the job). Its kind and states were in 0206's checks already. Expand only.
+- `0239_code_page.sql` (CIX-9, [code-index.md](code-index.md#character-sets)) adds
+  `spec_project_repositories.code_page`, the EBCDIC code page of a repository's mainframe files (nullable, one of
+  nineteen; the check is added `not valid` and then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

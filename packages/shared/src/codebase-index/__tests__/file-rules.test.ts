@@ -39,7 +39,7 @@ describe('isIndexedPath (BRN-2: the index rules on a repository path)', () => {
 
   test('the walker uses the same rules and size', () => {
     expect(ALWAYS_SKIPPED_DIRS.has('node_modules')).toBe(true)
-    expect(DEFAULT_WALK_LIMITS.maxFileBytes).toBe(INDEXED_FILE_MAX_BYTES)
+    expect(DEFAULT_WALK_LIMITS.maxFileBytes).toBeNull()
     expect(isIndexableFileName('src/a.ts')).toBe(isIndexedPath('src/a.ts'))
   })
 })
@@ -204,6 +204,12 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     const client = await import('../../../../platform-client/src/schemas/code-index.ts')
     expect([...client.LEFT_OUT_REASONS]).toEqual([...LEFT_OUT_REASONS])
     expect(client.LEFT_OUT_GROUPS).toBe(LEFT_OUT_GROUPS)
+  })
+
+  test("the code pages are the ones a project's setting offers (CIX-9)", async () => {
+    const { CODE_PAGES } = await import('../charset.ts')
+    const client = await import('../../../../platform-client/src/schemas/code-index.ts')
+    expect([...client.CODE_PAGES]).toEqual([...CODE_PAGES])
   })
 })
 

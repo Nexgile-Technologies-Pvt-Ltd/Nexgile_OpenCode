@@ -9,6 +9,8 @@
  *
  * Line counts of files read for line anchors are kept by blob sha (a blob never changes), at most `MAX_LINE_COUNTS`.
  */
+import type { CodePage } from '@nexgile/platform-client'
+import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import type { GitTreeEntry } from '../repo-sync/git-host.ts'
 import type { RepositoryCode } from './code-rules.ts'
 
@@ -163,9 +165,18 @@ export class TreeCache {
   }
 }
 
-/** Lines of a file's bytes as an editor numbers them: a final newline ends the last line, it does not start one. */
-export function countLines(bytes: Uint8Array): number {
+/**
+ * Lines of a file's bytes as an editor numbers them: a final newline ends the last line, it does not start one. In
+ * UTF-16 and in EBCDIC (`codePage`, CIX-9) the byte of a newline is part of other characters too, or another one; the
+ * lines of what is no text are `LINES_UNKNOWN`.
+ */
+export function countLines(bytes: Uint8Array, codePage?: CodePage | null): number {
   if (bytes.byteLength === 0) return 0
+  if (codePage || bytes[0]! >= 0xfe || bytes.subarray(0, 8_192).includes(0) || !bytes.includes(10)) {
+    const text = decodeSource(bytes, codePage)?.text
+    if (text === undefined) return LINES_UNKNOWN
+    return text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
+  }
   let n = 0
   for (let i = 0; i < bytes.byteLength; i++) if (bytes[i] === 10) n++
   return bytes[bytes.byteLength - 1] === 10 ? n : n + 1

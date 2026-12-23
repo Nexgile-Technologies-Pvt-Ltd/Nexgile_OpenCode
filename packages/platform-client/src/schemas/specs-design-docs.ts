@@ -34,6 +34,8 @@
  *                                                                        specs.codeAreas.get          specs.project.view
  * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas
  *                                                                        specs.codeAreas.set          specs.repositories.manage
+ * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page
+ *                                                                        specs.codePage.set           specs.repositories.manage
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -85,10 +87,13 @@
  * it could choose: those its documents link to, then those that changed most. `codeAreas.set` replaces the list
  * (`previous` is the list the person saw: 409 `conflict` when another one was saved meanwhile). Off with the
  * `specs.code_areas` kill switch, as above.
+ *
+ * Which character set mainframe files are in (CIX-9): `codePage.set` names the EBCDIC code page of a repository, or none.
+ * The list of the project's repositories has it (`specs.repositories.list`). Off with the `specs.code_files` kill switch.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { CODE_INDEX_AREAS, CodeIndexArea, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
+import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
@@ -639,6 +644,18 @@ export const SetCodeAreasBody = z.strictObject({
 })
 export type SetCodeAreasBody = z.infer<typeof SetCodeAreasBody>
 
+// ---- the character set of mainframe files (CIX-9) ----
+
+export const RepositoryCodePage = z.strictObject({
+  repositoryId: Id,
+  /** The EBCDIC code page; null for none: such files are then left out as no text. */
+  codePage: CodePageSchema.nullable(),
+})
+export type RepositoryCodePage = z.infer<typeof RepositoryCodePage>
+
+export const SetCodePageBody = z.strictObject({ codePage: CodePageSchema.nullable() })
+export type SetCodePageBody = z.infer<typeof SetCodePageBody>
+
 // ---- mentions (DOC-4) ----
 
 /** Limits of mentions (the limits catalogue lists them). */
@@ -1101,6 +1118,16 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     scope: 'org',
     // both lists at their longest are some 100 KB of ASCII; folder names of other scripts take up to three times as much
     maxBodyBytes: 512 * 1024,
+  }),
+  'specs.codePage.set': defineRoute({
+    id: 'specs.codePage.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page',
+    params: RepositoryParams,
+    body: SetCodePageBody,
+    response: RepositoryCodePage,
+    auth: 'session',
+    scope: 'org',
   }),
   'specs.codeRules.noteSeen': defineRoute({
     id: 'specs.codeRules.noteSeen',

@@ -16,6 +16,7 @@ import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features
 import { PlatformApiError } from '../platform-api.ts'
 import { provideHostedCode, resolveCodebaseContext } from '@nexgile/server-core/services/chat-context'
 import { spawnCodeIndexGit, type CodeIndexGit } from '@nexgile/server-core/services/code-index'
+import { onMainframe } from '../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { makeCodeIndexFixture } from '../../scripts/make-code-index-fixture.ts'
 import {
   codeIndexPath,
@@ -432,10 +433,11 @@ describe('corner cases', () => {
     expect(existsSync(join(gitdir, 'index.lock'))).toBe(false)
   })
 
-  it('a file over 512 KB is left out, and past the file limit the status says truncated', async () => {
+  it('a source file over 4 MB and another one over 512 KB are left out, and past the file limit the status says truncated', async () => {
     const r = repo('acme/limits', work => {
       for (let i = 0; i < 60; i++) write(work, `src/f${String(i).padStart(2, '0')}.ts`, `export function limitedSymbol${i}() {}\n`)
-      write(work, 'src/huge.ts', `export function hugeFileSymbol() {}\n// ${'x'.repeat(600 * 1024)}\n`)
+      write(work, 'huge.ts', `export function hugeFileSymbol() {}\n${'// a line of a file that is too large\n'.repeat(120_000)}`)
+      write(work, 'huge.md', `# hugeFileSymbol\n\n${'A line of a document that is too large.\n'.repeat(15_000)}`)
     })
     const index = make(r, { limits: { maxFiles: 50 } })
     await index.catchUp()
@@ -484,7 +486,7 @@ describe('what was left out (CIX-1)', () => {
     write(work, 'src/app.ts', 'export function appStart() {}\n')
     write(work, 'src/ünï/ファイル.ts', 'export function unicodeFile() {}\n')
     write(work, 'src/data.txt', Buffer.from([65, 0, 66, 0, 67]))
-    write(work, 'src/huge.ts', `// ${'x'.repeat(600 * 1024)}\n`)
+    write(work, 'src/huge.json', `["${'x'.repeat(600 * 1024)}"]\n`)
     write(work, 'rules/a.xyz', 'rule a\n')
     write(work, 'rules/規則-🙂.xyz', 'rule b\n')
     write(work, 'bin/run', '#!/bin/sh\n')
@@ -783,6 +785,64 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
       resetDisabledFeatures()
     }
   })
+})
+
+describe('large source files and older character sets (CIX-9)', () => {
+  /** "Größe" in Windows-1252, in UTF-16 without a mark, and on a mainframe in Germany (IBM-273). */
+  const words = 'public class Kran {\n  // Größe des Krans\n}\n'
+  const host = onMainframe('Größe der Mühle\n'.repeat(8))
+  const old = (work: string) => {
+    write(work, 'src/Kran.java', Buffer.from(words, 'latin1'))
+    write(work, 'src/Wide.java', Buffer.from(words, 'utf16le'))
+    write(work, 'host/muehle.c', Buffer.from(host))
+    write(work, 'src/Tariffs.java', `public class Tariffs {\n${Array.from({ length: 9_000 }, (_, i) => `  int tariff${i}(int age) {\n    // the rate of tariff ${i}, by the age of the insured person\n    return age * ${i};\n  }\n`).join('')}}\n`)
+    write(work, 'data/export.json', `["${'x'.repeat(3 * 1024 * 1024)}"]\n`)
+  }
+  const found = async (index: RunnerCodeIndex, query: string) => Object.fromEntries((await index.indexes.search({ repository: 'acme/old', query, maxHits: 10, maxChars: 20_000 })).hits.map(h => [h.path, h.charset ?? null]))
+
+  it("a search finds a routine deep in a file over 512 KB, and names the character set of a file; the mainframe's file is read with the project's code page, without a push", async () => {
+    const r = repo('acme/old', old)
+    let codePage: 'ibm273' | undefined
+    const reports: Array<Record<string, readonly string[] | undefined>> = []
+    const index = make(r, { checkouts: () => r.connected().map(c => ({ ...c, ...(codePage ? { codePage } : {}) })), onContentRead: (_name, read) => void reports.push(read.report) })
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', fileCount: 3, leftOut: { files: 2, groups: [{ reason: 'binary', files: 1 }, { reason: 'too_large', files: 1 }] } })
+    const hit = (await index.indexes.search({ repository: 'acme/old', query: 'tariff8765', maxHits: 1, maxChars: 6000 })).hits[0]!
+    // four lines each, after the first
+    expect(hit.path).toBe('src/Tariffs.java')
+    expect([hit.startLine <= 8765 * 4 + 2, hit.endLine >= 8765 * 4 + 5]).toEqual([true, true])
+    expect(hit.text).toContain('int tariff8765(int age) {')
+    expect(await found(index, 'Größe')).toEqual({ 'src/Kran.java': 'Windows-1252', 'src/Wide.java': 'UTF-16' })
+    // the whole folder
+    expect(reports.at(-1)).toEqual({ binary: ['host/'] })
+
+    codePage = 'ibm273'
+    await index.catchUp()
+    expect(await found(index, 'Mühle')).toEqual({ 'host/muehle.c': 'EBCDIC (IBM-273)' })
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 4, leftOut: { files: 1 } })
+    expect(reports.at(-1)).toEqual({})
+    // nothing new: nothing is done
+    const jobs = refreshes('acme/old').length
+    await index.catchUp()
+    expect(refreshes('acme/old').slice(jobs).map(e => e.mode)).toEqual(['none'])
+  }, 20_000)
+
+  it('switched off, 512 KB is the limit of every file and all are read as UTF-8; the switch is followed without a push', async () => {
+    const r = repo('acme/old', old)
+    try {
+      setDisabledFeatures(['specs.code_files'])
+      const index = make(r, { checkouts: () => r.connected().map(c => ({ ...c, codePage: 'ibm273' as const })) })
+      await index.catchUp()
+      // the file in Windows-1252, with a sign for each letter that is not in UTF-8
+      expect(await found(index, 'Krans')).toEqual({ 'src/Kran.java': null })
+      expect(await found(index, 'Größe')).toEqual({})
+      setDisabledFeatures([])
+      await index.indexes.settled()
+      expect(await found(index, 'Größe')).toEqual({ 'src/Kran.java': 'Windows-1252', 'src/Wide.java': 'UTF-16', 'host/muehle.c': 'EBCDIC (IBM-273)' })
+    } finally {
+      resetDisabledFeatures()
+    }
+  }, 20_000)
 })
 
 describe('more files than there is room for (RPO-6)', () => {

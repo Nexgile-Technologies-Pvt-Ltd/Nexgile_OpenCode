@@ -20,6 +20,7 @@
  */
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
+  CodePageSchema,
   ACCEPTED_DOCUMENTS,
   AGENT_CHAT_DOCUMENT_TYPES,
   AGENT_CHAT_PROPOSAL_KINDS,
@@ -1449,6 +1450,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, folders: Count }),
     description: "The folders of a project's repository that its code index takes first, when it has no room for all files, were chosen, put in another order or taken away. The entry says how many there are, never which.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', folders: 3 },
+  },
+  'specs.repository.code_page_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, code_page: CodePageSchema.nullable() }),
+    description: 'The EBCDIC code page in which the mainframe files of a project\'s repository are read was named, changed or taken away (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', code_page: 'ibm273' },
   },
   'specs.spec.created': {
     targetType: 'spec',

@@ -24,13 +24,14 @@ import { StringDecoder } from 'node:string_decoder'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { redactSecretsInMarkup } from '../utils/redaction.ts'
 import { areaFinder } from './areas.ts'
+import { charsetLabel, decodeSource, type Charset } from './charset.ts'
 import { chunkLines } from './chunker.ts'
 import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
-import { LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
+import { INDEXED_FILE_MAX_BYTES, LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
 import { readableFile } from './readable.ts'
 import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
-import { extractSymbols, fileExtension, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
+import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { isVelocity } from './template-symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, stem, termsOfWord, tokenize, wordsOf } from './tokenize.ts'
 import {
@@ -45,7 +46,12 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 6
+const INDEX_FORMAT_VERSION = 7
+/** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
+const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
+const TURN_CHARS = 200 * 1024
+/** What a large file needs in memory at most for each byte of it, before it is read (measured, docs/cloud/code-index.md). */
+const LARGE_FILE_NEEDS = 1
 /** The kept copy is written and read in pieces of about this many characters. */
 const SAVE_PIECE_CHARS = 1_000_000
 const MAX_KEPT_WORDS = 20_000
@@ -102,6 +108,8 @@ export interface CodebaseSearchHit {
   /** Symbols defined in this chunk. */
   symbols: string[]
   text: string
+  /** The character set the file is in, as people write it; absent for UTF-8 (CIX-9). */
+  charset?: string
   /** Where the other half of the hit's package, type, page or code file is, when the index has it. */
   related?: RelatedHalf[]
   /** Only with `CodebaseSearchOptions.excerpt`: how many of the query's words the passage has, and the line that has one. */
@@ -226,6 +234,10 @@ interface FileData {
   pathTermIds: readonly number[]
   /** Conditions and forms, whose names are sentences: the terms of each, with the names of a form's fields; null without any. */
   worded: Map<CodeSymbol, ReadonlySet<number>> | null
+  /** The character set it is in; absent for UTF-8. */
+  charset?: Charset
+  /** How it was read (`CodebaseIndex.reading`); absent for the usual way. */
+  as?: string
 }
 
 /** What the content of a file said, and the file it was read of. */
@@ -233,6 +245,7 @@ interface FoundContent {
   reason: ContentReason
   size: number
   mtimeMs: number
+  as?: string
 }
 
 type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields'>]
@@ -243,8 +256,8 @@ interface PersistedHeader {
   root: string
   truncated: boolean
   terms: string[]
-  /** Files that were read and are generated or no text: path, reason, size, modification time. */
-  g: Array<[string, ContentReason, number, number]>
+  /** Files that were read and are generated or no text: path, reason, size, modification time, how it was read. */
+  g: Array<[string, ContentReason, number, number, string?]>
   /** How many files follow. */
   files: number
 }
@@ -256,6 +269,8 @@ interface PersistedFile {
   y: PersistedSymbol[]
   /** Start, end and length of each chunk, its term ids (each as the distance from the one before) and their counts. */
   c: Array<[number, number, number, number[], number[]]>
+  e?: Charset
+  a?: string
 }
 
 const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
@@ -306,6 +321,22 @@ async function* linesOf(path: string): AsyncGenerator<string> {
 }
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
+
+/** What a file defines. A large one gives the event loop a turn after each piece, where its language can be read in pieces. */
+async function symbolsOf(rel: string, lines: readonly string[], turn: (() => Promise<void>) | null): Promise<CodeSymbol[]> {
+  if (!turn || !isReadByLine(rel)) {
+    const all = extractSymbols(rel, lines).map(ownSymbol)
+    await turn?.()
+    return all
+  }
+  const out: CodeSymbol[] = []
+  for (let from = 0, to = 0; from < lines.length; from = to) {
+    for (let chars = 0; to < lines.length && chars < TURN_CHARS; to++) chars += lines[to]!.length + 1
+    for (const symbol of extractSymbols(rel, lines.slice(from, to))) out.push(ownSymbol({ ...symbol, line: symbol.line + from }))
+    await turn()
+  }
+  return out
+}
 
 /** File name of a root's persisted index inside the cache folder. */
 export function indexCacheFileName(root: string): string {
@@ -470,7 +501,8 @@ export class CodebaseIndex {
    * files that stay in the index are not read again.
    */
   setCodeRules(rules: CodeRules): boolean {
-    if (JSON.stringify([rules.choices, rules.off === true]) === JSON.stringify([this.codeRules.choices, this.codeRules.off === true])) return false
+    const said = (r: CodeRules) => JSON.stringify([r.choices, r.off === true, r.codePage ?? null, r.plainFiles === true])
+    if (said(rules) === said(this.codeRules)) return false
     this.codeRules = rules
     return true
   }
@@ -723,9 +755,11 @@ export class CodebaseIndex {
     /** The last file of `paths` that can still make room. */
     let last = paths.length - 1
     this.cutShort = false
-    /** Brings one file in line; false when the computer has no memory left for it. */
+    /** Large files that are read when all others are, so that these are found meanwhile; each keeps its place and its room. */
+    const later: WalkedFile[] = []
+    /** Brings one file in line, or puts it off; false when the computer has no memory left for it. */
     const bring = async (rel: string, i: number): Promise<boolean> => {
-      const file = await walkedFile(this.root, rel, this.limits.maxFileBytes)
+      const file = await walkedFile(this.root, rel, this.rules!.maxBytesOf(rel))
       if (++looked % 500 === 0) await yieldToEventLoop()
       if (!file) {
         this.found.delete(rel)
@@ -733,6 +767,10 @@ export class CodebaseIndex {
         return true
       }
       if (this.upToDate(file)) return true
+      if (file.size > LARGE_FILE_BYTES) {
+        later.push(file)
+        return true
+      }
       if (read % 25 === 0 && this.mustStop()) return false
       for (; last > i && this.isOverfull(); last--) if (!isOpen(paths[last]!) && this.removeFile(paths[last]!)) changed++
       await this.indexFile(file)
@@ -747,10 +785,10 @@ export class CodebaseIndex {
         this.cutShort = true
         break
       }
-      const held = this.files.get(paths[next]!)
-      if (!held) continue
+      const needs = this.needsOf(paths[next]!, later)
+      if (needs === null) continue
       count++
-      bytes += bytesOf(held)
+      bytes += needs
     }
 
     const past = new Set<string>()
@@ -760,10 +798,10 @@ export class CodebaseIndex {
       const rel = paths[i]!
       if (!this.cutShort && isOpen(rel) && count < this.limits.maxFiles && openBytes < (this.budget?.openBytes ?? Number.POSITIVE_INFINITY)) {
         if (!(await bring(rel, i))) this.cutShort = true
-        const held = this.files.get(rel)
-        if (held) {
+        const needs = this.needsOf(rel, later)
+        if (needs !== null) {
           count++
-          openBytes += bytesOf(held)
+          openBytes += needs
           continue
         }
       } else if (!this.cutShort && this.removeFile(rel)) {
@@ -775,10 +813,30 @@ export class CodebaseIndex {
       this.pastCount++
       if (this.budget) past.add(rel)
     }
+    for (const file of later) {
+      if (this.cutShort || this.mustStop()) {
+        // what it held before stays until there is memory to read it again
+        this.cutShort = true
+        if (this.files.has(file.rel)) continue
+        this.pastCount++
+        if (this.budget) past.add(file.rel)
+        continue
+      }
+      await this.indexFile(file)
+      changed++
+    }
     this.past = past
     this.wordIds.clear()
     this.countAreas(paths)
     return changed
+  }
+
+  /** What the file at `rel` needs in memory, or is taken to need when it is the last one put off; null when it is neither. */
+  private needsOf(rel: string, later: readonly WalkedFile[]): number | null {
+    const put = later.at(-1)
+    if (put?.rel === rel) return put.size * LARGE_FILE_NEEDS
+    const held = this.files.get(rel)
+    return held ? bytesOf(held) : null
   }
 
   /** Whether the index takes no more files, with `count` of them that need `bytes`. */
@@ -818,10 +876,26 @@ export class CodebaseIndex {
   /** Whether the index holds what this file says now: its text, or that its content is none of the repository's code. */
   private upToDate(file: WalkedFile): boolean {
     const known = this.found.get(file.rel)
-    if (known && (known.size !== file.size || known.mtimeMs !== file.mtimeMs)) return false
+    if (known && (known.size !== file.size || known.mtimeMs !== file.mtimeMs || !this.isReadAsNow(known.as, known.reason === 'binary'))) return false
     if (known && !this.takes(file.rel, known.reason)) return !this.files.has(file.rel)
     const existing = this.files.get(file.rel)
-    return existing !== undefined && existing.size === file.size && existing.mtimeMs === file.mtimeMs
+    return existing !== undefined && existing.size === file.size && existing.mtimeMs === file.mtimeMs && this.isReadAsNow(existing.as, existing.charset !== undefined)
+  }
+
+  /** How files are read now: with a code page for those of a mainframe, all as UTF-8 (`plain`), or '' for the usual way. */
+  private get reading(): string {
+    return this.codeRules.plainFiles ? 'plain' : (this.codeRules.codePage ?? '')
+  }
+
+  /** Whether a file that was read `as` is what it would be now. One in UTF-8 (`other` is false) is the same with any code page. */
+  private isReadAsNow(as: string | undefined, other: boolean): boolean {
+    return (as ?? '') === this.reading || (as !== 'plain' && !other)
+  }
+
+  /** The text of a file and its character set; null when it is no text. */
+  private textOf(bytes: Buffer): { text: string; charset: Charset } | null {
+    if (this.codeRules.plainFiles) return looksLikeText(bytes) ? { text: bytes.toString('utf8'), charset: 'utf-8' } : null
+    return decodeSource(bytes, this.codeRules.codePage)
   }
 
   /**
@@ -861,6 +935,7 @@ export class CodebaseIndex {
   private async processChanges(relPaths: readonly string[]): Promise<void> {
     let needsFullCheck = this.rules === null
     let changed = false
+    const large: WalkedFile[] = []
     for (const raw of new Set(relPaths)) {
       const rel = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
       if (!rel) {
@@ -918,7 +993,7 @@ export class CodebaseIndex {
         needsFullCheck = true
         continue
       }
-      if (ignored || info.size > this.limits.maxFileBytes || rules.verdict(rel, info.size).verdict !== 'indexed') {
+      if (ignored || rules.verdict(rel, info.size).verdict !== 'indexed') {
         this.found.delete(rel)
         if (existing) {
           this.removeFile(rel)
@@ -939,6 +1014,15 @@ export class CodebaseIndex {
         }
         continue
       }
+      if (file.size > LARGE_FILE_BYTES) {
+        large.push(file)
+        continue
+      }
+      await this.indexFile(file)
+      changed = true
+    }
+    // the whole check would read them too
+    for (const file of needsFullCheck ? [] : large) {
       await this.indexFile(file)
       changed = true
     }
@@ -983,29 +1067,40 @@ export class CodebaseIndex {
       this.removeFile(file.rel)
       return
     }
-    const lines = looksLikeText(buffer) ? buffer.toString('utf8').split(/\r?\n/) : null
+    const turn = file.size > LARGE_FILE_BYTES ? yieldToEventLoop : null
+    const read = this.textOf(buffer)
+    await turn?.()
+    const lines = read?.text.split(/\r?\n/) ?? null
+    const as = this.reading || undefined
     const database = isDatabaseCode(file.rel)
     const generated = lines !== null && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
     const otherType = lines !== null && fileExtension(file.rel) === 'vm' && !isVelocity(lines)
     const content: ContentReason | null = lines === null ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
-    if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs })
+    if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)
     if (lines === null || (content && !this.takes(file.rel, content))) {
       this.removeFile(file.rel)
       return
     }
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
-    const symbols = extractSymbols(file.rel, lines).map(ownSymbol)
+    const symbols = await symbolsOf(file.rel, lines, turn)
     const readable = readableFile(file.rel, lines)
+    await turn?.()
     const chunks: ChunkData[] = []
     const termIds: number[] = []
     const tfs: number[] = []
+    let chars = 0
     for (const range of chunkLines(lines.length, symbols)) {
+      if (turn && chars > TURN_CHARS) {
+        chars = 0
+        await turn()
+      }
       const counts = new Map<number, number>()
       let length = 0
       for (let i = range.start - 1; i < range.end; i++) {
         const line = readable[i]
         if (line == null || line.length > 2000) continue // encoded, minified or data lines
+        chars += line.length
         for (const word of wordsOf(line)) {
           for (const id of this.wordTermIds(word)) {
             counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -1032,6 +1127,8 @@ export class CodebaseIndex {
       tfs: Uint16Array.from(tfs),
       pathTermIds: this.pathTermIds(file.rel),
       worded: this.wordedOf(symbols),
+      ...(read && read.charset !== 'utf-8' ? { charset: read.charset } : {}),
+      ...(as ? { as } : {}),
     })
   }
 
@@ -1180,8 +1277,8 @@ export class CodebaseIndex {
       let lines = fileLines.get(candidate.file.rel)
       if (lines === undefined) {
         try {
-          const read = (await readFile(join(this.root, candidate.file.rel), 'utf8')).split(/\r?\n/)
-          lines = readableFile(candidate.file.rel, read)
+          const read = this.textOf(await readFile(join(this.root, candidate.file.rel)))
+          lines = read && readableFile(candidate.file.rel, read.text.split(/\r?\n/))
         } catch {
           lines = null
         }
@@ -1213,6 +1310,7 @@ export class CodebaseIndex {
           .map(symbolLabel)
           .filter((label, i, all) => all.indexOf(label) === i),
         text,
+        ...(candidate.file.charset ? { charset: charsetLabel(candidate.file.charset) } : {}),
         ...(related.length > 0 ? { related } : {}),
         ...(line !== undefined ? { line, matched: candidate.matched } : {}),
       })
@@ -1363,7 +1461,7 @@ export class CodebaseIndex {
         root: this.root,
         truncated: this.truncated,
         terms,
-        g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs] as [string, ContentReason, number, number]),
+        g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs, ...(f.as ? [f.as] : [])] as PersistedHeader['g'][number]),
         files: this.files.size,
       }
       const out = await open(tmp, 'w')
@@ -1403,6 +1501,8 @@ export class CodebaseIndex {
         pairs.sort((a, b) => a[0] - b[0])
         return [chunk.start, chunk.end, chunk.length, pairs.map(([id], i) => id - (i > 0 ? pairs[i - 1]![0] : 0)), pairs.map(p => p[1])]
       }),
+      ...(file.charset ? { e: file.charset } : {}),
+      ...(file.as ? { a: file.as } : {}),
     }
   }
 
@@ -1417,7 +1517,7 @@ export class CodebaseIndex {
           const header = JSON.parse(line) as PersistedHeader
           if (header?.version !== INDEX_FORMAT_VERSION || header.root !== this.root || !Array.isArray(header.terms)) return
           ids = header.terms.map(term => this.termId(term))
-          for (const [rel, reason, size, mtimeMs] of Array.isArray(header.g) ? header.g : []) this.found.set(rel, { reason, size, mtimeMs })
+          for (const [rel, reason, size, mtimeMs, as] of Array.isArray(header.g) ? header.g : []) this.found.set(rel, { reason, size, mtimeMs, ...(as ? { as } : {}) })
           this.truncated = !!header.truncated
           continue
         }
@@ -1501,6 +1601,8 @@ export class CodebaseIndex {
       tfs: Uint16Array.from(tfs),
       pathTermIds: this.pathTermIds(file.p),
       worded: this.wordedOf(symbols),
+      ...(file.e ? { charset: file.e } : {}),
+      ...(file.a ? { as: file.a } : {}),
     }
   }
 }

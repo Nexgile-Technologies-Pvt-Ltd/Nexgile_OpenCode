@@ -1403,6 +1403,17 @@ export const FLAGS = [
     enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
   },
   {
+    key: 'specs.code_files',
+    description:
+      "Large source files and older character sets (CIX-9): while off, no file over 512 KB is indexed or counted, source code included, every file is read as UTF-8 (one in UTF-16 is left out as no text), a repository's EBCDIC code page is not followed, and choosing one answers 403 feature_disabled (the ones chosen are kept). Runners read the switch with their heartbeat and go through the files it is about again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codePage.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
     key: 'specs.gitlab_code',
     description:
       'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
