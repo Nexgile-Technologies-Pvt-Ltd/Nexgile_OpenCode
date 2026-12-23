@@ -111,6 +111,9 @@ function checkout(path: string): void {
   git(path, ['init', '-q', '-b', 'main'])
   git(path, ['config', 'user.email', 'dev@example.com'])
   git(path, ['config', 'user.name', 'Dev'])
+  // As everywhere else: Git for Windows writes CRLF into a new worktree, and a file in a link's place
+  git(path, ['config', 'core.autocrlf', 'false'])
+  git(path, ['config', 'core.symlinks', 'true'])
   writeFileSync(join(path, 'app.ts'), 'export const a = 1\n')
   git(path, ['add', '.'])
   git(path, ['commit', '-qm', 'init'])

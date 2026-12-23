@@ -2696,7 +2696,7 @@ Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contrac
 
 `src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
 wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
-behind the kill switch `specs.code_imports`. Migration `0208_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+behind the kill switch `specs.code_imports`. Migration `0209_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
 row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
 
 - `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
@@ -3664,16 +3664,18 @@ anyone else gets 404, signed out 401.
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
     `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
-  `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql` and `0193_knowledge_sync_waits_index.sql`). The
-  engine that keeps the files of a source of a connector's kind up to date.
+  `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
+  `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `connectors/registry.ts` under
     its `kind`: `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more
     follow; a last page without a marker makes the next run a full one), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
-    `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
-    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does.
-    An original may say which other one it is attached to (`attachedTo`); the end of the run links their files
-    (`knowledge_files.attached_to`). `__tests__/memory-connector.ts` is the smallest one.
+    `unsupported_type`, `empty_file`, `not_published` and `blocked` for one original; `unauthorized`, `unavailable`,
+    `throttled` (429 or 503, with the answer's `Retry-After` as it came), `marker_expired` (410) and `place_gone` (the chosen
+    library or folder is not there any more) for the source. Its signal ends when the job does. An original may say who
+    changed it (`modifiedBy`), that it must not be copied (`leftOut` with a code), and which other one it is attached to
+    (`attachedTo`); the end of the run links their files (`knowledge_files.attached_to`). `places` and `choose` let a person
+    choose what to connect. `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3685,6 +3687,15 @@ anyone else gets 404, signed out 401.
   - *Unchanged*: an original of the version we hold is not read; other bytes make a version, the same bytes make none
     and no conversion. A page's originals whose digest (`knowledge_files.source_listed`) is known are done without a
     request.
+  - *Folders by id* (SRC-3, `sync-tree.ts`): a connector gives an original its folders by name (`folderPath`), or the id of
+    its folder (`parentId`) with the folders as lines of their own. The sync then keeps the tree
+    (`knowledge_source_folders`), and the last step of the listing (`to_place`) gives each original its folders, 2,000 in a
+    transaction; one outside `knowledge_sources.top_folder` does not belong to the source. A renamed, moved or removed
+    folder names no file in it, so the run ends as `stopped` with `folders_changed`, and a `full` one starts in the same
+    transaction; it reads no file again. A source with folders is listed in full once a week in any case.
+  - *Filters* (`knowledge_sources.filters`): types, a largest size, a date since when it changed, and folders to leave
+    out. What they leave out is counted with `filter_type`, `filter_size`, `filter_date` or `filter_folder`, and a copy of
+    it that is here counts as withdrawn.
   - *Personal data* (DSI-6): copies are stored with `personal_data_ask` false. Bytes the policy refused are not read again
     while it would refuse them (`refusedStill` in `sources.ts`), and a copy whose values were hidden is compared by what the
     source sent (`sent_sha256`).
@@ -3727,11 +3738,29 @@ anyone else gets 404, signed out 401.
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
     `__tests__/knowledge-sync.integration.ts`, `__tests__/knowledge-sync-waits.integration.ts`,
-    `__tests__/knowledge-sync-graph.integration.ts` (the made-up Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`.
+    `__tests__/knowledge-sync-folders.integration.ts`, `__tests__/knowledge-sync-graph.integration.ts` (the made-up
+    Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`, `__tests__/sync-tree.test.ts`.
   - *Load test*: `TEST_DATABASE_URL=… bun apps/platform-api/test/load/knowledge-sync.ts --files 200000`, a first sync whose
     worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
     minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
     stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
+- **SharePoint and OneDrive for work as a source** (SRC-3, `connectors/sharepoint.ts`). One document library, or one folder
+  of it. `settings` is `{ siteId, driveId, rootId }`; the chosen folder is `top_folder`.
+  - *What changed* is the library's `delta` in pages of 200. Microsoft documents it for a whole library only, so a source
+    of one folder reads the library's list too, and what is outside stays there. The marker is the address that Graph gave,
+    and only one of Graph is ever followed.
+  - *Which version*: the last published one of a library with drafts (`2.0` while `2.3` is worked on), read from the file's
+    list of versions. A file that was never published is `not_published`. A file's version is the hash of its content, so a
+    new name reads nothing again.
+  - *Not copied*: notebooks of OneNote, shortcuts to another library, and every type we do not read; each is named with its
+    reason.
+  - *A 403* makes the connection look at its sites again (`lookAgain`), so that its card names the closed one. When the site
+    is still open, the one file is `blocked`, and the run goes on. A site that was taken from the connection is not read,
+    whatever the app may still open.
+  - *Bytes* come as a stream from the site's own host, whose address carries its right; our token is not sent there.
+  - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
+    browser, so each is checked against the connection before anything is asked with it. Tests:
+    `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
 - **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
   for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
   later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.

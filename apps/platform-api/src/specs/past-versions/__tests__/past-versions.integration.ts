@@ -259,7 +259,8 @@ async function read(documentId: string, fileId: string, who = P.admin): Promise<
 let slow = false
 const places = new Map<string, { drive: string; item: string }>()
 const sharePoint: KnowledgeConnector = {
-  kind: 'sharepoint',
+  // SRC-3's own connector has the kind `sharepoint`; this one asks the fake without a connection
+  kind: 'library',
   listsVersions: true,
   open: async () => ({
     changes: async () => ({ items: [], marker: '', more: false }),
@@ -289,7 +290,7 @@ const sharePoint: KnowledgeConnector = {
   }),
 }
 /** A knowledge file that a connected source brought. */
-async function fromSharePoint(made: Made, name: string, place: { drive: string; item: string }, kind = 'sharepoint'): Promise<string> {
+async function fromSharePoint(made: Made, name: string, place: { drive: string; item: string }, kind = 'library'): Promise<string> {
   const fileId = await upload(made.projectId, name, `# ${name}\n`, 'text/markdown')
   const sourceId = Bun.randomUUIDv7()
   await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, ${`Finance library ${name}`})`
@@ -424,7 +425,7 @@ describe('versions of a connected source', () => {
     }
     const made = await newProject()
     const fileId = await fromSharePoint(made, 'Refunds.md', { drive: library.id, item: library.idOf('Rules/Refunds.docx') })
-    expect((await list(made.documentId)).manage).toMatchObject({ enabled: true, sourceKinds: ['confluence_cloud', 'sharepoint'] })
+    expect((await list(made.documentId)).manage).toMatchObject({ enabled: true, sourceKinds: ['sharepoint', 'confluence_cloud', 'library'] })
     const res = await w.call(P.admin, 'POST', past(made.documentId, '/from-source'), { fileId })
     expect([res.status, res.body]).toEqual([200, { proposed: 10, already: 0, tooNew: 0, tooMany: 0 }])
     const { proposed, items } = await list(made.documentId)

@@ -3,6 +3,7 @@
  * original was changed there, **Open the original** (a new tab, no referrer, `https` only), and in words when the
  * original is no longer at the source (the copy here stays readable). People who may change files also read why the
  * page has no rename or replace for it. A source of a kind this page does not know reads the same: by its name.
+ * SRC-3: and who changed it there, when the source says.
  * SRC-2: a file that came through a connection names it, and says when that connection was removed.
  */
 import { useTranslation } from 'react-i18next'
@@ -45,11 +46,17 @@ export function FileSource({ name, source, canManage, locale }: { name: string; 
   const { t } = useTranslation()
   if (!source) return null
   const when = source.modifiedAt ? formatShortDateTime(source.modifiedAt, locale) : null
+  const from =
+    when && source.modifiedBy
+      ? t('specs.knowledge.source.fromChangedBy', { source: source.name, when, who: source.modifiedBy })
+      : when
+        ? t('specs.knowledge.source.fromChanged', { source: source.name, when })
+        : t('specs.knowledge.source.from', { source: source.name })
   return (
     <div className="flex flex-col gap-1 text-label-sm text-foreground/70" data-knowledge-source={source.kind}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 break-words" data-knowledge-source-from="">
-          {when ? t('specs.knowledge.source.fromChanged', { source: source.name, when }) : t('specs.knowledge.source.from', { source: source.name })}
+          {from}
         </span>
         {source.connectionName && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t('specs.knowledge.source.through', { connection: source.connectionName })}</span>}
         {source.state === 'withdrawn' && <Withdrawn />}

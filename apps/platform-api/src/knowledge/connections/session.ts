@@ -234,11 +234,10 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     async request(path, { unsigned = false, ...init } = {}) {
       const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : config.address!
       const address = path.startsWith('/') ? `${base}${path}` : path
-      if (unsigned) return send(address, init, null)
-      let res = await send(address, init, kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : tokenHeader())
+      let res = await send(address, init, unsigned ? null : kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
-      if (kind === 'sharepoint' && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)
-      if (res.status === 401) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : tokenRefused(res)
+      if (kind === 'sharepoint' && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)
+      if (res.status === 401 && !unsigned) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : tokenRefused(res)
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)
       return res
     },

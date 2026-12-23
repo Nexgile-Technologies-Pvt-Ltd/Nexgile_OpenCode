@@ -2,7 +2,11 @@
  * A stand-in for the model's process (embedder.test.ts): the same lines in and out, and a vector whose first number is
  * the text's length. Some texts make it behave as a real one may: end, hang, fail, or answer something else.
  */
+import { addedByWindows } from '../../../../__tests__/windows-environment.ts'
+
 const LENGTH = 384
+/** What a process gets from its shell or from Windows is not the service's. */
+const foreign = (name: string) => !['PATH', 'PWD', 'SHLVL', '_'].includes(name.toUpperCase()) && !addedByWindows(name)
 const say = (x: unknown) => process.stdout.write(`${JSON.stringify(x)}\n`)
 if (process.argv.includes('--no-model')) process.exit(1)
 if (process.argv.includes('--never-ready')) await Bun.sleep(60_000)
@@ -21,9 +25,8 @@ for await (const line of console) {
   } else {
     if (text.startsWith('slow')) await Bun.sleep(300)
     const v = new Float32Array(LENGTH)
-    v[0] = text === 'environment' ? Object.keys(process.env).filter((k) => !['PATH', 'PWD', 'SHLVL', '_'].includes(k)).length : text.length
+    v[0] = text === 'environment' ? Object.keys(process.env).filter(foreign).length : text.length
     v[1] = process.pid
     say({ id, vector: Buffer.from(v.buffer).toString('base64') })
   }
 }
-export {}

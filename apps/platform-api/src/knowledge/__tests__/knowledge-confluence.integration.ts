@@ -177,7 +177,7 @@ const files = async (sourceId: string): Promise<FileRow[]> =>
     where f.source_id = ${sourceId} and f.status <> 'deleted' order by f.external_id`) as FileRow[]
 const file = async (sourceId: string, externalId: string) => (await files(sourceId)).find((f) => f.external_id === externalId)
 const names = async (sourceId: string, state = 'current') => (await files(sourceId)).filter((f) => f.state === state).map((f) => f.name).sort()
-const leftOut = async (sourceId: string) => ((await w.t.admin`select item->>'name' as name, error_code as why from knowledge_sync_items where source_id = ${sourceId} and state in ('left_out', 'failed') order by 1`) as Array<{ name: string; why: string }>).map((r) => [r.name, r.why])
+const leftOut = async (sourceId: string) => ((await w.t.admin`select item->>'name' as name, error_code as why from knowledge_sync_items where source_id = ${sourceId} and state in ('left_out', 'failed') order by item->>'name' collate "C"`) as Array<{ name: string; why: string }>).map((r) => [r.name, r.why])
 const connectionOf = async (id: string) => ((await w.t.admin`select state, last_error_code as problem from knowledge_connections where id = ${id}`) as Array<{ state: string; problem: string | null }>)[0]!
 /** What was asked for a page's or a file's content, and not for a list. */
 const contentCalls = () => server.seen.filter((r) => /body-format=|body\.storage|\/download/.test(r.path)).length

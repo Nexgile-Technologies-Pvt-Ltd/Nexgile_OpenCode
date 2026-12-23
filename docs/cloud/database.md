@@ -889,7 +889,12 @@ The base tables:
   document. `requirement_sources.kind` and `spec_search_chunks.object_type` may be `open_point`. Expand only.
 - `0207_requirement_sources_ref_index.sql` (REG-1, no transaction) builds `requirement_sources_ref_idx` on `(org_id,
   ref_id) where ref_id is not null` concurrently, dropped concurrently first: the places that name a point. Expand only.
-- `0208_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+- `0208_knowledge_source_folders.sql` (SRC-3, [../specs/connect-sharepoint.md](../specs/connect-sharepoint.md)) adds
+  `knowledge_source_folders` on the tenant convention: the folders of a connected library by the library's own ids, which
+  its lists of changes are read with, and which go with the source or its connection. `knowledge_sources.top_folder` and
+  `filters` say which part of it a person chose, `knowledge_sync_runs.to_place` that everything is listed and waits for its
+  folder, and `knowledge_versions.source_modified_by` who changed the original. Expand only.
+- `0209_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
   keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
   `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
   `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),

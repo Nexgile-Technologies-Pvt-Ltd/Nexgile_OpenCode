@@ -33,8 +33,10 @@ A run ends in one of these states (`state`, `error_code`):
 | `done` | | It went well, even when some originals could not be copied. |
 | `stopped` | `mass_withdrawal` | More than 20 % of the files, and at least 50, are gone at once. Nothing was marked: an Owner or Admin is asked first ([below](#many-files-are-gone-at-once)). It counts as a good sync. |
 | `stopped` | `marker_expired` | The source no longer knew where we were (410). A run that lists everything started at once. |
+| `stopped` | `folders_changed` | A folder was renamed, moved or removed, and the source does not say which files are in it. A run that lists everything started at once; it reads no file again. |
 | `stopped` | `source_paused` | The source was paused during the run. |
 | `failed` | `unauthorized` | The source refused us: the sign-in ended, or a right was taken away. Only people can help. |
+| `failed` | `place_gone` | The chosen library or folder is not there any more. Nothing was marked. Someone restores it at the source, or deletes the source here and connects another. |
 | `failed` | `unavailable` | The source did not answer in 8 tries, over about 40 minutes. |
 | `failed` | `throttled` | It asked us to wait again and again, for 8 hours in which nothing went on. |
 | `failed` | `marker_expired` | A run that lists everything was told that its place in the list is no longer known. |
@@ -57,7 +59,7 @@ In Explore of Grafana (locally `http://127.0.0.1:3300`):
   an hour).
 - Waiting jobs: `sum by (kind) (jobs_queue_depth{kind=~"knowledge\\.(sync_list|sync_copy|sync_due|ingest_synced)"})`.
 - Logs: Loki `{service_name="nexgile-platform-api"} | event =~ "knowledge\\.sync_.*"`: `knowledge.sync_started`,
-  `sync_listed` (one page), `sync_copied` (one turn), `sync_throttled` (with the seconds to wait), `sync_marker_expired`,
+  `sync_listed` (one page), `sync_placed` (originals got their folders), `sync_copied` (one turn), `sync_throttled` (with the seconds to wait), `sync_marker_expired`,
   `sync_item_failed`, `sync_step_failed` (the code, the error's kind and the SQL state), `sync_lost`, `sync_waiting` (the
   kill switch is off), `sync_ended`. They hold ids, counts and codes, never a file name, an address, an original's id or a
   marker.
