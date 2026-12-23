@@ -217,7 +217,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
       s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
-      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind = 'sharepoint' and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
+      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
         or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.sign_in = u.primary_email and u.email_verified) as matched,
