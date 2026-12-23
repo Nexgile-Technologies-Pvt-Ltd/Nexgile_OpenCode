@@ -33,7 +33,7 @@ afterAll(async () => {
     activity: JSON.stringify(await w.t.admin`select data from spec_activity where org_id = ${A}`),
     notices: JSON.stringify(await w.t.admin`select payload from notifications`),
   }
-  for (const text of [ADDRESS, AMOUNT, 'T_LIMITS', 'MAX_AMOUNT', 'first order']) for (const [place, all] of Object.entries(places)) expect([place, text, all.includes(text)]).toEqual([place, text, false])
+  for (const text of [ADDRESS, AMOUNT, 'T_LIMITS', 'MAX_AMOUNT', 'first order']) for (const [place, all] of Object.entries(places)) expect([place, text, world.says(all, text)]).toEqual([place, text, false])
   await closeWorld()
 }, 60_000)
 beforeEach(clear)

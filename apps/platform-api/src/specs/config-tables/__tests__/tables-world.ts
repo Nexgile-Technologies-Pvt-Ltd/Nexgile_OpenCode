@@ -80,6 +80,9 @@ export async function clear(): Promise<void> {
 
 // ── the API ──────────────────────────────────────────────────────────────────
 
+/** Whether a log or an entry has this text. Of a number, as such: its five digits stand by chance in a random id or a fraction. */
+export const says = (text: string, value: string): boolean => (/^\d+$/.test(value) ? new RegExp(`(?<![\\da-f.])${value}(?![\\da-f])`).test(text) : text.includes(value))
+
 export const orgPath = (rest: string, orgId = A) => `/api/v1/orgs/${orgId}${rest}`
 export const ofProject = (rest = '', id = project, orgId = A) => orgPath(`/spec-projects/${id}/config-tables${rest}`, orgId)
 export const call = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Answer> => app.call(who, method, path, body, headers)

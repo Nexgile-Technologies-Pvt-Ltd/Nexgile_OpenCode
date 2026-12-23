@@ -26,7 +26,7 @@ beforeAll(async () => {
 afterAll(async () => {
   stop?.()
   const logs = JSON.stringify([world.capture.lines, world.app?.logs(), world.w?.logs(), await world.w.t.admin`select details from audit_events`])
-  for (const text of ['T_LIMITS', '73311', 'MAX_AMOUNT']) expect([text, logs.includes(text)]).toEqual([text, false])
+  for (const text of ['T_LIMITS', '73311', 'MAX_AMOUNT']) expect([text, world.says(logs, text)]).toEqual([text, false])
   await closeWorld()
 }, 60_000)
 beforeEach(clear)
