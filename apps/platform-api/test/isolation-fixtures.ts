@@ -2223,6 +2223,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
   'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
+  'orgs.refuseSecretFiles.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.refuseSecretFiles.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },

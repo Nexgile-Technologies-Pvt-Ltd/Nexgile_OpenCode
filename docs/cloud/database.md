@@ -951,6 +951,9 @@ The base tables:
   empty by default; the check is added `not valid` and then validated), and `workspace_repositories.index_changes`, how
   often the files of each folder changed in the last year (nullable). `index_status` may be 256 KB instead of 4 KB: it
   names those folders with their numbers. Expand only.
+- `0220_knowledge_hidden_lines.sql` (DRD-9, [../specs/knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)) adds
+  `hidden_lines` to `knowledge_pages`: which lines of a page's text were hidden because they look like a secret, as rules and line
+  numbers, so that the file's note can be made again whenever its text is put together from its pages. Never a value. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

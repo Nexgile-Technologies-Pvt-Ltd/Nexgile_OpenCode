@@ -37,7 +37,7 @@ import { copiesOn } from './copies/switch.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
-import { setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
+import { PERSONAL_DATA_RULE, setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
 import { countsOf } from './personal-data/policy.ts'
 import { checkText, enforceText, type AskedText } from './personal-data/texts.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
@@ -783,14 +783,16 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
 /** Step 3's retry: a `failed` file goes back to `processing` and its current version to the ingest job (409 otherwise). */
 export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise<KnowledgeFile> {
   const file = await requireFile(tx, fileId, { lock: true })
-  if (file.status !== 'failed') throw new ApiError('conflict', 'Only a file whose conversion failed can be tried again.', { details: { reason: 'not_failed' } })
+  // DRD-9: also one that was refused for a secret, which an organisation may read without that line by now
+  const isRefused = file.status === 'refused' && refusedOf(file.refusedReason)?.rule !== PERSONAL_DATA_RULE
+  if (file.status !== 'failed' && !isRefused) throw new ApiError('conflict', 'Only a file whose conversion failed, or that was refused for a secret, can be tried again.', { details: { reason: 'not_failed' } })
   const ready = await tx.named('knowledge.retry.object')<{ state: string }>`
     select o.state from knowledge_versions v join objects o on o.id = v.object_id and o.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${file.currentVersion}`
   // An upload PLT-17 refused has no bytes to convert: the person uploads it again.
   if (ready[0]?.state !== 'ready') throw new ApiError('conflict', 'This version was not stored; upload the file again.', { details: { reason: 'not_stored' } })
   await tx.named('knowledge.retry')`
-    update knowledge_files set status = 'processing', failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'processing', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: a note written in the editor is indexed from its document
   if (file.documentId) await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId, now, suffix: 'retry' })
   else await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `retry-${now}` })

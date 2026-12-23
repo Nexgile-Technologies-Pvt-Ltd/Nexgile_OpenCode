@@ -67,3 +67,79 @@ export function credentialsInText(text: string): Array<{ rule: string; label: st
   }
   return found;
 }
+
+/** A finding with every line it covers, both from 1. */
+export interface CredentialLines {
+  rule: string;
+  from: number;
+  to: number;
+}
+
+const KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
+const KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
+/** A line of a key: its letters without a word between them, as a quote, a list item or a table's cell too; or a header such as `Proc-Type: 4,ENCRYPTED`. */
+const KEY_LINE = /^[\s>|*+-]*(?:[A-Za-z0-9+/=\\]{16,}|[A-Za-z0-9+/]{1,64}={1,2}|(?:Proc-Type|DEK-Info|Version|Comment|Hash): .*)[\s|\\]*$/;
+
+/** The line where the private key ends that begins at `from` (indexes of `lines`): at its END line, or without one where its lines stop. */
+function endOfKey(lines: readonly string[], from: number): number {
+  for (let i = from; i < lines.length && (i === from || !KEY_BEGIN.test(lines[i]!)); i++) if (KEY_END.test(lines[i]!)) return i;
+  let last = from;
+  for (let i = from + 1; i < lines.length && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i++) if (lines[i]!.trim() !== '') last = i;
+  return last;
+}
+
+/** The first line of a private key that ends at `end` and began in another text (the page before); null when none of its lines is here. */
+function startOfKey(lines: readonly string[], end: number): number | null {
+  let first: number | null = null;
+  for (let i = end - 1; i >= 0 && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
+  return first;
+}
+
+/**
+ * Every credential in a text with all its lines, in their order: what `credentialsInText` finds, each time it is there.
+ * A private key covers its lines to the last one, since its first line alone is not the secret; one that began in another
+ * text (a file can be read page by page) covers the lines before its END line.
+ */
+export function credentialLines(text: string): CredentialLines[] {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  const lineOf = (index: number): number => {
+    let [low, high] = [0, starts.length - 1];
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (starts[middle]! <= index) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  };
+  let lines: string[] | null = null;
+  const found: CredentialLines[] = [];
+  const add = (rule: string, match: RegExpMatchArray) => {
+    const from = lineOf(match.index!);
+    const to = rule === 'secret.private-key' ? endOfKey((lines ??= text.split('\n')), from) : lineOf(match.index! + Math.max(match[0].length - 1, 0));
+    found.push({ rule, from: from + 1, to: to + 1 });
+  };
+  for (const { id, pattern } of ARTIFACT_SECRET_RULES) {
+    for (const match of text.matchAll(new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`))) add(id, match);
+  }
+  if (KEY_END.test(text)) {
+    lines ??= text.split('\n');
+    const keys = found.filter(c => c.rule === 'secret.private-key');
+    for (const [i, line] of lines.entries()) {
+      if (!KEY_END.test(line) || keys.some(k => k.from <= i + 1 && i + 1 <= k.to)) continue;
+      const from = startOfKey(lines, i);
+      if (from !== null) found.push({ rule: 'secret.private-key', from: from + 1, to: i + 1 });
+    }
+  }
+  for (const match of text.matchAll(URL_USERINFO)) if (!PLACEHOLDER_PASSWORD.test(match[1] ?? '')) add(URL_CREDENTIAL.id, match);
+  return found.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+/** What stands in the place of a line with a secret (DRD-9). */
+export const HIDDEN_SECRET_LINE = '[line hidden: looks like a secret]';
+
+/** What a rule looks for, in words ("an AWS access key"); the rule itself when it is not known. */
+export function secretLabel(rule: string): string {
+  if (rule === URL_CREDENTIAL.id) return URL_CREDENTIAL.label;
+  return ARTIFACT_SECRET_RULES.find(r => r.id === rule)?.label ?? rule;
+}

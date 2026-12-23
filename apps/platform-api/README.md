@@ -3452,8 +3452,7 @@ anyone else gets 404, signed out 401.
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
   version as `readingReport` in the list, the detail and the search's hits (there only when it has a note); agents read
   it in plain words as `readingNotes` (`readingNoteTexts`) in the Specs tools and inside a file's tag in the prompts of
-  drafts and chats. The Markdown is checked with `findSecretsInContent` (`refused` with the
-  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
+  drafts and chats. Lines that look like a secret are hidden (below), then the Markdown is chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
@@ -3484,6 +3483,17 @@ anyone else gets 404, signed out 401.
   and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
   gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
   (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
+- **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
+  `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
+  first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and
+  `knowledge.pictures` all do it, and a part of a long file is kept in `knowledge_parts` without its secrets (`keptPart`); the
+  places of pages and pictures move with the text. A sheet or heading that looks like a secret is not named in a note. The note `hidden_lines` names the lines and the
+  kind of secret, `knowledge_pages.hidden_lines` keeps them for each page (migration `0220_knowledge_hidden_lines.sql`), and
+  `specs.knowledge.lines_hidden` is audited. The file is `refused` with the rule and the line (never the value) when more than
+  20 places or 5 % of the lines would be hidden, when the check still finds one afterwards, when it is an image, or when the
+  organisation wants that (`orgs.refuseSecretFiles`, `settings.specs.refuseSecretFiles`, off at first). `specs.knowledge.retry` takes
+  a file that was refused for a secret as well as a failed one. `view_knowledge_image` does not show a refused image
+  (`notShown: refused`).
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3496,8 +3506,8 @@ anyone else gets 404, signed out 401.
   in `knowledge_pages` (`page-store.ts`, migration `0186_knowledge_pages.sql`), marks the file `ready` with its warning and
   queues `knowledge.recognise` (`recognise-job.ts`). An image is one such page. The job reads for 60 seconds a run, stores each page
   in a transaction of its own and puts the file's text and report together from the pages (`file-pages.ts`), with a heading for
-  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A secret on a page refuses the file
-  (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
+  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A line with a secret on a page is hidden
+  before the page is stored; personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
   whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
   are read.
   **Corrections** (DRD-5.3, `page-routes.ts`, `page-corrections.ts`, migration `0198_knowledge_page_corrections.sql`), session

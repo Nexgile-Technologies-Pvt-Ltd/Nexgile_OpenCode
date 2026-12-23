@@ -800,11 +800,12 @@ describe('the kill switch', () => {
 // ── secrets and personal data ───────────────────────────────────────────────
 
 describe('a secret on a scanned page', () => {
-  test('refuses the file as one in its text does, with the page; nothing of it stays', async () => {
+  // DRD-9: one line is hidden (knowledge-hidden-lines.integration.ts); here it is a third of the file's lines
+  test('that is too much of the file refuses it after its last page, with the page; nothing of it stays', async () => {
     const u = await add('keys.pdf', scans(3), PDF, false)
     script = (page) => (page === 2 ? `Access for the backup\naws_access_key_id = ${AWS_KEY}` : 'Scripted words')
     expect(await readPages(u.fileId)).toBe('refused')
-    expect(asked).toEqual([1, 2])
+    expect(asked).toEqual([1, 2, 3])
     expect((await detail(u.fileId)).file).toMatchObject({ status: 'refused', refused: { line: 2, page: 2 } })
     expect(await pagesOf(u.fileId)).toEqual([])
     expect(await isIndexed(u.fileId, 'Scripted words')).toBe(false)

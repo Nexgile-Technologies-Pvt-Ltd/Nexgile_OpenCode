@@ -149,6 +149,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `orgs.refuseSecretFiles.get` (GET /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
+| `orgs.refuseSecretFiles.set` (PUT /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.specsWebSearch.get` (GET /api/v1/orgs/:orgId/settings/specs-web-search) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |
 | `orgs.specsWebSearch.set` (PUT /api/v1/orgs/:orgId/settings/specs-web-search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-8 |

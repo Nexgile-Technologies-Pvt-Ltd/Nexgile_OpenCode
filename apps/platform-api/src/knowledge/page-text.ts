@@ -6,7 +6,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import { chunkMarkdown } from './chunker.ts'
-import { reportOfPages, textOfPages, type KnowledgePage } from './file-pages.ts'
+import { hiddenOfPages, reportOfPages, textOfPages, type KnowledgePage } from './file-pages.ts'
+import type { HiddenLines } from './hidden-lines.ts'
 import { imageText, replaceChunks, type CheckedImage } from './ingest.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { droppedCorrections, pagesOf, type VersionRef } from './page-store.ts'
@@ -46,6 +47,8 @@ export interface PagesNow {
   /** Null for an image whose bytes were not looked at: its text begins with its size. */
   text: string | null
   report: KnowledgeReadingNote[]
+  /** DRD-9: the hidden lines in the text. */
+  hidden: HiddenLines[]
 }
 
 /** The version's pages with the text and the reading notes that come of them. */
@@ -57,6 +60,7 @@ export async function pagesNow(tx: OrgTx, at: VersionRef, file: FileNow, image: 
   return {
     pages,
     text: own === null ? null : textOfPages(own, file.contentType, shown),
+    hidden: hiddenOfPages(pages),
     report: reportOfPages(parseReadingReport(file.report), file.contentType, shown, await droppedCorrections(tx, at)),
   }
 }

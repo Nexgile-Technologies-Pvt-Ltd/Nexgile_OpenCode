@@ -60,7 +60,8 @@ A file ends in one of these states; only the first two are outages:
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
 - `failed` / `needs_password`, `wrong_password` or `rights_protected`: the file is locked
   ([below](#files-with-a-password)). Not an outage, and not counted by `SpecsKnowledgeIngestFailing`.
-- `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
+- `refused`: the text holds more secrets than are hidden, or the organisation refuses every file with one
+  ([Hidden lines](#hidden-lines); `refused_reason` is the rule and the line, never the value), or it holds
   personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
 - `held`: the file holds personal data and waits for a person's decision ([Personal data](#personal-data)). Not an
@@ -183,8 +184,8 @@ seconds and at the end. An image is read in the same way. The version stays the 
 - **Pages wait and nothing reads them**: `knowledge.recognise_due` looks every 10 minutes for files whose pages wait and that
   have no job, so an outage of the extract service or a `specs.knowledge_scans` that was off needs no action. If it goes on,
   look at [the extract service](#the-extract-service).
-- **A secret or personal data on a scanned page** is treated as in any text: the file is `refused` (`refused_reason` is
-  `rule:line@page`), or `held` with one question after the last page. In a version that is older than 24 hours personal data
+- **A secret on a scanned page** is hidden before the page is stored ([Hidden lines](#hidden-lines)). Too many of them refuse the
+  file (`refused_reason` is `rule:line@page`). **Personal data** makes it `held` with one question after the last page. In a version that is older than 24 hours personal data
   is `listed` instead, so that nobody loses a file they work with. Images that were read while `specs.personal_data` was off are
   not looked at again.
 - **Files from before DRD-5** are read once `bun run admin knowledge reconvert` was run
@@ -295,13 +296,29 @@ the body of `POST /v1/extract-locked`, never in an argument, a header or an envi
   DRD-13 answers 404 to `/v1/extract-locked`, and the file asks for its password again.
 - **Nobody can get a password back from us.** To look into one file, ask the person for an unlocked copy.
 
+## Hidden lines
+
+Lines that look like a secret are hidden and the rest of the file is read (DRD-9,
+[knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)). The text says `[line hidden: looks like a secret]` instead.
+
+- **Where to look**: the note `hidden_lines` in the version's `reading_report`, `knowledge_pages.hidden_lines` for a page, and the
+  audit action `specs.knowledge.lines_hidden`. They hold the rule and the line, never the value. The metric
+  `knowledge_reading_notes_total{code="hidden_lines"}` counts the files.
+- **A person says that a normal line is hidden**: the line has the shape of one of the rules in
+  `packages/shared/src/artifacts/secret-patterns.ts`, which the audit entry names. There is no way to show one line; a better rule needs a
+  release, and then `bun run admin knowledge reconvert` after `KNOWLEDGE_CONVERTER_VERSION` went up.
+- **A secret was found in a chunk, a log line or an answer all the same**: treat it as an incident. The person changes the secret first,
+  then deletes the file; the chunks go with it at once.
+- **Files that were refused before this release** stay refused until a person presses **Retry**.
+
 ## Mitigations
 
 - **One file fails**: a person with the right to manage it (an Editor of the project, an owner or admin for the
   organisation's files) presses Retry, or `POST /api/v1/orgs/<org>/knowledge/<fileId>/retry`; it converts the current
   version again. Retry answers 409 `conflict` for a file that is not failed (`not_failed`) or whose upload never
-  arrived (`not_stored`: upload the file again instead). A refused file cannot be retried: its text holds a secret,
-  so the person removes it and uploads a new version.
+  arrived (`not_stored`: upload the file again instead). A file that was refused for a secret can be retried too: it is
+  read when the organisation turned **Refuse files with secrets** off meanwhile, and refused again otherwise. One that was refused for its
+  personal data cannot: its bytes are gone.
 - **A converter bug for one format**: roll back the deploy that brought it, then Retry the files (they keep their
   bytes). Until then the people affected can upload the text as a note.
 - **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`,

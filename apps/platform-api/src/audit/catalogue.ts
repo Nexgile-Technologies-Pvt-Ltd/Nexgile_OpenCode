@@ -574,6 +574,12 @@ export const AUDIT_ACTIONS = {
     description: 'The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8).',
     sample: { enabled: true },
   },
+  'org.refuse_secret_files_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9).',
+    sample: { enabled: true },
+  },
   'org.personal_data_policy_changed': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
@@ -3356,7 +3362,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.ingest_retried': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count }),
-    description: 'A person asked to convert a failed knowledge file again.',
+    description: 'A person asked to convert a knowledge file again that had failed or was refused for a secret.',
     sample: { version: 2 },
   },
   'specs.knowledge.password_entered': {
@@ -3376,6 +3382,16 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, rule: Code, line: Count, page: Count.optional() }),
     description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable. `page` is the scanned page whose recognised text has that line (DRD-5).',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  'specs.knowledge.lines_hidden': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({
+      version: Count,
+      hidden: z.array(z.strictObject({ rules: z.array(Code).min(1).max(20), line: Count, to: Count.optional(), page: Count.optional() })).max(20),
+    }),
+    description:
+      'Lines of a version that look like a secret were hidden and the rest of the file was read (DRD-9): what the secret check found in each and where (`line`, up to `to` for a private key, on `page` of a PDF), never the value.',
+    sample: { version: 1, hidden: [{ rules: ['secret.aws-access-key'], line: 88 }] },
   },
   // DSI-6: personal data in knowledge files: kinds and counts, never a value.
   'specs.knowledge.personal_data_found': {

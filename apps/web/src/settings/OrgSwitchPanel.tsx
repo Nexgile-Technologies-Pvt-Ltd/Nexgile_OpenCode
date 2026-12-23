@@ -59,12 +59,14 @@ export function OrgSwitchView({ name, words, enabled, canEdit, busy, saved, prob
 }
 
 export interface OrgSwitchPanelProps extends Pick<OrgSwitchViewProps, 'name' | 'words' | 'canEdit'> {
+  /** The settings page it stands on, for the report of a problem. */
+  page?: string
   read(): Promise<{ enabled: boolean }>
   write(enabled: boolean): Promise<{ enabled: boolean }>
 }
 
 /** Reads the value when it is shown; give it a `key` where `read` changes what it reads. */
-export function OrgSwitchPanel({ name, words, canEdit, read, write }: OrgSwitchPanelProps) {
+export function OrgSwitchPanel({ name, page = 'ai', words, canEdit, read, write }: OrgSwitchPanelProps) {
   const { t } = useTranslation()
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -95,7 +97,7 @@ export function OrgSwitchPanel({ name, words, canEdit, read, write }: OrgSwitchP
       setSaved(true)
     } catch (error) {
       const problem = settingsProblem(error)
-      if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'ai')
+      if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, page)
       setSaveProblem(problem)
     } finally {
       setBusy(false)

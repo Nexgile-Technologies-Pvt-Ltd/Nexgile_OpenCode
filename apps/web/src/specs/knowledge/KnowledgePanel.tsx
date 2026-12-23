@@ -78,7 +78,7 @@ import { CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, u
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -347,7 +347,7 @@ export function FileRow(p: FileRowProps) {
             {t('specs.knowledge.folders.move')}
           </SecondaryButton>
         )}
-        {p.canManage && p.file.status === 'failed' && !isLocked(p.file) && (
+        {p.canManage && canRetry(p.file) && (
           <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
           </SecondaryButton>

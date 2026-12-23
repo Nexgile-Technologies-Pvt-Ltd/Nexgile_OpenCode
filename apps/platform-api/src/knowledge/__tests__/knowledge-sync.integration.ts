@@ -99,6 +99,29 @@ describe('a run', () => {
     expect(found.text).toContain('https://docs.example.test/rates')
   })
 
+  test('a line of an original that looks like a secret is hidden, until the source has a version without it (DRD-9)', async () => {
+    // a key shape, joined at run time so that no scanner sees one in the source
+    const key = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
+    const steps = Array.from({ length: 40 }, (_, i) => `Step ${i + 1}: check the yaounde gate.`)
+    const m = new MemoryConnector().put({ id: 'gate', name: 'Gate.md', text: [...steps, `Key ${key}`].join('\n') })
+    const id = await connected()
+    await sync(id, { deps: depsWith([m]) })
+    const [f] = await files(id)
+    const stored = async () => JSON.stringify(await w.t.admin`select f.status, c.text, v.reading_report as report from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version = f.current_version left join knowledge_chunks c on c.file_id = f.id where f.id = ${f!.id}`)
+    expect(await convert(f!.id)).toBe('ready')
+    expect(await stored()).toContain('line 41: an AWS access key')
+    expect(await stored()).toContain('[line hidden: looks like a secret]')
+    expect(await stored()).not.toContain(key)
+    expect((await search('yaounde')).text).toContain('Gate.md')
+
+    m.change('gate', { text: [...steps, 'The key is in the password manager.'].join('\n') })
+    w.clock.now += 3_600_000
+    await sync(id, { deps: depsWith([m]) })
+    expect(await convert(f!.id)).toBe('ready')
+    expect(await stored()).toContain('password manager')
+    expect(await stored()).not.toContain('hidden')
+  })
+
   test('an original that changed is found by its new words after the next run of the schedule, and not by its old ones', async () => {
     const m = new MemoryConnector().put({ id: 'rates', name: 'Travel rates.md', text: '# Travel\n\nThe allowance for madagaskar is 40 euros a day.' })
     const deps = depsWith([m])

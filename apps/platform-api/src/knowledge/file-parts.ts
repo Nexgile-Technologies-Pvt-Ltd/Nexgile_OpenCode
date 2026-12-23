@@ -7,11 +7,13 @@
  * not be read is there without text, with the reason (`left`), so that the file can name what is missing.
  */
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import { PICTURES_MAX, pictureNote, pictureWords, withoutPicture, type Converted, type FilePicture } from './convert/pictures.ts'
 import { EXTRACT_FAILURES, type ExtractFailure } from './converter-process.ts'
 import type { ExtractResult } from './extractor.ts'
 import { FILE_PAGES_MAX, type FilePages } from './file-pages.ts'
+import { parseHiddenLines, shifted, type HiddenLines } from './hidden-lines.ts'
 import { isPlainText, withConverted } from './personal-data/file.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from './reading-report.ts'
@@ -57,6 +59,8 @@ export interface FilePart extends Omit<ReadPart, 'whole'> {
   personalData: PersonalDataFinding[]
   /** Why it is not here. */
   left?: ExtractFailure
+  /** The lines that were hidden in its text when it was kept (DRD-9, `keptPart`). */
+  hidden?: HiddenLines[]
 }
 
 /** How many parts the file has, and what was found in its own bytes (null for a type that is looked at through its text). */
@@ -117,6 +121,7 @@ export function parseFilePart(part: number, value: Record<string, unknown>): Fil
   if ((EXTRACT_FAILURES as readonly unknown[]).includes(left)) return partLeftOut(part, left as ExtractFailure)
   const written = (typeof value.markdown === 'string' ? value.markdown : '').toWellFormed()
   const { markdown, places } = withoutNulls(written, parsePictures(value.pictures, written))
+  const hidden = parseHiddenLines(value.hidden)
   return {
     part,
     markdown,
@@ -125,6 +130,7 @@ export function parseFilePart(part: number, value: Record<string, unknown>): Fil
     characters: isCount(value.characters) ? value.characters : 0,
     personalData: parseFindings(Array.isArray(value.personalData) ? value.personalData : []),
     ...(value.scanned === true ? { scanned: true } : {}),
+    ...(hidden.length > 0 ? { hidden } : {}),
   }
 }
 
@@ -153,6 +159,8 @@ export interface WholeFile {
   pictures: FilePicture[]
   filePages: FilePages | null
   personalData: PersonalDataFinding[]
+  /** The lines of `markdown` that are hidden already. */
+  hidden: HiddenLines[]
 }
 
 /**
@@ -167,6 +175,7 @@ export function resultOf(whole: WholeFile, contentType: string, own: PersonalDat
     personalData: own && isPlainText(contentType) ? own : withConverted(own, whole.personalData),
     ...(whole.pictures.length > 0 && !opts.isLocked ? { pictures: whole.pictures } : {}),
     ...(whole.filePages ? { filePages: whole.filePages } : {}),
+    ...(whole.hidden.length > 0 ? { hidden: whole.hidden } : {}),
   }
 }
 
@@ -182,6 +191,7 @@ export function wholeFile(parts: readonly FilePart[], contentType: string, total
   const notes = new Map<KnowledgeReadingNoteCode, KnowledgeReadingNote>()
   const starts: number[] = []
   const texts: string[] = []
+  const hidden: HiddenLines[] = []
   let [length, lines, characters, unmarked] = [0, 0, 0, 0]
   let [end, personalData] = ['', [] as PersonalDataFinding[]]
   const add = (text: string) => {
@@ -193,6 +203,7 @@ export function wholeFile(parts: readonly FilePart[], contentType: string, total
     starts.push(length)
     characters += part.characters
     personalData = withFindings(personalData, part.personalData, lines)
+    hidden.push(...(part.hidden ?? []).map((h) => shifted(h, lines)))
     lines += part.markdown.split('\n').length - 1
     let from = 0
     for (const picture of part.pictures) {
@@ -220,6 +231,7 @@ export function wholeFile(parts: readonly FilePart[], contentType: string, total
     pictures,
     filePages: contentType === PDF && parts.length <= FILE_PAGES_MAX ? { starts, scanned } : null,
     personalData,
+    hidden,
   }
 }
 
@@ -250,7 +262,8 @@ export function leftOutNote(parts: readonly FilePart[], contentType: string, tot
     if (part.part > read + 1) miss(read + 1, part.part - 1)
     read = part.part
     if (part.left) miss(part.part, part.part)
-    else if (contentType !== PDF) heading = [...part.markdown.matchAll(HEADING)].at(-1)?.[1] ?? heading
+    // one with a secret is not named (DRD-9): cut and without its marks, the check would no longer know it
+    else if (contentType !== PDF) heading = [...part.markdown.matchAll(HEADING)].map((m) => m[1]!).findLast((h) => credentialsInText(h).length === 0) ?? heading
   }
   if (read < total) miss(read + 1, total)
   if (runs.length === 0) return null

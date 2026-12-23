@@ -289,8 +289,9 @@ number the file's text gives it (`[Picture 2: not read]`, DRD-8). The answer's `
 description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
 `name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
-file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet
-(`not_ready`), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
+file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet or
+waits for a decision about its personal data (`not_ready`), the file was refused because something in it looks like a secret or like
+personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
 organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
 organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
 `disabled`; `no_picture` says that the file has none with this number, and `cannot_show` that its format cannot be shown;
@@ -1807,6 +1808,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   turn's token with `specs:write`, `suggest_spec_change` and `add_comment`.
 - **2026-12 (KB-1):** `view_knowledge_image`, a read tool (`specs:read`, also on the Ask the agent chat's list) that
   answers MCP `image` content.
+- **2026-12 (DRD-9):** `view_knowledge_image` answers `notShown: refused` for an image that was refused; the text of a
+  knowledge file can hold `[line hidden: looks like a secret]`.
 - **2026-12 (DRD-8):** `view_knowledge_image` takes `picture`, the number of a picture inside a file, and its answer has
   `picture`; `notShown` can be `no_picture` or `cannot_show`.
 - **2026-12 (WI-7):** `get_work_item`'s `links` may hold kind `external`: an `https` address outside Nexgile with the

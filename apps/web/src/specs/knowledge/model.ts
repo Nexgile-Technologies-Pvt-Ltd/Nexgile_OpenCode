@@ -122,6 +122,16 @@ export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): 
   return file.status === 'failed' && (KNOWLEDGE_LOCKED_REASONS as readonly (string | null)[]).includes(file.failedReason)
 }
 
+/**
+ * Whether converting the file's stored bytes again can change anything: it failed and is not locked, or (DRD-9) it was refused
+ * for a secret, which is hidden once the organisation no longer refuses such files. An image stays refused for a secret, and
+ * the text of a note is changed in the editor.
+ */
+export function canRetry(file: Pick<KnowledgeFile, 'status' | 'failedReason' | 'refused' | 'contentType' | 'documentId'>): boolean {
+  if (file.status === 'failed') return !isLocked(file)
+  return file.status === 'refused' && file.refused?.rule !== 'personal_data' && file.documentId === null && !isKnowledgeImageType(file.contentType)
+}
+
 /** A file still on its way: the list is read again until none is. */
 export function stillWorking(files: ReadonlyArray<Pick<KnowledgeFile, 'status'>>): boolean {
   return files.some((f) => f.status === 'uploading' || f.status === 'processing')

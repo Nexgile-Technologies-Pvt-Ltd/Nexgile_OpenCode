@@ -11,6 +11,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
  * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
+ * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
+ * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
  * PUT    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.set     org.update (DSI-6)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
@@ -125,6 +127,8 @@ export function orgHandlers(
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
   'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
+  'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
+  'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
   'orgs.personalData.set': HandlerDef<Routes['orgs.personalData.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
@@ -286,6 +290,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setDescribePictures(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // DRD-9: whether a knowledge file with a secret is refused or read without that line
+    'orgs.refuseSecretFiles.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.refuseSecretFiles(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.refuseSecretFiles.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setRefuseSecretFiles(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 
