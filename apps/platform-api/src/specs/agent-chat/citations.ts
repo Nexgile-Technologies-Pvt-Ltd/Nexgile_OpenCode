@@ -19,7 +19,7 @@
  * stays behind). Lookups are made once per document, file and project.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { AgentChatCitation } from '@nexgile/platform-client'
+import type { AgentChatCitation, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
@@ -63,11 +63,10 @@ interface DocInfo {
 }
 
 interface RepoInfo {
+  provider: SpecsRepositoryProvider
   fullName: string
   htmlUrl: string
   defaultBranch: string | null
-  /** The kind of host; left out for one whose addresses are as GitHub's. */
-  provider?: string
 }
 
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
@@ -82,10 +81,27 @@ export function codeUrl(repo: RepoInfo, path: string, line: number | null, commi
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
   const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
-  const ref = sha ?? repo.defaultBranch ?? 'HEAD'
   const lines = line ? `#L${line}` : ''
-  const url = repo.provider === 'import' ? importedFileUrl(repo.htmlUrl, { path, commit: sha, lines }) : `${repo.htmlUrl.replace(/\/+$/, '')}/blob/${encodePath(ref)}/${encodePath(path)}${lines}`
+  // GitLab's own pages of a project are under `/-/`
+  const url =
+    repo.provider === 'import'
+      ? importedFileUrl(repo.htmlUrl, { path, commit: sha, lines })
+      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${encodePath(sha ?? repo.defaultBranch ?? 'HEAD')}/${encodePath(path)}${lines}`
   return url.length <= 2048 ? url : null
+}
+
+/**
+ * RPO-2: the connected repository a code marker names, and the path in it. The parser takes a marker's first two parts for
+ * the repository; a GitLab project in subgroups (`group/sub/name`) has more: the longest connected name the marker begins
+ * with is the one meant. Null when it begins with none.
+ */
+export function citedRepository<T>(repositories: ReadonlyMap<string, T>, cited: { repository: string; path: string }): { repository: T; path: string } | null {
+  const parts = `${cited.repository}/${cited.path}`.split('/')
+  for (let n = parts.length - 1; n > 0; n--) {
+    const repository = repositories.get(parts.slice(0, n).join('/').toLowerCase())
+    if (repository) return { repository, path: parts.slice(n).join('/') }
+  }
+  return null
 }
 
 /**
@@ -163,13 +179,14 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       notRead ??= who.messageId ? await answerNotRead(tx, who.messageId) : new Set()
-      const repo = repos.get(c.repository.toLowerCase())
-      const url = repo && !notRead.has(repo.fullName.toLowerCase()) ? codeUrl(repo, c.path, c.line, opts.commits?.get(c.repository.toLowerCase()) ?? null) : null
-      if (!repo || !url) {
+      const cited = citedRepository(repos, c)
+      const name = cited?.repository.fullName.toLowerCase() ?? ''
+      const url = cited && !notRead.has(name) ? codeUrl(cited.repository, cited.path, c.line, opts.commits?.get(name) ?? null) : null
+      if (!cited || !url) {
         dropped.add(c.marker)
         continue
       }
-      citations.push({ kind: 'code', marker: c.marker, repository: fitText(repo.fullName, 200), path: c.path, line: c.line, url })
+      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: c.line, url })
     }
   }
   return { citations, dropped }

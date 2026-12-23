@@ -1791,7 +1791,7 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering` or `builtin/demand-list`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list` or `builtin/parity`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -1823,7 +1823,7 @@ the same as a chat that is not there, to project members, admins and other organ
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
   block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
-  read; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
+  read, RPO-2: a GitLab project by its whole path, `[code:group/sub/name/<path>:<line>]`, under its `/-/blob/` address; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
   spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
@@ -2751,7 +2751,7 @@ Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contrac
 
 `src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
 wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
-behind the kill switch `specs.code_imports`. Migration `0214_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+behind the kill switch `specs.code_imports`. Migration `0215_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
 row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
 
 - `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
@@ -2991,6 +2991,8 @@ feature document of a side changed; `service.ts` has the changes, `reads.ts` the
 | `DELETE …/parity/:planId` | `specs.project.manage` | With its decisions and history |
 | `GET …/parity/:planId/items`, `…/items/:itemId` | `specs.document.read` | A page of features or rules; one with its history |
 | `PUT …/items/:itemId/pairs`, `PUT …/items/:itemId/proof`, `POST …/parity/:planId/decisions` | `specs.document.edit`, and `document.read` on the old project | Pair, name a proof, decide on up to 100 items |
+| `POST …/parity/:planId/proposals` | As above | Answer what the agent proposed for up to 100 features: accept (`decide`: and decide on their rules), reject, look again |
+| `POST …/parity/:planId/undo` | As above | Take back what one request changed (`batchId`), while nobody changed the same items since (409 `parity_changed_since`) |
 | `POST …/parity/:planId/second` | The project's owners and admins, or the person named; never who asked | Agree to a drop or refuse it |
 | `GET …/parity/:planId/export.csv` | `specs.document.read` | 10 a minute a person |
 
@@ -2999,6 +3001,13 @@ Someone who may not read the old project gets names and states, and `text: null`
 about, which rises with every change of the words, so nobody decides on words they have not seen (409
 `parity_item_changed`). At most 20 plans a project (422 `limit_reached`, `parity_plans_per_project`) and 20,000 items a plan.
 Kill switch `specs.parity`.
+
+**What the agent proposes (RPL-1.2, #1037; migration `0214_parity_proposals.sql`).** The built-in skill Parity goes through the
+old side with `read_parity_folder` and `propose_parity` (`src/mcp/tools/propose-parity.ts`). `folders.ts` cuts the old side into
+folders and pages, `alike.ts` ranks the new features by the words they share, `compare.ts` (pure) checks what the agent says
+(every partner needs a rule, a rule with another number is `different`: `@nexgile/spec-model/rule-numbers`), and `propose.ts`
+stores it. The rows of `parity_proposals` are the run: the next one begins with the features that have none. `proposals.ts` has
+the people's answers and the undo, which puts back what the events of the request had before.
 
 ### New repositories from a template
 

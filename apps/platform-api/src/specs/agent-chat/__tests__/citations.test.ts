@@ -3,9 +3,9 @@
  * it is a full commit id, else the default branch; every path part encoded) and cutting text to the schemas' lengths.
  */
 import { describe, expect, test } from 'bun:test'
-import { codeUrl, fitText } from '../citations.ts'
+import { citedRepository, codeUrl, fitText } from '../citations.ts'
 
-const repo = { fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', defaultBranch: 'main' }
+const repo = { provider: 'github' as const, fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', defaultBranch: 'main' }
 const COMMIT = '0123456789abcdef0123456789abcdef01234567'
 
 describe('codeUrl', () => {
@@ -35,6 +35,30 @@ describe('codeUrl', () => {
     expect(codeUrl({ ...repo, htmlUrl: 'file:///etc' }, 'a.ts', 1, null)).toBeNull()
     expect(codeUrl({ ...repo, htmlUrl: 'not a url' }, 'a.ts', 1, null)).toBeNull()
     expect(codeUrl(repo, 'a/'.repeat(1100) + 'b.ts', 1, null)).toBeNull()
+  })
+})
+
+describe("RPO-2: GitLab's repositories", () => {
+  test("a file's page is under /-/", () => {
+    const gitlab = { provider: 'gitlab' as const, fullName: 'acme/platform/api', htmlUrl: 'https://gitlab.example.test/acme/platform/api', defaultBranch: 'main' }
+    expect(codeUrl(gitlab, 'src/login.ts', 42, COMMIT)).toBe(`https://gitlab.example.test/acme/platform/api/-/blob/${COMMIT}/src/login.ts#L42`)
+  })
+
+  test('a marker names the longest connected repository it begins with; none: null', () => {
+    const connected = new Map(['acme/app', 'acme/app/web', 'acme/platform/api', 'tools'].map((name) => [name, name]))
+    const cited = (text: string) => {
+      const [owner, name, ...rest] = text.split('/')
+      return citedRepository(connected, { repository: `${owner}/${name}`, path: rest.join('/') })
+    }
+    expect(cited('Acme/App/src/a.ts')).toEqual({ repository: 'acme/app', path: 'src/a.ts' })
+    expect(cited('acme/app/web/src/a.ts')).toEqual({ repository: 'acme/app/web', path: 'src/a.ts' })
+    // the repository itself is no file: the shorter one has a folder of that name
+    expect(cited('acme/app/web')).toEqual({ repository: 'acme/app', path: 'web' })
+    expect(cited('acme/platform/api/README.md')).toEqual({ repository: 'acme/platform/api', path: 'README.md' })
+    // a server without groups
+    expect(cited('tools/src/a.ts')).toEqual({ repository: 'tools', path: 'src/a.ts' })
+    expect(cited('acme/platform/apix/README.md')).toBeNull()
+    expect(cited('acme/other/README.md')).toBeNull()
   })
 })
 

@@ -266,11 +266,11 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty write tools by name (GRN-1.1:
+    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-one write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // propose_wireframe; DSI-1: propose_contract; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands; RPL-1: propose_parity; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(27)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(28)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
@@ -650,19 +650,23 @@ describe('specs:agentChatSend', () => {
     const id = ids()
     const repo = join(checkouts, 'acme', 'app')
     mkdirSync(repo, { recursive: true })
+    // RPO-2: a GitLab project in subgroups is checked out at its whole path
+    const nested = join(checkouts, 'acme', 'platform', 'api')
     const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' } }).toString().trim()
     git('init', '-q')
     writeFileSync(join(repo, 'README.md'), '# app\n')
     git('add', '.')
     git('commit', '-q', '-m', 'first')
     const head = git('rev-parse', 'HEAD')
+    mkdirSync(join(checkouts, 'acme', 'platform'), { recursive: true })
+    execFileSync('git', ['clone', '-q', repo, nested], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } })
     expect(await readGitCommit(repo)).toBe(head)
     expect(await readGitCommit(checkouts)).toBeNull()
     const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) })
-    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['acme/app', 'acme/missing'], idleMs: SHORT_IDLE }))
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['acme/app', 'acme/missing', 'acme/platform/api'], idleMs: SHORT_IDLE }))
     expect(h.created[0]!.options.workingDirectory).toBe(checkouts)
     const done = await h.ended(id.messageId)
-    expect(done.commits).toEqual({ 'acme/app': head })
+    expect(done.commits).toEqual({ 'acme/app': head, 'acme/platform/api': head })
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
@@ -673,7 +677,9 @@ describe('specs:agentChatSend', () => {
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: MCP_URL, token: bad } })))).rejects.toThrow('mcp.token must be a token')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: 'https://user:pw@example.test/mcp', token: TOKEN_1 } })))).rejects.toThrow('mcp.url must be an http(s) address')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { extra: 1 })))).rejects.toThrow('unknown field: extra')
-    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { repositories: ['../etc'] , workingDirectory: '/data/workspace' })))).rejects.toThrow('repositories must be owner/name')
+    for (const name of ['../etc', 'acme/../../etc', 'acme/platform/./api', '/acme/app', 'acme//app', 'acme/app/', 'acme/a b', '..', '', `acme/${'a/'.repeat(21)}b`]) {
+      await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { repositories: [name], workingDirectory: '/data/workspace' })))).rejects.toThrow('repositories must be owner/name')
+    }
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: missingFolder() })))).rejects.toThrow('does not exist on this runner')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, 'no-such-workspace', request(id)))).rejects.toThrow('Workspace not found')
     expect(h.created).toEqual([])

@@ -49,6 +49,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.decided': 'specs.project.activity.parityDecided',
   'specs.parity.answered': 'specs.project.activity.parityAnswered',
   'specs.parity.proved': 'specs.project.activity.parityProved',
+  'specs.parity.proposed': 'specs.project.activity.parityProposed',
+  'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
+  'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',

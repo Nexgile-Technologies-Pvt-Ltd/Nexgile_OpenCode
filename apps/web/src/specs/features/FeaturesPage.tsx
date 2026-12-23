@@ -16,15 +16,16 @@ import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type S
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath } from '../paths'
+import { featurePath, parityPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -170,6 +171,7 @@ function focusAfterDelete(): void {
 function FeaturesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
+  const parityOn = useFlag('specs.parity', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -202,6 +204,9 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
+      {parityOn && (
+        <p className="text-label-sm"><ShellLink href={parityPath(org.slug, project.key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-parity-link="">{t('specs.parity.link')}</ShellLink></p>
+      )}
       <FeatureList
         orgSlug={org.slug}
         projectKey={project.key}

@@ -68,6 +68,7 @@ import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
 // (with the catalogue of quality targets, which no other page of the area needs at once)
+const ParityPage = lazy(() => import('./parity/ParityPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -185,6 +186,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'parity':
+      return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
     case 'releases':
       return <ReleasesPage key={`${route.key}/releases`} projectKey={route.key} />
     case 'release':

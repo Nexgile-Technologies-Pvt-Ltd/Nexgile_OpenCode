@@ -119,6 +119,8 @@ describe('which routine of the repository is the other half', () => {
     expect(compare(objects, { 'p.sql': 'create procedure hr.p as begin hr.a(); end' })).toMatchObject({ same: 1, onlyInDatabase: [{ schema: 'sales' }] })
     expect(compare(objects, { 'p.sql': 'create procedure p as begin a(); end' })).toMatchObject({ same: 2 })
     expect(compare(objects, { 'p.sql': 'create procedure p as begin hr.a(); end' })).toMatchObject({ same: 1, different: [{ schema: 'sales' }] })
+    // however the script and the database write the schema
+    expect(compare(objects, { 'p.sql': 'CREATE PROCEDURE P AS BEGIN HR.A(); END' })).toMatchObject({ same: 1, different: [{ schema: 'sales' }] })
   })
   test('a specification is not the body, and what only drops, grants or calls a routine is none', () => {
     const objects = [object('package', 'PAY', 'create package pay as procedure run; end;'), object('package body', 'PAY', 'create package body pay as procedure run is begin null; end; end;')]

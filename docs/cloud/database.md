@@ -921,7 +921,12 @@ The base tables:
   become (their types, statuses and resolutions, by id and name), or, with a `name` in place of `tracker_id`, a set that
   every project of the organisation can start from. The row goes with the copied project, a set with the organisation; who
   saved it is set to null. Expand only.
-- `0214_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+- `0214_parity_proposals.sql` (RPL-1.2, [../specs/parity.md](../specs/parity.md#what-the-agent-proposes)) adds
+  `parity_proposals` on the tenant convention: one row for each old feature of a parity plan the agent looked at, with the new
+  features it found, the rules it compared and a person's answer. A run of the agent goes on with the features that have none,
+  so nothing else keeps its place. The row goes with its item. `parity_events` may have the kind `undone`: its check is
+  replaced by a wider one. Expand only.
+- `0215_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
   keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
   `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
   `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),

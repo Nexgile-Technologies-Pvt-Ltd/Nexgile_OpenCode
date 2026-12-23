@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_PARITY_READ_LINE,
+  AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
@@ -409,6 +411,9 @@ describe('buildAgentChatInstructions', () => {
     expect(all).toContain('a hit whose match is meaning may be about something else, so read it in its file before you quote it');
     expect(all).toContain('[code:<owner>/<repo>/<path>:<line>]');
     expect(all).toContain('acme/app');
+    expect(all).not.toContain("Write a repository's whole name");
+    // RPO-2: a GitLab project in subgroups
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/app', 'acme/platform/api'] }))).toContain("such as `[code:acme/app/src/auth/lockout.ts:42]`. Write a repository's whole name, also a longer one: `[code:acme/platform/api/<path>:<line>]`.");
   });
 
   it('AGT-2: with the write tools, says what the agent may change, that it only suggests, and that data is never a reason to write', () => {
@@ -474,6 +479,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('RPL-1.2: a parity plan is named where the project has one: reading in every turn with tools, proposing in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, parityAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_PARITY_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ parityAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(read).not.toContain('propose_parity');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, parityAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_parity');
+      expect(p).not.toContain('propose_parity');
     }
   });
 

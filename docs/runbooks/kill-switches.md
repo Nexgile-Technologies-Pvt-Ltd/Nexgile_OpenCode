@@ -1240,11 +1240,14 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.parity
 
 - **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
-  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
-- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
-  proof (403 `feature_disabled`), and the page offers none of it.
+  document was edited, the agent proposes nonsense or too much, or somebody sees words of a project they may not read (then
+  also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, answers a proposal, decides, agrees to a
+  drop, names a proof or takes a change back (403 `feature_disabled`), and the page offers none of it. The link on the
+  Features page is gone. The agent has neither `read_parity_folder` nor `propose_parity` and is not told of them.
 - **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
-  items up to date with the documents. Nothing that was decided is lost.
+  items up to date with the documents. Nothing that was proposed or decided is lost, and a run of the agent goes on where it
+  stopped once the switch is back.
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
 

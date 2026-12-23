@@ -436,6 +436,8 @@ describe('the specs module sources', () => {
         'specs.parity.prove specs.document.edit spec_project',
         'specs.parity.decide specs.document.edit spec_project',
         'specs.parity.second specs.document.read spec_project',
+        'specs.parity.proposals specs.document.edit spec_project',
+        'specs.parity.undo specs.document.edit spec_project',
         'specs.parity.export specs.document.read spec_project',
         // SCP-9
         'specs.repositoryTemplates.list repo.list -',

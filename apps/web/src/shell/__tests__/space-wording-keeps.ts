@@ -273,6 +273,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
   'specs.guests.errors.notAllowed': 'team',
+  // RPL-1.2: nobody has to agree to a drop in a personal space
+  'specs.parity.decide.anyAdmin': 'team',
+  'specs.parity.decide.secondHint': 'team',
+  'specs.parity.detail.waitsFor': 'team',
+  'specs.parity.detail.waitsForAdmin': 'team',
   'web.notifications.types.guest.document_added.description': 'team',
   'web.notifications.types.guest.invitation_received.description': 'team',
   'web.notifications.email.guest.document_added.body_approver': 'otherSpace',

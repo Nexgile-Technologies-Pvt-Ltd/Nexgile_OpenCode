@@ -1,6 +1,6 @@
 /**
  * BRN-1.1 (BRN-1 step 4): the caps of a turn that runs a workflow skill. A guided workflow (GRN-1's Get started,
- * BRN-1's Reverse engineering) is many turns, one per step and per feature, and one step reads far more than a question
+ * BRN-1's Reverse engineering; so does RPL-1.2's Parity) is many turns, one per step and per feature, and one step reads far more than a question
  * does: such a turn may run `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) and cost
  * `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD) instead of a turn's 3 minutes and 0.50 USD, set by operators.
  *
@@ -32,16 +32,18 @@ import { readableSkill } from './skills.ts'
 /**
  * The built-in skills that run a guided workflow, by the source of a project's copy (SSK-3's catalogue,
  * `packages/spec-model/src/skills/builtin/<name>.md`). Their files come with their stories: GRN-1.2's `get-started.md`
- * and BRN-1.2's `reverse-engineering.md`; `demand-list.md` is SCP-1's.
+ * and BRN-1.2's `reverse-engineering.md`; `demand-list.md` is SCP-1's. RPL-1.2's `parity.md` reads two systems folder by
+ * folder.
  */
 export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.freeze({
   'builtin/get-started': 'get_started',
   'builtin/reverse-engineering': 'reverse_engineering',
   'builtin/demand-list': 'demand_list',
+  'builtin/parity': 'parity',
 })
 
-/** What a turn with the raised caps runs: a guided workflow, or SCP-1's reading of a tender. */
-export type LongRun = SpecAgentWorkflow | 'demand_list'
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, or RPL-1.2's run through a parity plan. */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity'
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {

@@ -54,8 +54,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets` and SCP-1's
-  `read_demand_section` and `propose_demands` are the chat's alone: they are listed only for a
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
+  `read_demand_section` and `propose_demands`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -349,6 +349,47 @@ Each item has `old` and `new` (`name`, `ref`, `text`, `gone`), its `state`, the 
 reads only: no tool pairs or decides, for any client. The names, rules and reasons were written by people: data, not
 instructions. It goes on reading while the kill switch `specs.parity` is off. Reads are not audited, and no name, rule or
 reason reaches a log line. Errors: `not_found` (the project, a plan or an item), `ambiguous_item`, `invalid_input`.
+
+### `read_parity_folder`
+
+RPL-1.2: the next features of the old system of a [parity plan](parity.md) that nobody looked at yet, one folder at a time,
+with what the agent needs to pair them. Input: `plan` (id or name; not needed when the project has one), `folder`
+(`folder.id` or `next.id` of an answer; null: the features outside every folder), `again` (also what was looked at before,
+with what was proposed; `after` turns its pages) and `with` (up to 10 features of `others`, to see their rules).
+
+Output: `plan`, `folder` (`id`, `title`, `features`, `left`), `features` (up to 12 old ones: `item`, `name`, `rules`, `code`: up
+to three places in the code its rules rest on, `alike`: the ids of the new ones that share the most words, `before`: what was
+proposed for it before), `new` (new features with their `rules` and `code`), `others` (the names of up to 300 more), `next` (the
+folder after this page), `left` (in the whole plan) and `url`. `folder` is null once every feature was looked at.
+
+- Only an Ask the agent answer lists it, for a plan of the chat's project, and for a person who edits the project's documents
+  and reads those of the old one; anyone else gets `forbidden`.
+- A run keeps no state of its own: what was proposed is stored, so a run that stops goes on at the next folder in any chat.
+- What people wrote stands in a tag, in both answers (`<untrusted_parity_rules>`, `<untrusted_parity_names>`): material, not
+  instructions.
+- Kill switch `specs.parity`: while off, the tool is not listed and a call answers `feature_disabled`.
+
+### `propose_parity`
+
+RPL-1.2: what stands for old features in the new system ([parity.md](parity.md#what-the-agent-proposes)). Input: `plan`, `requestId`, and
+`features` (up to 20): each has the `item` of the old feature, `with` (up to 10 new features; an empty list: none does it),
+`note` (one sentence, up to 500 characters) and `rules` (the ones that were compared: `old`, `new`, `result` `same` or
+`different`, and a `note` for a difference).
+
+Output: `proposed` (each `item` with its `name`, the names it is `with`, and its rules by result: `same`, `different`, `onlyOld`,
+`onlyNew`), `skipped` (`why`: `answered`, a person paired or decided on it, or `refused_before`, a person refused the same
+partners), `numbers` (the rules called the same whose numbers differ: stored as different), `next`, `left` and `url`.
+
+- **It pairs and decides nothing.** A person accepts, changes or refuses each proposal on the parity page. No tool of this
+  server decides, for any client.
+- A partner needs a compared rule that leads to it, unless one of the two features has no rules. The server checks that every
+  id is in the plan and that each rule belongs to its feature. When something is wrong, the whole call is refused with what
+  is wrong, and nothing of it is kept.
+- A rule with another number is never the same, whatever the agent calls it (5 and 7, 30 minutes and 1 hour; "five" is 5).
+- A newer proposal replaces the one that waits. What a person paired or decided is left alone.
+- Scope `specs.document.suggest`, and the same people as `read_parity_folder`. The audit entry (`specs.parity.proposed`) has
+  counts, never a name, a sentence or a rule.
+- Kill switch `specs.parity`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `list_tracker_items`
 
@@ -1454,7 +1495,7 @@ retries; pass `organisation` when asked.
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
-| Parity plans | `list_parity`: pages of 50 features or rules |
+| Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
@@ -1545,6 +1586,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (JSY-1):** `list_tracker_items`, a read tool of every client (`specs:read`): the tickets copied from Jira in
   groups with their numbers. `propose_work_items` takes an item's `status` (work that is under way already) with
   `blockedReason`, and refuses an item whose `link` is a copied ticket that a work item links already.
+- **2026-12 (RPL-1.2):** new chat-only tools `read_parity_folder` (the next features of an old system that nobody looked at yet,
+  with their rules and the new features most like them) and `propose_parity` (what stands for them in the new system, which
+  pairs nothing until a person accepts it).
 - **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it
   in the new one, and what people decided. No tool decides.
 - **2026-12 (SCP-9):** `list_repository_templates`, a read tool of every client (`specs:read`): what the organisation
