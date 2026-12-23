@@ -2921,9 +2921,11 @@ function knowledgeLabelFixture(make: (l: { labelId: string; fileId: string }, or
     setup: async (ctx) => {
       const f = await aKnowledgeFile(ctx)
       const l = { labelId: Bun.randomUUIDv7(), fileId: f.fileId }
-      await ctx.world.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule, added) values (${l.labelId}, ${A(ctx)}, ${`a-secret-label-${++n}`}, 'own', 'search_only', true)`
+      // no word that a project's own row has too: somebody with a role on a part of a project may read the organisation's labels
+      const name = `A secret confidentiality ${++n}`
+      await ctx.world.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule, added) values (${l.labelId}, ${A(ctx)}, ${name}, 'own', 'search_only', true)`
       // With B's organisation, a route that names no label and no file is B's own: only the others have a mixed request.
-      return { input: make(l, A(ctx)), ids: [...f.ids, l.labelId], ...(named ? { mixed: make(l, B(ctx)) } : {}) }
+      return { input: make(l, A(ctx)), ids: [...f.ids, l.labelId, name], ...(named ? { mixed: make(l, B(ctx)) } : {}) }
     },
   }
 }
