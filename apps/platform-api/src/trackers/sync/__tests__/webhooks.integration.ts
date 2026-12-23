@@ -71,7 +71,7 @@ describe('messages', () => {
 
   test('JSY-3: a comment is here as soon as Jira tells it, a changed one too, and a deleted one is gone, also where the ticket does not count as changed', async () => {
     const { id, keys } = await told()
-    const said = async () => (await w.t.admin`select body from tracker_comments where tracker_id = ${id} order by number`).map((c) => c.body)
+    const said = async () => (await w.t.admin<Array<{ body: string }>>`select body from tracker_comments where tracker_id = ${id} order by number`).map((c) => c.body)
     const hear = async () => {
       const messages = cloud.messages()
       expect(messages.length).toBeGreaterThan(0)
@@ -382,7 +382,7 @@ describe('the webhook', () => {
     const { id, ticket, mine } = await administered()
     const made = TrackerWebhookMade.parse((await make(id, 'nexgile')).body)
     expect(made.secret).toBeNull()
-    expect(cloud.webhooks).toEqual([{ id: expect.any(String), name: 'Nexgile', url: made.sync.webhook!.url!, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project: cloud.project('SHOP', '').id, secret: expect.stringMatching(/^[\w-]{43}$/), enabled: true }])
+    expect(cloud.webhooks).toEqual([{ id: expect.any(String), name: 'Nexgile', url: made.sync.webhook!.url!, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project: cloud.project('SHOP', '').id, secret: expect.stringMatching(/^[\w-]{43}$/), enabled: true }])
     cloud.change(ticket, { title: 'Told' })
     for (const m of cloud.messages()) expect((await bring(m)).status).toBe(202)
     await settleAll()

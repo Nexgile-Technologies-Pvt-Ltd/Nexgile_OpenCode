@@ -4446,6 +4446,20 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   category and the type's level first and by words of a few languages second, and `outcomeOf` puts each ticket into exactly one
   of the numbers. A row of `tracker_mappings` is a project's own mapping (`tracker_id`), or a set of the organisation (`name`).
   Ids and names are both kept, so a set fits another Jira. What is not decided yet is answered as a proposal (`decided: false`).
+- **Comments and files** (JSY-3, #1092, `comments.ts`, `files.ts`, `quotes.ts`, migration `0257_tracker_comments.sql`):
+  - A page of tickets brings the comments with it (`jira/client.ts`): Cloud's search gives the newest 20 and how many there are, so
+    the others are asked for at `/issue/{id}/comment`, 100 at a time, up to 500. In a service project of Data Center every ticket's
+    own list is asked, because only `expand=properties` says which comment is an internal note.
+  - `asideOf` decides what is kept (`config.readComments`: `none`, `open`, `all`; `config.bots`). One that is not kept is not
+    stored: `tracker_items.comments_out` has its number and why. A comment keeps its row for as long as it is there, because a
+    source names the row (`requirement_sources.ref_id`), and is found by its address after that.
+  - `comments_read` says whether every ticket was read with its comments; while it is false the next run is a full look. That is
+    how they come after an update, after the switch was off, and after somebody changed what is read.
+  - `files.ts` fetches one attached file through the connection and gives it to Knowledge as an upload of the person who asked
+    (`tracker_files` keeps which file it became, so it is there once). In the cloud the bytes come from another host of
+    Atlassian: the request asks Jira not to redirect (`redirect=false`).
+  - `quotes.ts` looks up the words of a source or a side (kind `ticket`) in the copy, and says at each read what became of them.
+  - For agents: `read_tracker_item` and `read_ticket_file`. Kill switch `specs.tracker_comments`.
 - **Groups** (`groups.ts`): the tickets by epic (sub-tasks go with their ticket's epic) or by component. The database counts
   tickets that are alike and `outcomeOf` sorts the counts, so 40,000 tickets are counted without being read here. A ticket is
   *imported* when a work item of the project, not Canceled, links its address, with its key of now or an earlier one.
@@ -4471,7 +4485,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     ids every hour.
   - *The message*: `POST /api/v1/webhooks/jira/:hookId` (`webhook.ts`) finds the project by the address, checks the HMAC of the
     raw body (`X-Hub-Signature: sha256=…`) with the secret, and notes the ticket's id in `tracker_hints`. Nothing else of the
-    message is used. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
+    message is used; a message about a comment counts as one about its ticket. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
     cloud, because its search is behind. An older answer never replaces a newer ticket.
   - *A pair* (`tracker_links`) is a work item and the ticket that its link names. `trackers.apply` (`apply.ts`) takes the pairs
     whose ticket has another digest than the one applied last (`seen`) and sets the fields, one transaction a pair, with the

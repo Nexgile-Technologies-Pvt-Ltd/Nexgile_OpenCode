@@ -257,6 +257,8 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   frame_not_ready: 'specs.sources.errors.frameNotReady',
   frame_not_read: 'specs.sources.errors.frameNotRead',
   frame_too_large: 'specs.sources.errors.frameTooLarge',
+  ticket_not_found: 'specs.sources.errors.ticketNotFound',
+  ticket_words_not_found: 'specs.sources.errors.ticketWordsNotFound',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */

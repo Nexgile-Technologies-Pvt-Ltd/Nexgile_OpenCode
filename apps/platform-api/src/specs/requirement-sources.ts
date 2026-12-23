@@ -167,6 +167,8 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   frame_not_ready: 'This frame is not marked ready for development in Figma, and the project takes only frames that are.',
   frame_not_read: 'Figma cannot be asked for this frame at the moment. Try it again later.',
   frame_too_large: 'The frame holds too much to be read: name a smaller one in it.',
+  ticket_not_found: 'No such ticket is copied into this project, or the copy has no comment of this number.',
+  ticket_words_not_found: 'The ticket or the comment does not say these words: copy a sentence of it word for word, and name the comment it stands in.',
 }
 
 /** What a quote that was not found, or that cannot be looked for, is refused as. */
@@ -320,8 +322,10 @@ export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, project
     }
     case 'ticket': {
       const said = (await hasProjectRole(tx, reader, projectId)) ? await ticketWords(tx, projectId, target.ticket, target) : null
-      if (!said) throw new SourceRefused('not_found')
-      const found = foundOr(said.find(target.quote))
+      if (!said) throw new SourceRefused('ticket_not_found')
+      const quoted = said.find(target.quote)
+      if (quoted === 'not_found') throw new SourceRefused('ticket_words_not_found')
+      const found = foundOr(quoted)
       return { ...EMPTY, kind: 'ticket', refId: said.id, url: said.url, label: said.label, headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars), day: said.day }
     }
     case 'statement': {

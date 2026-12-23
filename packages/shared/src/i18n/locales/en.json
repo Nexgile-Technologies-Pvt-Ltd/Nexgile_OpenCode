@@ -18071,6 +18071,8 @@
   "specs.sources.errors.removed": "This source was taken away meanwhile.",
   "specs.sources.errors.removedBy": "{{name}} took this source away meanwhile.",
   "specs.sources.errors.repositoryNotConnected": "No repository of this name is connected.",
+  "specs.sources.errors.ticketNotFound": "The copied tickets have no such ticket or comment. One that is new in Jira is here after the next reading; one that only some people can read may not be copied.",
+  "specs.sources.errors.ticketWordsNotFound": "The ticket or comment does not say these words, as it was last read. Copy a sentence word for word, from the comment that you named.",
   "specs.sources.errors.tooManyLines": "These are too many lines for a source. Choose the ones that decide.",
   "specs.sources.errors.versionNotKept": "The file has a newer version now. Search for the sentence again.",
   "specs.sources.fileDeleted": "The file was deleted.",

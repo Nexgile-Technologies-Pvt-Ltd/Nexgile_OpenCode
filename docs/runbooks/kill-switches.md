@@ -1653,11 +1653,27 @@ for everyone who reads the project, whoever may open the original: do not turn i
   right, with a comment on the ticket: say so to the organisation when it was off for long. Runbook:
   [specs-trackers.md](specs-trackers.md#changes-that-are-not-sent). Guide: [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira).
 
+### specs.tracker_comments
+
+- **When**: comments or attached files of tickets copied from Jira (JSY-3) are read that should not be, or reading them is too
+  much for somebody's Jira or for the database.
+- **What stops**: from the next page on, no run asks Jira for comments. Those that were read are not shown to anybody: the tool
+  `read_tracker_item` is not listed and answers `feature_disabled`, and so does `read_ticket_file`. No ticket or comment can be
+  named as a new source.
+- **What people see**: the card of a Jira project has no **Comments**, and **Details** says that comments are not read at the
+  moment. **Add source** has no **A ticket in Jira**. Sources that name one keep their words and their link, without a word on what
+  became of them.
+- **What stays**: the tickets with their texts, `list_tracker_items` and the import, and files that are in Knowledge already.
+  Comments that were read before stay in the database. To delete them for one project: **Comments**, **No comments**, while the
+  switch is on.
+- **Command and back on**: `kill specs.tracker_comments`, then `set specs.tracker_comments --enabled true`. The next run of each
+  project then reads every ticket again with its comments. Guide: [../specs/jira.md](../specs/jira.md#comments-and-attached-files).
+
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
   (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
-- **What people see**: no client lists `list_tracker_items`; a call answers `feature_disabled`, which tells the agent to
+- **What people see**: no client lists `list_tracker_items`, `read_tracker_item` or `read_ticket_file`; a call of the first answers `feature_disabled`, which tells the agent to
   import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
 - **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
   (**What the tickets become**), work items that were imported, and the import from a file.

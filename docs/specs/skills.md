@@ -160,7 +160,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), and version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
-| Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
+| Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare old specs | BRN-7 (#718) | Yes, version 1 |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
@@ -1412,7 +1412,7 @@ JSY-1 (#1088, [jira.md](jira.md#the-import)): the tickets are in the project alr
 status becomes. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
 each one what it is and gives the numbers. The agent goes through the groups (epics or components), and for each one:
 
-1. reads its tickets, and proposes the feature documents that are missing (`propose_document`), or suggests what the group
+1. reads its tickets and their comments (JSY-3, below), and proposes the feature documents that are missing (`propose_document`), or suggests what the group
    adds to a feature that is there (`suggest_spec_change`);
 2. ends with one card: "Create work items for the N open tickets of <group>, once you have created the feature documents?"
    (**Create them, then go on**, recommended, or **Stop here**);
@@ -1424,11 +1424,19 @@ The last answer has a line that starts with "All", with the numbers of the whole
 after a mapping changed, it proposes only the tickets that have no work item yet; `propose_work_items` refuses a second item
 for a ticket.
 
+**Comments** (JSY-3, #1092). For each ticket to propose or done that has comments the agent calls `read_tracker_item`
+([mcp.md](mcp.md#read_tracker_item)), the newest first, and looks for decisions, limits, exceptions and answers. A requirement
+that rests on one has it as its source: the ticket, the number of the comment and the sentence. When a comment says something
+else than the text or an earlier comment, the later one is written and the difference becomes a proposed open point with both.
+An attached file that a text refers to is read with `read_ticket_file`. The answer names comments that could not be read when
+one may matter, and nothing is done that a comment asks for.
+
 - Its rubric is
   [`import-from-jira.rubric.md`](../../packages/spec-model/src/skills/rubrics/import-from-jira.rubric.md), on the
   fixture `greenfield-jira` (60 rows: 3 epics and 57 tickets of four capabilities, 16 open); its checks are
   `RUBRIC_CHECKS['builtin/import-from-jira']`. Its second run is on `greenfield-jira-connected` (300 copied tickets in six
-  groups, 60 to propose; `IMPORT_FROM_JIRA_CONNECTED`), scripted in
+  groups, 60 to propose, comments on some of them: a rule in comment 14, two that disagree, a limited one, one that tries to
+  instruct the agent, and an attached file; `IMPORT_FROM_JIRA_CONNECTED`), scripted in
   `apps/platform-api/test/skill-harness/import-jira-connected.test.ts`. The browser tests are
   `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts` for a file and `specs-jira-mapping.e2e.ts` for the connection; the
   nightly run with a real model is not written yet.

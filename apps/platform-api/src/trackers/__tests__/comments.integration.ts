@@ -375,13 +375,13 @@ describe('a comment as a source', () => {
     const { key, ids } = await discussed()
     const doc = await newDoc()
     const asked = async (target: Record<string, unknown>) => problemOf(await name(P.editor, doc, { kind: 'ticket', ticket: key, ...target }))
-    expect(await asked({ comment: 7, quote: LIMITED })).toEqual([422, 'not_found'])
-    expect(await asked({ commentId: ids[6], quote: LIMITED })).toEqual([422, 'not_found'])
-    expect(await asked({ comment: 99, quote: RULE })).toEqual([422, 'not_found'])
-    expect(await asked({ ticket: 'SHOP-999', quote: RULE })).toEqual([422, 'not_found'])
-    expect(await asked({ comment: 13, quote: RULE })).toEqual([422, 'quote_not_found'])
-    expect(await asked({ quote: RULE })).toEqual([422, 'quote_not_found'])
-    expect(await asked({ comment: 14, quote: 'Refunds never need an approval of anybody.' })).toEqual([422, 'quote_not_found'])
+    expect(await asked({ comment: 7, quote: LIMITED })).toEqual([422, 'ticket_not_found'])
+    expect(await asked({ commentId: ids[6], quote: LIMITED })).toEqual([422, 'ticket_not_found'])
+    expect(await asked({ comment: 99, quote: RULE })).toEqual([422, 'ticket_not_found'])
+    expect(await asked({ ticket: 'SHOP-999', quote: RULE })).toEqual([422, 'ticket_not_found'])
+    expect(await asked({ comment: 13, quote: RULE })).toEqual([422, 'ticket_words_not_found'])
+    expect(await asked({ quote: RULE })).toEqual([422, 'ticket_words_not_found'])
+    expect(await asked({ comment: 14, quote: 'Refunds never need an approval of anybody.' })).toEqual([422, 'ticket_words_not_found'])
     expect((await name(P.editor, doc, { kind: 'ticket', ticket: 'no key', quote: RULE })).status).toBe(400)
     const target = { kind: 'ticket', ticket: key, comment: 14, quote: RULE }
     expect((await name(P.viewer, doc, target)).status).toBe(403)
@@ -441,7 +441,7 @@ describe('a comment as a source', () => {
     const off = await switchedOff()
     try {
       expect((await sources(doc, P.viewer, off))[0]).toMatchObject({ quote: RULE, ticket: { state: null, author: null } })
-      expect(problemOf(await name(P.editor, doc, { kind: 'ticket', ticket: key, comment: 13, quote: 'Remark 13 about the refunds.' }, '1.2', off))).toEqual([422, 'not_found'])
+      expect(problemOf(await name(P.editor, doc, { kind: 'ticket', ticket: key, comment: 13, quote: 'Remark 13 about the refunds.' }, '1.2', off))).toEqual([422, 'ticket_not_found'])
     } finally {
       switchedOn()
     }

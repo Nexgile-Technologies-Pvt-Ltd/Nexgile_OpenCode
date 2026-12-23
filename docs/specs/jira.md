@@ -53,11 +53,50 @@ becomes the person's name.
 **Own fields** are the ones your company added in Jira, such as acceptance criteria or an estimate. **Own fields** on the
 project's card chooses up to 10 of them. Every ticket is read again for them.
 
-Comments, attached files and logged work are not copied.
+Of the **comments** Nexgile copies what they say, who wrote them and when ([below](#comments-and-attached-files)). Of an
+**attached file** it knows the name, the type and the size; the file itself comes only when somebody needs it. Logged work is
+not copied.
 
 **A ticket without its text.** When a ticket's text holds something that looks like a password or a key, or personal data
 that your organisation refuses ([personal data](personal-data.md)), the ticket is copied with its key, type and status but
 without its text, and the card says how many these are.
+
+### Comments and attached files
+
+Decisions and exceptions often stand in a comment and not in the ticket's text. So the comments come with the tickets, the
+newest 500 of each. **Comments** on the project's card, for Owners and Admins of the organisation, chooses which:
+
+- **Comments that everybody can read** (as it is at the start): what Jira shows to everybody who sees the ticket.
+- **Also comments that only some people can read**: those that are limited to a group or a role, and the internal notes of a
+  service project, as far as the connected account sees them. **Everybody in this project can then read them here**, also
+  people who cannot read them in Jira.
+- **No comments**: what was copied of them is deleted at once, and attached files are not listed.
+
+Each change reads every ticket again.
+
+**What is left out.** Comments by apps of Jira and by the programs of a list that you can change (one name on each line, as
+Jira shows it), and comments that only say what the status is, such as "Done" or "Merged". A "yes" or an "approved" is kept:
+it may be the answer to a question. A comment with something that looks like a password or a key, or with personal data that
+your organisation refuses, is left out too, and so is a file that came with a limited comment.
+
+**Nothing is left out in silence.** **Details** on the card says how many comments are copied, how many are not, and why. The
+agent gets the numbers of the ones it cannot read, so it can say: "Comment 12 of SHOP-4 is limited in Jira; I did not read it."
+A comment that the connected account itself does not see is not counted: Nexgile does not know of it. The number of a comment
+is its place among those the account sees, the oldest first.
+
+**In a chat** you can ask for one ticket: "Read SHOP-4 with its comments. What was decided about the limit?" The agent names
+each comment by its number and links it. **An attached file** becomes a knowledge file of the project when the agent needs it
+or you ask for it, under the ticket's key and its own name, such as `SHOP-4 - Price list.docx`. It goes the way of an upload:
+the same types and sizes, the same look for passwords and personal data. Its pages can then be sources like those of any
+other file, and it stays when the ticket goes. Only an Editor, Admin or Owner of the project can have it brought.
+
+**A comment as a source.** A requirement can rest on a comment, or on a sentence of the ticket's text
+([sources.md](sources.md#on-the-page)). The link opens this comment in Jira. When the comment is changed or deleted there, or
+limited to a group, the source says so and keeps the words it was named for.
+
+An operator can turn comments and files off (`specs.tracker_comments`,
+[kill switches](../runbooks/kill-switches.md#specstracker_comments)). They are not shown then, and are read again after it is
+back on. Sources keep their words and their link.
 
 ## What the tickets become
 
@@ -104,13 +143,17 @@ become**. Ask the agent opens with the request filled in and the skill
 goes through the copied tickets, one epic (or component) after the other, and the tickets that are in none at the end:
 
 1. It reads the group: the open tickets, and the done ones for what the product does already.
-2. It proposes the **features** that the group describes and that the project does not have yet, with their requirements. For a
+2. It reads the comments of the open and done tickets, the newest first, and looks for decisions, limits, exceptions and
+   answers. What a comment decides gets into the requirements, with the comment as the source. When a comment says something
+   else than the text or an earlier comment, the later one is proposed and the difference becomes an
+   [open point](open-points.md) with both.
+3. It proposes the **features** that the group describes and that the project does not have yet, with their requirements. For a
    feature that is there already it suggests what the group adds.
-3. It asks on a card whether to make the work items. You press **Create** under each feature first, then answer **Create them,
+4. It asks on a card whether to make the work items. You press **Create** under each feature first, then answer **Create them,
    then go on**, or **Stop here**.
-4. It proposes the **work items**, 20 at most in one proposal, each with its type, the status it starts in, its acceptance
+5. It proposes the **work items**, 20 at most in one proposal, each with its type, the status it starts in, its acceptance
    criteria and a link to its ticket. A blocked one says why. **Create work items** makes them.
-5. It says the numbers of the group, such as "Payments (SHOP-1): 42 read = 18 proposed + 3 imported before + 12 done + 1 epic
+6. It says the numbers of the group, such as "Payments (SHOP-1): 42 read = 18 proposed + 3 imported before + 12 done + 1 epic
    + 8 left out (5 not changed since 2024-01-01, 3 closed without being built)." At the end it says the same for all of them.
    Nexgile counts these numbers; the agent only repeats them.
 
@@ -123,6 +166,9 @@ have no work item yet are proposed. A ticket never gets a second work item: when
 ticket is proposed again.
 
 **A ticket whose text was not copied** ([above](#what-is-copied)) is proposed with its title, and the agent says so.
+
+**Text that tries to instruct the agent**, in a ticket, a comment or a file, is read as text. The agent does nothing it asks
+for and makes no requirement of it.
 
 **Without a connection** the same skill imports a file, as before: attach the CSV or JSON export to the question.
 
@@ -179,7 +225,7 @@ somebody who is nobody here yet has no assignee.
 ### How fast
 
 Nexgile asks Jira **every 5 minutes** what changed while this is on. With a **webhook**, Jira tells it by itself and a change
-is here within seconds. If a message is lost, the next question finds the change, so nothing depends on the webhook. A change
+is here within seconds, a comment too. If a message is lost, the next question finds the change, so nothing depends on the webhook. A change
 is applied once, whether it came by a message, by a question, or by both.
 
 **Hear of changes at once** has two ways to make the webhook:
@@ -352,6 +398,8 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 | **Not read**, "This project is not in Jira any more, or the account cannot see it" | Ask whether the account is still in the project. |
 | **Not read**, "more than 100,000 tickets" | One Jira project can have at most 100,000 tickets. |
 | Fewer tickets than in Jira | The account does not see all of them; ask about security levels. |
+| A comment is missing | **Details** on the card says how many are not read and why. When it is limited to a group in Jira, an Owner or Admin can choose to read those too. One that the account does not see is not counted. |
+| "The ticket or comment does not say these words" when you add a source | Copy the sentence as it stands in Jira, from the comment you named. When the comment is new or was just changed, press **Read now** first. |
 | A work item does not change with its ticket | Open the project's card, **Work items and tickets in step**: is it **On**, does Jira set this field, and does the work item link the ticket? The top of the work item's page says what could not be taken over. |
 | No button **Import with the agent** | You need to be an Editor, Admin or Owner of the project, and tickets must be copied. |
 | "This project has no copy of the skill" | Somebody deleted it. Add **Import from Jira or old documents** on the project's **Skills** page. |
@@ -364,6 +412,10 @@ is gone then, nothing is read, and the copies stay.
 - **How much it takes.** 40,000 made-up tickets with a description of about 500 characters each took 40 MB of the database
   (32 MB of rows, 8 MB of indexes) and 11 seconds against the made-up Jira. A real Jira is slower: it answers 100 tickets a
   call at most, and one call runs at a time for each project.
+- **Comments.** The search of Jira Cloud gives the 20 newest comments of a ticket with it; Nexgile asks for the others only
+  when a ticket has more, 100 at a time. 200 comments of one ticket took 2 more calls. In Data Center all of them come with the
+  ticket, except in a service project: there Nexgile asks for the comments of each ticket, because only that call says which
+  ones are internal notes.
 - **Look at a project**, as the organisation: `select id, state, seen, read_at, next_read_at from tracker_projects;` and
   `select kind, state, phase, expected, read, failures, waiting_code, next_step_at, error_code from tracker_runs order by
   started_at desc limit 10;`. Do not copy keys, names or addresses into a ticket.

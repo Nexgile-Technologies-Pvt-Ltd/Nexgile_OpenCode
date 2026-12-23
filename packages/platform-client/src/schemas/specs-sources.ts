@@ -166,6 +166,11 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   /** The same, and Figma does not answer now, so nobody knows whether it is. */
   'frame_not_read',
   'frame_too_large',
+  // JSY-3, words of a ticket copied from Jira
+  /** No ticket of this key is copied into the project, or its copy has no such comment (or this person may not read them). */
+  'ticket_not_found',
+  /** The ticket, or the comment, does not say these words, as of the last reading. */
+  'ticket_words_not_found',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 

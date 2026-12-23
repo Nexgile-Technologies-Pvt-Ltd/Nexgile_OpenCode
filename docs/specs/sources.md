@@ -12,7 +12,8 @@ an answer in the document, not only in the note of an old suggestion.
   second `1.2~2`, the third `1.2~3`. Whoever adds a source says which one is meant (`1.2~1` for the first); the bare
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
-  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a frame in Figma
+  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or a
+  comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
   ([figma-frames.md](figma-frames.md)), or lines of code of a connected repository
   ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
@@ -45,7 +46,8 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code, a frame in Figma with its pictures, and an open point: a role on the project.
+- lines of code, a frame in Figma with its pictures, a ticket from Jira with its comments, and an open point: a role on the
+  project.
 
 ## On the page
 
@@ -71,6 +73,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   ([rule-evidence.md](rule-evidence.md#sources-to-check));
 - a frame in Figma changed or is gone: its picture as it was and as it is now, with what is different in words
   ([figma-frames.md](figma-frames.md#when-a-frame-changes));
+- a ticket, or the comment, does not say the words any more, or is no longer in the copy. The source keeps the words, and its
+  link still leads to the comment in Jira;
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name opens the version it was read from with the quote marked, on its page in a PDF
@@ -90,6 +94,7 @@ it rests on:
 | A work item | by its key or title |
 | A comment of this document | by its words |
 | What somebody said or decided | one sentence: who decided what, and when |
+| A ticket in Jira | the ticket's key, or the address of a comment (**Copy link to comment** in Jira), and the words, which must stand in the copy ([jira.md](jira.md#comments-and-attached-files)). Offered where tickets are copied into the project |
 
 People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
 An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
@@ -105,7 +110,8 @@ The agent says itself what its text rests on, with the sentence it copied from t
 
 - **In a chat, and for any program that may suggest** (`sources` of `suggest_spec_change`, and of `propose_document` for
   a new document; [mcp.md](mcp.md#suggest_spec_change)): up to 50 a call, each with the place, the file (a knowledge
-  file, or one attached to the person's chat), the heading and the quote. The server looks each quote up in the file
+  file, or one attached to the person's chat), the heading and the quote; or a copied ticket with the number of a comment and the
+  quote (JSY-3). The server looks each quote up in the file
   with the person's rights before it writes anything. One that is not there, a file the person may not open, a place
   that the text does not have, a number that the text has twice, or a place that the suggestion leaves as it was (the
   template's own `1.1`, when the agent's `1.1` is not a criterion) refuses the whole call with `source_refused`; the

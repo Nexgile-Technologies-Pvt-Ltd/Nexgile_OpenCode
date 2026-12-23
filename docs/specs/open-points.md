@@ -17,7 +17,8 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
 - **Its sides**, two to six. A side is a source as a requirement names one ([sources.md](sources.md)) or a document of
   the project, with the words it says. The server looks the words up in the file's version or in the document, with the
   person's rights: words that are not there refuse the point (422 `source_refused`, `details.sides` says which side and
-  why). A work item has no words to look up, so the person says what it says; a web page is not opened, so its words are
+  why). A side can be a ticket copied from Jira or a comment of it ([jira.md](jira.md#comments-and-attached-files)): its words
+  are looked up in the copy, and its day is the comment's. A work item has no words to look up, so the person says what it says; a web page is not opened, so its words are
   copied by the person. Each side has a day: the one the person gives, else the day the file's version was added.
 - **What it concerns**: specs, documents, and places in a document (a criterion, a requirement, a heading), at most 50.
 - **An owner**, who is to have it decided: a member of the project. A **due date**: today or later, at most five years.
@@ -105,13 +106,15 @@ lists it and asks once: **Start anyway**.
 
 ## From the agent
 
-The agent finds contradictions in three places, and proposes a point for each with the words of every side:
+The agent finds contradictions in four places, and proposes a point for each with the words of every side:
 
 - **Find contradictions**, a button on the page and a built-in skill ([skills.md](skills.md#find-contradictions)): it
   reads the files a person names side by side, at most 10 a run, with the project's documents about the same subjects.
   Its answer names the files it did not compare.
 - **In a chat**: when two sources the agent reads cannot both hold, it proposes a point rather than choosing one, and
   names it in what it writes: "[open: which limit holds, OP-12]".
+- **In an import from Jira** ([jira.md](jira.md#the-import)): when a comment says something else than its ticket or than an
+  earlier comment, the point has both as its sides, and the text says what the later one says.
 - **In a draft** ([agent-jobs.md](agent-jobs.md)): the document names the question where the answer belongs, and the point
   concerns the spec. A question whose words are not in its sources is not kept; the text then names it without a number.
 

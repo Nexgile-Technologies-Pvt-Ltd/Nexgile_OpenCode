@@ -121,6 +121,15 @@ export const code = (over: Partial<typeof CODE> = {}) => {
 export const frame = (over: Partial<typeof FRAME> = {}, source_: Partial<RequirementSource> = {}) =>
   source({ kind: 'frame', name: 'Checkout / Pay', url: 'https://www.figma.com/design/Made0Up?node-id=1-2', frame: { ...FRAME, ...over }, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, quote: null, fileState: null, documentState: null, ...source_ })
 
+/** A comment of a ticket as the service returns it (JSY-3). */
+export const TICKET: NonNullable<RequirementSource['ticket']> = { key: 'SHOP-14', comment: 14, author: 'Lena Lead', at: '2026-12-02T10:00:00.000Z', state: 'here' }
+
+/** A source of the kind `ticket`. */
+export const ticket = (over: Partial<typeof TICKET> = {}, source_: Partial<RequirementSource> = {}) => {
+  const words = { ...TICKET, ...over }
+  return source({ kind: 'ticket', name: words.comment === null ? words.key : `${words.key} #${words.comment}`, url: 'https://fabrikam.atlassian.net/browse/SHOP-14?focusedCommentId=10203', ticket: words, quote: 'Refunds over €500 need an approval.', fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, fileState: null, ...source_ })
+}
+
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>
   source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, frame: null, ...over })

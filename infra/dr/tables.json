@@ -777,6 +777,12 @@
   "theme_proposals": {
     "optional": true
   },
+  "tracker_comments": {
+    "optional": true
+  },
+  "tracker_files": {
+    "optional": true
+  },
   "tracker_hints": {
     "optional": true
   },
