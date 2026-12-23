@@ -248,19 +248,22 @@ export function ticketOf(types: AzureTypes, { item, id }: ItemThere, picked: rea
 
 const KEPT_CHANGES: ReadonlyArray<readonly [string, TrackerChange['what']]> = [[STATE, 'status'], ['Microsoft.VSTS.Common.ResolvedReason', 'resolution'], [TYPE, 'type']]
 
-/** The first update is its making; the time of the last one is in the year 9999 until another follows, so the field's is used. */
+/** The first update is its making. `revisedDate` is when the next one came, in the year 9999 when none did, so it dates that one. */
 function historyOf(updates: unknown): TrackerChange[] {
   return listOf(isObject(updates) ? updates.value : null)
-    .flatMap((u) => {
+    .map((u, i, all) => {
       const fields = isObject(u.fields) ? u.fields : {}
       const of = (field: string): Json => (isObject(fields[field]) ? (fields[field] as Json) : {})
-      const at = momentOf(of('System.ChangedDate').newValue) ?? momentOf(u.revisedDate)
+      const at = momentOf(of('System.ChangedDate').newValue) ?? momentOf(all[i - 1]?.revisedDate)
       if (!at || at.getUTCFullYear() > 9000) return []
       return KEPT_CHANGES.flatMap(([field, what]): TrackerChange[] => {
         const [from, to] = [lineOf(of(field).oldValue), lineOf(of(field).newValue)]
         return from === to || (what === 'status' && from === null) || (what === 'type' && from === null) ? [] : [{ at: at.toISOString(), what, from, to }]
       })
     })
+    // two of the same moment: the later one first
+    .reverse()
+    .flat()
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, TRACKER_LIMITS.history)
 }

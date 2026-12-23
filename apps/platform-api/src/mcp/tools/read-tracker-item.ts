@@ -1,10 +1,10 @@
 /**
- * `read_tracker_item` (JSY-3, docs/specs/jira.md): one ticket copied from the organisation's Jira with its comments, the
+ * `read_tracker_item` (JSY-3, docs/specs/jira.md): one ticket copied from the organisation's tracker with its comments, the
  * newest first, and the files attached to it. What was decided often stands in a comment and not in the text.
  *
  * - It reads the copy and calls nothing outside. It needs `project.view`, as `list_tracker_items` does, and shows the ticket
  *   as that tool does.
- * - A comment that is not in the copy (limited in Jira, by a program, a pure status text, one with a secret) is named by its
+ * - A comment that is not in the copy (limited there, by a program, a pure status text, one with a secret) is named by its
  *   number and why, so that the agent does not take the rest for the whole discussion.
  * - Strangers wrote the comments and named the files: their words stand in `<untrusted_…>` tags. Nothing of them goes into a
  *   log line or an audit entry.
@@ -23,11 +23,11 @@ import { importQuery } from '../../trackers/mappings.ts'
 import { findTracker } from '../../trackers/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { copiedProjects, namedTracker, ticketOut, ticketText, trackerItemsOn, type CopiedProject } from './list-tracker-items.ts'
+import { copiedProjects, namedTracker, SEVERAL_TRACKERS, ticketKeyIn, ticketOut, ticketText, trackerItemsOn, type CopiedProject } from './list-tracker-items.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** What a call of this tool or of `read_ticket_file` answers while a kill switch is off. */
-export const TICKET_COMMENTS_OFF = 'The comments and files of the tickets copied from Jira are turned off for now in this organisation. list_tracker_items may still give the text of a ticket; say that you did not read its comments.'
+export const TICKET_COMMENTS_OFF = 'The comments and files of the copied tickets are turned off for now in this organisation. list_tracker_items may still give the text of a ticket; say that you did not read its comments.'
 
 export const ticketToolsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean =>
   trackerItemsOn(deps, ctx, orgId) && deps.app.flags.isEnabled(TRACKER_COMMENTS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
@@ -37,7 +37,7 @@ type Output = z.output<(typeof SPECS_MCP_TOOLS)['read_tracker_item']['output']>
 /** What the answer is made of, wherever the ticket came from (the skill harness has it in a file). */
 export interface TrackerItem {
   project: Output['project']
-  tracker: CopiedProject & { address: string; kind: string }
+  tracker: CopiedProject & { address: string }
   fields: ResolvedMapping['fields']
   ticket: GroupTicket
   reading: TrackerCommentReading
@@ -73,7 +73,7 @@ function pageOf(comments: readonly CopiedComment[]): readonly CopiedComment[] {
   return comments.slice(0, end)
 }
 
-const WHY_NOT = { limited: 'limited to a group in Jira', bot: 'written by a program', status: 'only say that something moved', secret: 'seem to hold a password or a key', personal_data: "kept out by the organisation's rule about personal data" } as const
+const WHY_NOT = { limited: 'limited to a group there', bot: 'written by a program', status: 'only say that something moved', secret: 'seem to hold a password or a key', personal_data: "kept out by the organisation's rule about personal data" } as const
 const day = (at: string) => at.slice(0, 10)
 const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
@@ -109,15 +109,15 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
   const read = aside.total - notRead.older - (Object.keys(WHY_NOT) as Array<keyof typeof WHY_NOT>).reduce((n, why) => n + notRead[why].length, 0)
   const about =
     reading === 'none'
-      ? 'Comments are not read for this Jira project: an Owner or Admin of the organisation can turn that on in the project settings. Say that you did not read them.'
+      ? 'Comments are not read for this project of the tracker: an Owner or Admin of the organisation can turn that on in the project settings. Say that you did not read them.'
       : aside.total === 0
         ? 'It has no comments.'
         : `${aside.total} ${aside.total === 1 ? 'comment' : 'comments'}, ${read} read${comments.length > 0 ? '; the newest first' : ''}.${left.length > 0 ? ` Not read: ${left.join('; ')}.` : ''}`
   const text = [
-    ...(first ? [ticketText(whole)] : [`${ticket.key}, older comments.`]),
+    ...(first ? [ticketText(whole, tracker.kind)] : [`${ticket.key}, older comments.`]),
     '',
     about,
-    ...(item.complete || reading === 'none' ? [] : ['The comments of this Jira project are being read for the first time, so some may be missing. Say so.']),
+    ...(item.complete || reading === 'none' ? [] : [`The comments of ${tracker.key} are being read for the first time, so some may be missing. Say so.`]),
     ...comments.map((c) =>
       [
         `<untrusted_comment ticket="${untrustedAttr(ticket.key)}" number="${c.number}" author="${untrustedAttr(c.author ?? 'unknown')}" at="${day(c.at)}"${c.changedAt ? ` changed="${day(c.changedAt)}"` : ''}${c.limited ? ' limited="yes"' : ''}>`,
@@ -125,7 +125,7 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
         '</untrusted_comment>',
       ].join('\n'),
     ),
-    ...(comments.some((c) => c.limited) ? ['A comment marked limited is shown only to a group in Jira: do not repeat it outside this project.'] : []),
+    ...(comments.some((c) => c.limited) ? ['A comment marked limited is shown only to a group there: do not repeat it outside this project.'] : []),
     ...(next ? [`Older comments: call again with cursor = nextCursor (${next}).`] : []),
     ...(first && files.length > 0
       ? ['', `${files.length} attached ${files.length === 1 ? 'file' : 'files'}, by id:`, '<untrusted_ticket_files>', ...files.map((f) => escapeUntrustedData(`- ${f.id}: ${JSON.stringify(f.name)}, ${sizeOf(f.size)}, ${day(f.at)}${f.by ? `, ${f.by}` : ''}`)), '</untrusted_ticket_files>', ...files.map((f) => `- ${f.id}: ${fileSaid(f)}`)]
@@ -146,13 +146,14 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
     await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId: project.id })
     const { tracker, row } = await chosenTracker(tx, project, input)
     const query = await importQuery(tx, row)
-    const page = await groupTickets(tx, query, query.mapping.groupBy, { key: input.ticket }, { show: 'all', after: null, limit: 1 })
-    const aside = await asideOfTicket(tx, tracker.id, input.ticket)
+    const key = ticketKeyIn(tracker.kind, input.ticket)
+    const page = await groupTickets(tx, query, query.mapping.groupBy, { key }, { show: 'all', after: null, limit: 1 })
+    const aside = await asideOfTicket(tx, tracker.id, key)
     if (!page.tickets[0] || !aside) throw noTicket(tracker.key, input.ticket)
     const comments = await commentsBefore(tx, aside.itemId, input.cursor === undefined ? null : Number(input.cursor), SPECS_MCP_LIMITS.trackerComments + 1)
     return trackerItemAnswer({
       project,
-      tracker: { ...tracker, kind: row.kind },
+      tracker,
       fields: query.mapping.fields,
       ticket: page.tickets[0],
       reading: readingOf(row.config),
@@ -167,12 +168,14 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
 
 export const noTicket = (tracker: string, ticket: string) => new McpToolFailure('not_found', `The copy of ${tracker} has no ticket ${ticket}.`)
 
-/** The Jira project a call about a ticket means: the one that is named, or the one the ticket's key begins with. */
+/** The copied project a call about a ticket means: the one that is named, or the one the ticket's key says. */
 export async function chosenTracker(tx: Parameters<typeof copiedProjects>[0], project: { id: string; key: string }, input: { tracker?: string | undefined; ticket: string }) {
   const trackers = await copiedProjects(tx, project.id)
-  if (trackers.length === 0) throw new McpToolFailure('not_found', `No Jira project is copied into ${project.key}.`)
+  if (trackers.length === 0) throw new McpToolFailure('not_found', `No tickets are copied into ${project.key}.`)
+  // SHOP-14 is of SHOP; #14 only says that it is a work item of Azure DevOps
   const prefix = input.ticket.slice(0, Math.max(0, input.ticket.lastIndexOf('-'))).toLowerCase()
-  const tracker = namedTracker(trackers, input.tracker, project.key) ?? trackers.find((t) => t.key.toLowerCase() === prefix)
-  if (!tracker) throw new McpToolFailure('invalid_input', 'tracker: several Jira projects are copied into this project. Name the one you mean.')
+  const could = input.ticket.startsWith('#') ? trackers.filter((t) => t.kind === 'azure_devops') : trackers.filter((t) => t.kind !== 'azure_devops' && t.key.toLowerCase() === prefix)
+  const tracker = namedTracker(trackers, input.tracker, project.key) ?? (could.length === 1 ? could[0] : undefined)
+  if (!tracker) throw new McpToolFailure('invalid_input', SEVERAL_TRACKERS)
   return { tracker, row: (await findTracker(tx, tracker.id))! }
 }

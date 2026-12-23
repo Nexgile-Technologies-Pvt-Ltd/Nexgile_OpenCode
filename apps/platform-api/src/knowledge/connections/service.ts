@@ -102,6 +102,8 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** Tests and the local stack: where the made-up hosts are. */
   fetchRules?: FetchRules
+  /** The same for the made-up Azure DevOps, which has a tenant of its own. */
+  azureFetchRules?: FetchRules
 }
 
 export interface ConnectionCaller extends KnowledgeActor {
@@ -212,8 +214,12 @@ async function requireConnection(tx: OrgTx, id: string, opts: { lock?: boolean }
 
 // ── calls ────────────────────────────────────────────────────────────────────
 
+const rulesFor = (deps: ConnectionDeps, kind: KnowledgeConnectionKind): { rules?: FetchRules } => {
+  const rules = (kind === 'azure_devops' ? deps.azureFetchRules : undefined) ?? deps.fetchRules
+  return rules ? { rules } : {}
+}
 const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal?: AbortSignal): ConnectionSession =>
-  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) })
+  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...rulesFor(deps, kind) })
 
 /** Signs in and reads the places; `config.cloudId` is set when Confluence Cloud told it. */
 async function check(deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<CheckResult> {

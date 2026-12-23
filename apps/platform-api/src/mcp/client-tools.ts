@@ -95,7 +95,7 @@
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
  * chat-only; what the two write waits for a person.
  * DSI-5 adds the read tool `read_frames` (coding agents have it too): what the frames beside a document's places show.
- * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
+ * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from a tracker, for an import.
  * JSY-3 adds the read tool `read_tracker_item` (one of them with its comments; coding agents have it too) and the write tool
  * `read_ticket_file`: a file attached to a ticket becomes a knowledge file, as the person could upload it.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone

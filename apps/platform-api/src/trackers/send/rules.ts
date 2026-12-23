@@ -113,7 +113,7 @@ export function labelsThere(labels: readonly string[], forms: Pick<FormsThere, '
 }
 
 /** Whether a ticket's text is the item's: also when it only went through the tracker's format, or is longer than an item can hold and was cut here. */
-const sameText = (theirs: string, ours: string, forms: Pick<FormsThere, 'thereAndBack'>): boolean => theirs.trim() === ours.trim() || textHere(theirs) === ours || forms.thereAndBack(ours).includes(theirs)
+export const sameText = (theirs: string, ours: string, forms: Pick<FormsThere, 'thereAndBack'>): boolean => theirs.trim() === ours.trim() || textHere(theirs) === ours || forms.thereAndBack(ours).includes(theirs)
 
 // ── the status ───────────────────────────────────────────────────────────────
 

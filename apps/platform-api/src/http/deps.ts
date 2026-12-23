@@ -36,6 +36,7 @@ import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
+import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
@@ -294,6 +295,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
+    ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules(config.gitHosts.azureDevOpsFakeUrl, AZURE_HOSTS) } : {}),
   }
   const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
   const runners =

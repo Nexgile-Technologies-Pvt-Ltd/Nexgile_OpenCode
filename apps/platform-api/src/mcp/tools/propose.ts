@@ -562,7 +562,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
     })
     const unexplained = items.findIndex((item) => item.status === 'blocked' && item.blockedReason === undefined)
     if (unexplained >= 0) throw new McpToolFailure('invalid_input', `items[${unexplained}].blockedReason: say what it waits for, or propose it with another status.`)
-    // JSY-1.2: a ticket copied from Jira gets one work item, however often it is imported
+    // JSY-1.2: a copied ticket gets one work item, however often it is imported
     const tickets = await ticketsAt(tx, place.projectId, items.flatMap((item) => (item.link ? [item.link.url] : [])))
     const twice = ticketTwice(items, tickets)
     if (twice) throw new McpToolFailure('invalid_input', twice)

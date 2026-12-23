@@ -6,6 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  ticketKindOf,
   WORK_ITEM_KEY_PATTERN,
   WORK_ITEM_REF_PATTERN,
   workItemKey,
@@ -216,7 +217,7 @@ export function ticketJson(row: Pick<WorkItemRow, 'ticket' | 'taskRef' | 'detach
   const [sets, sends] = there ? [setsOf(owners), sendsOf(owners)] : [[], []]
   // what was said of a field that another side sets by now counts for nothing
   const problems = [...t.problems.filter((p) => sets.includes(p.field)), ...t.sendProblems.filter((p) => sends.includes(p.field))]
-  return { kind: t.kind === 'azure_devops' ? 'azure_devops' : 'jira', key: t.key, url: ticketAddress(t.address, t.key), there, sets: sets.filter((field) => field !== 'title' || !hasTaskLine(row)), sends, sending: there && t.sending, problems }
+  return { kind: ticketKindOf(t.kind), key: t.key, url: ticketAddress(t.address, t.key), there, sets: sets.filter((field) => field !== 'title' || !hasTaskLine(row)), sends, sending: there && t.sending, problems }
 }
 
 /** An item as the API answers it. */

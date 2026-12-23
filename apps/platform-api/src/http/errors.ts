@@ -154,7 +154,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   assigned_to_other: 'This item is assigned to someone else.',
   repository_not_connected: "This pull request's repository is not connected to the project.",
   work_item_linked: 'This item has pull requests, threads or web addresses linked: unlink them, or cancel the item instead.',
-  set_in_tracker: 'Jira sets this field. Change it there.',
+  set_in_tracker: 'The ticket of this work item sets this field. Change it there.',
   rescan_too_soon: 'This repository was re-scanned less than 10 minutes ago. Try again later.',
   run_active: 'This item has a cloud run that has not ended: open it, or stop it first.',
   item_closed: 'This item is done or canceled: it cannot run in the cloud.',

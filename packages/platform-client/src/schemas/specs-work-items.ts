@@ -315,6 +315,11 @@ export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 /** The trackers whose tickets work items are kept in step with. */
 export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops'] as const
 export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
+/** What people call the tracker: a name, the same in every language. */
+export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps' }
+/** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`). */
+export const ticketKindOf = (connection: string): WorkItemTicketKind => (connection === 'azure_devops' ? 'azure_devops' : 'jira')
+export const trackerName = (connection: string): string => TICKET_KIND_NAMES[ticketKindOf(connection)]
 
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({

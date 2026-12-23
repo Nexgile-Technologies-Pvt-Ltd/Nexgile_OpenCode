@@ -14,11 +14,13 @@ export type TextFormat = 'html' | 'markdown'
 
 const MENTION = /<a\b[^>]*\bdata-vss-mention="version:2\.0[^"]*"[^>]*>\s*@?([\s\S]*?)<\/a>/gi
 const PICTURE = /<img\b[^>]*>/gi
+/** An empty line of their editor. */
+const EMPTY_LINE = /<(div|p)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi
 const nameIn = (tag: string): string => /\balt="([^"]*)"/i.exec(tag)?.[1]?.trim() ?? ''
 
 export function htmlToMarkdown(html: string): string {
   if (html.trim() === '') return ''
-  return convertHtml(html.replace(MENTION, '$1').replace(PICTURE, (tag) => (nameIn(tag) ? `<span>${nameIn(tag)}</span>` : ''))).markdown
+  return convertHtml(html.replace(EMPTY_LINE, '').replace(MENTION, '$1').replace(PICTURE, (tag) => (nameIn(tag) ? `<span>${nameIn(tag)}</span>` : ''))).markdown
 }
 
 /** Azure DevOps' Markdown is GitHub's, with sizes of pictures and ids of people in it. */

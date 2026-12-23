@@ -178,7 +178,7 @@ describe('list_tracker_items', () => {
 
   test('no Jira project, several, and one that is being read', async () => {
     const turn = await turnOf(P.editor)
-    expect(await list(turn)).toMatchObject({ trackers: [], tracker: null, numbers: null, groups: [], said: expect.stringContaining('No Jira project is copied into SHO') })
+    expect(await list(turn)).toMatchObject({ trackers: [], tracker: null, numbers: null, groups: [], said: expect.stringContaining('No tickets are copied into SHO') })
     const s = await shop()
     const erp = cloud.project('ERP', 'Accounts')
     erp.fill({ tickets: 3 })
