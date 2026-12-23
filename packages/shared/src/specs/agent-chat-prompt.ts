@@ -581,6 +581,8 @@ export interface AgentChatPromptKnowledgeFile {
   origin?: SpecAgentKnowledgeOrigin;
   /** REG-3: whether it is a draft or replaced. */
   state?: SpecAgentFileState;
+  /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
+  ticketExport?: string;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -759,6 +761,8 @@ export interface AgentChatPromptInput {
    * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
    */
   topicsAvailable?: boolean;
+  /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
+  questionSetsAvailable?: boolean;
   /**
    * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
    * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
@@ -1004,6 +1008,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 /** SCP-12: the line of the instructions on topics that no document speaks of, while `specs.missing_topics` is on. */
 export const AGENT_CHAT_TOPICS_TOOL_LINE =
   '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
+
+/** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
+export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
+  "- propose_question_sets: when the person asks you to ask others, or to prepare questions for a workshop or an interview: one set for each role, with questions that role can answer alone and in minutes. Read what was asked and answered first (no sets), then ask only what is open and what no document says. A question the person in this chat can answer belongs into your answer or its card instead. Nobody gets a question before the person sends the set.";
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1368,6 +1376,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
+      ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
@@ -1648,6 +1657,8 @@ export interface AgentChatPromptAttachment {
   text: string | null;
   /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
   readingNotes?: readonly string[];
+  /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
+  ticketExport?: string;
 }
 
 /**
@@ -1786,7 +1797,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : (k.ticketExport ?? null), reading: knowledgeFileLines(k) };
     }
     case 'member': {
       const m = r.member;
@@ -1797,7 +1808,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
       const cite = `Cite it as \`[file:${a.id}]\`.`;
       if (AGENT_CHAT_IMAGE_TYPES.includes(a.contentType)) return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text: null, cite, tool: 'read_chat_attachment', note: 'An image the person attached.', image: true };
       const text = a.text !== null && a.text.trim() ? a.text : null;
-      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : null, reading: readingLine(a.readingNotes) };
+      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : (a.ticketExport ?? null), reading: readingLine(a.readingNotes) };
     }
   }
 }

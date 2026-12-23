@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { groupCovering, groupRules } from '../../../mcp/tools/list-linked-documents.ts'
+import { groupCovering, groupRules, ofReleaseFirst } from '../../../mcp/tools/list-linked-documents.ts'
 import type { TouchedEvidence } from '../../rule-evidence/touched.ts'
 import { linkCovers, normaliseRepoPath, targetsCovering, type CoveringLink } from '../linking.ts'
 
@@ -57,6 +57,7 @@ const link = (documentId: string, target: string, over: Partial<CoveringLink> = 
   lineFrom: null,
   lineTo: null,
   status: 'ok',
+  releaseId: null,
   ...over,
 })
 
@@ -120,7 +121,7 @@ describe('groupCovering', () => {
 
 describe('groupRules (RUL-1.2)', () => {
   const piece = (documentId: string, anchor: string, over: Partial<TouchedEvidence> = {}): TouchedEvidence => ({
-    documentId, kind: 'feature', title: `Title of ${documentId}`, specSlug: null, specTitle: null, anchor, anchorText: `Words of ${anchor}`, repository: 'acme/app', path: 'src/a.ts', lineFrom: 3, lineTo: 4, state: 'checked', commit: 'a'.repeat(40), nowPath: null, nowFrom: null, nowTo: null, ...over,
+    documentId, kind: 'feature', title: `Title of ${documentId}`, specSlug: null, specTitle: null, releaseId: null, anchor, anchorText: `Words of ${anchor}`, repository: 'acme/app', path: 'src/a.ts', lineFrom: 3, lineTo: 4, state: 'checked', commit: 'a'.repeat(40), nowPath: null, nowFrom: null, nowTo: null, ...over,
   })
 
   test('each rule once with its places in the code, by document; what stands in the place of changed lines beside them', () => {
@@ -140,5 +141,28 @@ describe('groupRules (RUL-1.2)', () => {
     const [rule] = out.get('d2')!.rules
     expect(rule!.code.length).toBe(SPECS_MCP_LIMITS.linkingCodePerRule)
     expect(rule!.text).toBe(`${'😀'.repeat(SPECS_MCP_LIMITS.linkingRuleChars / 2 - 1)}…`)
+  })
+})
+
+describe('ofReleaseFirst (RPO-14)', () => {
+  const rule = (documentId: string, path: string, releaseId: string | null): TouchedEvidence => ({ documentId, releaseId, path, nowPath: null }) as TouchedEvidence
+
+  test("a path that a document of the release links or has a rule on is that document's; the documents about today answer for the others", () => {
+    const out = ofReleaseFirst(
+      [link('today', 'src'), link('five', 'src/api', { releaseId: 'r5' })],
+      [rule('today', 'src/api/a.ts', null), rule('today', 'src/b.ts', null), rule('five', 'lib/c.ts', 'r5')],
+      ['./src/api/a.ts', 'src/b.ts', 'lib/c.ts', 'docs/none.md'],
+    )
+    expect(out.release.paths).toEqual(['src/api/a.ts', 'lib/c.ts'])
+    expect([out.release.links, out.release.evidence].map((l) => l.map((x) => x.documentId))).toEqual([['five'], ['five']])
+    expect(out.today.paths).toEqual(['src/b.ts', 'docs/none.md'])
+    expect(out.today.links.map((l) => l.documentId)).toEqual(['today'])
+    expect(out.today.evidence.map((e) => e.path)).toEqual(['src/b.ts'])
+  })
+
+  test('without a document of the release, everything is as for the default branch', () => {
+    const out = ofReleaseFirst([link('today', 'src')], [rule('today', 'src/a.ts', null)], ['src/a.ts', 'src/a.ts'])
+    expect(out.release).toEqual({ links: [], evidence: [], paths: [] })
+    expect([out.today.paths, out.today.evidence.length]).toEqual([['src/a.ts'], 1])
   })
 })

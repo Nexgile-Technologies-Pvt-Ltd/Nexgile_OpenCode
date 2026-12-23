@@ -260,6 +260,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
   'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
+  // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
+  'specs.release_fixes.found': 'specs.project.activity.releaseFixFound',
+  'specs.release_fixes.on_main': 'specs.project.activity.releaseFixOnMain',
+  'specs.release_fixes.taken_back': 'specs.project.activity.releaseFixTakenBack',
+  'specs.release_fixes.item_made': 'specs.project.activity.releaseFixItemMade',
+  'specs.release_fixes.not_needed': 'specs.project.activity.releaseFixNotNeeded',
+  'specs.release_fixes.opened': 'specs.project.activity.releaseFixOpened',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
@@ -278,6 +285,15 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.change_request.done': 'specs.project.activity.changeDone',
   'specs.change_request.exported': 'specs.project.activity.changesExported',
   'specs.change_request.settings_changed': 'specs.project.activity.changeSettingsChanged',
+  // SCP-6: questions for people (named by nothing: the entry holds no word of them)
+  'specs.question_set.created': 'specs.project.activity.questionSetCreated',
+  'specs.question_set.deleted': 'specs.project.activity.questionSetDeleted',
+  'specs.question_set.sent': 'specs.project.activity.questionSetSent',
+  'specs.question_set.answered': 'specs.project.activity.questionSetAnswered',
+  'specs.question_set.closed': 'specs.project.activity.questionSetClosed',
+  'specs.question_set.until_changed': 'specs.project.activity.questionSetUntil',
+  'specs.question_set.people_changed': 'specs.project.activity.questionSetPeople',
+  'specs.question.settled': 'specs.project.activity.questionSettled',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {

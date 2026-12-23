@@ -121,6 +121,10 @@ export type SpecsLimitName =
   | 'guests_per_document'
   // SGN-10: with a role on one whole project
   | 'guests_per_project'
+  // SCP-6: a project's question sets, those an agent proposed, and the people of one
+  | 'question_sets'
+  | 'question_sets_proposed'
+  | 'question_set_people'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
   | 'skills_per_project'
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)

@@ -1,8 +1,9 @@
 # Guests
 
 A customer has to read and approve the requirements of the work they pay for. A guest (SGN-2) is somebody outside your
-organisation who gets chosen documents, or one spec, and nothing else: no list of projects, no list of people, no search
-over the rest. Their approval shows their name, their mail domain and that they are a guest. A guest costs no seat.
+organisation who gets chosen documents, one spec, or [questions to answer](question-sets.md), and nothing else: no list of
+projects, no list of people, no search over the rest. Their approval shows their name, their mail domain and that they are a
+guest. A guest costs no seat.
 
 Somebody from outside who works with you for a while gets [a role on one project](#a-role-on-a-whole-project) instead (SGN-10):
 they use its pages like a member with that role, and see nothing else of your organisation. Every access ends by itself.
@@ -20,6 +21,10 @@ guests, and for developers. Why guests are built the way they are is in
 | Comment, answer, correct and delete their own, close a thread they began | | yes | yes |
 | Approve the phase of the document, take the approval back, send it back where the phase has steps | | | yes |
 | Decide a [change request](change-requests.md#who-decides) they were asked to decide | | | yes |
+
+A guest who was asked something (SCP-6) reads and answers their own questions and sees the introduction to them, not one
+word of the project's documents ([question-sets.md](question-sets.md#answering)). That access ends with the last day of the
+questions, so nobody is asked to extend or to confirm it.
 
 Such a guest never changes the text, and never sees the project, the other documents of a spec they were given one document
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's
@@ -74,6 +79,8 @@ and the last day, which has to be named here.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
   its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it.
+- They can be [asked questions](question-sets.md), like every guest, and answer them on the page **Shared with you** leads to.
+  The questions of a project and what others answered are for its members.
 - A project has at most 50 guests and open invitations with a role on it.
 - **The agent** is off for them. An organisation can allow it under **Settings > Guests**; its answers count on the
   organisation's account and budget, and each guest gets a number of answers a month of their own (100, from 1 to 10,000). The
@@ -181,7 +188,8 @@ about an organisation of your own.
   gets. Every other route refuses them, and that test proves it.
 - **A new table** of an organisation shows a guest nothing. If a guest has to read it, add a `guest_read` policy that asks
   `guest_documents()`, and the table to the test of row-level security in `guests.integration.ts`.
-- **A role on a project** (SGN-10) is a row of `org_guest_grants` without a spec and a document. A route is open to such a guest when
+- **A role on a project** (SGN-10) is a row of `org_guest_grants` without a spec, a document and somebody's questions
+  (`question_person_id`, SCP-6). A route is open to such a guest when
   it is in `GUEST_PROJECT_ROUTES` (`src/authz/guest-project-routes.ts`), a tool when it is in `AREA_TOOLS`. The database closes
   the rest: `area_limit` the other projects, `guest_limit` the tables of the organisation (the migrations `guest_projects`, `guest_project_indexes` and `guest_project_policies`). **A new
   table** without a project needs `guest_limit`, or a reason in `specs/guests/__tests__/guest-tables.integration.ts`.

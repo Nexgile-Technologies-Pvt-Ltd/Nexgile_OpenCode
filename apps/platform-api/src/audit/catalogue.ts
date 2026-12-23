@@ -1759,6 +1759,42 @@ export const AUDIT_ACTIONS = {
     description: "A project's notices about new code without a document were changed (RPO-8): which, whether the weekly summary is sent, and after how many files and days a folder is worth a notice (none when null).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['alert'], weekly: true, alert_files: 10, alert_days: 14 },
   },
+  'specs.release_fixes.found': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push to a release branch made a change that the default branch does not have: it is on the list (RPO-14). Never the branch, the commit or a path.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.on_main': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push brought a fix of a release branch to the default branch: it left the list (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.taken_back': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push took a fix back on its release branch: it left the list (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.item_made': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid, work_item_id: Uuid }),
+    description: 'A work item was made of a fix that is on a release branch and not on the default branch (RPO-14). Never the branch, the commit or a path.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.release_fixes.not_needed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A person said that the default branch does not need a fix of a release branch (RPO-14). Never the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.opened': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A fix of a release branch that was closed as not needed is open again (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   // IMP-1: what a spec touches (specs/impact/)
   'specs.impact.asked': {
     targetType: 'spec_impact_report',
@@ -1842,11 +1878,12 @@ export const AUDIT_ACTIONS = {
       with_area: z.literal(true).optional(),
       /** SGN-10: a role on the whole project. */
       whole_project: z.literal(true).optional(),
+      questions: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
     }),
-    description: 'Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
+    description: 'Somebody outside the organisation was invited to a spec or to documents of it, or is asked questions (SCP-6, `questions`), with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'approver', ends_on: '2027-03-22', added: false },
   },
   'specs.guest.invitation_resent': {
@@ -2644,6 +2681,56 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
   },
 
+  // SCP-6: questions for each role (ids, counts, days and outcomes; never a question, an answer, an address or a name).
+  'specs.question_set.created': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: Count, people: Count }),
+    description: 'A set of questions for a role was written: by a person as a draft, or by an agent as a proposal. How many questions it has and people it names.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 1 },
+  },
+  'specs.question_set.deleted': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A set of questions that was never sent was deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.question_set.sent': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1), people: z.number().int().min(1), outside: Count, due_on: z.iso.date() }),
+    description: 'A set of questions was sent: how many questions, to how many people, how many of them outside the organisation, and the last day of an answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 2, outside: 1, due_on: '2027-01-15' },
+  },
+  'specs.question_set.answered': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, again: z.boolean() }),
+    description: 'A person who was asked answered all their questions of a set; `again`: they had before, and others were added since.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', again: false },
+  },
+  'specs.question_set.closed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, early: z.boolean(), missing: Count }),
+    description: 'A set of questions was closed: by a person (`early`), or because its last day was over. How many answers were missing.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', early: false, missing: 3 },
+  },
+  'specs.question_set.until_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, due_on: z.iso.date(), reopened: z.boolean() }),
+    description: 'A sent set of questions got another last day; `reopened`: it was closed and is answered again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', due_on: '2027-01-22', reopened: true },
+  },
+  'specs.question_set.people_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, added: Count, removed: Count, outside: z.boolean(), passed_on: z.boolean() }),
+    description: 'Somebody was added to a set of questions that was sent, or taken out of it; `outside`: they are not of the organisation; `passed_on`: a person who was asked said that they know.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, outside: false, passed_on: false },
+  },
+  'specs.question.settled': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, outcome: z.enum(['requirement', 'open_point', 'settled']), answers: Count, by_itself: z.boolean() }),
+    description: 'What became of the answers to a question: a requirement was suggested, an open point was made or got a comment, or a person settled it. `by_itself`: the answers differ, and the point was made without a person.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', outcome: 'open_point', answers: 2, by_itself: true },
+  },
+
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
   'specs.demand_list.created': {
     targetType: 'demand_list',
@@ -3043,7 +3130,7 @@ export const AUDIT_ACTIONS = {
   'specs.work_item.ticket_changed': {
     targetType: 'work_item',
     details: z.strictObject({ item: WorkItemDetails.shape.item, there: z.boolean(), problems: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length) }),
-    description: 'JSY-2: the ticket that a work item follows was found (`there`), is not in its Jira project any more, or has other values than before that cannot be applied (the fields in `problems`). The item itself did not change.',
+    description: 'JSY-2: the ticket that a work item follows was found (`there`), is not in its project of the tracker any more, or has other values than before that cannot be applied (the fields in `problems`). The item itself did not change.',
     sample: { item: 'NEX-12', there: false, problems: [] },
   },
   'specs.work_item.commented': {
@@ -3923,7 +4010,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, on: z.boolean(), set_by_jira: TicketFields, set_here: TicketFields.optional(), priorities: Count, people: Count, statuses: Count.optional(), new_tickets: z.boolean().optional() }),
     description:
-      'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that Jira sets and those that are set here and sent, how many names of priorities and how many statuses got a meaning, for how many accounts of Jira it was said who they are, and whether new tickets become work items by themselves.',
+      'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that the tracker sets and those that are set here and sent, how many names of priorities and how many statuses got a meaning, for how many accounts of Jira it was said who they are, and whether new tickets become work items by themselves.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['assignee'], set_here: ['status'], priorities: 1, people: 12, statuses: 2, new_tickets: false },
   },
   'specs.tracker.sending_started': {
@@ -3935,7 +4022,7 @@ export const AUDIT_ACTIONS = {
   'specs.tracker.sending_refused': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, reason: z.string().max(60) }),
-    description: 'JSY-2: the sending was not started because Jira refused the token, or it lacks a right. Nothing was stored.',
+    description: 'JSY-2: the sending was not started because the tracker refused the sign-in, or it lacks a right. Nothing was stored.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'rights_missing' },
   },
   'specs.tracker.sending_stopped': {
@@ -3953,25 +4040,25 @@ export const AUDIT_ACTIONS = {
   'specs.tracker.ticket_made': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, item: z.string().max(40) }),
-    description: 'JSY-2: a person made a ticket in Jira of a work item (`item`: its key).',
+    description: 'JSY-2: a person made a ticket of a work item (`item`: its key).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item: 'NEX-12' },
   },
   'specs.tracker.webhook_made': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']), again: z.boolean() }),
-    description: 'JSY-2: a webhook was made by which Jira tells of changed tickets: by a `person` in Jira, with the address and secret of the answer, or by `nexgile` through the connection. `again`: it replaced one.',
+    description: 'JSY-2: a webhook was made by which the tracker tells of changed tickets: by a `person` there, with the address and secret of the answer, or by `nexgile` through the connection. `again`: it replaced one.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'person', again: false },
   },
   'specs.tracker.webhook_removed': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, by: z.enum(['person', 'nexgile']) }),
-    description: 'JSY-2: the webhook was taken away; its messages are refused from then on. `by`: who had made it in Jira.',
+    description: 'JSY-2: the webhook was taken away; its messages are refused from then on. `by`: who had made it there.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by: 'nexgile' },
   },
   'specs.tracker.webhook_refused': {
     targetType: 'tracker_project',
     details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
-    description: "JSY-2: a message of a project's Jira webhook was refused with 401, because its signature is missing or not made with the webhook's secret (at most one row per webhook a minute).",
+    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong (at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
   },
   // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).
@@ -4513,7 +4600,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.connection_removed': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ kind: ConnectionKind, copies: z.enum(['keep', 'delete']), sources: Count, files: Count }),
-    description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes. For Jira (JSY-1), the projects and their tickets.',
+    description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes. For Jira (JSY-1) and Azure DevOps Boards (JSY-4), the projects and their tickets.',
     sample: { kind: 'sharepoint', copies: 'keep', sources: 2, files: 340 },
   },
   'specs.knowledge.connection_refused': {

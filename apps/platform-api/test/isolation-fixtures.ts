@@ -22,6 +22,8 @@ import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_S
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } from '../src/specs/change-requests/service.ts'
 import { addPoint, type OpenPointsEnv } from '../src/specs/open-points/service.ts'
+import { questionSetsEnv } from '../src/specs/question-sets/env.ts'
+import { createSet, sendSets } from '../src/specs/question-sets/sets.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
@@ -88,6 +90,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
+import { aReleaseFix } from './helpers/release-fixes.ts'
 import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
@@ -986,6 +989,24 @@ function newCodeFixture(make: (f: ASpecProject & { folderId: string }, ctx: TwoO
   }
 }
 
+/** RPO-14: a fix on a release branch of A's project, in a file only A knows. */
+function releaseFixFixture(make: (f: { projectId: string; fixId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, notNeeded = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const path = `src/${crypto.randomUUID()}.ts`
+      const fixId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => aReleaseFix(tx, { projectId: p.projectId, repositoryId: p.connectionId as string, path, now: ctx.world.clock.now, ...(notNeeded ? { notNeeded: { by: owner, reason: 'Of A alone' } } : {}) }),
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, fixId }, ctx)
+      return { input, ids: [...p.ids, fixId, path], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** IMP-5: an urgent fix of A's project, whose pull request is merged, with words only A knows. */
 function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'done' = 'open'): IsolationFixture {
   return {
@@ -1266,6 +1287,46 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
       )
       const input = make({ ...p, documentId }, ctx)
       return { input, ids: [...p.ids, 'A secret requirement', 'A secret department'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SCP-6: a question set of A's project with its editor and somebody outside, not sent yet or sent. */
+function questionSetFixture(
+  state: 'draft' | 'open',
+  make: (s: ASpecProject & { setId: string; updatedAt: string; personId: string; askId: string; documentId: string; key: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
+      // each route makes a set in each pass: more people outside than an organisation invites in an hour or has as guests
+      const base = questionSetsEnv(ctx.world.deps)
+      const enforce = async () => ({ allowed: true, limit: null, used: 0, remaining: null, resetsAt: null })
+      const env = { ...base, countInvitation: async () => {}, guests: { ...base.guests, quotas: { enforce } } }
+      const documentId = p.documentIds[0] as string
+      const [title, question, outsider] = [`Secret questions ${p.key}`, `A secret question ${p.key}?`, uniqueEmail('asked', 'guests.test')]
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const set = await createSet(tx, env, actor, p.projectId, {
+            title,
+            intro: 'A secret introduction',
+            forRole: 'A secret role',
+            dueOn: new Date(ctx.world.clock.now + 7 * 86_400_000).toISOString().slice(0, 10),
+            questions: [{ kind: 'text', text: question, documentId }],
+            people: [{ userId: ctx.members.A.editor.userId }, { email: outsider }],
+          })
+          if (state === 'open') await sendSets(tx, env, actor, p.projectId, { sets: [{ id: set.id, updatedAt: set.updatedAt }] })
+          const [row] = await tx.named('test.question_set')<{ askId: string | null; key: string }>`
+            select (select a.id from question_asks a join question_set_people w on w.id = a.person_id where a.set_id = q.set_id and not w.outside) as "askId", q.same_key as key
+            from question_set_questions q where q.set_id = ${set.id}`
+          return { setId: set.id, updatedAt: set.updatedAt, personId: set.asks.find((x) => !x.outside)!.id, askId: row!.askId ?? crypto.randomUUID(), key: row!.key }
+        },
+        { userId: actor.userId },
+      )
+      const input = make({ ...p, ...made, documentId }, ctx)
+      return { input, ids: [...p.ids, made.setId, title, question, outsider, 'A secret introduction', 'A secret role'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3163,6 +3224,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'webhooks.jira': {
     exempt: "Jira's webhook: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and no signature all answer 401 (trackers/sync/__tests__/webhooks.integration.ts)",
   },
+  'webhooks.azure_boards': {
+    exempt: "Azure DevOps' service hooks: carry the secret of the one project they belong to and take no organisation id; an unknown id, a wrong secret and none all answer 401 (trackers/azure/__tests__/azure.integration.ts)",
+  },
   'webhooks.figma': {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
     // the passcode is in the message, so one without a body is no message (400)
@@ -3819,6 +3883,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.changeRequests.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'guest.changeRequests.get': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), requestId: r.id } })),
   'guest.changeRequests.decide': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), requestId: r.id }, body: { decision: 'accepted', reason: 'Decided by B', version: r.version } })),
+  // SCP-6: the question sets of A's project, their people and answers, and the questions of A's editor, by B's members
+  'specs.questionSets.list': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
+  'specs.questionSets.create': questionSetFixture('draft', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { title: 'Asked by B' } })),
+  'specs.questionSets.send': questionSetFixture('draft', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { sets: [{ id: s.setId, updatedAt: s.updatedAt }] } })),
+  'specs.questionSets.get': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.questionSets.save': questionSetFixture('draft', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, body: { title: 'Renamed by B', updatedAt: s.updatedAt } })),
+  'specs.questionSets.delete': questionSetFixture('draft', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.questionSets.close': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.questionSets.until': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, body: { dueOn: new Date(ctx.world.clock.now + 9 * 86_400_000).toISOString().slice(0, 10) } })),
+  'specs.questionSets.addPerson': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, body: { userId: ctx.members.A.viewer.userId } })),
+  'specs.questionSets.removePerson': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId, personId: s.personId } })),
+  'specs.questionSets.remind': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId, personId: s.personId } })),
+  'specs.questionAnswers.list': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
+  'specs.questionAnswers.settle': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, body: { key: s.key, answersKey: 'a'.repeat(64), outcome: { kind: 'settled', note: 'Settled by B' } } })),
+  'specs.questionSets.mine': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), setId: s.setId } })),
+  'specs.questionSets.answer': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), askId: s.askId }, body: { answer: 'given', words: 'Answered by B' } })),
+  'guest.questionSets.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'guest.questionSets.get': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), setId: s.setId } })),
+  'guest.questionSets.answer': questionSetFixture('open', (s, ctx) => ({ params: { orgId: A(ctx), askId: s.askId }, body: { answer: 'given', words: 'Answered by B' } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
   'specs.openPoints.list': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { state: 'all' } })),
   'specs.openPoints.get': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
@@ -4024,6 +4107,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.newCode.putBack': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId } }), true),
   'specs.newCode.link': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { documentId: f.documentIds[1] as string } })),
   'specs.newCode.settings': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { weekly: false, alert: null } })),
+  // RPO-14: another organisation's fixes on release branches answer not_found, on every route
+  'specs.releaseFixes.list': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.releaseFixes.makeItem': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } })),
+  'specs.releaseFixes.close': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId }, body: { reason: 'Closed by B' } })),
+  'specs.releaseFixes.open': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } }), true),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

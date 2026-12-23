@@ -9,10 +9,12 @@ import { createFakeAzureDevOps, DEVOPS_HOST, ENTITLEMENTS_HOST, LOGIN_HOST, type
 import { createFakeNetwork } from '../../../../../test/fakes/fake-network.ts'
 import { madeUpCertificate } from '../../../../../test/fakes/certificate.ts'
 import { serveSources, type SourceServer } from '../../../../../test/fakes/source-server.ts'
-import { AzureBusyError, AzureDevOpsApi, AzurePace, AzureRefusedError, PATIENCE_REQUEST_MS, type AzureShared } from '../api.ts'
+import { AzureBusyError, AzureDevOpsApi, AzureRefusedError, PATIENCE_REQUEST_MS, type AzureShared } from '../api.ts'
 import { azureProblem, azureRepo } from '../connection.ts'
-import { AzureSignInError, checkCredential, credentialOfInput, credentialOfStored, EntraTokens, retryAfterSecondsOf, type AzureCredential } from '../entra.ts'
-import { AzureOrganisationError, inspectOrganisation, listAzureBranches, listAzureRepositories, organisationOf, readRepositories, repositoryAddress, repositoryOf } from '../organisation.ts'
+import { AzureSignInError, checkCredential, credentialOfInput, credentialOfStored, EntraTokens, type AzureCredential } from '../entra.ts'
+import { organisationOf } from '../names.ts'
+import { AzureOrganisationError, inspectOrganisation, listAzureBranches, listAzureRepositories, readRepositories, repositoryAddress, repositoryOf } from '../organisation.ts'
+import { AzurePace, retryAfterSecondsOf } from '../pace.ts'
 
 const APP = '3f0a1c5e-1111-4222-8333-444455556666'
 const PUBLIC = ['13.107.42.20']

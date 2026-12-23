@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { TRACKER_SENDING_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type TrackerOwners, type WorkItemStatus, type WorkItemTicketField } from '@nexgile/platform-client'
 import { priorityProposal } from '../../mapping.ts'
+import { productOf } from '../../products.ts'
 import { sendsOf, type Known } from '../../sync/rules.ts'
 import { knownAfter, labelsThere, planFor, statusesFor, titleThere, type ItemNow, type MeaningsThere, type MeantStatus, type Plan, type TicketNow } from '../rules.ts'
 
@@ -19,6 +20,7 @@ const mean = (more: Partial<MeaningsThere> = {}): MeaningsThere => ({
   dropped: (name) => /won't/i.test(name),
   statuses: SIMPLE,
   chosen: {},
+  forms: productOf('jira_cloud').forms,
   ...more,
 })
 const NOW = new Date('2026-12-23T10:00:00.000Z')
@@ -71,7 +73,7 @@ describe('each field', () => {
   })
 
   test('labels have no spaces there; order and case are no difference', () => {
-    expect(labelsThere(['needs care', 'Needs  care', ' ', 'shop'])).toEqual(['Needs-care', 'shop'])
+    expect(labelsThere(['needs care', 'Needs  care', ' ', 'shop'], productOf('jira_cloud').forms)).toEqual(['Needs-care', 'shop'])
     expect(plan({ labels: ['SHOP', 'needs-care'] }, { labels: ['needs care', 'shop'] }).steps).toEqual([])
     expect(plan({ labels: ['shop'] }, { labels: ['shop', 'needs care'] }).edit).toEqual({ labels: ['shop', 'needs-care'] })
   })
@@ -220,7 +222,7 @@ test('10,000 made-up pairs with any owners: the ticket gets what the item says, 
     if (sends.includes('dueDate') && item.dueDate !== null) expect(now.dueDate).toBe(item.dueDate)
     if (sends.includes('priority') && item.priority !== 'none') expect(m.priority(now.priority!)).toBe(item.priority)
     if (sends.includes('assignee') && item.assignee?.userId === 'u-mia') expect(now.assignee?.accountId).toBe('mia')
-    if (sends.includes('labels') && item.labels.length > 0) expect(now.labels.map((l) => l.toLowerCase()).toSorted()).toEqual(labelsThere(item.labels).map((l) => l.toLowerCase()).toSorted())
+    if (sends.includes('labels') && item.labels.length > 0) expect(now.labels.map((l) => l.toLowerCase()).toSorted()).toEqual(labelsThere(item.labels, productOf('jira_cloud').forms).map((l) => l.toLowerCase()).toSorted())
     const known = knownAfter(first, {}, new Set(first.steps.map((s) => s.field)), now)
     const second = planFor(sends, now, item, known, m, NOW)
     expect(second.steps).toEqual([])

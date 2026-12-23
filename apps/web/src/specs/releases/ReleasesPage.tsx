@@ -5,7 +5,8 @@
  *
  * Every role reads them, opens a frozen one and downloads it. Owners and Admins plan, change and freeze, and set what
  * stops a freeze; only an Owner deletes. The buttons follow the API's `allowed`, which checks each request again. A
- * release that names code has **Ask about this release** for everyone who may ask the agent (RPO-10).
+ * release that names code has **Ask about this release** for everyone who may ask the agent (RPO-10). Below them stand the
+ * fixes on release branches that the default branch does not have (RPO-14, `ReleaseFixesSection`).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +21,9 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { rightsOf } from '../automations/model'
 import { useProjectEvents } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
 import { WithProject } from '../pages/ProjectHomePage'
 import { releaseComparePath, releasePath, scopePath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
@@ -28,6 +31,7 @@ import { AskAboutRelease } from './AskAgentButtons'
 import { releaseProblem } from './model'
 import { DownloadRelease, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
 import { DeleteReleaseDialog, FreezeDialog, PolicyDialog } from './ReleaseDialogs'
+import { ReleaseFixesSection } from './ReleaseFixesSection'
 import { ReleaseForm } from './ReleaseForm'
 
 const PAGE = 25
@@ -134,6 +138,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [said, setSaid] = useState('')
   const reads = useRef(0)
+  const fixesOn = useFlag('specs.release_fixes', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
 
   const read = useCallback(
@@ -215,6 +220,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
         )}
         {list.status === 'ready' && list.moreError != null && <SpecsProblemNotice problem={releaseProblem(list.moreError)} />}
         {list.status === 'ready' && list.nextCursor && <SecondaryButton className="self-center" onClick={() => void more()} disabled={list.loadingMore} data-releases-more="">{list.loadingMore ? t('specs.releases.loading') : t('specs.releases.list.more')}</SecondaryButton>}
+        {fixesOn && <ReleaseFixesSection {...params} orgSlug={org.slug} projectKey={project.key} write={projectAllows(project, 'workItem.write')} automations={rightsOf(project.myRole).canManage} client={client} />}
         {list.status === 'ready' && <DeletedReleases deleted={list.deleted} />}
       </section>
       {dialog?.kind === 'new' && <ReleaseForm {...params} client={client} onClose={close} onSaved={({ release: r }) => done(t(r.state === 'frozen' ? 'specs.releases.said.frozen' : 'specs.releases.said.planned', { name: r.name }))} />}

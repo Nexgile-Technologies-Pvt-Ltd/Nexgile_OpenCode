@@ -74,7 +74,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   // AUTO-3: which of several triggers started it, in words
   const triggers = triggersOf(automation)
   const firedNumber = firedTriggerNumber(run, triggers)
-  const firedTrigger = firedNumber ? triggerWords(triggers[firedNumber - 1]!, locale, (k) => t(k)) : null
+  const firedTrigger = firedNumber ? triggerWords(triggers[firedNumber - 1]!, locale, (k, v) => t(k, v)) : null
   const action = actionWords(automation.action, (k) => t(k))
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null

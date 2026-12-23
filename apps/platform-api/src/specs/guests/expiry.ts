@@ -21,7 +21,7 @@ import { notifyOrgRightsChanged } from '../collab/rights.ts'
 import { leaveProjects } from './leave.ts'
 import { endEmptyStays, lockGuests } from './service.ts'
 import { askBeforeEnd, askNow, askToConfirm, pauseBefore, pauseUnconfirmed, reviewDue } from './review.ts'
-import { DAY_MS } from './store.ts'
+import { DAY_MS, isWhole } from './store.ts'
 
 export const GUEST_EXPIRY_JOB = 'guests.expire'
 export const GUEST_CLEANUP_JOB = 'guests.cleanup'
@@ -45,11 +45,11 @@ export function guestExpiryEnv(deps: AppDeps): GuestExpiryEnv {
 
 async function expireIn(env: GuestExpiryEnv, tx: OrgTx, now: Date): Promise<number> {
   await lockGuests(tx)
-  const over = await tx.named('guests.expired')<{ id: string; guestId: string; projectId: string; specId: string | null; documentId: string | null }>`
+  const over = await tx.named('guests.expired')<{ id: string; guestId: string; projectId: string; specId: string | null; documentId: string | null; questionPersonId: string | null }>`
     update org_guest_grants set ended_at = ${now} where org_id = ${tx.orgId} and guest_id is not null and ended_at is null and ends_at <= ${now}
-    returning id, guest_id as "guestId", project_id as "projectId", spec_id as "specId", document_id as "documentId"`
+    returning id, guest_id as "guestId", project_id as "projectId", spec_id as "specId", document_id as "documentId", question_person_id as "questionPersonId"`
   if (over.length === 0) return 0
-  await leaveProjects(env, tx, over.filter((g) => g.specId === null && g.documentId === null), now, null)
+  await leaveProjects(env, tx, over.filter(isWhole), now, null)
   for (const g of over) {
     await recordSpecsEvent(tx, env.specs, {
       projectId: g.projectId,
@@ -92,8 +92,8 @@ export async function expireGuests(env: GuestExpiryEnv): Promise<EndingCounts> {
         select distinct o."orgId" from (
           select gr.org_id as "orgId" from org_guest_grants gr join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
           left join org_guest_settings s on s.org_id = gr.org_id
-          where gr.guest_id is not null and gr.ended_at is null and (gr.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`gr`)}
-            or (p.archived_at is null and gr.paused_at is null and (gr.review_asked_at < ${pauseBefore(now)} or (gr.review_asked_at is null and ${reviewDue(tx, now)}))))
+          where gr.guest_id is not null and gr.ended_at is null and (gr.ends_at <= ${now} or (gr.question_person_id is null and (${askNow(tx, now, tx.fragment`gr`)}
+            or (p.archived_at is null and gr.paused_at is null and (gr.review_asked_at < ${pauseBefore(now)} or (gr.review_asked_at is null and ${reviewDue(tx, now)}))))))
           union all
           select m.org_id from memberships m where m.ends_at is not null and (m.ends_at <= ${now} or ${askNow(tx, now, tx.fragment`m`)})) o
         where ${after}::uuid is null or o."orgId" > ${after}::uuid order by o."orgId" limit ${BATCH}`,

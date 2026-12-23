@@ -27,6 +27,7 @@ import {
   type AgentPromptToolPolicy,
   type AutomationActionType,
   type GitProvider,
+  type ReleaseBranch,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -44,6 +45,7 @@ import {
   JOB_TARGETS,
   MODE_KEYS,
   PERMISSION_MODES,
+  releaseBranchesHostHintKey,
   TOOL_POLICY_KEYS,
   toolsDraftOf,
   isProgrammeTool,
@@ -85,6 +87,8 @@ export interface AutomationFormProps {
   specs: readonly { id: string; title: string }[]
   /** The project's repositories (`gitRepositoryId`, `fullName`, the host's kind). */
   repositories: readonly AutomationRepository[]
+  /** RPO-14: the branches the project's releases name; null when release branches are not offered (its kill switch). */
+  releaseBranches?: readonly ReleaseBranch[] | null
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
   skills?: readonly { name: string; title: string }[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
@@ -229,6 +233,39 @@ function ToolTable({ id, tools, programme, onChange, disabled, error, badTool }:
 }
 
 /**
+ * RPO-14: **Also check release branches** of a code push: the branches the project's releases name, whichever these are at
+ * the time of the push, and names or patterns a person writes. At least one of the two.
+ */
+function ReleaseBranchFields({ uid, draft: d, off, field, error, provider, branches, onChange: set }: { uid: string; draft: TriggerDraft; off: boolean; field(name: 'releaseBranches' | 'ofReleases' | 'releasePatterns'): FieldKey; error: string | null; provider: GitProvider | undefined; branches: readonly ReleaseBranch[]; onChange(patch: Partial<TriggerDraft>): void }) {
+  const { t } = useTranslation()
+  const named = branches.filter((b) => b.gitRepositoryId === d.repositoryId)
+  const hostHint = releaseBranchesHostHintKey(provider)
+  return (
+    <div className="flex flex-col gap-3">
+      <Check id={`${uid}-releases`} field={field('releaseBranches')} label={t('specs.automations.editor.releaseBranches')} hint={t('specs.automations.editor.releaseBranchesHint')} checked={d.releaseBranches} disabled={off} onChange={(v) => set({ releaseBranches: v })} />
+      {d.releaseBranches && (
+        <div role="group" aria-label={t('specs.automations.editor.releaseBranches')} className="ml-6 flex flex-col gap-3" data-automation-release-branches={named.length}>
+          <div className="flex flex-col gap-1">
+            <Check id={`${uid}-of-releases`} field={field('ofReleases')} label={t('specs.automations.editor.ofReleases')} hint={t(named.length === 0 ? 'specs.automations.editor.ofReleasesNone' : 'specs.automations.editor.ofReleasesHint')} checked={d.ofReleases} disabled={off} onChange={(v) => set({ ofReleases: v })} />
+            {named.length > 0 && (
+              <ul className="flex list-disc flex-col gap-0.5 pl-9 text-label-sm" aria-label={t('specs.automations.editor.ofReleasesNow')}>
+                {named.map((b) => (
+                  <li key={b.branch} className="wrap-anywhere" data-automation-release-branch={b.branch}>
+                    <span className="font-mono">{b.branch}</span> <span className="text-foreground/70">({b.releases.join(', ')}{b.gone ? `; ${t('specs.releaseFixes.branchGone')}` : ''})</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <Area id={`${uid}-release-patterns`} field={field('releasePatterns')} rows={2} label={t('specs.automations.editor.releasePatterns')} hint={t('specs.automations.editor.releasePatternsHint')} value={d.releasePatterns} disabled={off} error={error} onChange={(v) => set({ releasePatterns: v })} />
+          {hostHint && <p className="text-label-sm text-foreground/70" data-automation-release-host="">{t(hostHint)}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
  * AUTO-3: one trigger's fields (its type and settings). The first trigger's fields carry their own names
  * (`data-automation-field="cron"`); another's `triggers.<n>.<field>`, as its problems are named.
  */
@@ -239,6 +276,7 @@ function TriggerFields({
   off,
   problem,
   repositories,
+  releaseBranches,
   specs,
   onChange: set,
 }: {
@@ -248,12 +286,13 @@ function TriggerFields({
   off: boolean
   problem(field: FieldKey): string | null
   repositories: readonly AutomationRepository[]
+  releaseBranches: readonly ReleaseBranch[] | null
   specs: readonly { id: string; title: string }[]
   onChange(patch: Partial<TriggerDraft>): void
 }) {
   const { t } = useTranslation()
-  // a field of this trigger (`statusFrom`, `specId` and `linkedFilesOnly` have no problem of their own)
-  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'linkedFilesOnly'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
+  // a field of this trigger (`statusFrom`, `specId` and the checkboxes have no problem of their own)
+  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'linkedFilesOnly' | 'releaseBranches' | 'ofReleases'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
   return (
     <>
       <Select id={`${uid}-trigger`} field={key('triggerType')} label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} error={problem(key('triggerType'))} onChange={(v) => set({ triggerType: v as TriggerDraft['triggerType'] })}>
@@ -286,6 +325,7 @@ function TriggerFields({
           </Select>
           <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t(branchesHintKey(repositories.find((r) => r.id === d.repositoryId)?.provider))} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
           <Check id={`${uid}-linked`} field={key('linkedFilesOnly')} label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
+          {(releaseBranches !== null || d.releaseBranches) && <ReleaseBranchFields uid={uid} draft={d} off={off} field={key} error={problem(key('releasePatterns'))} provider={repositories.find((r) => r.id === d.repositoryId)?.provider} branches={releaseBranches ?? []} onChange={set} />}
         </>
       )}
       {(d.triggerType === 'document_created' || d.triggerType === 'document_edited') && (
@@ -354,7 +394,7 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.when')}>
         {d.moreTriggers.length > 0 && <p className="text-label-sm text-foreground/70" data-automation-triggers-hint="">{t('specs.automations.editor.triggersAny')}</p>}
-        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} specs={p.specs} onChange={(patch) => set(patch)} />
+        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} releaseBranches={p.releaseBranches ?? null} specs={p.specs} onChange={(patch) => set(patch)} />
         {d.moreTriggers.map((more, i) => (
           <fieldset key={i} className="flex flex-col gap-3 rounded-md border border-dashed border-border p-3" data-automation-trigger={i + 1}>
             <legend className="px-1 text-label-sm font-semibold">{t('specs.automations.editor.triggerN', { n: i + 2 })}</legend>
@@ -365,6 +405,7 @@ export function AutomationForm(p: AutomationFormProps) {
               off={off}
               problem={problem}
               repositories={p.repositories}
+              releaseBranches={p.releaseBranches ?? null}
               specs={p.specs}
               onChange={(patch) => set({ moreTriggers: d.moreTriggers.map((m, j) => (j === i ? { ...m, ...patch } : m)) })}
             />

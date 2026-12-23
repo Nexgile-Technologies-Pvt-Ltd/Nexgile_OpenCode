@@ -158,8 +158,9 @@ goes on by itself after that.
 
 ### Connections to SharePoint, Google Drive, Notion and Confluence
 
-An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
-on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira and
+Azure DevOps Boards are connected on the same page, for their tickets: [Tickets from Jira](jira.md),
+[Tickets from Azure DevOps Boards](azure-boards.md). Nobody at Nexgile gets access by itself: your own IT makes
 an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
@@ -194,8 +195,8 @@ A connection does not depend on the person who made it (SRC-9): it signs in with
 - **A person's own account ends with that person.** When the check finds that a token belongs to one, the card says so. Ask your
   IT for a service account instead. A token of Figma always belongs to a person.
 - **Before the sign-in ends** we tell who looks after the connection and all Owners, in the app and by email: 30, 14, 7 and 1 day
-  before, and on the day. The end of a certificate is read from it. SharePoint, Atlassian, Google and Figma do not tell us when a secret or a token
-  ends, so type that day when you connect; without it we can only tell you afterwards.
+  before, and on the day. The end of a certificate is read from it. SharePoint, Atlassian, Azure DevOps, Google and Figma do not tell us when a
+  secret or a token ends, so type that day when you connect; without it we can only tell you afterwards.
 - **We check every connection once a day**, also when nothing is copied through it. When it is not let in any more, we tell the
   same people once.
 - **Replace sign-in** tries the new one first. It must belong to the same tenant or address and read the same places, else

@@ -14,6 +14,10 @@
  * - Google Drive (SRC-12): a service account signs a statement with its key, which Google changes for an access token that may
  *   read and nothing else. The token is kept and renewed as Microsoft's. The key file names an address to sign in at; ours is
  *   fixed. Google says with a 403 that we ask too often, and that its interface is turned off: the answer's `reason` tells.
+ * - Azure DevOps (JSY-4): an app of Entra ID like SharePoint's, whose rights are its access in Azure DevOps, or a personal
+ *   access token. A sign-in that is not good is not always a 401 there: a redirect to the sign-in page and the page itself
+ *   (203) say it too. It also asks to wait with answers that worked: the next calls wait for a short time, and after some
+ *   more that finish what was begun the caller has to come back.
  * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
  *   scope is a 403 there, told apart by its words.
  *
@@ -26,7 +30,10 @@
 import { createHash, X509Certificate, type KeyObject } from 'node:crypto'
 import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
+import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
+import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
 import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
@@ -64,7 +71,7 @@ export interface ConnectionSession {
    */
   granted(): string[] | null
   /**
-   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's or Notion's API or the base address of Confluence or Jira, or to a full address on a host of the
+   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's or Notion's API or the base address of Confluence, Jira or Azure DevOps, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
    * caller's to read.
    */
@@ -73,6 +80,12 @@ export interface ConnectionSession {
 
 const TOKEN_EARLY_MS = 5 * 60_000
 const ASSERTION_SECONDS = 600
+
+/** Azure DevOps: how long the calls of a session wait in all, and how many more it makes when it is asked to wait longer than that. */
+const PATIENCE_MS = 10_000
+const CALLS_TO_FINISH = 20
+/** What each identity was asked to wait, for every session of this process. */
+const AZURE_PACE = new AzurePace()
 
 /** `ISV|<company>|<app>/<version>` is the form Microsoft asks for; it is as good for the others. */
 export const userAgentOf = (version: string): string => `ISV|Nexgile|Specs/${version.replace(/[^A-Za-z0-9.+_-]/g, '').slice(0, 40) || '0'}`
@@ -207,6 +220,8 @@ export function signInProblem(res: SafeResponse): ConnectionProblem {
 export function openSession(kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, opts: SessionOptions): ConnectionSession {
   const allowHost = (host: string) => mayCall(kind, config, host)
   const agent = userAgentOf(opts.version)
+  const azure = kind === 'azure_devops'
+  const azureRefused = () => new ConnectionProblem('credential_refused', 'token' in credential ? 'Azure DevOps refused the token.' : 'Azure DevOps refused the app. It is not a user of the organisation, or was removed from it.')
   /** One call as it leaves, signed by `signature` unless that is null. */
   const send = async (address: string, init: SessionRequest, signature: string | null): Promise<SafeResponse> => {
     const signals = [opts.signal, init.signal].filter((s): s is AbortSignal => s !== undefined)
@@ -214,11 +229,13 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       return await safeFetch(address, {
         ...opts.rules,
         ...init,
-        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(kind === 'notion' ? { 'notion-version': NOTION_VERSION } : {}), ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
+        // Azure DevOps then refuses a call that is not signed in, and shows no page to sign in on
+        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(kind === 'notion' ? { 'notion-version': NOTION_VERSION } : {}), ...(azure ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}), ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
         allowHost,
         ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
       })
     } catch (err) {
+      if (azure && signature && err instanceof SafeFetchError && err.reason === 'redirect') throw azureRefused()
       throw problemOf(err)
     }
   }
@@ -236,18 +253,20 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', figma: 'Figma' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', figma: 'Figma', azure_devops: 'Azure DevOps' }[kind]
 
-  async function microsoftToken(again: boolean, scope: string = GRAPH_SCOPE): Promise<string> {
+  async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)
     if (known && !again && known.until > opts.now()) return known.value
-    const address = `https://${MICROSOFT_LOGIN_HOST}/${encodeURIComponent(config.tenant!)}/oauth2/v2.0/token`
-    const form = new URLSearchParams({ client_id: config.clientId!, scope, grant_type: 'client_credentials' })
+    if (!('secret' in credential || 'certificate' in credential)) throw new ConnectionProblem('credential_refused', 'This is not a credential of an app.')
+    const { tenant = config.tenant!, clientId = config.clientId! } = credential
+    const address = `https://${MICROSOFT_LOGIN_HOST}/${encodeURIComponent(tenant)}/oauth2/v2.0/token`
+    const form = new URLSearchParams({ client_id: clientId, scope, grant_type: 'client_credentials' })
     if ('secret' in credential) form.set('client_secret', credential.secret)
-    else if ('certificate' in credential) {
+    else {
       form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
-      form.set('client_assertion', await assertionOf(credential, config.clientId!, address, opts.now()))
-    } else throw new ConnectionProblem('credential_refused', 'This is not a credential of an app.')
+      form.set('client_assertion', await assertionOf(credential, clientId, address, opts.now()))
+    }
     const res = await send(address, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
     const answer = jsonOf(res)
     if (res.status !== 200 || typeof answer.access_token !== 'string') throw signInProblem(res)
@@ -270,8 +289,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     tokens.set(scope, { value, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) })
     return value
   }
-  /** For the two that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
-  const signsIn = kind === 'sharepoint' ? microsoftToken : kind === 'google_drive' ? googleToken : null
+  /** For those that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
+  const signsIn = kind === 'sharepoint' || (azure && !('token' in credential)) ? microsoftToken : kind === 'google_drive' ? googleToken : null
 
   /** The id of a Cloud site, which anybody may ask the site for. */
   async function findGateway(): Promise<string> {
@@ -294,6 +313,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const tokenHeader = (): string => {
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', `This is not a token of ${product}.`)
     if (kind === 'figma') return credential.token
+    // the name before the colon says nothing there
+    if (azure) return `Basic ${Buffer.from(`:${credential.token}`).toString('base64')}`
     return credential.email ? `Basic ${Buffer.from(`${credential.email}:${credential.token}`).toString('base64')}` : `Bearer ${credential.token}`
   }
 
@@ -334,6 +355,24 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}` }
   const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, google_drive: googleRefusal, notion: notionRefusal }
 
+  /** Whose calls Azure DevOps counts together. */
+  const identity = azure ? createHash('sha256').update(JSON.stringify([config.address, 'token' in credential ? credential.token : [config.clientId, credential]])).digest('hex') : ''
+  let patience = PATIENCE_MS
+  let toFinish = CALLS_TO_FINISH
+  async function azureTurn(signal: AbortSignal | undefined): Promise<void> {
+    const until = AZURE_PACE.until(identity, opts.now())
+    if (until === null) return
+    const wait = until - opts.now()
+    if (wait <= patience) {
+      patience -= wait
+      const signals = [opts.signal, signal].filter((s): s is AbortSignal => s !== undefined)
+      await sleep(wait, undefined, signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}).catch(() => {
+        throw new ConnectionProblem('unreachable', 'The call was given up while Azure DevOps asked us to wait.')
+      })
+      AZURE_PACE.waited(identity, until)
+    } else if (--toFinish < 0) throw new BusyProblem('too_many_requests', 'Azure DevOps asks us to wait.', String(Math.ceil(wait / 1000)))
+  }
+
   return {
     kind,
     config,
@@ -352,9 +391,14 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       }
       const base = API[kind] ?? (isCloud(kind) ? await findGateway() : config.address!)
       const address = path.startsWith('/') ? `${base}${path}` : path
+      if (azure) await azureTurn(init.signal)
       let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
       if (signsIn && !unsigned && res.status === 401) res = await send(address, init, `Bearer ${await signsIn(true)}`)
+      if (azure) {
+        AZURE_PACE.note(identity, res, opts.now())
+        if (res.status === 401 || res.status === 203) throw azureRefused()
+      }
       if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', kind === 'sharepoint' ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
       const refused = res.status === 403 && !unsigned ? REFUSALS[kind]?.(res) : null
       if (refused) throw refused

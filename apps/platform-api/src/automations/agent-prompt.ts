@@ -17,6 +17,8 @@
  *   codes only, never a title or text, which are data the agent reads through its tools; KB-5: a schedule, a set time
  *   or Run now has no record, and the message says so with the time it was due), the tools it may not call or that
  *   wait for a person, and that open questions become comments (nobody answers in the conversation).
+ * - RPO-14: a push to a release branch says so in words, with how a comment names the branch (`releaseLines`), because the
+ *   project's own copy of the skill may be older than that.
  * - AUTO-2: the project skill the instructions follow (`action.skill`): its text (front matter left out, at most
  *   `AUTOMATION_LIMITS.agentSkillChars` characters) in a `<skill>` section whose tags the text cannot write;
  *   a skill the project no longer has (deleted or renamed) is named as missing, and the run goes on with the
@@ -150,6 +152,26 @@ const SUMMARY_KEYS = [
 ] as const
 
 const ID_OR_CODE = /^[A-Za-z0-9_.:-]{1,100}$/
+/** A branch as a message names it: no spaces, quotes or backticks, which a branch's name may have too. */
+const BRANCH = /^[A-Za-z0-9_./+#@=,-]{1,255}$/
+
+/**
+ * RPO-14: what a run for a push to a release branch is told (`branch` of its summary, `mainBranch` the default one). A name
+ * with other characters is not repeated: whoever can push chooses it. Pure.
+ */
+function releaseLines(summary: AgentPromptMessageInput['triggerSummary']): string[] {
+  const { branch, mainBranch, commit } = summary
+  if (summary.type !== 'code_push' || typeof branch !== 'string') return []
+  const main = typeof mainBranch === 'string' && BRANCH.test(mainBranch) ? mainBranch : 'the default branch'
+  if (!BRANCH.test(branch)) return ['', `This push went to a release branch, not to ${main}. Its name has characters that are left out here. Say in each comment that it is about a release branch.`]
+  const since = typeof commit === 'string' && ID_OR_CODE.test(commit) ? ` since commit ${commit.slice(0, 7)}` : ''
+  return [
+    '',
+    `This push went to the release branch ${branch}, not to ${main}. Read what changed from the push itself: the repository's files that you read elsewhere are those of ${main}.`,
+    `Call list_linked_documents with branch: ${branch}. A document it lists with a release describes that release; any other describes ${main}.`,
+    `Begin each comment with "On ${branch}${since}:" and what the code does there now. When the document describes ${main}, end the comment's text with "The document describes ${main}." and do not call the document wrong: it may be right for ${main}.`,
+  ]
+}
 
 export interface AgentPromptMessageInput {
   automationName: string
@@ -246,6 +268,7 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
     ...(m.knowledgeFile ? knowledgeFileLines(m.knowledgeFile) : []),
     '',
     firstRun ? `What started this run: ${fired.join(', ')}.` : startedLine(m.triggerSummary, fired),
+    ...releaseLines(m.triggerSummary),
   ]
   // SYNC-1.2: the first run a person started when they added a Recommended automation: no record, the skill's own scope
   if (firstRun) {

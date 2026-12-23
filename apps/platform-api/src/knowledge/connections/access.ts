@@ -61,12 +61,13 @@ const SERVICE_ACCOUNT = /@serviceaccount\.atlassian\.com$/i
 
 /**
  * Whether the credential belongs to a person's own account and not to one for programs; null: only a member's address says
- * so (`isAddressOfMember`). The apps of Microsoft and the service accounts of Google belong to nobody, a token of Figma always
- * to a person, and Atlassian's Cloud takes a token without an address of a service account only.
+ * so (`isAddressOfMember`). The apps of Microsoft (also in Azure DevOps) and the service accounts of Google belong to nobody, a
+ * token of Figma always to a person, and Atlassian's Cloud takes a token without an address of a service account only.
  */
 export function isOwnAccount(kind: KnowledgeConnectionKind, credential: ConnectionCredential): boolean | null {
   if (kind === 'sharepoint' || kind === 'google_drive') return false
   if (kind === 'figma') return true
+  if (kind === 'azure_devops' && !('token' in credential)) return false
   if (!isCloud(kind)) return null
   return 'email' in credential && credential.email !== undefined && !SERVICE_ACCOUNT.test(credential.email)
 }

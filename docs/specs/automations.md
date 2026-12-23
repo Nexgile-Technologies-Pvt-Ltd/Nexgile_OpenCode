@@ -33,7 +33,7 @@ editor names the second.
 |---|---|---|
 | On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
 | Once, at a set time | The time comes | A date and time in your browser's time zone. |
-| Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
+| Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. **Also check release branches**: see [release-fixes.md](release-fixes.md). **Only pushes that change a linked file**: see [Pushes that change a linked file](#pushes-that-change-a-linked-file). |
 | A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind. |
 | A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
@@ -61,7 +61,7 @@ them as `{{event.<name>}}`. Every trigger of a project event gives `type`, `verb
 |---|---|
 | A document is edited | `documentId`, `lastEditAt` (when its edits stopped) |
 | A work item changes status | `statusFrom`, `statusTo` |
-| Code is pushed | `repositoryId`, `commit`, `before` (the commit before the push; absent for a new branch) |
+| Code is pushed | `repositoryId`, `commit`, `before` (the commit before the push; absent for a new branch); for a push to a [release branch](release-fixes.md) also `branch` and `mainBranch` (the default branch) |
 | A test case is created | `caseId`, `case` (its key, `TC-12`), `caseNumber` (`12`) |
 | A test case is edited | `caseId`, `case`, `caseNumber`, `lastEditAt` |
 | A test run ends | `testRunId`, and its results at the end: `pass`, `fail`, `blocked`, `skipped`, `invalid`, `untested` (a run has no number) |

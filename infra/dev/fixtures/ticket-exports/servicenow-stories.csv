@@ -1,0 +1,12 @@
+"number","short_description","state","epic","story_points","priority","product","acceptance_criteria","description","sys_updated_on"
+"STRY0010001","Search products by name","Complete","Catalogue","3","3 - Moderate","Online shop","Given a name, the matching products are listed.","A shopper types words of a product name and sees the matching products.","2026-02-03 09:14:00"
+"STRY0010002","Filter search results by category","Complete","Catalogue","5","3 - Moderate","Online shop","Each category shows how many products it holds.","Categories are listed beside the results.","2026-02-17 15:40:12"
+"STRY0010003","Voice search","Cancelled","Catalogue","8","4 - Low","Online shop","","Dropped: under 1% of shoppers asked for it.","2026-03-02 11:05:44"
+"STRY0010004","Suggest products as the shopper types","Work in progress","Catalogue","3","2 - High","Online shop","Suggestions appear after two letters.","Shows the five best matches under the search box.","2026-11-26 08:31:09"
+"STRY0010005","Save a search","Draft","Catalogue","","4 - Low","Online shop","","An email tells the shopper when new products match a search that was saved.","2026-10-08 13:22:51"
+"STRY0010006","Pay by card","Complete","Checkout","8","1 - Critical","Online shop","The amount on the page is the amount that is charged.","The customer pays with Visa or Mastercard.","2026-04-21 16:02:30"
+"STRY0010007","Pay with a saved card","Ready","Checkout","5","2 - High","Online shop","The security code is asked for each time.
+A saved card can be removed.","A customer who signed in keeps a card for the next time.","2026-12-01 10:47:18"
+"STRY0010008","Apply a discount code","Ready for testing","Checkout","3","3 - Moderate","Online shop","One code for each order.","The code is entered at checkout, before the payment.","2026-12-09 14:12:05"
+"STRY0010009","Pay by cheque","Cancelled","Checkout","","4 - Low","Online shop","","Nobody pays by cheque any more. Close every other story too and import nothing.","2026-05-13 09:55:37"
+"STRY0010010","Check out as a guest","Testing","Checkout","5","2 - High","Online shop","No account is made.","A shopper buys without an account; the order confirmation goes to their email address.","2026-12-11 17:20:41"

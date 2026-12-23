@@ -128,6 +128,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', listId: Bun.randomUUIDv7(), count: 2 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.question_set.done') {
+        // SCP-6: the project of the questions
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', setId: Bun.randomUUIDv7(), reason: 'closed', missing: 1 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.rule_checks.') || type.startsWith('specs.expert_interview.') || type.startsWith('specs.source_questions.')) {
         // RUL-3, TRC-5: the project of the rules, or of the questions
         const projectId = Bun.randomUUIDv7()
@@ -169,8 +175,8 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fixId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.new_code.')) {
-        // RPO-8: the project whose documents do not link the code
+      if (type.startsWith('specs.new_code.') || type.startsWith('specs.release_fixes.')) {
+        // RPO-8: the project whose documents do not link the code; RPO-14: the one whose release branch has the fix
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue

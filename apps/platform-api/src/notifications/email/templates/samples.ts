@@ -13,6 +13,7 @@ const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKe
 const THEME_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', themeKey: 'THM-3' }
 const KNOWLEDGE_SOURCE = { sourceId: '0195d8a4-6c1e-7a00-8000-0000000000f7', sourceName: 'Policies library', projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX' }
 const CHANGE_REQUEST = { projectId: '01934f5e-7a1b-7c3d-8e9f-0000000000f1', projectKey: 'NEX', requestId: '01934f5e-7a1b-7c3d-8e9f-0000000000f9', requestKey: 'CR-4', actorName: 'Dana Owner' }
+const QUESTIONS = { setId: '01934f5e-7a1b-7c3d-8e9f-0000000000fc', count: 6, dueOn: '2027-01-15', actorName: 'Dana Owner' }
 const RECOVERY_RUN = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000fa' }
 const OPEN_POINT = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', pointKey: 'OP-12' }
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
@@ -102,6 +103,10 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },
   'specs.rule_checks.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 40, actorName: 'Dana Owner' },
   'specs.controls.went_back': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', listId: '0195d8a4-6c1e-7a00-8000-0000000000e9', count: 3 },
+  'specs.question_set.sent': QUESTIONS,
+  'specs.question_set.reminder': QUESTIONS,
+  'specs.question_set.done': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', setId: QUESTIONS.setId, reason: 'answered', missing: 0 },
+  'guest.questions': { ...QUESTIONS, kind: 'sent', orgName: SAMPLE_ORG.name, openUrl: `${SAMPLE_PUBLIC_URL}/shared/northwind/questions/${QUESTIONS.setId}` },
   'specs.source_questions.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 3 },
   'specs.rule_checks.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 12 },
   'specs.expert_interview.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 15, actorName: 'Dana Owner' },
@@ -138,6 +143,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.overlap.asked': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', personName: 'Ben Editor' },
   'specs.urgent_fix.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', overdue: 2, open: 4 },
   'specs.new_code.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fresh: 2, folders: 5 },
+  'specs.release_fixes.missing': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fixes: 2 },
   'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },

@@ -137,7 +137,7 @@ export function AutomationTest(p: AutomationTestProps) {
             data-automation-test-trigger=""
           >
             {triggers.map((trigger, i) => {
-              const w = triggerWords(trigger, locale, (k) => t(k), p.repositoryName)
+              const w = triggerWords(trigger, locale, (k, v) => t(k, v), p.repositoryName)
               return (
                 <option key={i} value={i}>
                   {t('specs.automations.test.triggerOption', { n: i + 1, trigger: t(w.key, w.values) })}

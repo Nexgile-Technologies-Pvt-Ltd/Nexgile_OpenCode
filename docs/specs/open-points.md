@@ -18,7 +18,7 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
 - **Its sides**, two to six. A side is a source as a requirement names one ([sources.md](sources.md)) or a document of
   the project, with the words it says. The server looks the words up in the file's version or in the document, with the
   person's rights: words that are not there refuse the point (422 `source_refused`, `details.sides` says which side and
-  why). A side can be a ticket copied from Jira or a comment of it ([jira.md](jira.md#comments-and-attached-files)): its words
+  why). A side can be a copied ticket or a comment of it ([jira.md](jira.md#comments-and-attached-files)): its words
   are looked up in the copy, and its day is the comment's. A work item has no words to look up, so the person says what it says; a web page is not opened, so its words are
   copied by the person. Each side has a day: the one the person gives, else the day the file's version was added.
 - **What it concerns**: specs, documents, and places in a document (a criterion, a requirement, a heading), at most 50.
@@ -183,6 +183,14 @@ to accept or dismiss it. The agent cannot do more: it has no tool that accepts, 
 a document tells it (`propose_open_point`, [mcp.md](mcp.md#propose_open_point)). Every quote is looked for in its file
 or document as the person may read it now, and one that is not there is refused by name. A project holds at most 100
 proposals that wait.
+
+## Asking the people who know
+
+**Ask people** on a point that is not decided begins [questions for the people who know](question-sets.md) with the question of the
+point, for members and for people outside the organisation. The answers stand side by side on a page of their own. When
+they differ, or nobody knows, they come back as a comment on the point, with who said what; when everybody agrees you
+have what you need to decide it. You still decide. The other way round, people who were asked the same and gave different answers make a
+point by themselves, with each answer as a side.
 
 ## Before an approval
 

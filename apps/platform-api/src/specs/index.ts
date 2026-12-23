@@ -24,6 +24,7 @@ import type {
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
+  SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
@@ -73,6 +74,7 @@ import type {
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
+  SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
@@ -110,6 +112,7 @@ import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { newCodeHandlers } from './new-code/routes.ts'
+import { releaseFixesHandlers } from './release-fixes/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { ruleConfirmationHandlers } from './rule-confirmations.ts'
@@ -159,6 +162,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
@@ -228,12 +232,14 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
+    typeof SPECS_QUESTION_SET_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
     typeof SPECS_NEW_CODE_ROUTES &
+    typeof SPECS_RELEASE_FIXES_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
@@ -312,11 +318,13 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...questionSetHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
     ...newCodeHandlers(deps),
+    ...releaseFixesHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),

@@ -888,11 +888,27 @@
  * read, add 7,864 bytes minified and 1,654 gzip (848,636 and 198,650 on Linux before them; 856,500 and 200,304 with them). The
  * budget is now 837 KB minified and 197 KB gzip (829 and 195 before).
  *
+ * RPO-14 (2026-12-23): fixes on release branches (the four `specs.releaseFixes` routes with the list and its limits, the
+ * release branches of a code push trigger, a notice, six audit actions and the kill switch's key), which the Releases
+ * page and the automations read, add 3,034 bytes minified and 861 gzip (856,500 and 200,304 on Linux before
+ * them; 859,534 and 201,165 with them). The budget is now 840 KB minified and 198 KB gzip (837 and 197 before).
+ *
+ * JSY-4 (2026-12-23): Azure DevOps as a connection and as a tracker (its kind, its credential of an app or of a person,
+ * the ready mappings of its four processes, the app that writes), which the Connections page and a project's Tickets
+ * page read, add 2,030 bytes minified and 606 gzip (859,534 and 201,165 on Linux before them, with RPO-14; 861,564 and
+ * 201,771 with them), past 840 KB by 1,404 bytes. The budget is now 842 KB minified and 198 KB gzip.
+ *
+ * SCP-6 (2026-12-23): questions for each role (schemas/specs-question-sets.ts: 18 routes, the limits, a set as it is
+ * written, sent and answered, the answers side by side and what becomes of them), their notifications and the switch
+ * `specs.question_sets`, which the web app read, add 12,893 bytes minified and 2,987 gzip (861,564 and 201,771 on
+ * Linux before them, with JSY-4; 874,457 and 204,758 with them). The budget is now 855 KB minified and 201 KB gzip
+ * (842 and 198 before).
+ *
  * DBR-7 (2026-12-23): test cases from other tools (schemas/specs-test-imports.ts: the import with its mapping, limits
  * and reasons), the rules that a case checks (schemas/specs-test-rules.ts: six routes, the proposals by feature), tests
  * among the lines of code that a rule rests on, and two switches, which the pages of tests read, add 8,132 bytes
- * minified and 2,070 gzip (856,500 and 200,304 on Linux before them, with RUL-5; 864,632 and 202,374 with them). The
- * budget is now 845 KB minified and 198 KB gzip (837 and 197 before).
+ * minified and 2,070 gzip (874,458 and 204,641 on Linux before them, with SCP-6; 882,590 and 206,711 with them). The
+ * budget is now 863 KB minified and 202 KB gzip (855 and 201 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -908,7 +924,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 845 * 1024, gzipBytes: 198 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 863 * 1024, gzipBytes: 202 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

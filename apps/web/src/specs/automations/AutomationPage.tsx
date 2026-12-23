@@ -21,9 +21,10 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
+import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -203,10 +204,12 @@ export function RunHistory(p: RunHistoryProps) {
 
 type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation | null; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
 
-function useProjectChoices(client: SpecsClient, orgId: string, projectId: string) {
+function useProjectChoices(client: SpecsClient, orgId: string, projectId: string, releases: boolean) {
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
   const [repositories, setRepositories] = useState<AutomationRepository[]>([])
+  // RPO-14: the branches of the project's releases (null until read, and while release branches are not offered)
+  const [releaseBranches, setReleaseBranches] = useState<ReleaseBranch[] | null>(null)
   // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
   const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
   // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
@@ -226,6 +229,12 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
       () => undefined,
     )
+    if (releases) {
+      client.call('specs.releaseFixes.list', { params }).then(
+        (list) => live && setReleaseBranches(list.state === 'ready' ? list.branches : null),
+        () => undefined,
+      )
+    } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
       (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title })).sort((a, b) => a.name.localeCompare(b.name))),
       () => undefined,
@@ -234,8 +243,8 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     return () => {
       live = false
     }
-  }, [client, orgId, projectId])
-  return { members, specs, repositories, skills, knowledgeFiles }
+  }, [client, orgId, projectId, releases])
+  return { members, specs, repositories, releaseBranches, skills, knowledgeFiles }
 }
 
 function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
@@ -255,7 +264,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [runs, setRuns] = useState<{ items: AutomationRun[]; nextCursor: string | null }>({ items: [], nextCursor: null })
   const [status, setStatus] = useState<AutomationRunStatus | ''>('')
-  const choices = useProjectChoices(client, org.orgId, project.id)
+  const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
   const automation = loaded.status === 'ready' ? loaded.automation : null
   // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
   const [entry, setEntry] = useState<RecommendedEntryState>({ status: 'loading' })
@@ -542,6 +551,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 members={choices.members}
                 specs={choices.specs}
                 repositories={choices.repositories}
+                releaseBranches={choices.releaseBranches}
                 skills={choices.skills}
                 knowledgeFiles={choices.knowledgeFiles}
                 toolProblem={toolProblem}

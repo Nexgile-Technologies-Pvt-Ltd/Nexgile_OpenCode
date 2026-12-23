@@ -45,7 +45,7 @@ const ONE_OF_EACH = [
 /** Checked by the wire's own schema. */
 const list = (items: ProjectTopic[], over: Partial<ProjectTopicList> = {}): ProjectTopicList =>
   ProjectTopicList.parse({ enabled: true, systems: ['web_shop'], isSystemsChosen: true, checkedAt: DAY, checkedByName: 'Eddie Editor', items, ...over })
-const ALL: TopicRights = { edit: true, points: true, agent: true }
+const ALL: TopicRights = { edit: true, points: true, agent: true, people: false }
 const view = (value: ProjectTopicList, rights: TopicRights = ALL, problem: Parameters<typeof TopicsView>[0]['problem'] = null) =>
   render(<TopicsView value={value} at={AT} rights={rights} busy={false} problem={problem} onAction={noop} onSystems={noop} />)
 const rowOf = (html: string, id: string) => new RegExp(`<li tabindex="-1"[^>]*data-topic="${id}"[\\s\\S]*?(?=<li tabindex="-1"|</section>)`).exec(html)![0]
@@ -138,6 +138,17 @@ describe('a project’s topics', () => {
     expect(search).toContain('href="/o/acme/specs/WINE/open-points/OP-12"')
     expect(buttons(search)).toEqual(['ask', 'exclude'])
     expect(actionsOf(topic('undo', { state: 'missing', point: { number: 3, state: 'dismissed' } }), ALL)).toEqual(['point', 'ask', 'exclude'])
+  })
+
+  test('SCP-6: people can be asked about a topic, and about all that are missing at once', () => {
+    const rights = { ...ALL, people: true }
+    const html = view(list(ONE_OF_EACH), rights)
+    expect(html).toContain('href="/o/acme/specs/WINE/question-sets/new?topics="')
+    expect(html.match(/data-topics-people/g)).toHaveLength(1)
+    expect(buttons(rowOf(html, 'undo'))).toEqual(['point', 'people', 'ask', 'exclude'])
+    expect(buttons(rowOf(html, 'wrong_input'))).toEqual([])
+    // who only reads, and a project whose missing topics all are open points already
+    for (const other of [view(list(ONE_OF_EACH), { ...rights, edit: false }), view(list([topic('undo', { state: 'missing', point: { number: 3, state: 'open' } })]), rights), view(list(ONE_OF_EACH))]) expect(other).not.toContain('data-topics-people')
   })
 
   test('a topic somebody took out shows the reason, who and when, and can come back', () => {

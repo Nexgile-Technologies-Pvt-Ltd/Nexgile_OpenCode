@@ -22,8 +22,8 @@ import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths,
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.${key}`, values)
-const inJira = (key: string) => en('specs.workItems.ticket.setInJira', { key })
+const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.${key}`, { tracker: 'Jira', ...values })
+const inJira = (key: string) => en('specs.workItems.ticket.setInJira', { tracker: 'Jira', key })
 
 const settings = (team: SpecsTeam, trackerId: string) => `${specsPaths.project(team.orgSlug, 'SHP')}/settings/tickets?sync=${trackerId}`
 const part = (page: Page, name: string) => page.locator(`[data-mapping-section="${name}"]`)
@@ -128,8 +128,8 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     await expect(field(page, 'priority')).toHaveValue('low')
     await expect(field(page, 'dueDate')).toHaveValue('')
     await expect(field(page, 'assignee')).toHaveValue('')
-    await expect(page.locator('[data-item-ticket-problem="person_unknown"]')).toHaveText(en('specs.workItems.ticket.problem.personUnknown', { key: share, value: 'Jo Nobody' }))
-    await expect(page.getByText(en('specs.workItems.source.ticket', { key: share })).first()).toBeVisible()
+    await expect(page.locator('[data-item-ticket-problem="person_unknown"]')).toHaveText(en('specs.workItems.ticket.problem.personUnknown', { tracker: 'Jira', key: share, value: 'Jo Nobody' }))
+    await expect(page.getByText(en('specs.workItems.source.ticket', { tracker: 'Jira', key: share })).first()).toBeVisible()
     await expectNoSeriousViolations(page)
   })
 

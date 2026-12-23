@@ -171,6 +171,10 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** SCP-6: how many questions of a set wait for the recipient, for the link `/answer/:orgSlug/:setId`. Never their words, nor the project they belong to. */
+export const QuestionSetPayload = z.strictObject({ setId: Id, count: z.number().int().min(1).max(1_000), dueOn: z.iso.date(), actorName: z.string().max(200).nullable() })
+/** SCP-6: a set the recipient sent is answered or closed, for the link `/o/:orgSlug/specs/:projectKey/question-sets/answers?set=:setId`. */
+export const QuestionSetDonePayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), setId: Id, reason: z.enum(['answered', 'closed']), missing: z.number().int().min(0).max(100_000) })
 /** TRC-5: how many questions about sources wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/questions?mine=1`. Never their words. */
 export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
@@ -331,11 +335,23 @@ export const NOTIFICATION_TYPES = {
       endsOn: z.iso.date(),
       acceptUrl: z.url().max(2048),
       expiresAt: z.iso.datetime(),
+      /** SCP-6: how many questions the person is asked, when that is what they are invited to. */
+      questions: z.number().int().min(1).max(1_000).optional(),
     }),
     defaults: { inApp: false, email: true },
     mandatory: true,
     allowExternalRecipient: true,
     sensitive: true,
+  },
+  // SCP-6: questions wait for somebody outside the organisation who is a guest of it already; a person who is none yet gets
+  // the link of `guest.invitation_received`. Their number, never their words.
+  'guest.questions': {
+    category: 'specs',
+    owner: 'SCP-6',
+    payload: z.strictObject({ setId: Id, kind: z.enum(['sent', 'reminder']), orgName: Display, actorName: Display.nullable(), count: z.number().int().min(1).max(1_000), dueOn: z.iso.date(), openUrl: z.url().max(2048) }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
   },
   'guest.document_added': {
     category: 'specs',
@@ -810,6 +826,17 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // SCP-6: questions of a set wait for the recipient, a member of the organisation who may have no role on the project (its
+  // key is not in it); a reminder before the last day and on it; and, to who sent them, that a set is answered or closed.
+  'specs.question_set.sent': { category: 'specs', owner: 'SCP-6', payload: QuestionSetPayload, defaults: { inApp: true, email: true } },
+  'specs.question_set.reminder': { category: 'specs', owner: 'SCP-6', payload: QuestionSetPayload, defaults: { inApp: true, email: true } },
+  'specs.question_set.done': {
+    category: 'specs',
+    owner: 'SCP-6',
+    payload: QuestionSetDonePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // TRC-5: questions about a source that the recipient was asked and has not answered after 5 and after 10 working days; the
   // question itself is a comment that mentions them (`specs.comment.mentioned`). Never its words. To people who may see the project.
   'specs.source_questions.reminder': {
@@ -1020,6 +1047,15 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RPO-8',
     payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), folders: z.number().int().min(1), files: z.number().int().min(0), days: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RPO-14: fixes of release branches that the default branch does not have after a day (counts only, never a branch or a
+  // commit): to the project's Owners and Admins.
+  'specs.release_fixes.missing': {
+    category: 'specs',
+    owner: 'RPO-14',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fixes: z.number().int().min(1) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

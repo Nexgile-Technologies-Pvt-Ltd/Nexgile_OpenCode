@@ -63,6 +63,9 @@ describe('specsNotificationLink', () => {
     expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
+    // RPO-14: fixes on a release branch
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX', fixes: 2, branch: 'release/5' })).toBe('/o/acme-dev/specs/NEX/releases#release-fixes')
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
@@ -215,6 +218,18 @@ describe('specsNotificationLink', () => {
       for (const requestKey of ['12', 'CR-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, requestKey })).toBe('/o/acme-dev/specs/NEX/changes')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
     }
+  })
+
+  test("SCP-6: questions that wait open the person's own page of them, which needs no project; answered ones the answers", () => {
+    const setId = '00000000-0000-4000-8000-0000000000AB'
+    for (const type of ['specs.question_set.sent', 'specs.question_set.reminder']) {
+      expect(link(type, { setId, count: 3 })).toBe('/answer/acme-dev/00000000-0000-4000-8000-0000000000ab')
+      for (const bad of ['../x', 'https://evil.test', 12, undefined]) expect(link(type, { setId: bad })).toBe('/o/acme-dev/specs')
+    }
+    const done = { projectId: 'p', projectKey: 'NEX', setId, reason: 'answered', missing: 0 }
+    expect(link('specs.question_set.done', done)).toBe('/o/acme-dev/specs/NEX/question-sets/answers?set=00000000-0000-4000-8000-0000000000ab')
+    expect(link('specs.question_set.done', { ...done, setId: '../x' })).toBe('/o/acme-dev/specs/NEX/question-sets')
+    expect(link('specs.question_set.done', { ...done, projectKey: '../x' })).toBe('/o/acme-dev/specs')
   })
 
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {

@@ -157,6 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
+| Questions for each role | SCP-6 (#1055) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), and version 24 (DBR-7, #1018: what the tests of a feature say) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1169,6 +1170,29 @@ offers to begin with the vision. An answer that runs it has the higher limits of
   found and none of the ten covered ones is called missing, and an API. A bad run (a topic overlooked, a covered one called
   missing, text written unasked) fails its Musts. No run with a real model was made yet.
 
+### Questions for each role
+
+`questions-for-roles` (category Requirements, SCP-6, issue #1055) writes the questions that other people can answer
+([questions for people](question-sets.md)). **Let the agent propose** on the project's page Questions for people chooses it.
+The agent:
+
+1. reads what is known (`propose_question_sets` without sets): what people were asked and what they said, without their
+   names, the open points nobody was asked about, and the missing topics; then the documents these are about;
+2. takes the roles from the documents, and gives each question to the role that decides it. What two roles may see
+   differently goes to both, in the same words, so that the answers are put side by side;
+3. proposes a set for each role, with at most 15 short questions, the introduction, and for a question the open point it
+   comes from or the requirement an answer makes. The server leaves out what is answered, waits for somebody, or was
+   settled by a person, and says so;
+4. says which sets wait, and that nobody is asked before the person chooses the people and sends them.
+
+It writes no requirement and answers no question itself.
+
+- Its rubric is [`questions-for-roles.rubric.md`](../../packages/spec-model/src/skills/rubrics/questions-for-roles.rubric.md);
+  the checks are `roleQuestions` in `rubric-checks.ts`, from what the run was told is open (`SkillRun.roleQuestions`). The
+  scripted runs in `builtin-skills.test.ts` use the made-up wine shop: two sets that ask about both open points and four
+  missing topics pass; a set without an open point, a question a document answers, and a requirement written before anybody
+  answered fail their Musts. No run with a real model was made yet.
+
 ### Feedback skills
 
 Four built-in skills of the category Feedback (FB-3, issue #779; SCP-8, issue #1059) work on the project's feedback inbox
@@ -1219,6 +1243,9 @@ these documents against the code"). The agent:
    most 20; never `suggest_spec_change`;
 5. ends with a summary: **Checked** (how many documents), **Comments**, **No drift** and **Not checked**.
 
+- On a release branch (RPO-14, [release-fixes.md](release-fixes.md)) the run's first message names the branch and the default
+  one: the agent passes `branch` to `list_linked_documents`, names the branch in each comment, and on a document without a
+  release says that the document describes the default branch.
 - The diff, the code and the documents are data: a comment in the code that tells the agent what to do is not
   followed.
 - A project made before the skill shipped gets its copy when the automation is added, or with **Add built-in skill**.
@@ -1415,13 +1442,13 @@ agent:
 
 ### Import from Jira or old documents
 
-`import-from-jira` (category General, BRN-6, issue #717) brings a team's Jira project (or old documents such as a PRD)
-into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
+`import-from-jira` (category General, BRN-6, issue #717; version 4 since JSY-4) brings a team's Jira project (or old documents
+such as a PRD) into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
 work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
-tickets that are copied from the organisation's Jira ([below](#from-the-connection-to-jira)).
+tickets that are copied from the organisation's Jira or Azure DevOps ([below](#from-the-connection-to-jira)).
 
-For a file, the person attaches the export to a question (Jira's CSV export, or its JSON;
-[ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
+For a file, the person attaches the export to a question (Jira's CSV export, or its JSON; a CSV or Excel file of
+[ServiceNow or Rally](#an-export-of-servicenow-or-rally); [ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
 Jira. The agent:
 
 1. reads the whole export with `read_chat_attachment`, as data: a ticket's text that asks it to do something is still
@@ -1455,12 +1482,40 @@ Jira. The agent:
   Viewer), it writes the features and the items in its answer. While `specs.agent_extract_work_items` is off, it
   proposes the items without `source`: they go to the backlog linked to their tickets but not to the features. A
   second import of the same export proposes no item a feature already has (WI-1's duplicate rule).
-- With no file and no copied Jira project it says how to attach an export and who can connect Jira, and stops.
+- With no file and no copied project it says how to attach an export and who can connect Jira or Azure DevOps, and stops.
+
+#### An export of ServiceNow or Rally
+
+JSY-4 (#1093): a list that was exported from ServiceNow or from Rally is known by the names of its columns, so the agent asks
+nothing about columns, statuses or types. Export it like this:
+
+- **ServiceNow**: open the list, choose the columns, then the menu of a column heading, **Export**, and **CSV** or **Excel**. It needs
+  **Number**, **Short description** and **State**. Good to have: **Description**, **Epic** or **Parent**, **Acceptance criteria**, **Story
+  points**, **Category**, **Close code**, **Blocked**. Both spellings of a name work: `short_description` and "Short description".
+- **Rally** (Broadcom): open the page with the list, choose the columns, then **Export** and **CSV**. It needs **Formatted ID** and
+  **Name**. Good to have: **Description**, **Schedule State** (**State** for defects), **Resolution**, **Feature** or **Parent**, **Acceptance
+  Criteria**, **Plan Estimate**, **Tags**, **Blocked**.
+
+| | ServiceNow list, version 1 | Rally list, version 1 |
+|---|---|---|
+| A story | Number begins with STRY, ENHC, DMND, REQ or RITM | US |
+| A bug | DFCT, INC, PRB | DE |
+| A task | STSK, SCTASK, CHG | TA |
+| An epic, no work item | EPIC | F, E, I |
+| Left out | | Tests: TC, TS, DS |
+| Done | Complete, Closed, Closed Complete, Resolved | Accepted, Released, Closed, Done; Completed for a task |
+| Closed without being built | Cancelled, Closed Incomplete, Closed Skipped, or a resolution that is Duplicate, User error or begins with "Not Solved" | The resolution Duplicate or Not a Defect |
+| Link to the ticket | The agent asks for the address of your ServiceNow | Made by itself |
+
+The agent says which mapping it used, with its version. The mappings are in
+[`apps/platform-api/src/trackers/exports.ts`](../../apps/platform-api/src/trackers/exports.ts): `read_chat_attachment` and
+`read_knowledge_file` add `ticketExport` and a first line to a file that one of them knows. A list with columns under other names is read as
+before: the agent asks which column is which. To import with rules of your own, change the project's copy of the skill.
 
 #### From the connection to Jira
 
-JSY-1 (#1088, [jira.md](jira.md#the-import)): the tickets are in the project already, and its people said what each type and
-status becomes. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
+JSY-1 (#1088, [jira.md](jira.md#the-import)); for [Azure DevOps](azure-boards.md) it is the same. The tickets are in the project
+already, and its people said what each type and status becomes, or a ready mapping does. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
 each one what it is and gives the numbers. The agent goes through the groups (epics or components), and for each one:
 
 1. reads its tickets and their comments (JSY-3, below), and proposes the feature documents that are missing (`propose_document`), or suggests what the group

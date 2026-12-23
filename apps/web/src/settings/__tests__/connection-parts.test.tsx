@@ -155,13 +155,26 @@ describe('a connection', () => {
   test('a Jira: its projects and tickets, and where the projects to copy are chosen', () => {
     const jira = { kind: 'jira_cloud' as const, tenant: null, clientId: null, address: 'https://fabrikam.atlassian.net', credential: 'token' as const }
     const named = card({ ...jira, fileCount: 38_412, places: [{ ref: 'SHOP', name: 'Shop', access: 'read', writable: true }, { ref: 'HR', name: null, access: 'none', writable: false }] })
-    for (const part of ['Jira Cloud', 'Projects', '38,412 tickets', 'No access to project HR', 'The account can also change tickets in: Shop.', 'Which tickets are copied is chosen in a Specs project, under Settings, Jira tickets.']) expect(textOf(named)).toContain(part)
+    for (const part of ['Jira Cloud', 'Projects', '38,412 tickets', 'No access to project HR', 'The account can also change tickets in: Shop.', 'Which tickets are copied is chosen in a Specs project, under Settings, Tickets.']) expect(textOf(named)).toContain(part)
     // without named projects each one the account sees can be chosen, and there is no empty list
     const every = card({ ...jira, kind: 'jira_datacenter', places: [], fileCount: 1 })
     for (const part of ['Jira Data Center', 'You can choose from every project that the account sees.', '1 ticket']) expect(textOf(every)).toContain(part)
     expect(textOf(every)).not.toContain('Nothing is chosen, so nothing is read.')
     expect(every).not.toMatch(/<ul[^>]*><\/ul>/)
     expect(textOf(card({ ...jira, state: 'failing', lastErrorCode: 'not_jira' }))).toContain('What answers at this address is not Jira.')
+  })
+
+  test('JSY-4: Azure DevOps Boards: its organisation, its projects by name, and what a ticket is there', () => {
+    const azure = { kind: 'azure_devops' as const, address: 'https://dev.azure.com/fabrikam', fileCount: 45_000, places: [{ ref: 'Online shop', name: 'Online shop', access: 'read' as const, writable: true }, { ref: 'Returns', name: null, access: 'none' as const, writable: false }] }
+    const text = textOf(card({ ...azure, credential: 'certificate' }))
+    for (const part of ['Azure DevOps Boards · https://dev.azure.com/fabrikam', 'Certificate', 'Projects', '45,000 tickets', 'No access to project Returns', 'The account can also change tickets in: Online shop.', 'A work item of Azure DevOps is called a ticket in Nexgile.']) expect(text).toContain(part)
+    expect(text).not.toContain('Jira')
+    const failing = (lastErrorCode: string) => textOf(card({ ...azure, state: 'failing', lastErrorCode }))
+    expect(failing('credential_refused')).toContain('the application or the person is a user of this organisation')
+    expect(failing('places_closed')).toContain('to the group Readers of each one')
+    expect(failing('address_unknown')).toContain('Azure DevOps has no organisation with this name.')
+    // the hint about SharePoint's permission does not count here
+    expect(failing('app_unknown')).not.toContain('agreed to its permission')
   })
 
   test('DSI-5: Figma: no address and no place, its frames, and where the files are chosen', () => {
@@ -272,6 +285,13 @@ describe('the form', () => {
     expect(fields(render(<CredentialFields {...props({ kind: 'confluence_cloud' })} toPublish />))).toEqual(['token', 'ends'])
     expect(render(<RightsExplained kind="confluence_cloud" origin="https://app.example.test" rights={rightsOf('confluence_cloud')} />)).not.toContain('data-reader-rights')
     for (const kind of ['confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    // JSY-4: Azure DevOps takes an application or a token; the application stands with its credential
+    const azure = (proof: 'secret' | 'certificate' | 'token') => all(props({ kind: 'azure_devops', proof }))
+    expect(fields(azure('certificate'))).toEqual(['name', 'address', 'tenant', 'clientId', 'certificate', 'privateKey', 'places'])
+    expect(fields(azure('secret'))).toEqual(['name', 'address', 'tenant', 'clientId', 'secret', 'ends', 'places'])
+    expect(fields(azure('token'))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    expect(textOf(azure('token'))).toContain('With the scopes Project and Team (Read) and Work Items (Read), and no others.')
+    expect(textOf(azure('token'))).toContain('It belongs to one person')
     // DSI-5: Figma has one address, and each project chooses its files
     expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
     expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
@@ -287,6 +307,16 @@ describe('the form', () => {
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
     expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
+  })
+
+  test('JSY-4: a new credential of Azure DevOps: an application stays one, by its id or another, and a token a token', () => {
+    const again = (keeps: 'secret' | 'certificate' | 'token', proof: 'secret' | 'certificate' | 'token' = keeps) => render(<CredentialFields {...props({ kind: 'azure_devops', proof })} keeps={keeps} />)
+    const offered = (html: string) => [...html.matchAll(/data-choice="proof:(\w+)"/g)].map(([, proof]) => proof)
+    expect([offered(again('secret')), fields(again('secret'))]).toEqual([['certificate', 'secret'], ['clientId', 'secret', 'ends']])
+    expect([offered(again('certificate')), fields(again('certificate'))]).toEqual([['certificate', 'secret'], ['clientId', 'certificate', 'privateKey']])
+    expect([offered(again('token')), fields(again('token'))]).toEqual([[], ['token', 'ends']])
+    const sharePoint = render(<CredentialFields {...props({})} keeps="certificate" />)
+    expect([offered(sharePoint), fields(sharePoint)]).toEqual([['secret', 'certificate'], ['secret', 'ends']])
   })
 
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {

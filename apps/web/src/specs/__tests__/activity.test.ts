@@ -172,6 +172,22 @@ describe('activityWords', () => {
     ])
   })
 
+  test('fixes on release branches (RPO-14), without the commit or the reason', () => {
+    const about = (verb: string) => say(entry({ verb: `specs.release_fixes.${verb}`, objectType: 'project', objectId: 'p', data: { project_id: 'p' } }))
+    expect(['item_made', 'not_needed', 'opened'].map(about)).toEqual([
+      'Alice made a work item of a fix on a release branch',
+      'Alice said that the default branch does not need a fix',
+      'Alice opened a fix on a release branch again',
+    ])
+    // what a push did to the list
+    const pushed = (verb: string) => say(entry({ verb: `specs.release_fixes.${verb}`, source: 'system', actorUserId: null, objectType: 'spec_project_repository', objectId: 'r', data: { project_id: 'p' } }))
+    expect(['found', 'on_main', 'taken_back'].map(pushed)).toEqual([
+      'Nexgile found a fix on a release branch that the default branch does not have',
+      'Nexgile found that the default branch has a fix of a release branch now',
+      'Nexgile found that a fix was taken back on its release branch',
+    ])
+  })
+
   test('requests between projects (SGN-5), without a name of the other side', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.project_request.${verb}`, objectType: 'project_request', objectId: 'r', data: { project_id: 'p' }, ...over }))
     expect(['sent', 'edited', 'withdrawn', 'accepted', 'refused', 'moved', 'done', 'reopened', 'settings_changed'].map(v => about(v))).toEqual([

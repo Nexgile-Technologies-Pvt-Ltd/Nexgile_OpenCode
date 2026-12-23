@@ -7,8 +7,9 @@
  * Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
 import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
-import { WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
+import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
+import { trackerOfKey } from '../trackers/words'
 
 type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
 
@@ -57,7 +58,7 @@ export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
  */
 export function sourceWords(entry: { source: WorkItemEventSource, sourceRef?: string | null }): Words {
   const ref = entry.sourceRef?.trim()
-  if (entry.source === 'tracker' && ref) return { key: 'specs.workItems.source.ticket', values: { key: ref } }
+  if (entry.source === 'tracker' && ref) return { key: 'specs.workItems.source.ticket', values: { tracker: trackerOfKey(ref), key: ref } }
   const client = entry.source === 'mcp' ? ref : ''
   return client ? { key: 'specs.workItems.source.mcpClient', values: { client } } : { key: SOURCE_KEYS[entry.source], values: {} }
 }
@@ -123,12 +124,12 @@ export interface Words {
   values: Record<string, unknown>
 }
 
-/** JSY-2: an item that follows a ticket of Jira (`ticket.tsx`). */
+/** JSY-2: an item that follows a ticket of Jira, or of another tracker (JSY-4), whatever the names below say (`ticket.tsx`). */
 export type Ticketed = Pick<WorkItem, 'ticket'>
 /** Whether the item's ticket sets this field, by the names of `WORK_ITEM_FIELDS`. */
 export const setInJira = (item: Ticketed, field: string): boolean => item.ticket?.sets.includes(field as WorkItemTicketField) ?? false
 /** "Jira sets this field. Change it in SHOP-12.", as the server says it. */
-export const setInJiraWords = (item: Ticketed): Words => ({ key: 'specs.workItems.ticket.setInJira', values: { key: item.ticket?.key ?? '' } })
+export const setInJiraWords = (item: Ticketed): Words => ({ key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerName(item.ticket?.kind ?? ''), key: item.ticket?.key ?? '' } })
 
 const text = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return ''

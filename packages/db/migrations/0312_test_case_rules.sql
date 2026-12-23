@@ -1,4 +1,4 @@
--- 0309_test_case_rules: DBR-7, the rules of feature documents that a test case checks (apps/platform-api/src/testing/rules.ts,
+-- 0312_test_case_rules: DBR-7, the rules of feature documents that a test case checks (apps/platform-api/src/testing/rules.ts,
 -- docs/specs/tests.md, "Cases and rules").
 --
 -- status `proposed` waits for a person (the agent named the rule, with its reason), `accepted` counts, `declined` (or taken

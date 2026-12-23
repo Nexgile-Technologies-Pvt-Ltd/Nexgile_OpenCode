@@ -131,6 +131,8 @@ import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
+import { registerQuestionSetsJob } from './specs/question-sets/daily.ts'
+import { questionSetsEnv } from './specs/question-sets/env.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
@@ -146,6 +148,7 @@ import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
 import { registerNewCode, startNewCodePushes } from './specs/new-code/index.ts'
+import { registerReleaseFixes, releaseBranchSwitches, startReleaseFixPushes } from './specs/release-fixes/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -642,7 +645,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.expert_interviews', async () => stopExpertInterviews())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
-    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null, releaseBranches: releaseBranchSwitches(deps) })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
     // TST-5: a work item done, canceled or deleted resolves the bugs planned in it (both roles enqueue the job)
     const stopTestBugs = startTestBugs(testBugsEnvOf(deps))
@@ -708,6 +711,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // SCP-6: closes question sets with their last day, and reminds who still has questions
+    registerQuestionSetsJob(registry, () => questionSetsEnv(deps))
     // TRC-5: whoever was asked about a source and did not answer, after 5 and after 10 working days
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
@@ -1020,6 +1025,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerNewCode(registry, deps)
     const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
     deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
+    // RPO-14: whether the fixes made on release branches are on the default branch too, and the notice about them
+    registerReleaseFixes(registry, deps)
+    const removeReleaseFixPushes = startReleaseFixPushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

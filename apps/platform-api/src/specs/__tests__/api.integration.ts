@@ -897,6 +897,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.newCode.putBack': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/put-back`) },
   'specs.newCode.link': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/link`, { documentId: crypto.randomUUID() }) },
   'specs.newCode.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/new-code/settings`, { weekly: false, alert: { files: 10, days: 14 } }) },
+  // RPO-14: fixes on release branches (a scene has none, so a change of one answers 404 to whoever may make it)
+  'specs.releaseFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/release-fixes`) },
+  'specs.releaseFixes.makeItem': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/work-item`) },
+  'specs.releaseFixes.close': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/close`, { reason: 'Only version 5 has it' }) },
+  'specs.releaseFixes.open': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/open`) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },
@@ -1496,7 +1501,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1568,6 +1573,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TOPIC_ROUTES) &&
             // SCP-11: what a requirement is worth and what fits, with their own (src/specs/scope/__tests__/scope.integration.ts)
             !(id in SPECS_SCOPE_ROUTES) &&
+            // SCP-6: questions for each role, with their own (src/specs/question-sets/__tests__/question-sets.integration.ts)
+            !(id in SPECS_QUESTION_SET_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&
             // JSY-5: the history from before Nexgile, with its own (src/specs/past-versions/__tests__/past-versions.integration.ts)

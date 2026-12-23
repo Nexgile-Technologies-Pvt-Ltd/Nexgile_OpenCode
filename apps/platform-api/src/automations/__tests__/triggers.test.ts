@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES, type AutomationTrigger } from '@nexgile/platform-client'
 import { AUDIT_ACTIONS } from '../../audit/catalogue.ts'
 import { AUTOMATION_ACTIVITY_EVENTS, AUTOMATION_ACTIVITY_VERBS, testsSummary } from '../triggers/activity.ts'
-import { branchMatches } from '../triggers/code-push.ts'
+import { branchMatches, watchesAsRelease, watchesBranch } from '../triggers/branches.ts'
 import { debounceAfterRunKey, debounceDue, debounceKey, eventKey, pushKey, scheduleKey, waitsForTime } from '../triggers/queue.ts'
 
 
@@ -31,6 +31,32 @@ describe('branch globs', () => {
       ['hot-fix', 'hot-fix', true],
     ]
     expect(cases.map(([g, b]) => [g, b, branchMatches(g, b)])).toEqual(cases)
+  })
+})
+
+describe('RPO-14: release branches', () => {
+  const at = (name: string, ofRelease = false, defaultBranch: string | null = 'main') => ({ name, defaultBranch, ofRelease })
+
+  test("the branches of releases, those of a pattern, or both; a trigger's own branches are no release branches", () => {
+    const releases = { releaseBranches: { ofReleases: true, patterns: [] } }
+    expect(watchesAsRelease(releases, at('release/5', true))).toBe(true)
+    expect(watchesAsRelease(releases, at('release/5'))).toBe(false)
+    const both = { releaseBranches: { ofReleases: true, patterns: ['release/*', 'v?.x'] } }
+    expect(['release/5', 'v4.x', 'release/5/fix', 'feature/x'].map((b) => watchesAsRelease(both, at(b)))).toEqual([true, true, false, false])
+    expect(watchesAsRelease(both, at('support', true))).toBe(true)
+    expect(watchesAsRelease({ releaseBranches: { ofReleases: false, patterns: ['release/*'] } }, at('support', true))).toBe(false)
+    expect(watchesAsRelease({}, at('release/5', true))).toBe(false)
+  })
+  test('never the default branch, nor any while nobody knows which one that is', () => {
+    const all = { releaseBranches: { ofReleases: true, patterns: ['**'] } }
+    expect(watchesAsRelease(all, at('main', true))).toBe(false)
+    expect(watchesAsRelease(all, at('release/5', true, null))).toBe(false)
+  })
+  test('the own branches of a trigger stay as they were: the default branch without any, else what a glob matches', () => {
+    expect(watchesBranch({ branches: [] }, { name: 'main', defaultBranch: 'main' })).toBe(true)
+    expect(watchesBranch({ branches: [] }, { name: 'release/5', defaultBranch: 'main' })).toBe(false)
+    expect(watchesBranch({ branches: [] }, { name: 'main', defaultBranch: null })).toBe(false)
+    expect(watchesBranch({ branches: ['release/*'] }, { name: 'release/5', defaultBranch: null })).toBe(true)
   })
 })
 

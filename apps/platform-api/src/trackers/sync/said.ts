@@ -6,7 +6,7 @@ import type { TrackerRow } from '../store.ts'
 import { settle, setsOf, type ItemFacts, type Settled } from './rules.ts'
 import { meaningOfPriority, personOf, type CopiedTicket, type SyncRow } from './store.ts'
 
-export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>): Promise<Settled> {
+export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'projectId' | 'shape'>, ticket: CopiedTicket, status: WorkItemStatus, item: ItemFacts, owners: TrackerOwners, sync: Pick<SyncRow, 'priorities'>): Promise<Settled> {
   const sets = new Set(setsOf(owners))
   const { facts } = ticket
   const who = sets.has('assignee') && facts.assigneeId ? await memberOf(tx, tracker, facts.assigneeId) : null
@@ -27,7 +27,7 @@ export async function saidBy(tx: OrgTx, tracker: Pick<TrackerRow, 'address' | 'p
       sprint: facts.sprint ?? null,
     },
     item,
-    { priority: meaningOfPriority(sync.priorities), person: () => who, phase: () => phaseId },
+    { priority: meaningOfPriority(sync.priorities, tracker.shape.ready), person: () => who, phase: () => phaseId },
   )
 }
 

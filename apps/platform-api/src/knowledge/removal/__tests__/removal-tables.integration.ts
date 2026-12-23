@@ -90,7 +90,7 @@ const HOLDS_NONE: Record<string, string> = {
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
-    spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
+    spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
@@ -289,6 +289,10 @@ describe('what the report reads', () => {
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     open_point_events: 'event source',
+    question_sets: 'state',
+    question_set_questions: 'kind unit same_key',
+    question_asks: 'state value_key',
+    question_outcomes: 'same_key kind answers_key',
     feedback_items: 'source submitter status',
     feedback_quotes: '',
     feedback_themes: 'status type priority',
@@ -334,6 +338,8 @@ describe('what the report reads', () => {
     spec_impact_marks: 'entry_key print mark',
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
+    // hashes of lines and paths; the reason a person wrote is read
+    release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
     recovery_areas: 'repository_name name paths state commit_sha last_error',
     programme_releases: 'state',
     programme_release_projects: 'project_name project_release_name numbers',

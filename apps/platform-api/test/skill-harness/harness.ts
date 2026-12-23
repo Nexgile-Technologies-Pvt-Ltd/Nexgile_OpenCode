@@ -136,6 +136,8 @@ import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswe
 import { measuredEntry, whatToMeasure } from '../../src/mcp/tools/list-measurements.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { knownAnswer, proposedSetsAnswer, QUESTION_SETS_FORBIDDEN, setsToMake, type ProposedSet } from '../../src/mcp/tools/question-sets.ts'
+import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/specs/question-sets/known.ts'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
@@ -207,6 +209,7 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { FIXTURE_PERSON, fixtureId, repositoryFileText, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { ticketExportField, ticketExportOf } from '../../src/trackers/exports.ts'
 import { ticketKeyOf, type LinkedTicket } from '../../src/trackers/groups.ts'
 import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
@@ -244,6 +247,8 @@ export interface SkillChatSwitches {
   demands?: boolean
   /** SCP-12: `specs.missing_topics`, `list_topics` and `record_topics` (absent: on). */
   topics?: boolean
+  /** SCP-6: `specs.question_sets`, `propose_question_sets` (absent: on). */
+  questionSets?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
@@ -324,6 +329,8 @@ export interface SkillProjectStore {
   demands: SkillDemandList | null
   /** SCP-12: how the project's topics stand (`skillTopics`); null: nobody checked them. */
   topics: SkillTopics | null
+  /** SCP-6: what people were asked and what is open, and the sets the chats proposed with what was left out of them. */
+  questionSets?: { known: KnownQuestions; proposed: ProposedSet[]; leftOut: LeftOutQuestion[] }
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -1174,13 +1181,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       quality: switches.tools && switches.quality !== false,
       demands: switches.tools && switches.demands !== false,
       topics: switches.tools && switches.topics !== false,
+      questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
       followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
-          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
+          person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
           { toolsAvailable: withTools, knowledgeAvailable: withTools && switches.knowledge, budget },
         ),
       contextNow: null,
@@ -1428,7 +1436,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)) }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
       }
       case 'list_skills':
         project(str('project'))
@@ -2342,7 +2350,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = file.text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < file.text.length ? String(from + page.length) : null
-        return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: null, height: null, text: page, total: file.text.length, next, shown: false, notShown: null }
+        return { attachmentId: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, width: null, height: null, text: page, total: file.text.length, next, shown: false, notShown: null, ...(from === 0 ? exportSaid(file.text) : {}) }
       }
       case 'list_done_work_items': {
         // KB-4: the items whose status became Done in [from, to) and is Done now, oldest first, with their pull requests
@@ -2772,6 +2780,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           proposed: points?.length ?? null,
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
+      }
+      case 'propose_question_sets': {
+        // SCP-6 (mcp/tools/question-sets.ts): what is known, what is left out and the answers are the tool's own
+        if (!may('document.edit')) throw new Refusal('forbidden', QUESTION_SETS_FORBIDDEN)
+        const url = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/question-sets`
+        const kept = (store.questionSets ??= { known: { questions: [], points: [], topics: [] }, proposed: [], leftOut: [] })
+        const sets = input.sets as ProposedSet[] | undefined
+        if (!sets) return knownAnswer(kept.known, url).result
+        const leftOut = leftOutOf(sets, kept.known)
+        const made = setsToMake(sets, leftOut)
+        kept.leftOut.push(...leftOut)
+        kept.proposed.push(...made)
+        // another call of the chat finds them in a set that nobody sent
+        kept.known.questions.push(...made.flatMap((s) => s.questions.map((q) => ({ text: q.text, state: 'not_sent' as const, set: s.title, answers: [], point: q.openPoint ?? null }))))
+        return proposedSetsAnswer(sets, made.map((s, n) => ({ id: fixtureId('question-set', String(kept.proposed.length + n)), title: s.title, forRole: s.role, questions: s.questions.length })), leftOut, url).result
       }
       case 'propose_merge': {
         // RPL-8 (mcp/tools/propose-merge.ts): the pages and the checks are the service's own
@@ -3307,6 +3330,7 @@ export function fixtureLinks(documents: readonly FixtureDocument[]): CoveringLin
         lineFrom: lines ? Number(lines[1]) : null,
         lineTo: lines?.[2] ? Number(lines[2]) : null,
         status: 'unchecked',
+        releaseId: null,
       })
     }
   }
@@ -3399,6 +3423,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
+      (switches.questionSets !== false || t !== 'propose_question_sets') &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
@@ -3505,6 +3530,12 @@ function holdsOf({ validity }: FixtureNote, today: string): { validity?: Knowled
   if (!validity) return {}
   const { from, to } = validity
   return { validity: { from, to, holds: to !== null && to < today ? 'ended' : from !== null && from > today ? 'not_yet' : 'now' } }
+}
+
+/** JSY-4: what the tools say of a list of tickets that ServiceNow or Rally exported. */
+function exportSaid(text: string) {
+  const ticketExport = ticketExportOf(text)
+  return ticketExport ? { ticketExport } : {}
 }
 
 function searchNotes(notes: readonly FixtureNote[], query: string, today: string) {

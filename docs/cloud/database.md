@@ -903,7 +903,7 @@ The base tables:
   the ones from before stay and answer as they did. Rows go with their files. Expand only.
 - `0211_guests.sql` (SGN-2, [../specs/guests.md](../specs/guests.md), [ADR 0025](../adr/0025-guests.md)) adds five tables
   on the tenant convention. `org_guests`: one row for each stay of a person as a guest of an organisation, which is no
-  membership; `org_guest_grants`: the documents and specs given to them, with a role and an end; `guest_invitations`: like
+  membership; `org_guest_grants`: the documents, specs and questions given to them, with a role and an end; `guest_invitations`: like
   `invitations`; `org_guest_settings`: the organisation's rules for guests; `org_guest_reads`: that a guest read a document on
   a day, so the audit log gets one entry. `spec_phase_approvals` keeps the mail domain and the signed name of a guest's
   approval. **A guest's transaction** (`Db.withGuest`) sets `app.guest_org_id` and `app.guest_user_id` and not `app.org_id`,
@@ -1296,16 +1296,30 @@ The base tables:
   convention for questions to a person who knows the work. `expert_interviews`: the questions for one person, one open in a project
   (a partial unique index). `expert_questions`: each question with its answer, or who knows it. `expert_statements`: what the agent
   made of an answer, whether the person confirmed it, and what became of it. Expand only.
-- `0307_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0307_release_fixes.sql` (RPO-14, [../specs/release-fixes.md](../specs/release-fixes.md)) adds `release_branches`, the release branches of a
+  connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
+  have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
+  convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
+- `0308_question_sets.sql` (SCP-6, [../specs/question-sets.md](../specs/question-sets.md)) adds five tables on the tenant
+  convention. `question_sets`: what one role is asked, with the last day of an answer. `question_set_questions`: its questions;
+  `same_key` makes the same question in two sets one when the answers are compared. `question_set_people`: who is asked, a
+  member of the organisation or an address outside it. `question_asks`: a row for each question and person with the newest
+  answer; `value_key` is the same for two answers that say the same. `question_outcomes`: what became of the answers.
+  They go with their project; people, documents, suggestions and open points are set to null. `org_guest_grants` gets
+  `question_person_id`: a guest may see one person's questions. The functions that take an access without a spec and a document
+  for one to the whole project (`guest_projects_of`, `guests_of_project`, `guest_open` of `0301_guest_projects.sql`) leave it
+  out, and the two checks of the table are written again (`not valid`, then validated). `0309_question_sets_index.sql` builds
+  the index of that column and the unique one of accesses to a whole project concurrently. Expand only.
+- `0310_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0308_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0311_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0309_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0312_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

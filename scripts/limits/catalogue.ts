@@ -71,6 +71,7 @@ import {
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
   NEW_CODE_LIMITS,
+  RELEASE_FIX_LIMITS,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   CHANGE_REQUEST_LIMITS,
@@ -98,6 +99,7 @@ import {
   SPEC_QUALITY_LIMITS,
   CONTROL_LIMITS,
   TOPIC_LIMITS,
+  QUESTION_SET_LIMITS,
   SCOPE_LIMITS,
   DEMAND_LIMITS,
   PARITY_LIMITS,
@@ -195,6 +197,9 @@ import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
+import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
+import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { KEPT_DAYS } from '../../apps/platform-api/src/specs/release-fixes/store.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
@@ -217,7 +222,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
-import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/invitation-quota.ts'
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
@@ -303,6 +308,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['git.*', 'PLT-05'],
   ['git.settings.*', 'BRN-4'],
   ['webhooks.jira', 'JSY-2'],
+  ['webhooks.azure_boards', 'JSY-4'],
   ['webhooks.figma', 'DSI-5'],
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
@@ -333,6 +339,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codeAreas.*', 'RPO-6'],
   ['specs.codePage.*', 'CIX-9'],
   ['specs.newCode.*', 'RPO-8'],
+  ['specs.releaseFixes.*', 'RPO-14'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -471,6 +478,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.controlLists.*', 'SCP-7'],
   ['specs.scope.*', 'SCP-11'],
   ['specs.measurements.*', 'IMP-8'],
+  ['specs.questionSets.*', 'SCP-6'],
+  ['specs.questionAnswers.*', 'SCP-6'],
+  ['guest.questionSets.*', 'SCP-6'],
   ['specs.demandLists.*', 'SCP-1'],
   ['specs.demandSections.*', 'SCP-1'],
   ['specs.demands.*', 'SCP-1'],
@@ -585,7 +595,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   runner: 'runner instance',
   global: 'all callers together',
   workspace: 'workspace',
-  installation: 'GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira or Figma',
+  installation: 'GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma',
   domain: 'domain',
   client: 'OAuth client',
   repository: 'repository',
@@ -1111,6 +1121,13 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Targets suggested from measurements at once', key: 'request', limit: num(MEASUREMENT_LIMITS.targets), window: '—', over: '400 `validation_failed`', owner: 'IMP-8' },
       { what: 'Requirements a Scope board shows', key: 'spec or planned release', limit: num(SCOPE_LIMITS.requirements), window: '—', over: reached('requirements_per_scope'), owner: 'SCP-11' },
       { what: 'Requirements that one requirement needs', key: 'requirement', limit: num(SCOPE_LIMITS.needs), window: '—', over: reached('needs_per_requirement'), owner: 'SCP-11' },
+      { what: 'Question sets', key: 'project', limit: num(QUESTION_SET_LIMITS.perProject), window: '—', over: reached('question_sets'), owner: 'SCP-6' },
+      { what: 'Question sets that an agent proposed and nobody sent', key: 'project', limit: num(QUESTION_SET_LIMITS.proposed), window: '—', over: reached('question_sets_proposed'), owner: 'SCP-6' },
+      { what: 'Questions of a set (of one that an agent proposes)', key: 'set', limit: `${num(QUESTION_SET_LIMITS.questions)} (${num(QUESTION_SET_LIMITS.agentQuestions)})`, window: '—', over: '400 `validation_failed`', owner: 'SCP-6' },
+      { what: 'People of a set', key: 'set', limit: num(QUESTION_SET_LIMITS.people), window: '—', over: `400 \`validation_failed\`, or ${reached('question_set_people')}`, owner: 'SCP-6' },
+      { what: 'Question sets sent in one step', key: 'request', limit: num(QUESTION_SET_LIMITS.sendAtOnce), window: '—', over: '400 `validation_failed`', owner: 'SCP-6' },
+      { what: 'Questions whose answers are compared', key: 'project', limit: num(QUESTION_SET_LIMITS.answersListed), window: '—', over: 'those of older sets are left out, and the page says so', owner: 'SCP-6' },
+      { what: 'Reminders of one person about a set', key: 'person and set', limit: '1 a day', window: '1 day', over: '409 `conflict` (`reminded_today`)', owner: 'SCP-6' },
       { what: 'Lists of demands (of tenders, contracts, regulations)', key: 'project', limit: num(DEMAND_LIMITS.listsPerProject), window: '—', over: reached('demand_lists_per_project'), owner: 'SCP-1' },
       { what: 'Demands', key: 'version of the source of a list', limit: num(DEMAND_LIMITS.perList), window: '—', over: `${reached('demands_per_list')}; a source with more places that look like one: 422 \`demands_refused\` before it is read`, owner: 'SCP-1' },
       { what: 'Knowledge files a list of demands is read from', key: 'version of its source', limit: num(DEMAND_LIMITS.filesPerList), window: '—', over: '400 `validation_failed`', owner: 'SCP-1' },
@@ -1154,6 +1171,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Folders of new code kept', key: 'repository of a project', limit: num(FOLDERS_KEPT), window: '—', over: 'the ones with the most files stay', owner: 'RPO-8' },
       { what: 'Files named; files kept', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.files)}; ${num(FILES_KEPT)}`, window: '—', over: 'the first by path; the rest are counted', owner: 'RPO-8' },
       { what: 'Why a folder was left out', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-8' },
+      { what: 'Fixes on release branches that the default branch does not have; closed ones listed', key: 'project', limit: `${num(RELEASE_FIX_LIMITS.open)}; ${num(RELEASE_FIX_LIMITS.closed)}`, window: '—', over: 'more fixes are not taken in, and 409 `conflict` when one is opened again; the last closed ones are listed', owner: 'RPO-14' },
+      { what: 'Changes of one push to a release branch that are looked at one by one', key: 'push', limit: num(COMMITS), window: '—', over: 'the older ones are one change together; a branch that comes with more is looked at from its next push on', owner: 'RPO-14' },
+      { what: 'Files of one change that are compared with the default branch', key: 'change', limit: num(FILES_READ), window: '—', over: 'the rest cannot be told, and the fix says so', owner: 'RPO-14' },
+      { what: 'Why the default branch does not need a fix', key: 'fix', limit: `${num(RELEASE_FIX_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-14' },
+      { what: 'Closed fixes, and release branches that are gone, kept', key: 'project', limit: `${num(KEPT_DAYS)} days`, window: '—', over: 'deleted at the next push to a release branch; a fix that a person closed stays', owner: 'RPO-14' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
@@ -1495,25 +1517,25 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour)', key: 'answer', limit: num(CHECKED_FILES_MAX), window: duration(CHECK_MS / 1000), over: 'the others are left out and named by their source; they are asked about in the background', owner: 'SRC-6' },
     { what: 'Rows and folders of a SharePoint list with permissions of their own, in one file', key: 'file', limit: num(OWN_MAX), window: '—', over: 'nobody reads the file until an Admin chooses who does', owner: 'SRC-6' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
-    { what: 'Sites, spaces or Jira projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
+    { what: 'Sites, spaces or projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
     { what: 'Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address)', key: 'organisation', limit: num(CONNECTION_CHECKS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
-    { what: 'Jira projects that are copied', key: 'project', limit: num(TRACKER_LIMITS.perProject), window: '—', over: reachedAt('trackers_per_project'), owner: 'JSY-1' },
-    { what: 'Tickets of one Jira project', key: 'Jira project', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
+    { what: 'Projects of Jira and Azure DevOps that are copied', key: 'project', limit: num(TRACKER_LIMITS.perProject), window: '—', over: reachedAt('trackers_per_project'), owner: 'JSY-1' },
+    { what: 'Tickets of one project of Jira or Azure DevOps', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
     { what: "A ticket's text, and one of its own fields", key: 'ticket', limit: `${num(TRACKER_LIMITS.bodyChars)} and ${num(TRACKER_LIMITS.fieldChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-1' },
-    { what: 'Own fields of Jira that are copied', key: 'Jira project', limit: num(TRACKER_LIMITS.fields), window: '—', over: '400 `validation_failed`', owner: 'JSY-1' },
+    { what: 'Own fields of tickets that are copied', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_LIMITS.fields), window: '—', over: '400 `validation_failed`', owner: 'JSY-1' },
     { what: 'Comments of a ticket that are copied, the newest first', key: 'ticket', limit: num(TRACKER_LIMITS.comments), window: '—', over: 'the older ones are counted as not read', owner: 'JSY-3' },
     { what: 'A comment of a ticket', key: 'comment', limit: `${num(TRACKER_LIMITS.commentChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-3' },
     { what: 'Attached files of a ticket that are listed, the newest first', key: 'ticket', limit: num(TRACKER_LIMITS.files), window: '—', over: 'the older ones are not listed', owner: 'JSY-3' },
-    { what: 'Names of programs whose comments are left out', key: 'Jira project', limit: num(TRACKER_LIMITS.bots), window: '—', over: '400 `validation_failed`', owner: 'JSY-3' },
+    { what: 'Names of programs whose comments are left out', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_LIMITS.bots), window: '—', over: '400 `validation_failed`', owner: 'JSY-3' },
     { what: 'Mappings of tickets kept as a set', key: 'organisation', limit: num(TRACKER_LIMITS.mappingSets), window: '—', over: reachedAt('tracker_mapping_sets_per_org'), owner: 'JSY-1' },
-    { what: 'How often a Jira project is read', key: 'Jira project', limit: '1', window: duration(TRACKER_LIMITS.everyMinutes * 60), over: 'the next is due an hour later', owner: 'JSY-1' },
-    { what: 'Readings started by hand (**Read now**)', key: 'Jira project', limit: '1', window: duration(TRACKER_LIMITS.askMinutes * 60), over: '429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one', owner: 'JSY-1' },
+    { what: 'How often a copied project of a tracker is read', key: 'copied project of Jira or Azure DevOps', limit: '1', window: duration(TRACKER_LIMITS.everyMinutes * 60), over: 'the next is due an hour later', owner: 'JSY-1' },
+    { what: 'Readings started by hand (**Read now**)', key: 'copied project of Jira or Azure DevOps', limit: '1', window: duration(TRACKER_LIMITS.askMinutes * 60), over: '429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one', owner: 'JSY-1' },
     { what: 'Finding spaces, pages, sites, libraries and folders to connect (each answer is a part of the list)', key: 'organisation', limit: num(PLACE_REQUESTS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-4.2' },
     { what: 'Counts of what a source would copy, a new one or one with other filters', key: 'organisation', limit: num(PREVIEWS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-4.2' },
     { what: 'A count that nobody started', key: 'source', limit: '1', window: duration(KNOWLEDGE_PLACE_LIMITS.previewHours * 3600), over: 'it is deleted with what it listed', owner: 'SRC-4.2' },
-    { what: 'How often a Jira project is read whose tickets work items follow', key: 'Jira project', limit: '1', window: duration(TRACKER_SYNC_LIMITS.everyMinutes * 60), over: 'the next is due that much later', owner: 'JSY-2' },
-    { what: 'People and priorities of a Jira that the page lists, the most used first', key: 'Jira project', limit: `${num(TRACKER_SYNC_LIMITS.people)} and ${num(TRACKER_SYNC_LIMITS.priorities)}`, window: '—', over: 'the others are not listed', owner: 'JSY-2' },
+    { what: 'How often a project is read whose tickets work items follow', key: 'copied project of Jira or Azure DevOps', limit: '1', window: duration(TRACKER_SYNC_LIMITS.everyMinutes * 60), over: 'the next is due that much later', owner: 'JSY-2' },
+    { what: 'People and priorities of a tracker that the page lists, the most used first', key: 'copied project of Jira or Azure DevOps', limit: `${num(TRACKER_SYNC_LIMITS.people)} and ${num(TRACKER_SYNC_LIMITS.priorities)}`, window: '—', over: 'the others are not listed', owner: 'JSY-2' },
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Parts of the text of a knowledge file in one answer (each at most 1,500 characters)', key: 'request', limit: num(KNOWLEDGE_TEXT_PARTS), window: '—', over: 'the page reads the next ones on request', owner: 'TRC-6' },
     { what: 'Headings in the contents of a knowledge file', key: 'file', limit: num(KNOWLEDGE_CONTENTS_MAX), window: '—', over: 'the upper levels only, with how many are left out', owner: 'TRC-6' },
@@ -1529,10 +1551,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Properties of a Notion database that are copied', key: 'database', limit: num(COLUMNS_MAX), window: '—', over: 'the file names the ones that are missing', owner: 'SRC-12' },
     { what: 'Calls to Notion at the same time', key: 'source', limit: num(NOTION_CALLS_AT_ONCE), window: '—', over: 'the next one waits; a 429 of Notion makes the run wait as long as it says', owner: 'SRC-12' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
-    { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
-    { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
-    { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
-    { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
+    { what: 'Changes that wait for a tracker, and what it refused, that the page lists', key: 'copied project of Jira or Azure DevOps', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
+    { what: 'How often one field of a ticket is put right that something there changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from there stays, and the work item says so', owner: 'JSY-2' },
+    { what: 'Labels of the rule by which new tickets become work items', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
+    { what: 'Tickets that are being made of work items', key: 'copied project of Jira or Azure DevOps', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
     { what: 'Places that an organisation publishes specs to', key: 'organisation', limit: num(PUBLISHING_LIMITS.targetsPerOrg), window: '—', over: reachedAt('publish_targets'), owner: 'SRC-17' },
     { what: 'Places to publish to that are added or checked, and credentials changed, refused ones included', key: 'organisation', limit: num(PUBLISH_TARGET_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-17' },
     { what: 'Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there', key: 'place to publish to', limit: num(PUBLISHING_LIMITS.spacesLookedAt), window: '—', over: 'the credential is refused (`too_many_places`)', owner: 'SRC-17' },

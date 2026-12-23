@@ -114,4 +114,4 @@ describe('every route of the organisation as a guest who is an Editor', () => {
 })
 
 /** The open routes that name no project: they answer about the guest, or with what is theirs. */
-const ANSWERS_WITHOUT_A_PROJECT = new Set<string>(['me.apiTokens.create', 'flags.org', 'guest.documents.list', 'guest.changeRequests.list', 'specs.projects.list', 'specs.workItems.myWork'])
+const ANSWERS_WITHOUT_A_PROJECT = new Set<string>(['me.apiTokens.create', 'flags.org', 'guest.documents.list', 'guest.changeRequests.list', 'guest.questionSets.list', 'specs.projects.list', 'specs.workItems.myWork'])

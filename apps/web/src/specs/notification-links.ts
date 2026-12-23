@@ -34,6 +34,8 @@
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
+ * - fixes on release branches (RPO-14, `specs.release_fixes.*`): the list on the project's Releases page,
+ *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
@@ -47,6 +49,9 @@
  * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
  * - change request types (SCP-3, `specs.change_request.*`): the request, `/o/<slug>/specs/<KEY>/changes/<CR-n>`, or the
  *   project's requests without a usable key;
+ * - questions for people (SCP-6, `specs.question_set.*`): those that wait for the recipient open their own page,
+ *   `/answer/<slug>/<setId>`, which needs no role on the project; a finished set its answers, `/o/<slug>/specs/<KEY>/
+ *   question-sets/answers?set=<id>`, or the project's sets without a usable id;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -59,7 +64,8 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -77,6 +83,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // SGN-8: whom the person stands in for, and who for them
   if (item.type === 'specs.deputy.changed') return DEPUTIES_PAGE
+  // SCP-6: whoever is asked may have no role on the project, so its key is not named
+  if (item.type === 'specs.question_set.sent' || item.type === 'specs.question_set.reminder') {
+    const setId = payloadString(item, 'setId')
+    return setId && isDocumentId(setId) ? memberQuestionsPath(org.slug, setId.toLowerCase()) : specsHomePath(org.slug)
+  }
   const key = payloadString(item, 'projectKey')
   // SRC-5: a source of the organisation's own files names no project
   if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`
@@ -132,6 +143,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = /^CR-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'requestKey') ?? '')?.[1]
     return number ? changePath(org.slug, key, Number(number)) : changesPath(org.slug, key)
   }
+  // SCP-6: everybody answered, or the last day is over
+  if (item.type === 'specs.question_set.done') {
+    const setId = payloadString(item, 'setId')
+    return setId && isDocumentId(setId) ? questionAnswersPath(org.slug, key, `?set=${setId.toLowerCase()}`) : questionSetsPath(org.slug, key)
+  }
   // IMP-10: the finding, which only the people on its list can open
   if (item.type.startsWith('specs.security_finding.')) {
     const findingId = payloadString(item, 'findingId')
@@ -169,6 +185,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RPO-8: new code that no document links
   if (item.type.startsWith('specs.new_code.')) return newCodePath(org.slug, key)
+  // RPO-14: fixes on a release branch that the default branch does not have
+  if (item.type.startsWith('specs.release_fixes.')) return releaseFixesPath(org.slug, key)
   // RPO-7.3: a long run whose areas are ready, or that paused or ended
   if (item.type.startsWith('specs.recovery_run.')) {
     const runId = payloadString(item, 'runId')

@@ -373,7 +373,9 @@ describe('the settings', () => {
     expect((await read(key)).ticket).toBeUndefined()
     expect((await patch(key, { title: 'My words' })).status).toBe(200)
     cloud.change(keys[0]!, { priority: 'High' })
-    expect(await untilRead(id)).toBeGreaterThan(5)
+    // read once an hour again, at a minute of its own
+    await untilRead(id)
+    expect(await untilRead(id)).toBeGreaterThan(50)
     expect(await read(key)).toMatchObject({ title: 'My words', priority: 'medium' })
     await on(id)
     expect(await read(key)).toMatchObject({ title: 'Ticket 1', priority: 'high' })

@@ -1,12 +1,13 @@
 /**
  * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
- * Figma (DSI-5, #1099) the fake Google and the fake Notion (SRC-12, #915) has the shape its documentation gives it (SRC-2.2, #895).
+ * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915) and the fake Azure DevOps Boards (JSY-4, #1093) has the shape its documentation gives it (SRC-2.2, #895).
  * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, type Documented } from './fakes/documented.ts'
+import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, type Documented } from './fakes/documented.ts'
+import { createFakeAzureDevOps } from './fakes/fake-azure-devops.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
 import { createFakeGoogle } from './fakes/fake-google-drive.ts'
@@ -424,8 +425,45 @@ test('Notion: a token, pages with their text, databases with their rows, a searc
   }
 })
 
+describe('Azure DevOps Boards', () => {
+  test('types, a query, work items with their changes and comments, a new one, and a service hook with its message', async () => {
+    const azure = createFakeAzureDevOps()
+    const org = azure.organisation('fabrikam')
+    org.project('Shop')
+    org.user('mia@fabrikam.test', { projects: { Shop: 'contributor' } })
+    org.token('made-up', { person: 'mia@fabrikam.test', scopes: ['vso.project', 'vso.work_write'] })
+    const { boards } = org
+    boards.hooksFor('mia@fabrikam.test', true)
+    const mia = boards.person('Mia Member', 'mia@fabrikam.test')
+    const epic = boards.add('Shop', { title: 'Paying', type: 'Epic', by: mia })
+    const story = boards.add('Shop', { title: 'Pay by card', text: 'By **card**', format: 'markdown', parent: epic, by: mia })
+    boards.change(story, { state: 'Active', by: mia })
+    for (const text of ['One', 'Two']) boards.comment(story, { text, by: mia })
+    const server = await serveSources([azure])
+    const ask = async (path: string, method = 'GET', body?: object): Promise<any> =>
+      (await server.ask(`https://dev.azure.com/fabrikam${path}`, { method, headers: { authorization: `Basic ${Buffer.from(':made-up').toString('base64')}`, 'content-type': method === 'POST' && path.includes('workitems/$') ? 'application/json-patch+json' : 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json()
+    const show = (name: keyof typeof BOARDS_ANSWERS, answer: unknown) => same('boards', name, BOARDS_ANSWERS[name], answer)
+    try {
+      const { value: types } = await ask('/Shop/_apis/wit/workitemtypes?api-version=7.1')
+      // each type has its own states, which are keys here
+      show('types', { count: 1, value: types.filter((t: { name: string }) => t.name === 'Bug') })
+      show('states', await ask('/Shop/_apis/wit/workitemtypes/Bug/states?api-version=7.1'))
+      show('categories', await ask('/Shop/_apis/wit/workitemtypecategories?api-version=7.1'))
+      show('query', await ask('/Shop/_apis/wit/wiql?api-version=7.1', 'POST', { query: 'SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project ORDER BY [System.Id]' }))
+      show('batch', await ask('/_apis/wit/workitemsbatch?api-version=7.1', 'POST', { ids: [epic, story], $expand: 'all', errorPolicy: 'omit' }))
+      show('updates', await ask(`/_apis/wit/workitems/${story}/updates?api-version=7.1`))
+      show('comments', await ask(`/Shop/_apis/wit/workitems/${story}/comments?$top=1&api-version=7.1-preview.4`))
+      show('subscription', await ask('/_apis/hooks/subscriptions?api-version=7.1', 'POST', { publisherId: 'tfs', eventType: 'workitem.created', consumerId: 'webHooks', consumerActionId: 'httpRequest', publisherInputs: { projectId: org.project('Shop').id }, consumerInputs: { url: 'https://nexgile.test/hook' } }))
+      show('made', await ask('/Shop/_apis/wit/workitems/$Task?api-version=7.1', 'POST', [{ op: 'add', path: '/fields/System.Title', value: 'Gift cards' }]))
+      show('message', JSON.parse(boards.messages()[0]!.body))
+    } finally {
+      await server.stop()
+    }
+  })
+})
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
   for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)

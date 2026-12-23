@@ -113,6 +113,13 @@ Which topics a project's documents answer and which are missing (SCP-12,
 agent check, say that a topic does not matter and why, and add an open point about one. The topics an organisation adds to
 the product's are read by every member; Owners and Admins add, change and delete them.
 
+## Questions for people
+
+What people of each role are asked, and what they said (SCP-6, [question-sets.md](question-sets.md#who-may-do-what)):
+Editors and above write, send and close the questions, read the answers and decide what follows. Asking somebody outside
+the organisation is inviting a guest, so it needs a project Admin. Whoever is asked needs no role on the project, and gets
+none by it.
+
 ## Scope
 
 What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role

@@ -1,12 +1,12 @@
 /**
  * What an organisation shared with a guest, `/shared/:orgSlug` (SGN-2.2): what waits for their approval first, then
- * the rest, each with what they may do and until when. Change requests that they are to decide (SCP-3) come before the
- * documents; the ones they decided stay listed below. Read again on window focus and every minute, so a document
- * given a moment ago shows, and one taken back goes.
+ * the rest, each with what they may do and until when. Questions they were asked (SCP-6) and change requests that they
+ * are to decide (SCP-3) come before the documents; the ones they decided stay listed below. Read again on window focus
+ * and every minute, so a document given a moment ago shows, and one taken back goes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GuestChangeRequestList, GuestDocument } from '@nexgile/platform-client'
+import type { GuestChangeRequestList, GuestDocument, GuestQuestionSetList } from '@nexgile/platform-client'
 import { Notice } from '../pages/page-parts'
 import { nameProps } from '../shell/display'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -21,10 +21,11 @@ import { specsProblem } from '../specs/specs-errors'
 import { GUEST_RECHECK_MS } from './recheck'
 import { GUEST_ROLE_KEYS, lastDay, LIST_STATE_KEYS, splitDocuments, waitsForMe } from './model'
 import type { GuestOrg, GuestOrgProject } from './orgs'
-import { guestChangePath, guestDocumentPath } from './paths'
+import { guestChangePath, guestDocumentPath, guestQuestionsPath } from './paths'
 
 type Change = GuestChangeRequestList['items'][number]
-type Loaded = { status: 'loading' } | { status: 'ready'; items: GuestDocument[]; changes: Change[] } | { status: 'error'; error: unknown }
+type Questions = GuestQuestionSetList['items'][number]
+type Loaded = { status: 'loading' } | { status: 'ready'; items: GuestDocument[]; changes: Change[]; questions: Questions[] } | { status: 'error'; error: unknown }
 
 export function GuestHomePage({ org, client = platform }: { org: GuestOrg; client?: SpecsClient }) {
   const { t } = useTranslation()
@@ -36,16 +37,17 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
     const mine = ++round.current
     try {
       const params = { orgId: org.orgId }
-      const [{ items }, changes] = await Promise.all([
+      const [{ items }, changes, questions] = await Promise.all([
         client.call('guest.documents.list', { params }),
         // the documents show also when these cannot be read
         client.call('guest.changeRequests.list', { params }).then((r) => r.items, () => null),
+        client.call('guest.questionSets.list', { params }).then((r) => r.items, () => null),
       ])
-      if (mine === round.current) setList((before) => ({ status: 'ready', items, changes: changes ?? (before.status === 'ready' ? before.changes : []) }))
+      if (mine === round.current) setList((before) => ({ status: 'ready', items, changes: changes ?? (before.status === 'ready' ? before.changes : []), questions: questions ?? (before.status === 'ready' ? before.questions : []) }))
     } catch (error) {
       if (mine !== round.current) return
       // the last access ended: an empty list says it
-      if (specsProblem(error).gone) setList({ status: 'ready', items: [], changes: [] })
+      if (specsProblem(error).gone) setList({ status: 'ready', items: [], changes: [], questions: [] })
       else setList(before => (before.status === 'ready' ? before : { status: 'error', error }))
     }
   }, [client, org.orgId])
@@ -63,6 +65,7 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
 
   const parts = splitDocuments(list.status === 'ready' ? list.items : [])
   const changes = list.status === 'ready' ? list.changes : []
+  const questions = list.status === 'ready' ? list.questions : []
   const toDecide = changes.filter((c) => c.state === 'in_review')
   const decided = changes.filter((c) => c.state !== 'in_review')
   return (
@@ -74,11 +77,12 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
       {list.status === 'loading' && <SkeletonRows rows={3} label={t('web.guest.home.loading')} />}
       {list.status === 'error' && <SpecsProblemNotice problem={specsProblem(list.error)} onRetry={() => void load()} />}
       {(org.projects?.length ?? 0) > 0 && <ProjectList items={org.projects!} org={org} />}
-      {list.status === 'ready' && list.items.length === 0 && !org.projects?.length && (
+      {list.status === 'ready' && list.items.length === 0 && !org.projects?.length && questions.length === 0 && (
         <div data-guest-empty="">
           <Notice tone="info">{t('web.guest.home.empty', { org: org.name })}</Notice>
         </div>
       )}
+      {questions.length > 0 && <QuestionList items={questions} org={org} />}
       {toDecide.length > 0 && <ChangeList id="guest-changes" title={t('web.guest.home.changes')} items={toDecide} org={org} />}
       {parts.waiting.length > 0 && <DocumentList id="guest-waiting" title={t('web.guest.home.waiting')} items={parts.waiting} org={org} />}
       {parts.others.length > 0 && <DocumentList id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
@@ -127,6 +131,27 @@ export function DocumentList({ id, title, items, org }: { id: string; title: str
             <p className="text-label-sm text-foreground/70">
               {item.approval && <span className={waitsForMe(item.approval) ? 'font-medium text-foreground' : ''} data-guest-approval={item.approval}>{t(LIST_STATE_KEYS[item.approval])} · </span>}
               {t(GUEST_ROLE_KEYS[item.role])} · {t('web.guest.list.until', { date: lastDay(item.endsOn, i18n.language || 'en') })}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function QuestionList({ items, org }: { items: readonly Questions[]; org: Pick<GuestOrg, 'slug'> }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <section aria-labelledby="guest-questions" className="flex flex-col gap-2" data-guest-list="guest-questions">
+      <h2 id="guest-questions" className="text-label-lg font-semibold">{t('web.guest.home.questions')}</h2>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+        {items.map(item => (
+          <li key={item.id} className="flex flex-col gap-1 p-3 sm:p-4" data-guest-questions-row={item.id}>
+            <ShellLink href={guestQuestionsPath(org.slug, item.id)} className="w-fit min-w-0 max-w-full text-label-lg font-semibold underline-offset-2 wrap-anywhere hover:underline" data-guest-questions-link="">
+              <span {...nameProps(item.title, 200)} />
+            </ShellLink>
+            <p className="text-label-sm text-foreground/70">
+              {t('specs.questionSets.mine.answered', { count: item.questions, done: item.answered })} · {t('specs.questionSets.mine.until', { date: lastDay(item.dueOn, i18n.language || 'en') })}
             </p>
           </li>
         ))}

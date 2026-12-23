@@ -2,8 +2,6 @@
  * JSY-2.2 (#1091): the calls that change a ticket, for Jira Cloud (REST version 3) and Data Center (version 2). They are
  * signed with the token that may write, which nothing else uses.
  *
- * - **Refused** is an answer and no error: Jira says in words why, and names the fields. The words are the customer's
- *   (names of fields, sentences of their workflow): they are shown on the work item as text and reach no log line.
  * - A ticket that is being changed by somebody else at the same moment (409) is asked for again a little later.
  * - **A transition** is found by the status it leads to; the names of transitions say nothing for sure.
  * - Data Center wants a person's sign-in name, and the copy knows their key, which stays: the name is asked for.
@@ -16,6 +14,7 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
+import type { NamedChoice, Refused, TicketEdit, TicketWriter } from '../writer.ts'
 import { idOf, isObject, lineOf, listOf, numberIdOf, type Json } from './fields.ts'
 import { markdownToAdf, markdownToWiki } from './texts.ts'
 
@@ -25,49 +24,10 @@ export type WriterPermission = (typeof WRITER_PERMISSIONS)[number]
 /** What a Cloud token needs. */
 export const WRITER_SCOPES = ['read:jira-work', 'write:jira-work'] as const
 
-/** Why Jira did not do it, in its words, all of them and by field. */
-export interface Refused {
-  gone: boolean
-  words: string
-  fields: Partial<Record<WorkItemTicketField, string>>
-}
-
-export interface TicketEdit {
-  title?: string
-  /** Markdown. */
-  purpose?: string
-  /** The id of a priority there. */
-  priority?: string
-  dueDate?: string | null
-  labels?: readonly string[]
-  /** An account's id. */
-  assignee?: string | null
-}
-
-interface NamedChoice {
-  id: string
-  name: string
-}
-export interface Transition {
-  id: string
-  to: NamedChoice
-  /** Fields that Jira wants with it and has no value for. */
-  needs: string[]
-  /** The resolutions to choose from, when its screen asks for one. */
-  resolutions: NamedChoice[]
-  needsResolution: boolean
-}
-
-export interface TicketWriter {
-  /** The scopes and permissions that are missing in the project, by their own names. */
-  missing(projectKey: string): Promise<string[]>
-  edit(ticket: string, change: TicketEdit): Promise<Refused | null>
-  /** The priorities that this ticket can get. */
-  priorities(ticket: string): Promise<NamedChoice[]>
-  transitions(ticket: string): Promise<Transition[]>
-  move(ticket: string, transition: string, resolution: string | null): Promise<Refused | null>
-  comment(ticket: string, markdown: string): Promise<Refused | null>
-  create(of: { project: string; type: string; title: string; purpose: string }): Promise<{ id: string; key: string } | Refused>
+/** What the fields need that are set here. Making tickets is asked for when somebody makes one. */
+export function rightsFor(sends: readonly WorkItemTicketField[]): string[] {
+  const permissions: WriterPermission[] = ['BROWSE_PROJECTS', 'EDIT_ISSUES', ...(sends.includes('status') ? (['TRANSITION_ISSUES'] as const) : []), ...(sends.includes('assignee') ? (['ASSIGN_ISSUES'] as const) : []), ...(sends.includes('dueDate') ? (['SCHEDULE_ISSUES'] as const) : []), 'ADD_COMMENTS']
+  return [...WRITER_SCOPES, ...permissions]
 }
 
 const WORDS_CHARS = 255

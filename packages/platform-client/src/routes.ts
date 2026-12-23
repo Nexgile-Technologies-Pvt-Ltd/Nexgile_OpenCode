@@ -59,6 +59,7 @@ import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
+import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
@@ -77,6 +78,7 @@ import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
 import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
 import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
+import { SPECS_RELEASE_FIXES_ROUTES } from './schemas/specs-release-fixes.ts'
 import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
 import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
@@ -192,6 +194,7 @@ export const ROUTES = {
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
   ...SPECS_SCOPE_ROUTES,
+  ...SPECS_QUESTION_SET_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
@@ -216,6 +219,7 @@ export const ROUTES = {
   ...SPECS_FEEDBACK_ROUTES,
   ...SPECS_TESTS_ROUTES,
   ...SPECS_RELEASES_ROUTES,
+  ...SPECS_RELEASE_FIXES_ROUTES,
   ...SPECS_AUTOMATIONS_ROUTES,
   ...HANDOVER_ROUTES,
   ...SPECS_DEPUTY_ROUTES,

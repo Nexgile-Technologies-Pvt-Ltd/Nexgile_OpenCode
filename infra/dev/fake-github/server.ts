@@ -146,7 +146,7 @@ export interface FakeGitHub {
   /** Removes every fault: the repository faults and those of `fault()`. */
   clearFaults(): void
   /** The payload `POST /_dev/webhooks/:event` sends for an event, or an error naming what is missing. */
-  webhookPayload(event: string, opts?: { repo?: string; installation?: number }): unknown
+  webhookPayload(event: string, opts?: { repo?: string; installation?: number; branch?: string; before?: string }): unknown
   stop(): Promise<void>
 }
 
@@ -260,7 +260,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     }
   }
 
-  const webhookPayload = (name: string, o: { repo?: string; installation?: number } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
+  const webhookPayload = (name: string, o: { repo?: string; installation?: number; branch?: string; before?: string } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
     const { event, action } = splitEvent(name)
     const sender = fixtures.users[0] ? userJson(fixtures.users[0], b) : botJson(state, b)
     const installationFor = (repo?: string) => {
@@ -282,18 +282,25 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const inst = installationFor(repo.fullName)
     const installation = inst ? { id: inst.id, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${inst.id}` } : undefined
     if (event === 'push') {
-      const [head] = state.commits(repo.fullName, repo.defaultBranch, 1)
-      if (!head) throw new FakeGitHubError(400, `${repo.fullName} has no commit on ${repo.defaultBranch}`)
+      // RPO-14: a push to another branch; one that is not there (any more) was deleted by the push
+      const branch = o.branch ?? repo.defaultBranch
+      const [head] = state.sha(repo.fullName, branch) ? state.commits(repo.fullName, branch, 1) : []
+      const NONE = '0'.repeat(40)
+      const pushed = { ref: `refs/heads/${branch}`, base_ref: null, repository: repoJson(state, repo, b), sender, ...(installation ? { installation } : {}) }
+      if (!head && o.branch && o.before) {
+        return { ...pushed, before: o.before, after: NONE, created: false, deleted: true, forced: false, compare: `${b.web}/${repo.fullName}/compare/${o.before.slice(0, 12)}...${NONE.slice(0, 12)}`, commits: [], head_commit: null, pusher: { name: 'fake' } }
+      }
+      if (!head) throw new FakeGitHubError(400, `${repo.fullName} has no commit on ${branch}`)
       // SYNC-1.1: each commit lists its files as GitHub's payload does, so a code push trigger with linkedFilesOnly can read them
       const commitJson = (c: typeof head) => ({
         id: c.sha, tree_id: c.tree, distinct: true, message: c.message, timestamp: c.committer.date, url: `${b.web}/${repo.fullName}/commit/${c.sha}`,
         author: { name: c.author.name, email: c.author.email }, committer: { name: c.committer.name, email: c.committer.email }, ...pushCommitFiles(state, repo.fullName, c.sha, c.parents[0]),
       })
       return {
-        ref: `refs/heads/${repo.defaultBranch}`, before: head.parents[0] ?? '0000000000000000000000000000000000000000', after: head.sha,
-        created: head.parents.length === 0, deleted: false, forced: false, base_ref: null, compare: `${b.web}/${repo.fullName}/commit/${head.sha}`,
-        commits: [commitJson(head)], head_commit: commitJson(head), repository: repoJson(state, repo, b),
-        pusher: { name: head.committer.name, email: head.committer.email }, sender, ...(installation ? { installation } : {}),
+        ...pushed, before: o.before ?? head.parents[0] ?? NONE, after: head.sha,
+        created: (o.before ?? head.parents[0] ?? NONE) === NONE, deleted: false, forced: false, compare: `${b.web}/${repo.fullName}/commit/${head.sha}`,
+        commits: [commitJson(head)], head_commit: commitJson(head),
+        pusher: { name: head.committer.name, email: head.committer.email },
       }
     }
     if (event === 'pull_request') {
@@ -518,10 +525,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     }
 
     if (method === 'POST' && seg[0] === '_dev' && seg[1] === 'webhooks' && seg.length === 3) {
-      const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number }
+      const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number; branch?: string; before?: string }
       let payload: unknown
       try {
-        payload = body.payload ?? webhookPayload(seg[2]!, { repo: body.repo ?? url.searchParams.get('repo') ?? undefined, installation: body.installation }, b)
+        payload = body.payload ?? webhookPayload(seg[2]!, { repo: body.repo ?? url.searchParams.get('repo') ?? undefined, installation: body.installation, branch: body.branch, before: body.before }, b)
       } catch (error) {
         if (error instanceof FakeGitHubError) return json({ message: error.message }, error.status)
         throw error

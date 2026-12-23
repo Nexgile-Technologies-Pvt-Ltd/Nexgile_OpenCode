@@ -1,9 +1,10 @@
 /**
- * JSY-1.2 (#1088): what the tickets of a copied Jira project become. A mapping says it for each type, status and
+ * JSY-1.2 (#1088): what the tickets of a copied project become. A mapping says it for each type, status and
  * resolution of the project; a person keeps it on the page **What the tickets become** (mappings.ts stores it), and until
  * then the first proposal here counts.
  *
- * The proposal goes by what a tracker means, not by its words, which are in any language: a status by its category, a type
+ * A project of a kind that is known has a ready mapping (JSY-4: the four processes of Azure DevOps, `azure/processes.ts`),
+ * which is its first proposal where it says something. Else the proposal goes by what a tracker means, not by its words, which are in any language: a status by its category, a type
  * by whether other tickets are in it. Only where that says too little do words of a few languages decide: a bug, a review,
  * a ticket that was dropped.
  *
@@ -11,6 +12,7 @@
  * to the tickets of the copy. Nothing here reads the database, and the skills' harness uses the same functions.
  */
 import type { TrackerCategory, TrackerFieldRef, TrackerLeftOut, TrackerLevel, TrackerMapping, TrackerNumbers, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { ReadyMapping } from './client.ts'
 
 export interface FoundType {
   id: string
@@ -71,26 +73,27 @@ const ACCEPTANCE = /acceptance|akzeptanz|abnahmekriteri|critères? d['’]accept
 const ESTIMATE = /story ?points?|estimat|schätzung|aufwand|estimación/
 const REQUIREMENT = /requirement|anforderung|exigence|requisito|要件|需求/
 
-export function fieldsProposal(copied: readonly TrackerFieldRef[]): TrackerMapping['fields'] {
+export function fieldsProposal(copied: readonly TrackerFieldRef[], ready?: Pick<ReadyMapping, 'fields'>): TrackerMapping['fields'] {
   const taken = new Set<string>()
-  const first = (words: RegExp, kinds: ReadonlyArray<TrackerFieldRef['kind']>) => {
-    const found = copied.find((f) => kinds.includes(f.kind) && !taken.has(f.id) && words.test(nameKey(f.name)))
+  const first = (words: RegExp, kinds: ReadonlyArray<TrackerFieldRef['kind']>, known?: TrackerFieldRef | null) => {
+    const found = known ?? copied.find((f) => kinds.includes(f.kind) && !taken.has(f.id) && words.test(nameKey(f.name)))
     if (!found) return null
     taken.add(found.id)
     return { id: found.id, name: found.name }
   }
-  return { acceptance: first(ACCEPTANCE, ['text']), estimate: first(ESTIMATE, ['number', 'choice', 'text']), requirement: first(REQUIREMENT, ['text']) }
+  return { acceptance: first(ACCEPTANCE, ['text'], ready?.fields.acceptance), estimate: first(ESTIMATE, ['number', 'choice', 'text'], ready?.fields.estimate), requirement: first(REQUIREMENT, ['text']) }
 }
 
 // ── a mapping for this project ───────────────────────────────────────────────
 
-/** What a project has now: the names its Jira knows, and those only its tickets have. */
+/** What a project has now: the names its tracker knows, and those only its tickets have. */
 export interface Found {
   types: readonly FoundType[]
   statuses: readonly FoundStatus[]
   /** Those its tickets have. */
   resolutions: readonly string[]
   copied: readonly TrackerFieldRef[]
+  ready?: ReadyMapping | undefined
 }
 
 /** `decided`: a person said so; else it is Nexgile's proposal, also for a type that came after the mapping was kept. */
@@ -115,7 +118,12 @@ const lookup = <T extends { id: string; name: string }>(kept: readonly T[]) => {
   }
 }
 
+/** The value of a name that came from outside: `constructor` is none. */
+const own = <T>(of: Record<string, T> | undefined, name: string): T | undefined => (of && Object.hasOwn(of, name) ? of[name] : undefined)
+
 export function resolveMapping(found: Found, kept: TrackerMapping | null): ResolvedMapping {
+  const { ready } = found
+  const readyDropped = new Set(ready?.dropped.map(nameKey))
   const [type, status] = [lookup(kept?.types ?? []), lookup(kept?.statuses ?? [])]
   const [typeNames, statusNames] = [new Set(found.types.map((t) => nameKey(t.name))), new Set(found.statuses.map((s) => nameKey(s.name)))]
   const dropped = new Map(kept?.resolutions.map((r) => [nameKey(r.name), r.dropped]))
@@ -126,17 +134,17 @@ export function resolveMapping(found: Found, kept: TrackerMapping | null): Resol
   return {
     types: found.types.map((t) => {
       const said = type(t, typeNames)
-      return { ...t, to: said?.to ?? typeProposal(t), decided: said !== undefined }
+      return { ...t, to: said?.to ?? own(ready?.types, t.id) ?? typeProposal(t), decided: said !== undefined }
     }),
     statuses: found.statuses.map((s) => {
       const said = status(s, statusNames)
-      return { ...s, to: said?.to ?? statusProposal(s), decided: said !== undefined }
+      return { ...s, to: said?.to ?? own(ready?.statuses, s.id) ?? statusProposal(s), decided: said !== undefined }
     }),
     resolutions: found.resolutions.map((name) => {
       const said = dropped.get(nameKey(name))
-      return { name, dropped: said ?? droppedProposal(name), decided: said !== undefined }
+      return { name, dropped: said ?? (readyDropped.has(nameKey(name)) || droppedProposal(name)), decided: said !== undefined }
     }),
-    fields: kept ? { acceptance: field(kept.fields.acceptance), estimate: field(kept.fields.estimate), requirement: field(kept.fields.requirement) } : fieldsProposal(found.copied),
+    fields: kept ? { acceptance: field(kept.fields.acceptance), estimate: field(kept.fields.estimate), requirement: field(kept.fields.requirement) } : fieldsProposal(found.copied, ready),
     notChangedSince: kept?.notChangedSince ?? null,
     groupBy: kept?.groupBy ?? 'epic',
   }

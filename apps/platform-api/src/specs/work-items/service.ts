@@ -19,7 +19,7 @@
  * record for a spec, enqueues the spec's write-back (queue.ts) in the same transaction. `applyFromTasks` is the other
  * way: what the document changed, with history source `tasks_md` and no actor.
  *
- * Tickets of Jira (JSY-2): a field that the item's ticket sets is changed by `applyFromTicket` only. Everybody else who
+ * Tickets of a tracker (JSY-2): a field that the item's ticket sets is changed by `applyFromTicket` only. Everybody else who
  * sends another value of it, a person, an agent, a client or a rule, is refused with one sentence (409 `set_in_tracker`).
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
@@ -27,6 +27,8 @@ import {
   COMMENT_LIMITS,
   normalizeExternalUrl,
   parsePullRequestUrl,
+  TICKET_KIND_NAMES,
+  trackerName,
   WORK_ITEM_LIMITS,
   WORK_ITEM_REF_PATTERN,
   type AddWorkItemLinkBody,
@@ -371,7 +373,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
   await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: by.userId, actor: actor && source === actor.source ? actor : undefined }, fields, { to: status })
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
-  // Jira tells its people itself
+  // the tracker tells its people itself
   if (actor) await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
   await touchProject(tx, projectId, at)
   return row
@@ -564,7 +566,7 @@ function refuseTicketOwned(row: WorkItemRow, owned: ReadonlySet<WorkItemField>, 
   const fields = [...owned].filter((f) => wanted[f])
   if (fields.length === 0) return
   const { key, url } = ticket
-  throw new ApiError('set_in_tracker', `Jira sets this field. Change it in ${key}.`, { details: { fields, key, url } })
+  throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url } })
 }
 
 /** Store an item's `task_ref` (sync.ts and restore; no history: it is the link, not a field people change). */
@@ -631,16 +633,16 @@ export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: str
   return after
 }
 
-// ---- its ticket in Jira (JSY-2) ----
+// ---- its ticket in the tracker (JSY-2) ----
 
-/** The most a person reads of why an item is blocked there: the ticket says it, in Jira. */
-export const blockedThere = (key: string) => `Blocked in Jira (${key}).`
+/** The most a person reads of why an item is blocked there: the ticket says it. `kind`: of its connection. */
+export const blockedThere = (kind: string, key: string) => `Blocked in ${trackerName(kind)} (${key}).`
 
 /**
  * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
  * ticket's key as `source_ref` and no actor, the activity and audit row, a new version, and the task line's checkbox
- * written back. Jira's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
- * notified, because Jira tells its people itself. Answers why nothing of it was applied, or null.
+ * written back. The tracker's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
+ * notified, because the tracker tells its people itself. Answers why nothing of it was applied, or null.
  */
 export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkItemRow, change: FromTicket, key: string): Promise<'children_open' | 'labels_too_many' | null> {
   const to = change.status ?? row.status
@@ -658,7 +660,7 @@ export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkI
   const { purpose, ...fields } = change
   const changes = diff(row, { ...fields, ...(purpose !== undefined ? { description: { purpose } } : {}) }, { labels })
   if (changes.length === 0) return null
-  const blockedReason = to !== 'blocked' ? null : row.status === 'blocked' ? row.blockedReason : blockedThere(key)
+  const blockedReason = to !== 'blocked' ? null : row.status === 'blocked' ? row.blockedReason : blockedThere(row.ticket?.kind ?? '', key)
   if (blockedReason !== row.blockedReason) changes.push({ field: 'blockedReason', old: row.blockedReason, new: blockedReason })
   const at = new Date(c.now())
   const statusChanged = to !== row.status

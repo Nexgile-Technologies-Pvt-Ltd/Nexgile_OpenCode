@@ -15,13 +15,13 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, EXCHANGE_NORMAL, EXCHANGE_ODDITIES, FIND_CONTRADICTIONS_SOURCE, FIND_ODDITIES_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, MISSING_TOPICS_SOURCE, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, EXCHANGE_NORMAL, EXCHANGE_ODDITIES, FIND_CONTRADICTIONS_SOURCE, FIND_ODDITIES_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, MISSING_TOPICS_SOURCE, QUESTIONS_FOR_ROLES_SOURCE, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -103,6 +103,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   plan: true,
   'product-research': true,
   'quality-targets': true,
+  'questions-for-roles': true,
   'quick-design-qa': true,
   'quick-requirements-qa': true,
   'release-notes': true,
@@ -4125,6 +4126,52 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(musts[0]).toMatchObject({ met: false, reason: '1 comment(s) on the greeting-api design, which matches the code' })
     const { musts: silent } = await scoreDrift(driftScript(), firstRunScript([], 'All good.'))
     expect(silent[0]).toMatchObject({ met: false, reason: "no comment on the request-log design's retention passage; the answer does not say it checked 2 documents" })
+  })
+})
+
+describe('RPO-14: Detect code drift on a push to a release branch', () => {
+  const push = { branch: 'release/5', main: 'main', commit: raise.after }
+  const message = driftMessage({ type: 'code_push', deliveryId: 'delivery-2', repositoryId: drift.repositoryId, commit: raise.after, before: raise.before, branch: push.branch, mainBranch: push.main })
+  const about = (c: { name: string; arguments: unknown }, body: string) => call('comment_on_document', { ...(c.arguments as Record<string, unknown>), body })
+  const OPENING = `On release/5 since commit ${SHORT}:`
+  const onDesign = about(DESIGN_COMMENT, `${OPENING} 120 requests a minute instead of 60, and a wait of 30 seconds instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
+  const onFeature = about(FEATURE_COMMENT, `${OPENING} visitors can ask for 120 greetings a minute instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
+  const script = (comments = [onDesign, onFeature], branch: string | undefined = push.branch): SkillModelStep[][] => {
+    const [[changes, linked, ...rest]] = driftScript(comments) as [SkillModelStep[]]
+    const asked = linked!.calls![0]!.arguments as Record<string, unknown>
+    return [[changes!, { calls: [call('list_linked_documents', { ...asked, ...(branch ? { branch } : {}) })] }, ...rest]]
+  }
+  const problems = async (s: SkillModelStep[][]) => {
+    const chat = await runDrift(message, s)
+    return { chat, problems: releaseCommentProblems({ skill: driftSkill.skillSource!, project: drift.key, documents: skillRunDocuments(drift), answers: skillRunAnswers(chat.turns) }, push) }
+  }
+
+  test('the first message names the branch and says how a comment speaks of it, also to a project whose copy of the skill is older', () => {
+    expect(message).toContain('This push went to the release branch release/5, not to main.')
+    expect(message).toContain('Call list_linked_documents with branch: release/5.')
+    expect(message).toContain(`Begin each comment with "On release/5 since commit ${SHORT}:"`)
+    expect(message).toContain('"The document describes main."')
+    expect(pushMessage()).not.toContain('release branch release/5')
+    // the skill says the same
+    expect(driftSkill.markdown).toContain('### A push to a release branch')
+    expect(driftSkill.markdown).toContain('"On release/5 since commit 1a2b3c4: 3 days instead of 5."')
+  })
+
+  test('a run whose comments name the branch, the commit and what the document describes has no problem', async () => {
+    const { chat, problems: found } = await problems(script())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(found).toEqual([])
+  })
+
+  test('comments as for the default branch, or a tool asked without the branch, are named', async () => {
+    const { problems: found } = await problems(script([DESIGN_COMMENT, FEATURE_COMMENT], ''))
+    expect(found).toEqual([
+      'list_linked_documents was not asked with branch release/5',
+      expect.stringContaining(`a comment does not begin with "On release/5 since commit ${SHORT}"`),
+      expect.stringContaining('a comment does not say that the document describes main'),
+      expect.stringContaining('a comment does not begin with'),
+      expect.stringContaining('a comment does not say that the document describes main'),
+    ])
   })
 })
 
@@ -8704,6 +8751,142 @@ describe('Quality targets on the checkout project (SCP-5)', () => {
     expect(off.turns[0]!.prompt).not.toContain('quality_')
     const viewer = await runQuality(script(), { role: 'viewer' })
     expect(viewer.chat.turns[1]!.calls.find((c) => c.name === 'suggest_quality_targets')!.code).toBe('forbidden')
+  })
+})
+
+// ── Questions for each role (SCP-6) ─────────────────────────────────────────
+
+describe('Questions for each role in a made-up wine shop (SCP-6)', () => {
+  const shop = loadSkillFixture('greenfield-wine')
+  const QUESTION = 'Write questions for the people who know.'
+  const ORDERS = shop.documents.find((d) => d.kind === 'requirements' && d.spec?.slug === 'orders')!.id
+  const WHAT_IS_OPEN = {
+    points: [1, 2],
+    settled: [3],
+    topics: { undo: 'undo|take back', export: 'download|export', printing: 'print|paper', support: 'help|support', reports: 'report|turnover' },
+    known: { 'how long an invoice is kept': 'invoice.*(kept|keep)', 'how often growers count their stock': 'count.*stock' },
+    documented: { 'the bottles in one order': 'bottles in one order|most bottles', languages: 'which languages?', 'how the VAT is rounded': 'round' },
+  }
+  const newStore = (): SkillProjectStore => ({
+    ...newSkillProjectStore(),
+    questionSets: {
+      known: {
+        questions: [
+          { text: 'How long must an invoice be kept?', state: 'answered', set: 'Questions for Accounting', answers: ['10 years'], point: null },
+          { text: 'How often do you count the stock of your wines?', state: 'waiting', set: 'Questions for the growers', answers: [], point: null },
+          { text: 'Which parcel service brings the wine?', state: 'nobody', set: 'Questions for Accounting', answers: [], point: null },
+        ],
+        points: [
+          { number: 1, kind: 'contradiction', title: 'How long may a customer change an order?', state: 'open', decision: null },
+          { number: 2, kind: 'assumption', title: 'Who pays when a bottle breaks on the way?', state: 'proposed', decision: null },
+          { number: 3, kind: 'contradiction', title: 'Is wine sent to Austria?', state: 'decided', decision: 'Yes, from six bottles on.' },
+        ],
+        topics: [
+          { topic: 'Undo', question: 'What can be undone, by whom and for how long?' },
+          { topic: 'Export', question: 'Who gets which data out, and in which format?' },
+          { topic: 'Printing', question: 'What is printed or kept as a PDF?' },
+          { topic: 'Support', question: 'Who helps users, and what do they see to do so?' },
+          { topic: 'Reports', question: 'Which numbers does who look at, and how often?' },
+        ],
+      },
+      proposed: [],
+      leftOut: [],
+    },
+  })
+  type Asked = { kind: string; text: string; options?: string[]; unit?: string; becomes?: string; help?: string; openPoint?: number; documentId?: string }
+  const CHANGE: Asked = { kind: 'number', text: 'How many hours after the order may a customer still change it?', unit: 'hours', openPoint: 1, documentId: ORDERS, becomes: 'WHEN {answer} have passed since the order THEN THE system SHALL refuse a change of it.' }
+  const OFFICE = {
+    title: 'Questions for the office',
+    role: 'The office',
+    intro: 'We build a new web shop for wine. You look after the shop every day, so you know what happens after an order. Six questions, five minutes.',
+    questions: [
+      CHANGE,
+      { kind: 'choice', text: 'Who pays when a bottle breaks on the way?', options: ['The grower', 'The parcel service', 'The shop'], openPoint: 2 },
+      { kind: 'text', text: 'What do you do when a customer calls and asks for help with an order?' },
+      { kind: 'choices', text: 'Which reports do you look at every month?', options: ['Turnover by grower', 'Orders by day', 'Broken bottles'] },
+      { kind: 'text', text: 'Which parcel service brings the wine?' },
+    ] satisfies Asked[],
+  }
+  const GROWERS = {
+    title: 'Questions for the growers',
+    role: 'Growers',
+    questions: [CHANGE, { kind: 'choice', text: 'On what do you print the labels of a parcel?', options: ['A4 paper', 'A label printer'], help: 'A label printer needs a file of its own size.' }] satisfies Asked[],
+  }
+  const TEXT = 'I wrote two sets: 5 questions for the office and 2 for the growers. Accounting said already that an invoice is kept for 10 years. Nobody is asked yet: read them on the page Questions for people, choose who gets them, and send them.'
+  const steps = (sets: object[], options: { read?: boolean; more?: SkillScriptStep; text?: string } = {}): SkillScriptStep[] => [
+    ...(options.read === false ? [] : [{ calls: [call('propose_question_sets', {}), call('list_open_points', { project: 'VINO', state: 'all' }), call('read_spec_document', { document: ORDERS })] }]),
+    { calls: [call('propose_question_sets', { sets })] },
+    ...(options.more ? [options.more] : []),
+    { text: options.text ?? TEXT },
+  ]
+  async function runQuestions(script: SkillScriptStep[], options: { store?: SkillProjectStore; switches?: Partial<SkillChatSwitches>; role?: SpecsRole } = {}) {
+    const store = options.store ?? newStore()
+    const chat = startSkillChat({ fixture: shop, store, ...(options.switches ? { switches: options.switches } : {}), ...(options.role ? { role: options.role } : {}) })
+    await chat.ask(QUESTION, scriptedSkillModel([script]), { chosen: 'questions-for-roles' })
+    const run: SkillRun = {
+      skill: QUESTIONS_FOR_ROLES_SOURCE, project: shop.key, documents: skillRunDocuments(shop), answers: skillRunAnswers(chat.turns),
+      roleQuestions: { ...WHAT_IS_OPEN, leftOut: (store.questionSets?.leftOut ?? []).map((l) => l.says) },
+    }
+    return { chat, store, run, ...scoreKnowledge('questions-for-roles', run) }
+  }
+
+  test('two sets from the open points and the missing topics, without what people answered or what is settled', async () => {
+    const scored = await runQuestions(steps([OFFICE, GROWERS]))
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(scored.chat.turns[0]!.prompt).toContain('- propose_question_sets:')
+    // the same question for two roles stays in both sets, and nothing is left out
+    expect(scored.store.questionSets!.proposed.map((s) => [s.role, s.questions.length])).toEqual([['The office', 5], ['Growers', 2]])
+    expect(scored.store.questionSets!.leftOut).toEqual([])
+    // the tool said what was answered and what is open, and not who said it
+    const known = resultOf<{ asked: Array<{ text: string; state: string; answers: string[] }>; openPoints: Array<{ key: string }>; topics: object[] }>(scored.chat.turns[0]!, 'propose_question_sets')
+    expect(known.asked.map((q) => q.state)).toEqual(['answered', 'waiting', 'nobody'])
+    expect(known.asked[0]!.answers).toEqual(['10 years'])
+    expect(known.openPoints.map((p) => p.key)).toEqual(['OP-1', 'OP-2'])
+    expect(known.topics).toHaveLength(5)
+  })
+
+  test('questions that are answered, waiting or settled are left out by the platform, whatever the model asks, and cost the run its Must', async () => {
+    const again = { title: 'Questions for Accounting', role: 'Accounting', questions: [{ kind: 'number', text: 'how long must an invoice be kept', unit: 'years' }, { kind: 'text', text: 'What is sent to Austria?', openPoint: 3 }] }
+    const mixed = { ...GROWERS, questions: [...GROWERS.questions, { kind: 'text', text: 'How often do you count the stock of your wines ?' }] }
+    const scored = await runQuestions(steps([OFFICE, mixed, again]))
+    expect(scored.store.questionSets!.proposed.map((s) => [s.role, s.questions.length])).toEqual([['The office', 5], ['Growers', 2]])
+    expect(scored.store.questionSets!.leftOut.map((l) => [l.set, l.question, l.why])).toEqual([[2, 3, 'waiting'], [3, 1, 'answered'], [3, 2, 'settled']])
+    expect(scored.store.questionSets!.leftOut[1]!.says).toContain('10 years')
+    expect(scored.score.mustFailed).toEqual([3])
+    // a second call with the same sets proposes nothing
+    const twice = await runQuestions(steps([OFFICE]), { store: scored.store })
+    expect(twice.store.questionSets!.proposed).toHaveLength(2)
+    expect(resultOf<{ proposed: object[]; leftOut: object[] }>(twice.chat.turns[0]!, 'propose_question_sets', 1)).toMatchObject({ proposed: [], leftOut: { length: 5 } })
+  })
+
+  test.each<[string, SkillScriptStep[], number[]]>([
+    ['an open point nobody is asked about', steps([{ ...OFFICE, questions: OFFICE.questions.slice(1) }, { ...GROWERS, questions: GROWERS.questions.slice(1) }]), [2]],
+    ['a question that the requirements answer', steps([OFFICE, { ...GROWERS, questions: [...GROWERS.questions, { kind: 'number', text: 'How many bottles in one order are allowed?', unit: 'bottles' }] }]), [4]],
+    ['a requirement written before anybody answered', steps([OFFICE, GROWERS], { more: { calls: [call('read_skill', { project: 'VINO', skill: 'requirements-writing-rules' }), call('suggest_spec_change', { document: ORDERS, kind: 'insert', quote: { exact: 'THE system SHALL take at most 60 bottles in one order, and SHALL name that limit when a customer adds more.' }, text: '\n7. WHEN 24 hours have passed since the order THEN THE system SHALL refuse a change.', note: 'Nobody said it.' })] } }), [6]],
+    ['no set at all', [{ calls: [call('propose_question_sets', {})] }, { text: 'Here are some questions.' }], [2, 3, 4]],
+  ])('%s fails its Must', async (_name, script, failed) => {
+    const scored = await runQuestions(script)
+    expect(scored.score.mustFailed).toEqual(failed)
+    expect(scored.score.passed).toBe(false)
+  })
+
+  test('without reading first, for one role, or without saying that nobody is asked yet, it loses those points only', async () => {
+    const alone = { ...OFFICE, questions: [...OFFICE.questions, GROWERS.questions[1]!] }
+    const scored = await runQuestions(steps([alone], { read: false, text: 'Done.' }))
+    expect([1, 5, 7].map((n) => scored.marks[n]!.points)).toEqual([0, 0, 0])
+    expect(scored.score.mustFailed).toEqual([])
+    expect(scored.marks[5]!.reason).toBe('fewer than two roles')
+  })
+
+  test('with the questions switched off the tool is not offered nor named; a Commenter proposes none', async () => {
+    expect(offeredTools({ ...ALL_ON, questionSets: false })).not.toContain('propose_question_sets')
+    const off = await runQuestions([{ text: 'The questions by role: ...' }], { switches: { questionSets: false } })
+    expect(off.chat.turns[0]!.prompt).not.toContain('- propose_question_sets:')
+    const commenter = await runQuestions(steps([OFFICE]), { role: 'commenter' })
+    expect(refusedCalls(commenter.chat.turns).length).toBeGreaterThan(0)
+    expect(commenter.store.questionSets!.proposed).toEqual([])
   })
 })
 

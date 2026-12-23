@@ -1,13 +1,15 @@
 /**
  * JSY-1.1 (#1087): what the integration tests of the trackers share: two organisations, a private Specs project, the two
- * made-up Jiras (`test/fakes/fake-jira.ts`) behind a made-up network, a connection to each, and a worker of one job at a
- * time whose clock a test moves.
+ * made-up Jiras (`test/fakes/fake-jira.ts`) and the made-up Azure DevOps (JSY-4, `test/fakes/fake-azure-devops.ts`) behind a
+ * made-up network, a connection to each, and a worker of one job at a time whose clock a test moves.
  */
 import { expect } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { Db } from '@nexgile/db'
 import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, TrackerSyncResult, type TrackerDetail } from '@nexgile/platform-client'
+import type { AzurePerson, FakeAzureBoards } from '../../../test/fakes/fake-azure-boards.ts'
+import { createFakeAzureDevOps, type FakeAzureDevOps, type FakeAzureOrganisation } from '../../../test/fakes/fake-azure-devops.ts'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
@@ -30,6 +32,10 @@ export let app: WorldApp
 export let connections: ConnectionDeps
 export let cloud: FakeJira
 export let own: FakeJira
+export let azure: FakeAzureDevOps
+/** The organisation `fabrikam` in it, and its work items. */
+export let azureOrg: FakeAzureOrganisation
+export let boards: FakeAzureBoards
 export let server: SourceServer
 export let net: FakeNetwork
 /** A private project with the owner, the admin and an editor and a viewer in it. */
@@ -40,7 +46,7 @@ export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outside
 export const reader = {} as Record<'cloud' | 'own', JiraPerson>
 export const capture = createCapturingLogger({ level: 'debug' })
 /** Every token of a file, and every answer, for the test that none is told. */
-export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}` }
+export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}`, azure: `made-up-azure-${crypto.randomUUID()}` }
 export const answers: string[] = []
 let limits: MemoryRateLimitStore
 export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
@@ -52,7 +58,19 @@ const registry = new MetricsRegistry()
 const counter = (name: string, label: string) => registry.counter(name, name, [label])
 export const metrics = { tickets: counter('tracker_tickets_total', 'result'), waits: counter('tracker_waits_total', 'reason'), runs: counter('tracker_runs_total', 'state') }
 
-/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses. */
+/** Who may read which project of the made-up Azure DevOps. */
+const azureProjects: Record<string, 'reader' | 'contributor'> = {}
+export const AZURE_READER = 'azure-reader@fabrikam.test'
+/** A project in it that the account of the connection sees; its id. */
+export function azureProject(name: string): string {
+  const { id } = azureOrg.project(name)
+  azureProjects[name] = 'reader'
+  azureOrg.user(AZURE_READER, { level: 'stakeholder', projects: azureProjects })
+  return id
+}
+export const azurePerson = (name: string, email: string): AzurePerson => boards.person(name, email)
+
+/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses; and a new Azure DevOps. */
 export function freshJiras(): void {
   const now = () => w.clock.now
   cloud = createFakeJira({ now })
@@ -63,6 +81,12 @@ export function freshJiras(): void {
     // an account that sees no project at all cannot be connected
     jira.project('HELLO', 'Hello')
   }
+  azure = createFakeAzureDevOps({ now })
+  azureOrg = azure.organisation('fabrikam')
+  boards = azureOrg.boards
+  azureOrg.token(tokens.azure, { person: AZURE_READER, scopes: ['vso.project', 'vso.work'] })
+  for (const name of Object.keys(azureProjects)) delete azureProjects[name]
+  azureProject('Hello')
 }
 
 export async function openWorld(name: string): Promise<void> {
@@ -85,10 +109,10 @@ export async function openWorld(name: string): Promise<void> {
     { userId: P.owner.userId },
   )
   freshJiras()
-  const both = (host: string, path?: string) => [cloud, own].find((j) => j.answersFor(host, path))
+  const both = (host: string, path?: string) => [cloud, own, azure].find((j) => j.answersFor(host, path))
   server = await serveSources([{ answersFor: (h, p) => both(h, p) !== undefined, handle: (r) => both(r.host, r.url.pathname)!.handle(r), failure: (s, r) => both(r.host, r.url.pathname)!.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
-  for (const host of FAKE_DOCUMENT_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
+  for (const host of [...FAKE_DOCUMENT_HOSTS, 'dev.azure.com']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
   connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 } }
   app = w.app({ deps: { knowledgeConnections: connections, rateLimitStore } })
   apps.push(app)
@@ -130,8 +154,10 @@ export async function call(who: Person | null, method: string, path: string, bod
 }
 
 let n = 0
-export async function connect(of: 'cloud' | 'own' = 'cloud', places: string[] = []): Promise<string> {
-  const body = of === 'cloud'
+export async function connect(of: 'cloud' | 'own' | 'azure' = 'cloud', places: string[] = []): Promise<string> {
+  const body = of === 'azure'
+    ? { kind: 'azure_devops', name: `Boards ${++n}`, address: 'https://dev.azure.com/fabrikam', credential: { token: tokens.azure }, places }
+    : of === 'cloud'
     ? { kind: 'jira_cloud', name: `Jira ${++n}`, address: 'https://fabrikam.atlassian.net', credential: { token: tokens.cloud }, places }
     : { kind: 'jira_datacenter', name: `Our Jira ${++n}`, address: 'https://jira.fabrikam.test/tracker', credential: { token: tokens.own }, places }
   const a = await call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge-connections`, body)
