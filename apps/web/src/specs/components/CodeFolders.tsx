@@ -16,7 +16,7 @@ import { CODE_RULE_LIMITS, type CodeCoverageError, type CodeRuleChoice, type Cod
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
-import { hostNameKey } from '../../shell/git-host-name'
+import { HOST_ACCESS_REASONS, hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CODE_FOLDERS_ANCHOR } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -81,8 +81,8 @@ export function folderProblem(error: unknown): SpecsProblem {
     if (reason === 'never_counted') return { key: 'specs.codeFolders.error.neverCounted' }
     if (reason === 'ignore_file') return { key: 'specs.codeFolders.error.ignoreFile' }
     if (reason === 'repository_removed') return { key: FOLDERS_ERROR_KEYS.repository_removed }
-    // GitLab's: the token is refused, or it may not read the repository
-    if (reason === 'gitlab_access_unavailable') return { key: 'specs.codeFolders.error.accessRefused' }
+    // GitLab's and Azure DevOps': the credential is refused, or it may not read the repository
+    if (reason && HOST_ACCESS_REASONS.has(reason)) return { key: 'specs.codeFolders.error.accessRefused' }
     if (reason === 'missing_scope') return { key: 'specs.codeFolders.error.missingScope' }
   }
   if (code === 'validation_failed') return { key: 'specs.codeFolders.error.invalid' }

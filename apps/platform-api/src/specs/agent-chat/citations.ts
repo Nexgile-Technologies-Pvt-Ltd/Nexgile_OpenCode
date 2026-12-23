@@ -26,7 +26,8 @@ import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/sh
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { citedPassage } from '../../knowledge/passages/cite.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
-import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
+import { repositoryUrlSql } from '../code-imports/address.ts'
+import { filePage } from '../repo-sync/host-pages.ts'
 import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
@@ -72,25 +73,10 @@ interface RepoInfo {
   defaultBranch: string | null
 }
 
-const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
-
 /** The link to a file of a repository on its host; null when the repository's address is not http(s). */
 export function codeUrl(repo: RepoInfo, path: string, line: number | null, commit: string | null): string | null {
-  let base: URL
-  try {
-    base = new URL(repo.htmlUrl)
-  } catch {
-    return null
-  }
-  if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
   const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
-  const lines = line ? `#L${line}` : ''
-  // GitLab's own pages of a project are under `/-/`
-  const url =
-    repo.provider === 'import'
-      ? importedFileUrl(repo.htmlUrl, { path, commit: sha, lines })
-      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${encodePath(sha ?? repo.defaultBranch ?? 'HEAD')}/${encodePath(path)}${lines}`
-  return url.length <= 2048 ? url : null
+  return filePage(repo, { path, commit: sha, branch: repo.defaultBranch, from: line }, 2048)
 }
 
 /**

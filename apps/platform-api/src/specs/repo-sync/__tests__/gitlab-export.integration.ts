@@ -42,7 +42,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
-import { followOpenGitLabExports } from '../jobs.ts'
+import { followOpenHostExports } from '../jobs.ts'
 import { gitlabHost } from '../hosts.ts'
 import { registerRepoSyncPullRequests } from '../webhook.ts'
 
@@ -402,15 +402,15 @@ describe('the follow-up', () => {
     const merge = head(m, 'main')
     const warned: string[] = []
     const logWarn = { warn: (msg: string) => void warned.push(msg) }
-    expect(await followOpenGitLabExports(env(), w.t.db, (org) => org !== A, logWarn)).toMatchObject({ merged: 0 })
+    expect(await followOpenHostExports(env(), w.t.db, (org) => org !== A, logWarn)).toMatchObject({ merged: 0 })
     expect((await exportRow(exportId)).status).toBe('opened')
-    const followed = await followOpenGitLabExports(env(), w.t.db, () => true, logWarn)
+    const followed = await followOpenHostExports(env(), w.t.db, () => true, logWarn)
     expect(followed).toMatchObject({ merged: 1, unread: 0 })
     expect((await exportRow(exportId)).status).toBe('merged')
     expect((await syncStates(m)).map((s) => s.commitSha)).toEqual([merge, merge, merge])
     expect(warned).toEqual([])
     // nothing open is left for this repository
-    const again = await followOpenGitLabExports(env(), w.t.db, () => true, logWarn)
+    const again = await followOpenHostExports(env(), w.t.db, () => true, logWarn)
     expect(again.merged).toBe(0)
   })
 })
@@ -472,7 +472,7 @@ describe('an import from a GitLab repository (RPO-2.2)', () => {
     await runExport(env(), A, exportId)
     const { branch, prNumber } = await exportRow(exportId)
     expect((await gitlabApi(m, 'PUT', `/merge_requests/${prNumber}/merge`, {})).status).toBe(200)
-    await followOpenGitLabExports(env(), w.t.db, () => true, log.logger)
+    await followOpenHostExports(env(), w.t.db, () => true, log.logger)
     expect((await exportRow(exportId)).status).toBe('merged')
     return branch!
   }

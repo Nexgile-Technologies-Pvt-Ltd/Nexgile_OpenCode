@@ -238,7 +238,7 @@ class Moves {
         if (!added) continue
         hint = added.from
       } else {
-        if (NOT_CODE.test(f.path) || (f.status === 'renamed' && f.additions === 0) || this.withoutDiff >= FILES_WITHOUT_DIFF) continue
+        if (NOT_CODE.test(f.path) || (f.status === 'renamed' && f.additions === 0 && !f.edited) || this.withoutDiff >= FILES_WITHOUT_DIFF) continue
         this.withoutDiff++
       }
       const after = await this.files.at(this.head, f.path)

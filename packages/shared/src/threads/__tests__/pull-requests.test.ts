@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import {
+  isAzurePullRequestUrl,
   isMergeRequestUrl,
   isPrAddress,
   isThreadPrButton,
@@ -232,6 +233,11 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     expect(threadPrInstruction('resolve_conflicts', { number: 12 }, 'origin/main', 'host')).toContain('Never rebase or force-push.')
     expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'host')).toBeUndefined()
     expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main')).toContain('gh pr merge 12')
+  })
+
+  it('RPO-3.2: an Azure DevOps pull request\'s address, by either name of the organisation, also of a project named like its repository', () => {
+    for (const url of ['https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/12', 'https://dev.azure.com/contoso/_git/shop/pullrequest/12?_a=files', 'https://contoso.visualstudio.com/Shop/_git/web/pullrequest/12', 'https://contoso.visualstudio.com/DefaultCollection/Shop/_git/web/pullrequest/12']) expect(isAzurePullRequestUrl(url)).toBe(true)
+    for (const url of ['https://dev.azure.com/contoso/Shop/_git/web/pullrequest/x', 'https://dev.azure.com/contoso/Shop/_git/web', 'https://example.com/contoso/Shop/_git/web/pullrequest/12', 'https://dev.azure.com.example.com/contoso/Shop/_git/web/pullrequest/12', 'https://github.com/acme/shop/pull/12', 'javascript:dev.azure.com/contoso/_git/web/pullrequest/12']) expect(isAzurePullRequestUrl(url)).toBe(false)
   })
 
   it('a merge request\'s address: its project path, opened from a card only over https without dot segments', () => {

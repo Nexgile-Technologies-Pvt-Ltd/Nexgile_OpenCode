@@ -285,16 +285,16 @@ export interface CoverageEnv extends CodeRulesEnv {
   githubConfigured: boolean
   /** `specs.submodules` for the organisation (RPO-11); on when not given (unit tests). */
   submodules?: (orgId: string) => boolean
-  /** False while `specs.gitlab_code` is off for the organisation: GitLab repositories are not read. On when not given. */
-  gitlabCode?: (orgId: string) => boolean
+  /** False while the switch of a host is off for the organisation (`specs.gitlab_code`, `cloud.azure_devops`): its repositories are not read. On when not given. */
+  hostOn?: (orgId: string, provider: string) => boolean
   metrics?: Pick<LinkCheckMetrics, 'treeCache'>
 }
 
 /** Why nothing is read of a repository, before its host is asked; null when it can be. */
-export function unreadable(env: Pick<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: Pick<ConnectedRepository, 'provider' | 'removed'>): CodeCoverageError | null {
+export function unreadable(env: Pick<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: Pick<ConnectedRepository, 'provider' | 'removed'>): CodeCoverageError | null {
   if (!env.enabled(orgId)) return 'paused'
-  if (repo.provider === 'gitlab' && env.gitlabCode && !env.gitlabCode(orgId)) return 'paused'
   if (!readsFilesOf(repo.provider)) return 'not_supported'
+  if (env.hostOn && !env.hostOn(orgId, repo.provider)) return 'paused'
   if (repo.removed) return 'repository_removed'
   return repo.provider !== 'github' || env.githubConfigured ? null : 'github_unavailable'
 }
@@ -350,7 +350,7 @@ export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: P
  * repository's own code. With `stale` it may be an earlier head's (link-check.ts): a figure of a moment ago is better than
  * none.
  */
-export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: ProjectRepository, opts: { stale: boolean }): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
+export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: ProjectRepository, opts: { stale: boolean }): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
   const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true, stale: opts.stale })

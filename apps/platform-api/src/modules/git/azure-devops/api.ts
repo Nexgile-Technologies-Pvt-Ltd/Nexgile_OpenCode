@@ -115,7 +115,7 @@ export interface AzureApiOptions {
 }
 
 export type AzureRequest = Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs' | 'readBody' | 'signal'> & {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PATCH'
   /** Sent as JSON. */
   json?: unknown
   accept?: string
@@ -160,6 +160,11 @@ export class AzureDevOpsApi {
 
   get organisation(): string {
     return this.#o.organisation
+  }
+
+  /** Whether a person's own token signs the calls, which has scopes besides the person's permissions. */
+  get personal(): boolean {
+    return !isPrincipal(this.#o.credential)
   }
 
   /** Signs in; the errors of `entra.ts`. A personal access token needs no call. */

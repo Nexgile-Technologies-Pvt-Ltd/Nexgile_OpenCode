@@ -16,11 +16,11 @@ describe('codeUrl', () => {
   test('without a commit (or with something that is not one): the default branch, else HEAD', () => {
     expect(codeUrl(repo, 'README.md', null, null)).toBe('https://github.com/acme/app/blob/main/README.md')
     expect(codeUrl(repo, 'README.md', null, 'main; rm -rf /')).toBe('https://github.com/acme/app/blob/main/README.md')
-    expect(codeUrl({ ...repo, defaultBranch: null }, 'README.md', 3, null)).toBe('https://github.com/acme/app/blob/HEAD/README.md#L3')
+    expect(codeUrl({ ...repo, defaultBranch: null }, 'README.md', 3, null)).toBe('https://github.com/acme/app/blob/HEAD/README.md?plain=1#L3')
   })
 
   test('path parts are encoded; a trailing slash of the host address is dropped', () => {
-    expect(codeUrl({ ...repo, htmlUrl: 'https://github.com/acme/app/' }, 'docs/a b/#x?.md', 1, null)).toBe('https://github.com/acme/app/blob/main/docs/a%20b/%23x%3F.md#L1')
+    expect(codeUrl({ ...repo, htmlUrl: 'https://github.com/acme/app/' }, 'docs/a b/#x?.md', 1, null)).toBe('https://github.com/acme/app/blob/main/docs/a%20b/%23x%3F.md?plain=1#L1')
     expect(codeUrl({ ...repo, defaultBranch: 'release/1.0' }, 'a.ts', null, null)).toBe('https://github.com/acme/app/blob/release/1.0/a.ts')
   })
 

@@ -22,6 +22,7 @@ import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView } from './links-store'
@@ -156,11 +157,11 @@ export function searchErrorKey(error: unknown): string {
   const code = codeOf(error)
   if (code === 'feature_disabled') return 'specs.designDocs.picker.paused'
   if (code === 'rate_limited') return 'specs.designDocs.picker.tooFast'
-  // RPO-2.1: a GitLab repository whose files are being read for the first time, and one whose host is not read
+  // RPO-2.1: a GitLab or Azure DevOps repository whose files are being read for the first time, and one whose host is not read
   if (reasonOf(error) === 'reading_files') return 'specs.designDocs.picker.readingFiles'
   if (reasonOf(error) === 'provider_not_supported') return 'specs.designDocs.picker.notSupported'
   if (reasonOf(error) === 'missing_scope') return 'specs.designDocs.picker.missingScope'
-  if (reasonOf(error) === 'gitlab_access_unavailable') return 'specs.designDocs.picker.accessRefused'
+  if (HOST_ACCESS_REASONS.has(reasonOf(error) ?? '')) return 'specs.designDocs.picker.accessRefused'
   return 'specs.designDocs.picker.failed'
 }
 

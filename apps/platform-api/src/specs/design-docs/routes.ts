@@ -48,7 +48,7 @@ import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
 import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { hostUnavailable } from '../repo-sync/host-refusals.ts'
-import { repoSyncHost } from '../repo-sync/hosts.ts'
+import { hostOn, repoSyncHost } from '../repo-sync/hosts.ts'
 import { connectedRepository, readsFilesOf } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { codeAreaHandlers } from './code-areas-routes.ts'
@@ -86,9 +86,6 @@ const COVERAGE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: CODE_COV
 /** Links looked up in the other repositories: 6 a minute per person (each may read every connected repository and suggest). */
 const ELSEWHERE_CHECKS: readonly RateLimitRule[] = [{ key: 'user', limit: ELSEWHERE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
 
-/** RPO-2.1: whether the files of GitLab repositories are read for the organisation. */
-const gitlabCode = (deps: AppDeps) => (orgId: string) => deps.flags.isEnabled('specs.gitlab_code', { orgId })
-
 /** BRN-2's code coverage: the link checks' access to the Git hosts and trees, read only while `specs.repo_sync` is on. */
 export function coverageEnv(deps: AppDeps): CoverageEnv {
   return {
@@ -102,7 +99,7 @@ export function coverageEnv(deps: AppDeps): CoverageEnv {
     codeFiles: (orgId) => deps.flags.isEnabled('specs.code_files', { orgId }),
     submodules: (orgId) => deps.flags.isEnabled('specs.submodules', { orgId }),
     githubConfigured: deps.git.app !== null,
-    gitlabCode: gitlabCode(deps),
+    hostOn: hostOn(deps),
     metrics: { treeCache: deps.metrics.specsLinkTreeCache },
   }
 }
@@ -119,7 +116,7 @@ export function movedLinksEnv(deps: AppDeps): MovedLinksEnv {
 export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
   const m = deps.metrics
   let moved: MovedLinksEnv | undefined
-  const gitlab = gitlabCode(deps)
+  const on = hostOn(deps)
   return {
     db: deps.db,
     host: repoSyncHost(deps, 'spec_link_check'),
@@ -127,19 +124,21 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     now: deps.now,
     logger: deps.logger,
     submodules: (orgId) => deps.flags.isEnabled('specs.submodules', { orgId }),
-    supported: (orgId, repo) => repo.provider === 'github' || repo.provider === 'import' || (repo.provider === 'gitlab' && gitlab(orgId)),
-    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
+    supported: (orgId, repo) => readsFilesOf(repo.provider) && on(orgId, repo.provider),
+    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, azureCalls: m.specsLinkCheckAzureCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
   }
 }
 
 /** RPO-2.1 and RPO-6: the job that reads the file lists that a host does not give in one call (tree-store.ts). */
 export function treeReadDeps(deps: AppDeps): TreeReadJobDeps {
-  const gitlab = gitlabCode(deps)
+  const on = hostOn(deps)
   return {
     env: () => ({ db: deps.db, now: deps.now, logger: deps.logger }),
     host: repoSyncHost(deps, 'spec_link_check'),
-    enabled: (orgId, repo) => readsFilesOf(repo.provider) && deps.flags.isEnabled('specs.repo_sync', { orgId }) && (repo.provider === 'gitlab' ? gitlab(orgId) : deps.flags.isEnabled('specs.code_areas', { orgId })),
+    // GitLab gives every list in pages; of the others only a list that is too large for one call is read in parts
+    enabled: (orgId, repo) =>
+      readsFilesOf(repo.provider) && deps.flags.isEnabled('specs.repo_sync', { orgId }) && on(orgId, repo.provider) && (repo.provider === 'gitlab' || deps.flags.isEnabled('specs.code_areas', { orgId })),
     queueChecks: (tx, o) => queueChecksOfTree(deps.db, tx, o),
   }
 }
@@ -161,7 +160,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
         const tx = orgScope(ctx).tx
         const items = await listDesignDocs(tx, params.projectId, query.scope)
         // while the switch is off nothing can be looked up, so there is nothing to offer
-        const missing = paused(params.orgId) ? null : await missingHere(tx, params.projectId, { github: deps.git.app !== null, gitlab: gitlabCode(deps)(params.orgId) })
+        const missing = paused(params.orgId) ? null : await missingHere(tx, params.projectId, (['github', 'gitlab', 'azure_devops', 'import'] as const).filter((p) => (p === 'github' ? deps.git.app !== null : hostOn(deps)(params.orgId, p))))
         return { items, ...(missing ? { missingHere: missing } : {}) }
       },
     },

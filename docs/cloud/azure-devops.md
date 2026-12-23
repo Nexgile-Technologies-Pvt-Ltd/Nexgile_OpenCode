@@ -101,12 +101,28 @@ with the same day.
 - The list is read again every 6 hours, and when somebody presses **Refresh list**. A repository or project that got another
   name stays the same one in Nexgile.
 
+- Specs go to a repository as a pull request, with one commit on a new branch whose name starts with `nexgile/specs/`. While
+  that pull request is open, the next export adds a commit to it. Specs that were changed in the repository come back with
+  an import.
+- Links from design documents to code are checked against the default branch, with the lines they name. When a file moved, its
+  new place is suggested. The path search, the code coverage and the evidence of rules work as well.
+- An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
+
 Names may have spaces and letters of any language, as in `contoso/Rückgaben & Zahlung/Order service`. Nexgile writes a
 repository as organisation, project and repository, with a slash between them.
 
-Not yet: opening these repositories in a workspace, exporting specs as pull requests, importing them, checking links to code,
-and checking pull requests against the specs. They follow in the next versions, and need nothing new from you when the
-application is in the group **Contributors**.
+Not yet: opening these repositories in a workspace, and what starts by itself when somebody pushes or opens a pull request
+(new checks of the links, automations, and checks of pull requests against the specs). It follows in the next version.
+
+### What each part needs
+
+| Part | The application needs |
+| --- | --- |
+| Links to code, the path search, coverage, imports | **Read** (Readers have it) |
+| Exports | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
+
+When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
+policies on `main` stay as they are, and a person completes the pull request.
 
 ## What the check does
 
@@ -136,6 +152,9 @@ It says the first thing that is missing:
 One connection lists 2,000 repositories at most. When the application sees more, Nexgile keeps the ones it has listed already
 and fills up with the first ones by name, and says so. To choose which ones are listed, put the application only into the
 projects that you need, or make a second application for other projects.
+
+A repository may have any number of files. A file over 512 KB is never read: Azure DevOps says how large a file is before
+Nexgile asks for it.
 
 Azure DevOps allows each application a certain amount of work in five minutes. When it asks Nexgile to go slower, Nexgile
 waits as long as it is told, and what your colleagues do in Azure DevOps is not slowed down.

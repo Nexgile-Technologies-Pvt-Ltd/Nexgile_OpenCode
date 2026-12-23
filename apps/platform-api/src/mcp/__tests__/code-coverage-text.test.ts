@@ -93,7 +93,7 @@ describe('coverageText', () => {
     const gitlab = (error: RepositoryCoverage['error']) => coverageText('NEX', coverage([{ ...unread, provider: 'gitlab', fullName: 'group/sub/api', error }]))
     expect(gitlab('rate_limited')).toContain("- group/sub/api: not counted: GitLab's rate limit was reached; try again later.")
     expect(gitlab('host_unavailable')).toContain('not counted: GitLab did not answer; try again later.')
-    expect(gitlab('missing_scope')).toContain("the connection's token cannot read it: it needs the scope read_api or api.")
+    expect(gitlab('missing_scope')).toContain("the connection's credential may not read it (GitLab: the scope read_api or api; Azure DevOps: the permission Read).")
     expect(gitlab('access_refused')).toContain("GitLab refuses the connection's token")
     expect(gitlab('reading_files')).toContain('its list of files is being read for the first time')
     expect(coverageText('NEX', coverage([{ ...unread, error: 'paused' }], true))).toBe('Code coverage of NEX is paused: repository sync is switched off for the organisation.')

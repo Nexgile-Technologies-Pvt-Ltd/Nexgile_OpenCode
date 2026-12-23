@@ -36,7 +36,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each way to sign in works', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ organisation: 'https://dev.azure.com/fabrikam', tenant: made.azure.tenantName, tenantId: made.azure.tenantId, apps: { app, stakeholder }, person })
-    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toContain('Rückgaben & Zahlung/Rückgaben')
     const signIns = [await signIn(app.clientId, { client_secret: app.secret }), await signIn(certificateApp.clientId, signedInWith(body.apps.certificateApp, certificateApp.clientId, made.azure.tenantId, Date.now())), basic(person.token)]
@@ -81,6 +81,26 @@ describe('commands', () => {
     expect((await azure('/_apis/projects', basic('mine'), 'e2e-two')).body.value.map((p: any) => p.name)).toEqual(['A'])
     await own('/_dev/token', { ...mine, revoke: true })
     expect((await azure('/_apis/projects', basic('mine'), 'e2e-two')).status).toBe(401)
+  })
+
+  it('commits on branches; a pull request, completed or abandoned, with its statuses and comments', async () => {
+    const at = { organisation: 'e2e-three', project: 'My shop', name: 'web & shop' }
+    await own('/_dev/user', { organisation: at.organisation, identity: 'e2e@fabrikam.test', projects: { [at.project]: 'contributor' } })
+    await own('/_dev/token', { organisation: at.organisation, token: 'three', person: 'e2e@fabrikam.test' })
+    const { body: first } = await own('/_dev/commit', { ...at, files: { 'README.md': '# Shop\n', 'src/a.ts': 'one\n' } })
+    const { body: second } = await own('/_dev/commit', { ...at, branch: 'feature/a', files: { 'src/a.ts': null, 'src/b.ts': 'one\n' }, message: 'Move it' })
+    const { body: list } = await azure('/_apis/git/repositories', basic('three'), at.organisation)
+    const inRepository = async (path: string) => (await azure(`/_apis/git/repositories/${list.value[0].id}${path}`, basic('three'), at.organisation)).body
+    expect((await inRepository('/refs?filter=heads/')).value.map((r: any) => [r.name, r.objectId])).toEqual([['refs/heads/feature/a', second.commit], ['refs/heads/main', first.commit]])
+    const { body: opened } = await own('/_dev/pull_request', { ...at, source: 'feature/a', title: 'Move a file', labels: ['urgent-fix'] })
+    expect(opened.pullRequests).toEqual([expect.objectContaining({ id: opened.opened, status: 'active', source: 'feature/a', target: 'main', labels: ['urgent-fix'], statuses: [], threads: [] })])
+    expect((await own('/_dev/pull_request', { ...at, complete: opened.opened })).body.pullRequests[0].status).toBe('completed')
+    expect((await inRepository('/items?path=/src/b.ts&versionDescriptor.version=main&$format=json')).path).toBe('/src/b.ts')
+    await own('/_dev/commit', { ...at, branch: 'feature/b', files: { 'src/c.ts': 'three\n' } })
+    const { body: other } = await own('/_dev/pull_request', { ...at, source: 'feature/b' })
+    expect((await own('/_dev/pull_request', { ...at, abandon: other.opened })).body.pullRequests.map((pr: any) => pr.status)).toEqual(['completed', 'abandoned'])
+    expect((await own('/_dev/pull_request', { ...at, complete: 99_999 })).body.error).toBe('the pull request 99999 is missing')
+    expect((await own('/_dev/commit', at)).body.error).toBe('files is missing')
   })
 
   it('a failure, once, and taken back; slowed down with status 200; the requests are listed without a credential', async () => {

@@ -921,7 +921,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   through `claimRuleIds`, `claimOrRenumber` (`mcp/tools/rule-ids.ts`) or, for a feature's whole text,
   `settledFeatureText`. The pure part is `packages/spec-model/src/feature-rule-ids.ts`.
 - **Evidence** is a source of TRC-1 with the kind `code`; its lines are in `requirement_source_code`. `checkCodeSources`
-  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub and GitLab) within 8 s and
+  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub, GitLab and Azure DevOps) within 8 s and
   answers the file's own lines or a `problem`; what a silent host leaves is `unchecked`, and the job
   `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
 - **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
@@ -1528,7 +1528,7 @@ all under `/api/v1/orgs/:orgId`):
   `specs.gitlab_code`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
   route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
-  `specs_link_check_gitlab_calls_total{result}`, `specs_link_tree_cache_total{result}`,
+  `specs_link_check_gitlab_calls_total{result}`, `specs_link_check_azure_devops_calls_total{result}`, `specs_link_tree_cache_total{result}`,
   `specs_links_status_total{status}`; logs `specs.links.checked`, `specs.links.check_failed`, `specs.links.check_waits`,
   `specs.trees.read` and `specs.trees.failed` (ids, counts, commit, the host's status: never paths); alert
   `SpecsLinkChecksFailing`, runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
@@ -3175,7 +3175,7 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 - **Jobs** (`jobs.ts`): the export job (a queued export fails with `feature_disabled` while `specs.repo_sync` is off),
   and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
   abandons them in their organisation; RUN-19's daily `specs.repo_sync.follow` reads the merge request of each open
-  GitLab export (`openGitLabExports`, `Db.system('git.sync')`, at most 500) and closes the exports as the webhook
+  GitLab export (`openHostExports`, `Db.system('git.sync')`, at most 500) and closes the exports as the webhook
   would, for connections without a webhook.
 - **Plan** (`plan.ts`, pure): one file against the document and the sync base (`spec_sync_states.base_markdown`):
   `unchanged`, `fast_forward` (only the repository changed), `tasks_status_only` (`tasks.md` whose repository side
@@ -3320,10 +3320,20 @@ as a connection beside GitLab's, through the same routes, table, jobs and audit 
   repositories; push rights are read 500 repositories at a time.
 - **Names**: `repositories.full_name` is `<organisation>/<project>/<repository>` as people see it, with spaces and Unicode;
   addresses are percent-encoded (`repositoryAddress`). `external_id` is Azure DevOps' id, so a renamed repository stays.
+- **Inside a repository** (RPO-3.2, #971; `src/specs/repo-sync/azure-host-client.ts`, `AzureDevOpsHostClient`): the `GitHostClient`
+  that exports, imports, link checks, coverage, rule evidence, new code and `get_push_changes` use, so none of them knows the host.
+  It reads trees with sizes, blobs by id and comparisons, makes the diffs that Azure DevOps does not give (`unified-diff.ts`), pushes
+  one commit with the commit the branch has to be at, and opens and updates pull requests. `src/specs/repo-sync/hosts.ts`
+  (`hostOn`, `azureHost`, `assertHostOn`) picks the client and asks the flag; `host-pages.ts` makes the addresses of files and pull
+  requests; `src/drift/connected-host.ts` writes the drift check's status and comment. A new host passes
+  `src/specs/repo-sync/__tests__/host-contract.test.ts` (`test/helpers/host-clients.ts`).
 
-Rollout flag `cloud.azure_devops`, off by default: off, connecting is 403 `feature_disabled` and the jobs skip these
-connections. The fake is `test/fakes/fake-azure-devops.ts`, in the local stack `infra/dev/fake-azure-devops.ts`
-(`AZURE_DEVOPS_FAKE_URL`). Tests: `azure-devops.test.ts`, `test/azure-devops.integration.ts` and `apps/web/e2e/azure-devops.e2e.ts`.
+Rollout flag `cloud.azure_devops`, off by default: off, connecting, exports, imports and the path search are 403 `feature_disabled`,
+link checks and the coverage are paused, and the jobs skip these connections. The fake is `test/fakes/fake-azure-devops.ts` with a
+real Git repository behind it (`fake-azure-git.ts`), for a suite with a database `test/helpers/azure-devops.ts`, in the local stack
+`infra/dev/fake-azure-devops.ts` (`AZURE_DEVOPS_FAKE_URL`). Tests: `azure-devops.test.ts`, `azure-host-client.test.ts`,
+`test/azure-devops.integration.ts`, `azure-export.integration.ts`, `azure-code.integration.ts`, `drift-azure.integration.ts`,
+`apps/web/e2e/azure-devops.e2e.ts` and `apps/web/e2e/specs/specs-azure-devops-code.e2e.ts`.
 
 ### Demands
 

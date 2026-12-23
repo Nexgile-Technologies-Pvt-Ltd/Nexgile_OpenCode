@@ -786,6 +786,11 @@ curl -d '{"organisation":"fabrikam","project":"Many","repositories":2000}' http:
 curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","rename":"web shop"}' http://127.0.0.1:4141/_dev/repository
 # the application is no user of that project until it is made one
 curl -d '{"organisation":"fabrikam","identity":"5d3a9c1e-0000-4000-a000-000000000001","projects":{"Shop":"contributor","Many":"reader"}}' http://127.0.0.1:4141/_dev/user
+# a commit, one on a new branch, and a pull request of it; then its merge (the answer of the third command has its number)
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","files":{"src/a.ts":"one\n"}}' http://127.0.0.1:4141/_dev/commit
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4141/_dev/commit
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4141/_dev/pull_request
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","complete":<number>}' http://127.0.0.1:4141/_dev/pull_request
 # the secret stops working; the next answers ask to slow down, with status 200 as Azure DevOps does
 curl -d '{"clientId":"5d3a9c1e-0000-4000-a000-000000000001","secret":"another"}' http://127.0.0.1:4141/_dev/app
 curl -d '{"retryAfter":5,"times":3}' http://127.0.0.1:4141/_dev/throttle

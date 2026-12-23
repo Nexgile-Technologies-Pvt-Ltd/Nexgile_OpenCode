@@ -22,7 +22,7 @@ import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { buildCombinedDownload } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
-import { repoSyncHost } from './hosts.ts'
+import { assertHostOn, repoSyncHost } from './hosts.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
@@ -46,7 +46,7 @@ const sourcesEnv = (deps: AppDeps): SourcesFileEnv => ({
   },
 })
 
-/** The export's environment: GitHub through PLT-05's installation tokens (`spec_export`: contents and pull requests), GitLab through PLT-06's. */
+/** The export's environment: GitHub through PLT-05's installation tokens (`spec_export`: contents and pull requests), GitLab and Azure DevOps through their connection's credential. */
 export function exportEnv(deps: AppDeps): ExportEnv {
   const m = deps.metrics
   return {
@@ -54,8 +54,9 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     host: repoSyncHost(deps, 'spec_export'),
-    assertHost: (repo) => {
+    assertHost: (orgId, repo) => {
       if ((repo === null || repo.provider === 'github') && !deps.git.app) throw githubNotConfigured()
+      if (repo?.provider === 'azure_devops') assertHostOn(deps, { orgId }, repo.provider)
     },
     publicUrl: deps.config.publicUrl,
     now: deps.now,
@@ -68,7 +69,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
   }
 }
 
-/** The import's environment: GitHub with `repository_read` tokens (contents and metadata read), GitLab with the connection's (RPO-2.2). */
+/** The import's environment: GitHub with `repository_read` tokens (contents and metadata read), GitLab and Azure DevOps with what the connection signs in with (RPO-2.2, RPO-3.2). */
 export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): ImportEnv {
   const m = deps.metrics
   return {
@@ -79,9 +80,7 @@ export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): Im
     assertHost: (org, repo) => {
       if (repo === null || repo.provider === 'github') {
         if (!deps.git.app) throw githubNotConfigured()
-      } else if (repo.provider === 'gitlab' && !deps.flags.isEnabled('specs.gitlab_code', { orgId: org, userId: actorOf(ctx).userId })) {
-        throw new ApiError('feature_disabled', 'Reading the files of GitLab repositories is switched off for now.', { details: { flag: 'specs.gitlab_code' } })
-      }
+      } else if (repo.provider === 'gitlab' || repo.provider === 'azure_devops') assertHostOn(deps, { orgId: org, userId: actorOf(ctx).userId }, repo.provider)
     },
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     now: deps.now,
@@ -108,7 +107,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        // without the GitHub App only a GitLab repository exports (checked with the repository, before the export is recorded)
+        // without the GitHub App only a repository of GitLab or Azure DevOps exports (checked with the repository, before the export is recorded)
         return startExport(exportEnv(deps), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
       },
     },

@@ -215,6 +215,25 @@ describe('the Drift checks tab', () => {
     expect(pullRequestLabel(check())).toBe('acme-dev/specs-demo#12')
   })
 
+  test('RPO-3.2: an Azure DevOps pull request reads !number, links to its page, has no check run, and its stale reasons and Retry say Azure DevOps', () => {
+    const repository = { id: '00000000-0000-4000-8000-0000000000f3', fullName: 'contoso/Fabrikam Fiber/Web Shop', provider: 'azure_devops' as const }
+    const url = 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/8'
+    const pr = check({ repository, pullRequest: { number: 8, url }, checkRunUrl: null })
+    const html = render(<DriftSettingsView {...props({ checks: [pr] })} />)
+    expect(textOf(html)).toContain('contoso/Fabrikam Fiber/Web Shop!8')
+    expect(html).toContain(`href="${url}"`)
+    expect(html).not.toContain('data-drift-run')
+    expect(textOf(html)).toContain('On an Azure DevOps pull request, the result is the status')
+    const staleHtml = render(<DriftSettingsView {...props({ checks: [check({ repository, pullRequest: pr.pullRequest, checkRunUrl: null, status: 'stale', retryable: true, reason: 'github_access_lost' })] })} />)
+    expect(staleHtml).toContain('aria-label="Retry the Azure DevOps update of contoso/Fabrikam Fiber/Web Shop!8"')
+    const row = textOf(/<li[^>]*data-drift-check=[\s\S]*?<\/li>/.exec(staleHtml)![0])
+    expect(row).toContain('Azure DevOps not updated')
+    expect(row).toContain('Azure DevOps refused the update')
+    expect(row).not.toMatch(/GitHub|GitLab/)
+    expect(en(reasonWords('github_unavailable', 'azure_devops')!.key)).toBe('Azure DevOps did not answer: use Retry.')
+    expect(reasonWords('hourly_limit', 'azure_devops')).toEqual(reasonWords('hourly_limit'))
+  })
+
   test('the check a "Details" link names is marked (aria-current) and no other', () => {
     const one = check()
     const two = check({ id: '0198f3a2-2222-7000-8000-000000000002', headSha: 'b'.repeat(40) })

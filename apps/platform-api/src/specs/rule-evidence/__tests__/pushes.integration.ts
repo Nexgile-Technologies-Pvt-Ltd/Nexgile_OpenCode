@@ -1,6 +1,6 @@
 /**
- * RUL-1.2 on PostgreSQL, OPS-01's fake GitHub and PLT-06's fake GitLab with real repositories: evidence follows its code
- * through pushes. Each case runs on both hosts.
+ * RUL-1.2 on PostgreSQL, OPS-01's fake GitHub, PLT-06's fake GitLab and the made-up Azure DevOps (RPO-3.2) with real
+ * repositories: evidence follows its code through pushes. Each case runs on every host.
  *
  * - The push: one job for each project that has evidence in the repository, once for a commit; none for another branch, a
  *   tag, a deleted branch, a project without evidence, or while the switch is off.
@@ -22,16 +22,15 @@ import { DISCOUNT_TABLE } from '../../../../../../packages/shared/src/codebase-i
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
-import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
+import { azureDevOpsWorld, type AzureDevOpsWorld, type ConnectedAzureRepository } from '../../../../test/helpers/azure-devops.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
-import { createGitTokenDeps } from '../../../modules/git/connections.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { codeSource, insertSources } from '../../requirement-sources.ts'
@@ -43,7 +42,8 @@ import { EVIDENCE_PUSH_JOB, evidenceJobsForPush, evidencePushDedupeKey, followEv
 
 setDefaultTimeout(90_000)
 
-type Host = 'github' | 'gitlab'
+type Host = 'github' | 'gitlab' | 'azure_devops'
+const HOSTS: Host[] = ['github', 'gitlab', 'azure_devops']
 const GITHUB = 'octo-org/shop'
 const GITLAB = 'acme/platform/shop'
 const GITLAB_PROJECT = 9700
@@ -69,6 +69,8 @@ const REFUND = [
 
 let gh: FakeGitHub
 let gitlab: FakeGitLab
+let az: AzureDevOpsWorld
+let azure: ConnectedAzureRepository
 let w: OrgsWorld
 let app: WorldApp
 let deps: AppDeps
@@ -79,7 +81,7 @@ let sctx: SpecsContext
 let A = ''
 let enabled = true
 const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
-const git: Record<Host, string> = { github: '', gitlab: '' }
+const git: Record<Host, string> = { github: '', gitlab: '', azure_devops: '' }
 const registry = new JobRegistry()
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const org = () => `/api/v1/orgs/${A}`
@@ -97,11 +99,17 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 }
 
 const headOf = async (host: Host, branch = 'main'): Promise<string> =>
-  host === 'github' ? (await api<{ commit: { sha: string } }>('GET', `/branches/${branch}`)).commit.sha : Bun.spawnSync(['git', '-C', gitlab.repositoryPath(GITLAB_PROJECT), 'rev-parse', `refs/heads/${branch}`]).stdout.toString().trim()
+  host === 'azure_devops' ? azure.repository.git.head(branch)!
+    : host === 'github' ? (await api<{ commit: { sha: string } }>('GET', `/branches/${branch}`)).commit.sha : Bun.spawnSync(['git', '-C', gitlab.repositoryPath(GITLAB_PROJECT), 'rev-parse', `refs/heads/${branch}`]).stdout.toString().trim()
 
 /** Commits files (null takes one away; none: no commit) on a branch; `onto`: a commit the branch is moved to first (a forced push). */
 async function commit(host: Host, files: Record<string, string | null>, o: { branch?: string; onto?: string } = {}): Promise<string> {
   const branch = o.branch ?? 'main'
+  if (host === 'azure_devops') {
+    const { repository } = azure
+    if (o.onto) expect(repository.git.setRef(`refs/heads/${branch}`, o.onto, repository.git.head(branch))).toBe(true)
+    return Object.keys(files).length === 0 ? o.onto! : repository.write(branch, files, { from: 'main' })
+  }
   if (o.onto && Object.keys(files).length === 0) {
     if (host === 'gitlab') gitlab.resetBranch(GITLAB_PROJECT, branch, o.onto)
     else await api('PATCH', `/git/refs/heads/${branch}`, { sha: o.onto, force: true })
@@ -121,16 +129,21 @@ async function commit(host: Host, files: Record<string, string | null>, o: { bra
 
 let deliveries = 0
 /** The host's event of a push, as its webhook brings it to the bus. */
-const pushEvent = (host: Host, after: string, before: string, over: { ref?: string; payload?: Record<string, unknown> } = {}): GitEvent =>
-  ({
+const pushEvent = (host: Host, after: string, before: string, over: { ref?: string; payload?: Record<string, unknown> } = {}): GitEvent => {
+  const at = { orgId: A, repositoryId: git[host], action: null, deliveryId: `d-${++deliveries}` }
+  // RPO-3.2: a push that the look found, as the job that looks passes it on
+  if (host === 'azure_devops') {
+    const [, kind, name] = /^refs\/(heads|tags)\/(.+)$/.exec(over.ref ?? 'refs/heads/main')!
+    const deleted = /^0+$/.test(after)
+    return { ...at, provider: host, event: 'push', payload: null, push: { branch: kind === 'heads' ? name! : null, tag: kind === 'tags' ? name! : null, change: deleted ? 'deleted' : 'updated', forced: null, before, after: deleted ? null : after, files: [], complete: false, defaultBranch: 'main' } } as unknown as GitEvent
+  }
+  return {
+    ...at,
     provider: host,
-    orgId: A,
-    repositoryId: git[host],
     event: host === 'github' ? 'push' : 'Push Hook',
-    action: null,
-    deliveryId: `d-${++deliveries}`,
     payload: { ref: over.ref ?? 'refs/heads/main', before, after, ...(host === 'github' ? { repository: { default_branch: 'main' } } : { object_kind: 'push', project: { default_branch: 'main' } }), ...over.payload },
-  }) as unknown as GitEvent
+  } as unknown as GitEvent
+}
 
 /** Runs the queued jobs of evidence that are due; what each failed with, or null. */
 async function run(): Promise<Array<Error | null>> {
@@ -167,8 +180,6 @@ beforeAll(async () => {
   gitlab.addGroup({ id: 78, fullPath: 'acme/platform', parentId: 77 })
   gitlab.addProject({ id: GITLAB_PROJECT, path: 'shop', groupId: 78 })
   gitlab.seedRepository(GITLAB_PROJECT, { 'README.md': '# Shop\n' })
-  const net = createFakeNetwork()
-  net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
   w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
   const c = await twoOrgs(w, 'evpush')
   A = c.orgA.id
@@ -178,12 +189,13 @@ beforeAll(async () => {
   P.commenter = await w.signIn('evpush-commenter@a.test')
   await addMember(w, A, P.commenter, 'editor')
   P.outsider = c.members.B.owner
-  const gitTokens = {
-    ...createGitTokenDeps({ db: w.t.db, config: w.config, auditSink: w.deps.auditSink, logger: log.logger, keys: w.deps.keys, registry: new MetricsRegistry(), now: () => w.clock.now }),
-    fetchRules: { resolve: net.resolve, fetch: net.fetch },
-  }
-  deps = { ...w.deps, gitTokens, logger: log.logger, now: () => w.clock.now }
-  app = w.app({ deps: { gitTokens } })
+  az = await azureDevOpsWorld(w, { auditSink: w.deps.auditSink, logger: log.logger })
+  az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
+  const { gitTokens } = az
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
+  await flags.start()
+  deps = { ...w.deps, gitTokens, flags, logger: log.logger, now: () => w.clock.now }
+  app = w.app({ deps: { gitTokens, flags } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
   registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: () => enabled })
@@ -204,12 +216,15 @@ beforeAll(async () => {
   const connected = await app.call(P.owner, 'POST', `${org()}/git/connections`, { provider: 'gitlab', baseUrl: 'https://gitlab.test', token, label: 'shop' })
   expect(connected.status).toBe(201)
   git.gitlab = connected.body.repositories[0].id
+  azure = await az.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n' } })
+  git.azure_devops = azure.gitRepositoryId
 }, 120_000)
 
 afterAll(async () => {
   stopPushes?.()
   await collab?.close()
   gitlab?.stop()
+  await az?.stop()
   if (w) {
     const lines = [...log.lines, ...w.lines].join('\n')
     // no path and no code in a log line
@@ -221,6 +236,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   gh.clearFaults()
+  az.server.clearFaults()
   enabled = true
   // a fresh hour of rate limits for each test
   w.clock.now += 3_601_000
@@ -278,15 +294,17 @@ const lastCounts = (): FollowCounts => {
   const e = log.lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.event === 'specs.rule_evidence.followed').at(-1)!
   return { looked: e.looked, here: e.here, changed: e.changed, gone: e.gone } as FollowCounts
 }
+/** The paths that were asked for. */
+const requestsOf = (host: Host): string[] => (host === 'azure_devops' ? az.server.seen : host === 'github' ? gh.requests : gitlab.requests).map((r) => (typeof r === 'string' ? r : r.path))
 /** The files of the repository's folder that were read since `at` requests. */
 const reads = (host: Host, at: number): string[] =>
-  (host === 'github' ? gh.requests : gitlab.requests)
+  requestsOf(host)
     .slice(at)
-    .map((r) => decodeURIComponent(typeof r === 'string' ? r : r.path))
-    .flatMap((p) => /\/(?:contents|repository\/files)\/(src\/case-\d+\/[^?]*?)(?:\/raw)?(?:\?|$)/.exec(p)?.[1] ?? [])
-const asked = (host: Host) => (host === 'github' ? gh.requests : gitlab.requests).length
+    .map((p) => decodeURIComponent(p))
+    .flatMap((p) => /\/(?:contents|repository\/files|items\?path=)\/(src\/case-\d+\/[^?&]*?)(?:\/raw)?(?:[?&]|$)/.exec(p)?.[1] ?? [])
+const asked = (host: Host) => requestsOf(host).length
 
-describe.each(['github', 'gitlab'] as const)('a push on %s', (host) => {
+describe.each(HOSTS)('a push on %s', (host) => {
   test('only evidence in changed files is looked at; lines that moved take their evidence along, silently', async () => {
     const f = await aFeature(host)
     const other = Object.fromEntries([1, 2, 3].map((i) => [`${f.dir}/other-${i}.ts`, `export const other${i} = ${i}00\n`]))
@@ -302,7 +320,7 @@ describe.each(['github', 'gitlab'] as const)('a push on %s', (host) => {
     const all = await sources(f.documentId)
     // the new place has the new commit and address; what nobody touched keeps the commit it was read at
     expect(all.get(ids[0]!)).toMatchObject({ name: `${f.dir}/refund.ts:6-7`, code: { commit: head, text: '  const limit = 500\n  if (amount > limit) {', changedAt: null, now: null } })
-    expect(all.get(ids[0]!)!.code!.url).toMatch(host === 'github' ? new RegExp(`/${GITHUB}/blob/${head}/${f.dir}/refund.ts#L6-L7$`) : new RegExp(`/${GITLAB}/-/blob/${head}/${f.dir}/refund.ts#L6-7$`))
+    expect(all.get(ids[0]!)!.code!.url).toMatch(host === 'github' ? new RegExp(`/${GITHUB}/blob/${head}/${f.dir}/refund.ts#L6-L7$`) : host === 'azure_devops' ? `${azure.url}?path=/${f.dir}/refund.ts&version=GC${head}&line=6&lineEnd=8&` : new RegExp(`/${GITLAB}/-/blob/${head}/${f.dir}/refund.ts#L6-7$`))
     expect(all.get(ids[2]!)!.code!.commit).toBe(first)
 
     // the next push compares with that head, not with the commit the evidence was read at
@@ -310,7 +328,7 @@ describe.each(['github', 'gitlab'] as const)('a push on %s', (host) => {
     await push(host, { [`${f.dir}/other-2.ts`]: '\nexport const other2 = 200\n' })
     expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:6-7', 'checked refund.ts:15', 'checked other-1.ts:1', 'checked other-2.ts:2'])
     expect([...new Set(reads(host, from))]).toEqual([`${f.dir}/other-2.ts`])
-    const compares = (host === 'github' ? gh.requests : gitlab.requests).slice(from).filter((r) => /\/compare/.test(typeof r === 'string' ? r : r.path)).length
+    const compares = requestsOf(host).slice(from).filter((p) => /\/(?:compare|diffs\/commits)/.test(p)).length
     expect(compares).toBe(1)
   })
 
@@ -455,11 +473,13 @@ describe.each(['github', 'gitlab'] as const)('a push on %s', (host) => {
     const after = await commit(host, { [`${f.dir}/refund.ts`]: `\n${REFUND}` })
     await deps.git.bus.publish(pushEvent(host, after, before))
     if (host === 'github') gh.fault({ method: 'GET', path: /\/compare\//, status: 503, times: 10 })
-    else gitlab.failNext(10, 503, { path: /\/repository\/compare/ })
+    else if (host === 'gitlab') gitlab.failNext(10, 503, { path: /\/repository\/compare/ })
+    else az.server.fail({ path: /\/diffs\/commits/, times: 10 }, { kind: 'status', status: 500 })
     const [failed] = await run()
     expect(failed).toBeInstanceOf(Error)
     expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:4'])
     gh.clearFaults()
+    az.server.clearFaults()
     for (let i = 0; i < 5 && (await run()).some(Boolean); i++);
     expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:5'])
   })
@@ -471,7 +491,7 @@ const ZEROS = '0'.repeat(40)
 describe('which pushes are followed', () => {
   const followed = (e: GitEvent) => evidenceJobsForPush({ db: w.t.db, enabled: () => enabled }, e)
 
-  test.each(['github', 'gitlab'] as const)('one job for each project with evidence there, once for a commit; none for another branch, a tag, a deleted branch or another event (%s)', async (host) => {
+  test.each(HOSTS)('one job for each project with evidence there, once for a commit; none for another branch, a tag, a deleted branch or another event (%s)', async (host) => {
     const [f, second, empty] = [await aFeature(host), await aFeature(host), await aFeature(host)]
     const first = await commit(host, { [`${f.dir}/a.ts`]: 'export const first = 100\n' })
     await name(f.documentId, 1, `${f.dir}/a.ts`, 1)
@@ -699,7 +719,7 @@ describe('Still right', () => {
 })
 
 describe('the files of a document', () => {
-  test.each(['github', 'gitlab'] as const)('how many of the files its links cover hold evidence, and which do not (%s)', async (host) => {
+  test.each(HOSTS)('how many of the files its links cover hold evidence, and which do not (%s)', async (host) => {
     const f = await aFeature(host)
     await commit(host, { [`${f.dir}/refund.ts`]: REFUND, [`${f.dir}/late/fee.ts`]: 'export const fee = 200\n', [`${f.dir}/late/more.ts`]: 'export const more = 300\n', [`${f.dir}/logo.png`]: 'no code', [`${f.dir}/other/not-linked.ts`]: 'export const x = 100\n' })
     const files = async (who: Person | null = P.viewer) => app.call(who, 'GET', `${org()}/documents/${f.documentId}/code-files`)
@@ -714,7 +734,7 @@ describe('the files of a document', () => {
       expect(res.status).toBe(200)
       return DocumentCodeFiles.parse(res.body).repositories
     }
-    const base = { repositoryId: f.repositoryId, fullName: host === 'github' ? GITHUB : GITLAB, error: null }
+    const base = { repositoryId: f.repositoryId, fullName: host === 'github' ? GITHUB : host === 'gitlab' ? GITLAB : azure.fullName, error: null }
     expect(await one()).toEqual([{ ...base, files: 3, withEvidence: 0, without: [`${f.dir}/late/fee.ts`, `${f.dir}/late/more.ts`, `${f.dir}/refund.ts`] }])
     await name(f.documentId, 1, `${f.dir}/refund.ts`, 4)
     await name(f.documentId, 2, `${f.dir}/refund.ts`, 13)

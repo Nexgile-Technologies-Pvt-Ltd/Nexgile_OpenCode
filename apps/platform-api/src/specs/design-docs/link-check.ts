@@ -32,7 +32,8 @@
  * reset time), `github_unavailable` or, for GitLab, `host_unavailable` (an error or timeout: the job retries with backoff,
  * 5 attempts, then is dead), `access_refused` and `missing_scope` (GitLab refuses the connection's token, or it lacks
  * `read_api`: no retry), `reading_files` (GitLab's list of files is still being read: the job that reads it queues the
- * check again), `not_supported` (a repository of another host, or GitLab's while `specs.gitlab_code` is off), and
+ * check again), `not_supported` (a repository of another host, GitLab's while `specs.gitlab_code` is off, or Azure DevOps' while
+ * `cloud.azure_devops` is), and
  * `no_repository` when the project has none connected.
  *
  * BRN-3 step 3: when links that were `ok` at an earlier commit are `missing` now, `follow` (moved-links.ts) is given
@@ -82,6 +83,7 @@ export interface LinkCheckMetrics {
   duration?: { observe(labels: { result: string }, seconds: number): void }
   githubCalls?: { inc(labels: { result: string }): void }
   gitlabCalls?: { inc(labels: { result: string }): void }
+  azureCalls?: { inc(labels: { result: string }): void }
   treeCache?: { inc(labels: { result: string }): void }
   statuses?: { inc(labels: { status: string }, value?: number): void }
 }
@@ -362,7 +364,7 @@ export async function checkLinksAgainst(
   links: readonly CheckedLink[],
   into?: SubmoduleCheck,
 ): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree; through: Map<string, LinkThroughSubmodule | null> }> {
-  const calls = repo.provider === 'gitlab' ? env.metrics?.gitlabCalls : env.metrics?.githubCalls
+  const calls = { gitlab: env.metrics?.gitlabCalls, azure_devops: env.metrics?.azureCalls }[repo.provider as string] ?? env.metrics?.githubCalls
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       const out = await fn()

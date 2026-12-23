@@ -22,6 +22,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeOfChange, codeOfPaths, type ProjectRepository } from '../specs/design-docs/code-rules.ts'
 import { exclusionsOf, readProject, unreadable, type CoverageExclusions } from '../specs/design-docs/coverage.ts'
 import { defaultBranchTree } from '../specs/design-docs/link-check.ts'
+import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
 
 /** One changed file as the host lists it. */
@@ -148,8 +149,9 @@ async function checkedRepository(tx: OrgTx, repositoryId: string): Promise<Check
 
 async function changedFilesOf(env: DriftEnv, orgId: string, repo: CheckedRepository, check: { repositoryId: string; prNumber: number }): Promise<{ files: ChangedFile[]; truncated: boolean }> {
   if (repo.provider === 'github') return githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
-  if (repo.provider === 'gitlab' && env.gitlab) return env.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId }).listMergeRequestFiles(check.prNumber)
-  throw new Error('provider_not_supported')
+  const host = connectedDriftHost(env, repo.provider, orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId })
+  if (!host) throw new Error('provider_not_supported')
+  return host.listChangedFiles(check.prNumber)
 }
 
 /**
@@ -169,7 +171,7 @@ export async function readUncoveredFiles(env: DriftEnv, orgId: string, check: { 
     )
     if (!found) return null
     const { repo, links } = found
-    if (repo.provider !== 'github' && !(repo.provider === 'gitlab' && env.gitlab)) return null
+    if (repo.provider !== 'github' && !connectedDriftHost(env, repo.provider, orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId })) return null
     const changed = await changedFilesOf(env, orgId, repo, check)
     const code = links.repository ? await changedCode(env, orgId, links.repository, changed.files) : undefined
     return uncoveredFilesOf(changed.files, { ...links, excluded: { ...links.excluded, ...(code ? { code } : {}) } }, changed.truncated)

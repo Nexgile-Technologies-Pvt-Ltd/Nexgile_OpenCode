@@ -11,7 +11,7 @@
  * - `GET /_dev`: what is in it: the organisation, the made-up apps, secret, certificate and token to enter in Nexgile, and
  *   the commands;
  * - `GET /_dev/requests`: the last 200 requests (never a credential) and the number of them all;
- * - `POST /_dev/<command>` with JSON, to change what is in it by hand or from an end-to-end test (`COMMANDS` below), such as
+ * - `POST /_dev/<command>` with JSON, to change what is in it by hand or from an end-to-end test (`commandsOf` below), such as
  *   `curl -d '{"organisation":"fabrikam","project":"Shop","repositories":2000}' http://127.0.0.1:4141/_dev/repository`.
  *
  * What is in it is made up and gone when it stops. A test makes its own organisation and app, so that tests which use the
@@ -129,6 +129,24 @@ function commandsOf({ azure, server }: FakeAzureDevOpsServer): Record<string, { 
     token: {
       takes: '{ organisation, token, person: <e-mail address>, expiresAt?, revoke? }: a personal access token of a user',
       run: i => (i.revoke ? orgOf(i).revoke(need(i.token, 'token')) : orgOf(i).token(need(i.token, 'token'), { person: need(i.person, 'person'), expiresAt: i.expiresAt })),
+    },
+    commit: {
+      takes: '{ organisation, project, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch, which is made when it is not there (from `from` or the default branch); null removes a file',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        return { commit: repo.write(i.branch ?? repo.defaultBranch ?? 'main', need(i.files, 'files'), { message: i.message, from: i.from }) }
+      },
+    },
+    pull_request: {
+      takes: '{ organisation, project, name, source?, target?, title?, description?, draft?, labels?, complete?: <number>, squash?, abandon?: <number> }: opens a pull request, or completes or abandons one; the answer lists them all with their statuses and comments',
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        const known = (id: number) => need(repo.pullRequests.find(pr => pr.id === id), `the pull request ${id}`).id
+        const opened = i.source ? repo.pullRequest({ source: i.source, target: i.target, title: i.title, description: i.description, draft: i.draft, labels: i.labels }).id : null
+        if (i.complete && !repo.complete(known(i.complete), { squash: i.squash })) throw new BadCommand(`the pull request ${i.complete} has conflicts`)
+        if (i.abandon) repo.abandon(known(i.abandon))
+        return { opened, pullRequests: repo.pullRequests }
+      },
     },
     throttle: { takes: '{ retryAfter?, remaining?, limit?, reset?, times? }: the next answers say to slow down, with status 200 as Azure DevOps does', run: ({ times, ...headers }) => azure.throttle(headers, times) },
     fail: {

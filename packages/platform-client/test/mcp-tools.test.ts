@@ -599,6 +599,9 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(SPECS_MCP_TOOLS.list_linked_documents.access).toBe('read')
     expect(push.safeParse({ ...base, repository: DOC }).success).toBe(true)
     expect(push.safeParse({ ...base, repository: 'group/sub/project' }).success).toBe(true)
+    // RPO-3.2: Azure DevOps' names
+    expect(push.safeParse({ ...base, repository: 'contoso/Fabrikam Fiber/Web & Shop Österreich' }).success).toBe(true)
+    for (const repository of ['contoso', 'contoso/', '/contoso/web', 'contoso// web', 'a/ b', 'https://dev.azure.com/contoso', 'a/b\nc', 'a\\b/c']) expect([repository, push.safeParse({ ...base, repository }).success]).toEqual([repository, false])
     expect(push.safeParse({ ...base, before: 'A'.repeat(40) }).success).toBe(true)
     expect(push.safeParse({ ...base, after: 'a'.repeat(64) }).success).toBe(true)
     for (const bad of ['main', 'HEAD~1', 'a'.repeat(39), 'a'.repeat(41), 'g'.repeat(40), '']) expect(push.safeParse({ ...base, before: bad }).success).toBe(false)

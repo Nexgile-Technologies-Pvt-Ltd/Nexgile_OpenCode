@@ -502,7 +502,7 @@ describe('what does not work with such a repository yet says so', () => {
     expect((err as Error).message).toContain('cannot be opened in a workspace yet')
   })
 
-  test('a project can have it; exports, imports, code links and coverage say that its files are not read, and GitHub is never asked', async () => {
+  test('a project can have it; while the switch is off, exports, imports, code links and coverage say so, and no host is asked', async () => {
     const s = await setup()
     const repo = (await create(s)).body.repositories[0].id as string
     const project = await call(s, s.owner, 'POST', '/spec-projects', { name: 'Shop', key: 'SHOP', visibility: 'organisation' })
@@ -513,12 +513,12 @@ describe('what does not work with such a repository yet says so', () => {
     s.server.forget()
     for (const path of ['exports', 'imports']) {
       const r = await call(s, s.owner, 'POST', `${at}/${path}`, { repositoryId: connected.body.id })
-      expect([path, r.status, r.body.error.details.reason]).toEqual([path, 409, 'provider_not_supported'])
+      expect([path, r.status, r.body.error.code, r.body.error.details.flag]).toEqual([path, 403, 'feature_disabled', 'cloud.azure_devops'])
     }
     const paths = await call(s, s.owner, 'GET', `${at}/repositories/${connected.body.id}/paths?q=src`)
     expect([paths.status, paths.body.error.details.reason]).toEqual([409, 'provider_not_supported'])
     const coverage = await call(s, s.owner, 'GET', `${at}/code-coverage`)
-    expect(coverage.body.repositories.map((x: { provider: string; error: string }) => [x.provider, x.error])).toEqual([['azure_devops', 'not_supported']])
+    expect(coverage.body.repositories.map((x: { provider: string; error: string }) => [x.provider, x.error])).toEqual([['azure_devops', 'paused']])
     expect(s.server.requests).toBe(0)
   })
 })

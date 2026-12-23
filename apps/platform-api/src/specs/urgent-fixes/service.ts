@@ -28,6 +28,8 @@ import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import type { HostProvider } from '../repo-sync/host-errors.ts'
+import { pullRequestAddressOf, pullRequestPage } from '../repo-sync/host-pages.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { readItem, type WorkItemRow } from '../work-items/records.ts'
 import { addLink, createWorkItem, setByTicket, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -57,34 +59,23 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 export interface FixRepository {
   id: string
   fullName: string
-  provider: 'github' | 'gitlab'
+  provider: HostProvider
   htmlUrl: string
 }
 
-/** `https://host/group/name/-/merge_requests/12` (and GitLab's old form without `-/`), with anything after the number. */
-const MERGE_REQUEST_ADDRESS = /^(https?:\/\/[^\s?#]+?)\/(?:-\/)?merge_requests\/([1-9]\d{0,8})(?:[/?#].*)?$/i
-const PULL_REQUEST_ADDRESS = /^(https?:\/\/[^\s?#]+?)\/pull\/([1-9]\d{0,8})(?:[/?#].*)?$/i
-
-/** The page of the repository and the number an address names, or null when it is no pull request or merge request. */
-export function addressOf(url: string): { base: string; number: number } | null {
-  const m = MERGE_REQUEST_ADDRESS.exec(url.trim()) ?? PULL_REQUEST_ADDRESS.exec(url.trim())
-  return m ? { base: m[1]!.replace(/\/+$/, ''), number: Number(m[2]) } : null
-}
-
 /** The address as the host writes it. */
-export const pullRequestUrl = (repo: Pick<FixRepository, 'htmlUrl' | 'provider'>, number: number): string =>
-  `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/merge_requests' : 'pull'}/${number}`
+export const pullRequestUrl = (repo: Pick<FixRepository, 'htmlUrl' | 'provider'>, number: number): string => pullRequestPage(repo, number) ?? repo.htmlUrl
 
 /** The connected repository an address names. 400 for no such address, 422 `repository_not_connected`. */
 async function pullRequestOf(tx: OrgTx, projectId: string, url: string): Promise<{ repo: FixRepository; number: number }> {
-  const address = addressOf(url)
+  const address = pullRequestAddressOf(url)
   if (!address) throw invalid('body.pullRequestUrl', 'is not the address of a pull request or a merge request')
   const onGitHub = parsePullRequestUrl(url.trim().replace(/[?#].*$/, ''))
   const repos = await tx.named('specs.urgent_fixes.repository')<FixRepository>`
     select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-      and ((r.provider = 'github' and lower(r.full_name) = lower(${onGitHub?.repo ?? ''})) or (r.provider in ('github', 'gitlab') and lower(rtrim(r.html_url, '/')) = lower(${address.base})))
+      and ((r.provider = 'github' and lower(r.full_name) = lower(${onGitHub?.repo ?? ''})) or (r.provider in ('github', 'gitlab', 'azure_devops') and lower(rtrim(r.html_url, '/')) = lower(${address.base})))
     limit 1`
   if (!repos[0]) throw new ApiError('repository_not_connected', undefined, { details: { repo: (onGitHub?.repo ?? address.base).slice(0, 200) } })
   return { repo: repos[0], number: address.number }

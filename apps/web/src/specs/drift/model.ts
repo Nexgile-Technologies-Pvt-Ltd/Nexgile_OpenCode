@@ -4,8 +4,8 @@
  *
  * The reasons are the server's codes (`apps/platform-api/src/drift/output.ts`): `hourly_limit`, `turned_off`,
  * `responsible_missing`, `feature_disabled`, `cost_limit`, `jobs_limit`, `could_not_run:<code>`, and on a `stale` row
- * the GitHub write's `github_access_lost` or `github_unavailable` (SYNC-6: a GitLab merge request's say GitLab). A code
- * the app does not know reads "Could not run (<code>)", never a blank.
+ * the GitHub write's `github_access_lost` or `github_unavailable` (SYNC-6, RPO-3.2: GitLab's and Azure DevOps' name their
+ * host). A code the app does not know reads "Could not run (<code>)", never a blank.
  */
 import type { DriftCheck, DriftCounts } from '@nexgile/platform-client'
 
@@ -28,16 +28,18 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   urgent_blocked: 'specs.drift.urgentBlocked',
 }
 
-/** SYNC-6: the host's own words when a GitLab merge request's status or note could not be written. */
-const GITLAB_REASON_KEYS: Readonly<Record<string, string>> = {
-  github_access_lost: 'specs.drift.gitlabAccessLost',
-  github_unavailable: 'specs.drift.gitlabUnavailable',
+type Provider = NonNullable<DriftCheck['repository']['provider']>
+
+/** SYNC-6, RPO-3.2: a host's own words when a check's status or comment could not be written there. */
+const HOST_REASON_KEYS: Readonly<Partial<Record<Provider, Readonly<Record<string, string>>>>> = {
+  gitlab: { github_access_lost: 'specs.drift.gitlabAccessLost', github_unavailable: 'specs.drift.gitlabUnavailable' },
+  azure_devops: { github_access_lost: 'specs.drift.azureDevOpsAccessLost', github_unavailable: 'specs.drift.azureDevOpsUnavailable' },
 }
 
 /** Why a check compared nothing (or why it is stale), in words; null when it has no reason. */
-export function reasonWords(reason: string | null, provider: 'github' | 'gitlab' = 'github'): Words | null {
+export function reasonWords(reason: string | null, provider: Provider = 'github'): Words | null {
   if (!reason) return null
-  const key = (provider === 'gitlab' ? GITLAB_REASON_KEYS[reason] : undefined) ?? REASON_KEYS[reason]
+  const key = HOST_REASON_KEYS[provider]?.[reason] ?? REASON_KEYS[reason]
   if (key) return { key }
   const code = reason.startsWith('could_not_run:') ? reason.slice('could_not_run:'.length) : reason
   return { key: 'specs.drift.couldNotRun', values: { code } }
@@ -60,11 +62,24 @@ const CONCLUSION_KEYS: Readonly<Record<NonNullable<DriftCheck['conclusion']>, st
   skipped: 'specs.drift.conclusion.skipped',
 }
 
+const STALE_KEYS: Readonly<Record<Provider, string>> = {
+  github: STATUS_KEYS.stale,
+  gitlab: 'specs.drift.status.staleGitLab',
+  azure_devops: 'specs.drift.status.staleAzureDevOps',
+}
+
+/** The label of a check's Retry button. */
+export const RETRY_LABEL_KEYS: Readonly<Record<Provider, string>> = {
+  github: 'specs.drift.list.retryLabel',
+  gitlab: 'specs.drift.list.retryGitLabLabel',
+  azure_devops: 'specs.drift.list.retryAzureDevOpsLabel',
+}
+
 /** The status column: the conclusion once there is one, else the status. */
 export function stateWords(check: Pick<DriftCheck, 'status' | 'conclusion'> & { repository?: Pick<DriftCheck['repository'], 'provider'> }): Words {
   if (check.status === 'completed' && check.conclusion) return { key: CONCLUSION_KEYS[check.conclusion] }
-  // SYNC-6: a GitLab merge request's status or note could not be written
-  if (check.status === 'stale' && check.repository?.provider === 'gitlab') return { key: 'specs.drift.status.staleGitLab' }
+  // the status or the comment could not be written: the host is named
+  if (check.status === 'stale') return { key: STALE_KEYS[check.repository?.provider ?? 'github'] }
   return { key: STATUS_KEYS[check.status] }
 }
 
@@ -108,9 +123,9 @@ export function safeGitHubUrl(url: string | null): string | null {
   }
 }
 
-/** `owner/name#12` for a GitHub pull request, `group/project!12` for a GitLab merge request (GitLab's own reference). */
+/** `owner/name#12` for a GitHub pull request; `group/project!12`, the hosts' own reference, on GitLab and Azure DevOps. */
 export function pullRequestLabel(check: Pick<DriftCheck, 'repository' | 'pullRequest'>): string {
-  return `${check.repository.fullName}${check.repository.provider === 'gitlab' ? '!' : '#'}${check.pullRequest.number}`
+  return `${check.repository.fullName}${(check.repository.provider ?? 'github') === 'github' ? '#' : '!'}${check.pullRequest.number}`
 }
 
 const DRIFT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

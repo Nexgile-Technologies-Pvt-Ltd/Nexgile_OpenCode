@@ -45,7 +45,7 @@ export class SafeFetchError extends Error {
 }
 
 export interface SafeFetchOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
   headers?: Record<string, string>
   /** Header names (any case) also dropped on a hop to another origin, as `Authorization` and `Cookie` are. */
   sensitiveHeaders?: readonly string[]

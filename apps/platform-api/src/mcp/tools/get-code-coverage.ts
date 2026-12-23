@@ -50,7 +50,7 @@ const TEXT_FOLDERS = 100
 /** Why a repository was not counted, in the text answer; `{host}` is its Git host. */
 const NOT_COUNTED: Record<CodeCoverageError, string> = {
   paused: 'reading it is switched off for the organisation',
-  not_supported: 'only GitHub and GitLab repositories are counted',
+  not_supported: 'only repositories on GitHub, GitLab and Azure DevOps are counted',
   github_unavailable: 'GitHub did not answer; try again later',
   host_unavailable: '{host} did not answer; try again later',
   rate_limited: "{host}'s rate limit was reached; try again later",
@@ -58,7 +58,7 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
   installation_removed: 'the GitHub App was uninstalled',
   repository_removed: 'the repository or its default branch is gone',
   access_refused: "{host} refuses the connection's token: an admin of the organisation enters a new one in Settings, Git",
-  missing_scope: "the connection's token cannot read it: it needs the scope read_api or api",
+  missing_scope: "the connection's credential may not read it (GitLab: the scope read_api or api; Azure DevOps: the permission Read)",
   reading_files: 'its list of files is being read for the first time, which takes some minutes; ask again then',
 }
 

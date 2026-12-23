@@ -75,10 +75,13 @@ export class TreeReadingError extends Error {
   }
 }
 
-/** The list could not be read a moment ago (`error`: one of the link check's codes). */
+/** The list could not be read a moment ago (`error`: one of the link check's codes; `provider`: the repository's host). */
 export class TreeFailedError extends Error {
   override readonly name = 'TreeFailedError'
-  constructor(readonly error: string) {
+  constructor(
+    readonly error: string,
+    readonly provider: string,
+  ) {
     super('The list of files of the repository could not be read.')
   }
 }
@@ -421,7 +424,7 @@ async function patchFrom(env: TreeStoreEnv, host: GitHostClient, ref: RepoRef, k
 const flights = new Map<string, Promise<'ready' | 'reading'>>()
 
 /** Reads the list of `k` as far as a request may (see the file comment). The host's errors are thrown. */
-async function startReading(env: TreeStoreEnv, host: GitHostClient, ref: RepoRef, k: TreeKey): Promise<'ready' | 'reading'> {
+async function startReading(env: TreeStoreEnv, host: GitHostClient, ref: RepoRef, k: TreeKey, provider: string): Promise<'ready' | 'reading'> {
   const limits = limitsOf(env)
   const started = env.now()
   const done = (how: 'compared' | 'read') => {
@@ -430,7 +433,7 @@ async function startReading(env: TreeStoreEnv, host: GitHostClient, ref: RepoRef
   }
   const { row, base } = await env.db.withOrg(k.orgId, async (tx) => ({ row: await rowOf(tx, k), base: await lastReady(tx, k.gitRepositoryId) }), { name: 'specs.trees.find' })
   if (row?.state === 'ready') return 'ready'
-  if (row?.state === 'failed' && env.now() - row.updatedAt.getTime() < limits.failedMs) throw new TreeFailedError(row.error ?? 'host_unavailable')
+  if (row?.state === 'failed' && env.now() - row.updatedAt.getTime() < limits.failedMs) throw new TreeFailedError(row.error ?? 'host_unavailable', provider)
   if (row?.busyUntil && row.busyUntil.getTime() > env.now()) return 'reading'
   // a list that is half read goes on; else the comparison with the last one is one call instead of hundreds
   if (base && !(row && row.entries > 0) && (await patchFrom(env, host, ref, k, base))) return done('compared')
@@ -465,7 +468,7 @@ export async function readyCommit(
   try {
     let flight = flights.get(flightKey)
     if (!flight) {
-      flight = startReading(env, o.host, o.ref, k).finally(() => flights.delete(flightKey))
+      flight = startReading(env, o.host, o.ref, k, o.repo.provider).finally(() => flights.delete(flightKey))
       flights.set(flightKey, flight)
     }
     result = await flight

@@ -168,9 +168,9 @@ export type DocumentLink = z.infer<typeof DocumentLink>
 const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
 
 /**
- * Why the last check of a document's links failed (its links keep their last status). RPO-2.1: for a GitLab repository,
- * `host_unavailable` (GitLab did not answer), `access_refused` (it refuses the connection's token), `missing_scope` (the
- * token lacks `read_api`) and `reading_files` (its list of files is being read; the links are checked after that);
+ * Why the last check of a document's links failed (its links keep their last status). RPO-2.1 and RPO-3.2: for a repository on
+ * GitLab or Azure DevOps, `host_unavailable` (it did not answer), `access_refused` (it refuses the connection's credential),
+ * `missing_scope` (GitLab's token lacks `read_api`, or the application may not read in Azure DevOps) and `reading_files` (its list of files is being read; the links are checked after that);
  * `not_supported` for a repository whose host is not read.
  */
 export const LINK_CHECK_ERRORS = [

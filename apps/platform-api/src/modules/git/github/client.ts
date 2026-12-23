@@ -251,6 +251,8 @@ export interface ComparedFileChanges extends ComparedFile {
   deletions: number
   /** The unified diff; null when GitHub gives none (a binary file, or one too large to show). */
   patch: string | null
+  /** RPO-3.2: a renamed file whose text changed too, from a host that counts no lines. */
+  edited?: true
 }
 
 /** A comparison with the number of commits from the merge base to `head`, and each file's line counts and diff. */

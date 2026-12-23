@@ -3,7 +3,8 @@
  * route, its token encrypted, every call through `safeFetch`): link checks, the path search, code coverage, code folders
  * and the look into other repositories for a GitLab repository, alone and beside a GitHub one.
  *
- * - The same files and documents on both hosts give the same statuses, counts, folders and search results.
+ * - The same files and documents give the same statuses, counts, folders and search results on both hosts, and on Azure DevOps
+ *   (RPO-3.2; what is its own is in `azure-code.integration.ts`).
  * - A mixed project shows both; a path that is missing in the one is found in the other.
  * - A push: one comparison instead of the whole list, the lines of a changed file counted again, a moved file suggested.
  * - The first list of a large repository takes a while: the page says so, and the checks run when it is there.
@@ -19,7 +20,7 @@ import { CodeCoverage, CodeRules, CoverageLeftOutFiles, DocumentLinkList, LinksE
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
-import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
+import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../../test/helpers/azure-devops.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -27,8 +28,6 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { createGitTokenDeps } from '../../../modules/git/connections.ts'
-import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -61,6 +60,7 @@ const FILES: Record<string, string> = {
 
 let gh: FakeGitHub
 let gitlab: FakeGitLab
+let az: AzureDevOpsWorld
 let w: OrgsWorld
 let app: WorldApp
 let noGitHub: WorldApp
@@ -72,7 +72,9 @@ let stopLinks: () => void
 let sctx: SpecsContext
 let A = ''
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
-const git = { github: '', gitlab: '' }
+const git = { github: '', gitlab: '', azure_devops: '' }
+/** Their names; Azure DevOps' has its organisation, project and repository. */
+const names = { github: GITHUB, gitlab: GITLAB, azure_devops: '' }
 let token = ''
 const secrets: string[] = []
 const registry = new JobRegistry()
@@ -133,8 +135,6 @@ beforeAll(async () => {
   gitlab = createFakeGitLab({ baseUrl: 'https://gitlab.test' })
   gitlab.addGroup({ id: 77, fullPath: 'acme' })
   gitlab.addGroup({ id: 78, fullPath: 'acme/platform', parentId: 77 })
-  const net = createFakeNetwork()
-  net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
   w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
   const c = await twoOrgs(w, 'glcode')
   A = c.orgA.id
@@ -142,12 +142,13 @@ beforeAll(async () => {
   P.editor = c.members.A.editor
   P.viewer = c.members.A.viewer
   P.outsider = c.members.B.owner
-  const gitTokens = {
-    ...createGitTokenDeps({ db: w.t.db, config: w.config, auditSink: w.deps.auditSink, logger: log.logger, keys: w.deps.keys, registry: new MetricsRegistry(), now: () => w.clock.now }),
-    fetchRules: { resolve: net.resolve, fetch: net.fetch },
-  }
-  deps = { ...w.deps, gitTokens, logger: log.logger, now: () => w.clock.now }
-  app = w.app({ deps: { gitTokens } })
+  az = await azureDevOpsWorld(w, { auditSink: w.deps.auditSink, logger: log.logger })
+  az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
+  const { gitTokens } = az
+  const azureOn = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
+  await azureOn.start()
+  deps = { ...w.deps, gitTokens, flags: azureOn, logger: log.logger, now: () => w.clock.now }
+  app = w.app({ deps: { gitTokens, flags: azureOn } })
   noGitHub = w.app({ deps: { gitTokens, git: { ...w.deps.git, app: null } as AppDeps['git'] } })
   const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.gitlab_code', { enabled: false }]])), logger: w.deps.logger })
   await flags.start()
@@ -172,16 +173,20 @@ beforeAll(async () => {
   const made = await gitlabRepository(GITLAB_PROJECT, 'shop', 78, FILES)
   git.gitlab = made.gitRepositoryId
   token = made.token
+  const azure = await az.connect(app, P.owner, A, { files: FILES })
+  git.azure_devops = azure.gitRepositoryId
+  names.azure_devops = azure.fullName
 }, 120_000)
 
 afterAll(async () => {
   stopLinks?.()
   await collab?.close()
   gitlab?.stop()
+  await az?.stop()
   if (w) {
     const lines = [...log.lines, ...app.logs().map((e) => JSON.stringify(e))].join('\n')
     // no token and no path in a log line
-    for (const word of [...secrets, 'src/orders', 'src/billing', 'part-0']) expect(lines.includes(word)).toBe(false)
+    for (const word of [...secrets, ...az.secrets, 'src/orders', 'src/billing', 'part-0']) expect(lines.includes(word)).toBe(false)
     await w.close()
   }
   await gh?.stop()
@@ -194,7 +199,7 @@ beforeEach(async () => {
 })
 
 let n = 0
-type Host = 'github' | 'gitlab'
+type Host = 'github' | 'gitlab' | 'azure_devops'
 
 /** A private project connected to `repositories` in that order, with the editor and the viewer. */
 async function aProject(repositories: readonly string[]): Promise<{ projectId: string; at: string[] }> {
@@ -263,10 +268,10 @@ The code: #[[folder:src/billing]], #[[file:src/orders.ts]], [a line](../../src/o
 #[[file:docs/ältere notiz.md]] and #[[file:node_modules/left-pad/index.js]].
 `
 
-describe('the same repository on GitHub and on GitLab', () => {
+describe('the same repository on GitHub, GitLab and Azure DevOps', () => {
   test('link statuses, coverage, what is not counted, code folders and the path search are the same', async () => {
     const answers = {} as Record<Host, unknown[]>
-    for (const host of ['github', 'gitlab'] as const) {
+    for (const host of ['github', 'gitlab', 'azure_devops'] as const) {
       const m = await aProject([git[host]])
       const doc = await aDesign(m.projectId, DESIGN)
       expect(await run(LINK_CHECK_JOB)).toEqual([null])
@@ -274,10 +279,10 @@ describe('the same repository on GitHub and on GitLab', () => {
       expect(l.check).toMatchObject({ error: null })
       const c = await coverage(m.projectId)
       const [repo] = c.repositories
-      expect(repo!.provider).toBe(host === 'github' ? undefined : 'gitlab')
+      expect(repo!.provider).toBe(host === 'github' ? undefined : host)
       expect(repo!.commitSha).toMatch(/^[0-9a-f]{40}$/)
       const { repositoryId: _id, fullName, commitSha: _commit, provider: _provider, ...counts } = repo!
-      expect(fullName).toBe(host === 'github' ? GITHUB : GITLAB)
+      expect(fullName).toBe(names[host])
       const left = []
       for (const g of repo!.leftOut!.groups) {
         const q = new URLSearchParams({ repositoryId: m.at[0]!, reason: g.reason, ...(g.label === null ? {} : { label: g.label }) })
@@ -292,6 +297,7 @@ describe('the same repository on GitHub and on GitLab', () => {
       answers[host] = [statuses(l), counts, c.totals, left, CodeRules.parse(folders.body).folders, paths]
     }
     expect(answers.gitlab).toEqual(answers.github)
+    expect(answers.azure_devops).toEqual(answers.github)
     expect(answers.gitlab[0]).toMatchObject({ 'src/orders.ts': 'ok', '../../src/orders.ts#L40': 'ok', '../../src/orders.ts#L41-L42': 'missing', 'src/nope.ts': 'missing', 'docs/ältere notiz.md': 'ok' })
     expect(answers.gitlab[1]).toMatchObject({ files: 6, covered: 4, documents: 1, truncated: false, error: null })
   })
@@ -351,7 +357,7 @@ describe('a project with both', () => {
     ])
     expect((await projectLastChanges({ ...env, githubConfigured: false }, A, m.projectId, asked)).map((l) => l.repository)).toEqual([GITLAB, GITLAB, null])
     // with the switch off nothing of GitLab is said
-    expect((await projectLastChanges({ ...env, gitlabCode: () => false }, A, m.projectId, asked)).map((l) => l.repository)).toEqual([GITHUB, null, null])
+    expect((await projectLastChanges({ ...env, hostOn: (_org, provider) => provider !== 'gitlab' }, A, m.projectId, asked)).map((l) => l.repository)).toEqual([GITHUB, null, null])
   })
 
   test('without a GitHub App the GitLab repository is read all the same', async () => {

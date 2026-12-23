@@ -84,6 +84,7 @@ describe('the words and rules', () => {
     const pr = fix().pullRequest!
     expect(pullRequestLabel(pr)).toBe('shop#12')
     expect(pullRequestLabel({ ...pr, provider: 'gitlab', repository: 'acme/web/shop' })).toBe('shop!12')
+    expect(pullRequestLabel({ ...pr, provider: 'azure_devops', repository: 'contoso/Fabrikam Fiber/Web Shop' })).toBe('Web Shop!12')
     expect(pullRequestLabel({ ...pr, repository: null })).toBe('#12')
   })
 
