@@ -1,6 +1,7 @@
 /** SCP-4.2 without a database: what a comparison says about documents and approvals, and the zip's paths, sums and list of contents. */
 import { describe, expect, test } from 'bun:test'
-import { compareApprovals, compareDocuments, type SideDocument } from '../compare.ts'
+import type { StoredDecision } from '../../scope/decisions.ts'
+import { compareApprovals, compareDecisions, compareDocuments, type SideDocument } from '../compare.ts'
 import type { HeldApproval, HeldDocument } from '../contents.ts'
 import { contentsFile, documentPaths, sumsFile } from '../export.ts'
 
@@ -53,6 +54,33 @@ describe('compareApprovals', () => {
   })
 })
 
+describe('compareDecisions', () => {
+  const decided = (anchor: string, title: string, over: Partial<StoredDecision> = {}): StoredDecision => ({ documentId: 'd', specId: 's', anchor, title, ...over })
+  const specs = new Map([['s', 'Checkout']])
+  const compare = (from: StoredDecision[], to: StoredDecision[], ids: Record<string, string | null> = {}) => compareDecisions(from, to, specs, (_d, id) => (id in ids ? ids[id]! : id)).map((c) => [c.id, c.from?.importance ?? null, c.to?.importance ?? null, c.from?.days ?? null, c.to?.days ?? null])
+
+  test('another importance, value or effort is a change; who said it, another number and other words are not', () => {
+    expect(compare([decided('1', 'Pay', { importance: 'must', saidBy: 'Sales' })], [decided('2', 'Pay', { importance: 'must', saidBy: 'Support' })], { '1': '2' })).toEqual([])
+    expect(compare([decided('1', 'Pay', { importance: 'must' })], [decided('1', 'Pay by card', { importance: 'must' })])).toEqual([])
+    expect(compare([decided('1', 'Pay', { importance: 'must', days: 2 })], [decided('3', 'Pay', { importance: 'not_now', days: 2 })], { '1': '3' })).toEqual([['3', 'must', 'not_now', 2, 2]])
+    // the same size, which stands for more days now
+    expect(compare([decided('1', 'Pay', { size: 'M', days: 3 })], [decided('1', 'Pay', { size: 'M', days: 5 })])).toEqual([['1', null, null, 3, 5]])
+    expect(compareDecisions([decided('1', 'Pay', { value: 1 })], [decided('1', 'Pay', { value: 2 })], specs, (_d, id) => id)).toEqual([{ documentId: 'd', spec: { id: 's', title: 'Checkout' }, id: '1', title: 'Pay', from: { importance: null, value: 1, effort: null, days: null }, to: { importance: null, value: 2, effort: null, days: null } }])
+  })
+
+  test('two that changed places are the ones they were; one that is new or that nobody decides any more is listed; one that is gone from the text is not', () => {
+    const [pay, points] = [{ importance: 'must' as const }, { importance: 'could' as const }]
+    expect(compare([decided('1', 'Pay', pay), decided('2', 'Points', points)], [decided('1', 'Points', points), decided('2', 'Pay', pay)], { '1': '2', '2': '1' })).toEqual([])
+    expect(compare([decided('1', 'Pay', pay)], [decided('1', 'Pay', pay), decided('2', 'Points', points)])).toEqual([['2', null, 'could', null, null]])
+    expect(compare([decided('1', 'Pay', pay), decided('2', 'Points', points)], [decided('1', 'Pay', pay)])).toEqual([['2', 'could', null, null, null]])
+    expect(compare([decided('1', 'Pay', pay), decided('2', 'Points', points)], [decided('1', 'Pay', pay)], { '2': null })).toEqual([])
+    // and the next one, which has its number now, is new
+    expect(compare([decided('2', 'Points', points)], [decided('2', 'Print', pay)], { '2': null })).toEqual([['2', null, 'must', null, null]])
+    // the same ID in another document is another requirement
+    expect(compare([decided('1', 'Pay', pay)], [{ ...decided('1', 'Pay', pay), documentId: 'e' }])).toHaveLength(2)
+  })
+})
+
 const held = (id: string, over: Partial<HeldDocument> = {}): HeldDocument => ({
   documentId: id, versionId: `v-${id}`, kind: 'steering', name: id, title: id, parentId: null, position: null, approved: false, exportPath: null, specId: null, specSlug: null, specTitle: null, specType: null, revision: 1, sizeBytes: 1, sha256: '0', ...over,
 })
@@ -94,6 +122,11 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
       { approvalId: 'a', specId: 's', phase: 'design', step: 'Legal', userId: null, name: null, guestDomain: null, approvedAt: new Date(0) },
       { approvalId: 'b', specId: 's', phase: 'design', step: 'Customer', userId: 'g', name: 'Mara | Klein', guestDomain: 'client.example', approvedAt: new Date(0) },
     ],
+    decisions: [
+      { specId: 's', documentId: '1', anchor: '2', title: 'Pay by | card', importance: 'must', value: 5, effort: { size: 'M' }, days: 3, saidBy: 'Sales | <b>May</b>' },
+      { specId: 's', documentId: '1', anchor: '3', title: 'Points', importance: 'not_now', value: null, effort: { days: 1 }, days: 1 },
+      { specId: 's', documentId: '1', anchor: 'REQ-CHK-004', title: '', importance: null, value: 2, effort: null, days: null },
+    ],
     takenOver: [],
   })
   expect(text).toStartWith('# June \\| \\*2026\\*\n\nOne  \n&lt;script>alert(1)&lt;/script>\n\n| What | Value |\n|---|---|\n')
@@ -103,5 +136,9 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
   expect(text).toContain('| Checkout | Design | Legal | An account that is not there any more | 1970-01-01 00:00 UTC |')
   // SGN-2.2: a guest's approval says that it is one
   expect(text).toContain('| Checkout | Design | Customer | Mara \\| Klein (guest, client.example) | 1970-01-01 00:00 UTC |')
+  // SCP-11: what was decided, in words
+  expect(text).toContain('## What was decided about the requirements\n')
+  expect(text).toContain('| Checkout | 2: Pay by \\| card | Must | 5 | M (3 days) | Sales \\| &lt;b>May&lt;/b> |\n| Checkout | 3: Points | Not now |  | 1 day |  |\n| Checkout | REQ-CHK-004 |  | 2 |  |  |')
   expect(text).not.toContain('<script')
+  expect(text).not.toContain('<b>')
 })

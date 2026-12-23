@@ -1171,6 +1171,30 @@ function topicFixture(make: (at: { topicId: string; projectId: string }, ctx: Tw
   }
 }
 
+/** SCP-11: what A said about a requirement of its own, and the plan it stands in. */
+function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = crypto.randomUUID()
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [row] = await tx.named('test.scope')<{ documentId: string }>`
+            insert into requirement_scope (id, org_id, project_id, document_id, anchor, anchor_text, importance, value, effort_days, said_by, decided_by)
+            select ${id}, d.org_id, d.project_id, d.id, '1', 'A secret requirement', 'must', 5, 3, 'A secret department', ${ctx.members.A.owner.userId} from spec_documents d
+            where d.org_id = ${tx.orgId} and d.spec_id = ${p.specId} and d.kind = 'requirements' returning document_id as "documentId"`
+          await tx.named('test.scope_plan')`insert into scope_plans (id, org_id, project_id, spec_id, capacity_days) values (${crypto.randomUUID()}, ${tx.orgId}, ${p.projectId}, ${p.specId}, 777)`
+          return row!.documentId
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ ...p, documentId }, ctx)
+      return { input, ids: [...p.ids, 'A secret requirement', 'A secret department'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** RPL-1: a parity plan of A's project between two of its features, each with a rule only A knows, paired; the rule waits to be dropped, and a proposal of the agent for an answer. */
 function parityFixture(make: (p: { planId: string; projectId: string; stepId: string; recordId: string; featureItem: string; ruleItem: string; oldId: string; newId: string; version: number; batchId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3644,6 +3668,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.topics.exclude': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { reason: 'Written by B' } })),
   'specs.topics.include': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' } })),
   'specs.topics.setPoint': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { point: 1 } })),
+  // SCP-11: what A said about its requirements, and its plan (B gets 404 for A's project and document)
+  'specs.scope.get': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { specId: p.specId } })),
+  'specs.scope.set': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { documentId: p.documentId, anchor: '1', set: { saidBy: 'Written by B' }, was: { saidBy: 'A secret department' } } })),
+  'specs.scope.setPlan': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { of: { specId: p.specId }, plan: { capacityDays: 1, until: null }, was: { capacityDays: 777, until: null } } })),
+  'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
+  'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
+  'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   // SCP-1: A's list of demands, its sections and its demands
   'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),

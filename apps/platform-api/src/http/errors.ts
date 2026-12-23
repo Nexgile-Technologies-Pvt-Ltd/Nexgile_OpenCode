@@ -90,6 +90,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   week_sentence_unproven: 'Every sentence needs a number or a link: see details.sentences.',
   release_signed: 'A signed approval names this release: it cannot be deleted.',
   release_scope_invalid: 'The scope holds no document, or names a spec or feature the project does not have.',
+  scope_need_invalid: 'A requirement cannot need itself, or one that needs it.',
+  requirement_not_now: 'What this work item is for is "not now": sort it again on the Scope board first.',
   name_taken: 'Another product or steering document of the project, or a system design document\'s export file, has this name.',
   name_locked: 'The document has been exported to a repository, where its name is its file name: it cannot change.',
   skill_front_matter_invalid: 'The front matter of the file is not YAML, or too large or complex to read; the skill was not made.',

@@ -178,6 +178,11 @@ export const ERROR_CODES = {
   release_signed: { status: 409, i18nKey: 'specs.releases.errors.signed' },
   /** The scope holds no document, or names a spec or feature the project does not have (`details.reason`: `empty` or `unknown`; `details.ids`). */
   release_scope_invalid: { status: 422, i18nKey: 'specs.releases.errors.scopeInvalid' },
+  // SCP-11: what fits before a date.
+  /** A requirement cannot need itself, or one that needs it (`details.reason`: `itself` or `loop`; `details.anchor`). */
+  scope_need_invalid: { status: 422, i18nKey: 'specs.scope.errors.needInvalid' },
+  /** Everything the work item is for is "not now" (`details.anchors`): nobody makes a work item of it. */
+  requirement_not_now: { status: 409, i18nKey: 'specs.scope.errors.notNow' },
   // JSY-5: the history a document had before Nexgile.
   /** An entry, or a file it comes from, that cannot be taken over (`details.problem`: `day_missing`, `day_too_new`, `nothing_said`, `already`, `decided`, …; `details.madeOn`). */
   past_version_refused: { status: 422, i18nKey: 'specs.pastVersions.errors.refused' },
